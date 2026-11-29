@@ -82,6 +82,7 @@ add_executable(lugh_tests
     scopes_scope_test.cpp
     node_cli_test.cpp
     node_config_test.cpp
+    oauth_consents_test.cpp
     node_ioc_check_test.cpp
     node_process_api_test.cpp
     node_process_cli_test.cpp
