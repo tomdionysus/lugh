@@ -20,9 +20,14 @@
 
 namespace lugh::keys {
 
-// Where a keyring's master key comes from: a systemd credential, or a passphrase typed at
-// start on a host without one.
-enum class MasterKeySource : std::uint8_t { credential = 1, passphrase = 2 };
+// Where a keyring's master key comes from. Before custody (P8.1): a systemd credential, or a
+// passphrase typed at start on a host without one. Since: the node's custody, sealed under one or
+// the other, which derives it (keys/custody.h); a keyring of the first two is moved to the last two
+// at its first start.
+enum class MasterKeySource : std::uint8_t { credential = 1, passphrase = 2, custody_credential = 3, custody_passphrase = 4 };
+
+// Whether the master key is custody's.
+inline bool from_custody(MasterKeySource source) { return source == MasterKeySource::custody_credential || source == MasterKeySource::custody_passphrase; }
 
 inline constexpr std::size_t kKeyringIdBytes = 16;
 inline constexpr std::size_t kPassphraseSaltBytes = 16;
@@ -60,7 +65,7 @@ bool valid_key_name(std::string_view name);
 //
 //   "LUGHKEYS"  8
 //   version     1   (1)
-//   source      1   (1 credential, 2 passphrase)
+//   source      1   (1 credential, 2 passphrase, 3 custody by credential, 4 custody by passphrase)
 //   id          16
 //   passphrase only:
 //     memory    4   KiB, big-endian

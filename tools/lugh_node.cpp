@@ -203,13 +203,14 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   co_return 0;
 }
 
-// `lugh-node init`. With a credential, the master key goes to standard output, for
-// systemd-creds to encrypt, and only once it has gone is the keyring saved.
+// `lugh-node init`. With a credential, the root of the node's new key custody goes to standard
+// output, for systemd-creds to encrypt, and only once it has gone is the keyring saved; if it cannot
+// go, the custody is removed, so a failed init leaves nothing behind.
 Task<int> run_init(bool passphrase, Ports ports, std::string state_directory) {
   auto& keyrings = *ports.keyrings;
   const dannan::status::ScopedLogger logger(ports.log, "node");
   if (passphrase) {
-    auto made = co_await keyrings.create_with_passphrase(crypto::Argon2Costs{});
+    auto made = co_await keyrings.create_with_passphrase();
     if (!made.ok) {
       logger.error(made.error);
       co_return 1;
@@ -232,11 +233,13 @@ Task<int> run_init(bool passphrase, Ports ports, std::string state_directory) {
 
   // A pipe can be slow to drain; it is written on the blocking pool.
   if (!co_await offload(ports.blocking, [&key = made.value.master_key] { return write_all(STDOUT_FILENO, key); })) {
-    logger.error("cannot write the master key to standard output; no keyring was saved");
+    co_await keyrings.discard_new();
+    logger.error("cannot write the master key to standard output; no keyring was saved, and the custody made for it was removed");
     co_return 1;
   }
 
   if (const auto saved = co_await keyrings.save_new(made.value.keyring); !saved.ok) {
+    co_await keyrings.discard_new();
     logger.error(saved.error);
     co_return 1;
   }
@@ -443,7 +446,8 @@ void Serving::start() {
 
   auto files = std::make_shared<system::SystemFiles>(_blocking.get_executor());
   auto console = std::make_shared<system::SystemConsole>(_blocking.get_executor());
-  auto keyrings = std::make_shared<keys::KeyringManager>(_log, files, console, environment, _config.state_directory, _hashing.get_executor());
+  auto keyrings = std::make_shared<keys::KeyringManager>(_log, files, console, environment, _config.state_directory, _hashing.get_executor(),
+                                                         keys::dannan_custody(_config.state_directory));
   const Ports ports{_log, time, wall, files, console, keyrings, _blocking.get_executor(), _hashing.get_executor()};
 
   // The keyring, the store and the services, before anything is served: a node that cannot read
@@ -706,7 +710,8 @@ int init(const dannan::config::Settings& settings) {
 
   auto files = std::make_shared<system::SystemFiles>(blocking.get_executor());
   auto console = std::make_shared<system::SystemConsole>(blocking.get_executor());
-  auto keyrings = std::make_shared<keys::KeyringManager>(log, files, console, environment, config.state_directory, hashing.get_executor());
+  auto keyrings = std::make_shared<keys::KeyringManager>(log, files, console, environment, config.state_directory, hashing.get_executor(),
+                                                         keys::dannan_custody(config.state_directory));
   const Ports ports{log,
                     dannan::contract::steady_time_source(),
                     dannan::contract::system_wall_clock(),
