@@ -84,7 +84,10 @@ class MemoryCustody final : public lugh::keys::Custody {
     if (source.kind == Source::Kind::passphrase) return passphrase_of(source);
     const auto credential = _files->get(source.credentials_directory + "/" + lugh::keys::kCredentialName);
     if (!credential) throw std::runtime_error(std::string("no credential ") + lugh::keys::kCredentialName + " in " + source.credentials_directory);
-    if (credential->size() != 32) throw std::runtime_error(std::string("the credential ") + lugh::keys::kCredentialName + " is not a key");
+    if (credential->size() != 32) {
+      throw std::runtime_error(std::string("the credential ") + lugh::keys::kCredentialName + " is " + std::to_string(credential->size()) +
+                               " bytes, not a key of 32");
+    }
     return lugh::SecureBuffer(credential->begin(), credential->end());
   }
 
