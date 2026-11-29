@@ -17,6 +17,12 @@ code. Newest first. The tags are on `main`.
   (`@vitest/browser-playwright`, `provider: playwright()`). `npm audit` now reports none at all; the package's 24 tests
   and the dashboard's 19 pass in Chromium as before.
 
+Repin: Dannan 0.12.1 to 0.12.2 and Dagda 0.4.0 to 0.5.0, together, because Dagda 0.5.0 requires Dannan 0.12.2.
+Dannan 0.12.2 is a patch with 0.12.1's ABI. Its transfer pool keeps a large returning buffer over small idle ones, and
+Lugh doesn't use that pool. Dagda 0.5.0 serves contract versions 1 to 3. Lugh's tests run its cluster rig on Dagda, and
+nothing in that rig changes. The register map, leases, majority commits and the heads-only node are for P8. The
+package builds against `libdannan-dev (>= 0.12.2)`, and its tests against `libdagda-dev (>= 0.5.0, << 0.6)`.
+
 Repin: Dannan 0.12.0 to 0.12.1, a patch with 0.12.0's ABI. From its release notes nothing in Lugh changes: a call's
 watchdog counts from the call, inside a Dannan node's calls, which Lugh does not make yet; 0.12.1 is also the first
 0.12 with arm64 packages, which the package build needs. The package builds against `libdannan-dev (>= 0.12.1)`.
