@@ -1,3 +1,4 @@
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 
@@ -10,7 +11,7 @@ export default defineConfig({
 		include: ["app/**/*.test.ts", "app/**/*.test.tsx"],
 		browser: {
 			enabled: true,
-			provider: "playwright",
+			provider: playwright(),
 			headless: true,
 			instances: [{ browser: "chromium" }],
 		},

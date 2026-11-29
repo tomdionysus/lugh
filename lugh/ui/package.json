@@ -22,13 +22,13 @@
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@vitest/browser": "^3.2.4",
+    "@vitest/browser-playwright": "^4.1.12",
     "playwright": "^1.56.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "react-router": "7.13.2",
+    "react-router": "7.18.7",
     "typescript": "^5.9.3",
     "vite": "^7.1.7",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }
