@@ -95,6 +95,15 @@ user's groups (the `groups` scope; or `GET /api/v1/users/{id}/groups` with `lugh
 its own), an app's role mappings (in the ID token and userinfo, not access tokens), and `@lugh/admin-ui` by file path at
 a tag. Nothing new of Lugh. Lugh asks nothing of Manannan: names resolve by the system's resolver (the maintainer).
 
+### Ilmarinen (2026-11-29; ../ilmarinen, a distributed git server)
+
+Its `admin/` frontend uses `@lugh/admin-ui` (the maintainer, 2026-11-29), taken as the shared admin UI above says: Lugh's
+repository fetched at a tag, the package by file path; no registry, no tarball, no move (those are the maintainer's). Its
+REST API is its own under `/api/v1`, on `ApiClient` subclassed, so it takes the client's conventions (a same-origin session
+cookie, `X-CSRF-Token` on changes, `If-Match` from the ETag, `{ error: { code, message } }`, JSON on every API path).
+An optional Lugh plugin, as Lir's, accepts Lugh's access tokens for git over HTTP, on `lugh_client`'s RelyingParty. Its
+react-router pin (7.13.2, copied from Lugh's dashboard) found the advisories Lugh fixed in 7.18.7.
+
 ### Confirmations
 
 - Mimir (2026-11-20): all five shapes; yes to the principal's version in tokens; a gap or a missed heartbeat makes it recheck
