@@ -32,6 +32,13 @@ TEST(AppPasswordRoutes, AnAdministratorMakesListsAndRevokes) {
   EXPECT_EQ(rig.request(verb::delete_, path + "/" + app_password).status, 204u);
   EXPECT_EQ(rig.request(verb::delete_, path + "/" + app_password).status, 404u);
   EXPECT_EQ(rig.post(path, R"({"name":"x","scopes":"lugh:directory.read"})").status, 400u);
+  // An array, but not of strings: refused the same way, naming the member.
+  for (const auto* body : {R"({"name":"x","scopes":["lugh:directory.read",7]})", R"({"name":"x","networks":[["10.0.0.0/8"]]})"}) {
+    const auto refused = rig.post(path, body);
+    EXPECT_EQ(refused.status, 400u) << body;
+    const auto text = boost::json::serialize(refused.body);
+    EXPECT_NE(text.find("must be an array of strings"), std::string::npos) << text;
+  }
   EXPECT_EQ(rig.request(verb::post, path, R"({"name":"x"})", {}, "Bearer reader").status, 403u);
   EXPECT_EQ(rig.request(verb::get, path, "", {}, "Bearer reader").status, 200u);
 }
