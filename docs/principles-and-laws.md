@@ -11,6 +11,21 @@ Dannan or Dagda. They are stated here in Lugh's own terms. Each change that touc
 scheduling, admission, priority, retry or recovery says which law it serves and which
 discipline it follows.
 
+## The principle behind the laws
+
+Lugh is built for the people who use and run it. Someone signing in, an application asking for
+a token, and an operator checking the cluster never wait on Lugh's own work: fan-out,
+bookkeeping, compaction. The laws below say who goes first so that this holds.
+
+Lugh is built to an elite standard of engineering practice. It recovers by itself. It proves
+what it claims: every credential is checked, every signature verified, the audit chain
+verifiable end to end, and its tests come from the RFCs and the design. It is bounded in every
+resource and every wait. The disciplines below say how a component behaves so that this holds.
+
+For a directory, the two meet in one place: the person who cannot sign in is the one the
+system has failed. Lugh refuses rather than admits when it cannot decide, and it never lets its
+own failure lock out the people who would repair it.
+
 ## Conceptual principles
 
 ### Lugh is the directory
