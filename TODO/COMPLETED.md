@@ -2,6 +2,22 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-11-29: Coverage measured again, and three paths never run
+
+Lugh's own code on `develop` (453bee7), compiler-made branches filtered out as before: 98.8% of lines (12422 of 12574),
+96.0% of functions and 71.1% of branches, from 98.7%, 93.5% and 70.0% on 2026-11-20. What the low function rates are:
+templates in headers (`api_support.h`, `steps.h`), each instantiation counted. Three behaviours that had never run,
+each now tested from what it should do:
+- a second consent to the same application adds to the first, united, never narrowing it; a consent record that does not
+  decode is a fault, never read as no consent (`oauth_consents_test.cpp`, 3);
+- the device grants held are bounded, since anyone may start one: at the bound the oldest goes, and past its lifetime a
+  grant goes at the next start (1);
+- an app password's `scopes` or `networks` holding something not a string is refused, naming the member (in an existing
+  test).
+Still not run, and why: the `/me` of a session whose user is gone before the session is (the minute's refresh ends it),
+and what the 2026-11-20 entry lists. Tests 907 to 911. Debug, ASan and TSan on node-b at d72c7e9: 911 of 911 each, no
+sanitizer report.
+
 ## 2026-11-24: Dannan 0.12.1
 
 The pin moved from 0.12.0, a patch with its ABI (the coordinator's ask, 2026-11-24: Louhi's move to 0.12 waits on Lugh and
