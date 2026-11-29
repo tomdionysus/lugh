@@ -15,7 +15,9 @@ until Dagda"); they are deleted then.
 
 `docs/architecture.md` says what Lugh is: users, groups, sign-in and the
 second factor, OAuth 2 and OIDC, LDAP, and the API and dashboard that manage
-them.
+them. `docs/principles-and-laws.md` states the stack's scheduling laws and
+self-healing disciplines in Lugh's terms, numbered as everywhere in the stack;
+a change to scheduling, admission, retry or recovery cites them.
 
 ## Branches
 
