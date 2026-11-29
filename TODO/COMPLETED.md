@@ -2,6 +2,24 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-11-29, on `feature/p8`: P8.1's third commit, the keyring under the node's key custody
+
+On Dannan's develop (31488d5, a commit pin until 0.13.0), for `KeyCustody::adopt` (asked of Dannan, on the maintainer's
+word). Custody is a port, `keys::Custody` (`lugh/keys/custody.h`), its adapter Dannan's `KeyCustody` (among the IoC
+check's adapters), its tests' fake in memory (`MemoryCustody`), since the keyring manager's tests run over files in
+memory. The keyring's master key is custody's `derive("lugh/keyring/1")`; the header's source gains 3 (custody by
+credential) and 4 (custody by passphrase). `init` makes custody, its new root to standard output for systemd-creds
+under the same credential name, and removes it again if that or the keyring's save fails. A keyring of source 1 or 2
+is moved at its first start: opened under its own key, custody adopted over the same credential or passphrase (or only
+opened, after a start that stopped part way), the old file kept as `keyring.pre-custody`, and the keyring re-keyed and
+saved; one log line says so.
+Tests 903 to 909: the format's custody headers (1; and 3 is no longer an unknown source, 5 is), the manager's move by
+credential, its resumption part way, the move by passphrase and an init that could not seal its root (4), and the
+process test on the real binary (1): an install turned back to before custody moves at its first start, keeps its one
+credential, and opens under custody at the next. Found on the way, both the tests' own: the IoC check rightly refused
+the adapter until listed, and the test custody did not say a wrong credential's length. Debug on node-a at 10ba5e4:
+909 of 909. ASan and TSan at P8.1's end.
+
 ## 2026-11-24, on `feature/p8`: P8.1's first two commits
 
 1. **The settings take the node program's names** (`CHANGELOG.md`, "P8"): `https.listen.*`, `https.tls.*`, `cluster.state`,
