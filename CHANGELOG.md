@@ -3,7 +3,11 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
-## Unreleased
+## 0.7.0: onto Dannan 0.12.2 and Dagda 0.5.0 (2026-11-29)
+
+A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda
+0.5.0. It holds `develop`'s work and not P8's: the settings keep their 0.6.0 names. Lugh's stored passwords and its
+keyed limits are now Dannan's, and the dashboard's dependencies have their advisories fixed.
 
 ### Security
 
