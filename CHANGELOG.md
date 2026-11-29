@@ -11,6 +11,11 @@ code. Newest first. The tags are on `main`.
   `@lugh/admin-ui`'s own test pin with them: 7.13.2 has three high-severity advisories, fixed after 7.14.1 (found by
   Ilmarinen, whose admin frontend copied Lugh's pin). `npm audit --omit=dev` now reports none. `@lugh/admin-ui`'s peer range
   stays `^7.13.0`; a consumer should move to 7.18.7 too.
+- The tests' runner moves from Vitest 3.2 to 4.1.12: Vitest 3 had two critical advisories (`tinypool`, which Vitest 4 no
+  longer uses) and two moderate (`@vitest/mocker`, fixed in 4.1.12), in the runner only, nothing shipped. Vitest 5 needs
+  Node 22, and the build nodes and CI run Node 20. The browser provider is its own package in Vitest 4
+  (`@vitest/browser-playwright`, `provider: playwright()`). `npm audit` now reports none at all; the package's 24 tests
+  and the dashboard's 19 pass in Chromium as before.
 
 Repin: Dannan 0.12.0 to 0.12.1, a patch with 0.12.0's ABI. From its release notes nothing in Lugh changes: a call's
 watchdog counts from the call, inside a Dannan node's calls, which Lugh does not make yet; 0.12.1 is also the first
