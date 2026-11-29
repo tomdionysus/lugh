@@ -69,7 +69,8 @@ find_package(OpenSSL 3.0 REQUIRED)
 # what P8.1 takes: health checks, the node-program helper, keyed limits and the stored password.
 set(LUGH_DANNAN_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dannan" CACHE PATH "Dannan's repository")
 # Not a cache variable: a moved pin must take effect without clearing the build tree.
-set(LUGH_DANNAN_REF "0.12.1")
+# feature/p8: Dannan's develop, for KeyCustody::adopt (0.13.0's; P8.1's keyring under custody), until 0.13.0 is tagged.
+set(LUGH_DANNAN_REF "31488d53ce20691302452d5c09d97d0ea3806e04")
 # Dagda, the store P8 moves Lugh onto, the same way: a release tag of the sibling checkout,
 # cloned into the build tree. Only the node needs it; lugh_client never does. Now: 0.4.0, on Dannan
 # 0.11.1 (slice 1's change notice, Space::covers, and repair's memory fixes).
