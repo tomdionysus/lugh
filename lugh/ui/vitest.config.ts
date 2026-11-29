@@ -1,3 +1,4 @@
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 // The package's components, hooks and API client, in Vitest's browser mode (Chromium, through
@@ -7,7 +8,7 @@ export default defineConfig({
 		include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
 		browser: {
 			enabled: true,
-			provider: "playwright",
+			provider: playwright(),
 			headless: true,
 			instances: [{ browser: "chromium" }],
 		},
