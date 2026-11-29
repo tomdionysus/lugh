@@ -5,6 +5,13 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
+### Security
+
+- The dashboard's react-router, `@react-router/node` and `@react-router/dev` move from 7.13.2 to 7.18.7 together, and
+  `@lugh/admin-ui`'s own test pin with them: 7.13.2 has three high-severity advisories, fixed after 7.14.1 (found by
+  Ilmarinen, whose admin frontend copied Lugh's pin). `npm audit --omit=dev` now reports none. `@lugh/admin-ui`'s peer range
+  stays `^7.13.0`; a consumer should move to 7.18.7 too.
+
 Repin: Dannan 0.12.0 to 0.12.1, a patch with 0.12.0's ABI. From its release notes nothing in Lugh changes: a call's
 watchdog counts from the call, inside a Dannan node's calls, which Lugh does not make yet; 0.12.1 is also the first
 0.12 with arm64 packages, which the package build needs. The package builds against `libdannan-dev (>= 0.12.1)`.
