@@ -16,12 +16,8 @@
 #include <cerrno>
 #include <csignal>
 #include <exception>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <memory>
-#include <optional>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -46,7 +42,6 @@
 #include "lugh/authn/challenges.h"
 #include "lugh/authn/genesis.h"
 #include "lugh/client/https.h"
-#include "lugh/client/no_rsa.h"
 #include "lugh/core/awaited.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/posix_numbers.h"
@@ -117,20 +112,6 @@ void warn_if_unlocked(const dannan::status::ScopedLogger& logger) {
   if (const auto unlocked = dannan::identity::unlocked_secure_allocations(); unlocked > 0) {
     logger.warn(std::to_string(unlocked) + " allocations of key material could not be locked into memory (RLIMIT_MEMLOCK) and may be swapped out");
   }
-}
-
-// RSA in the operator's certificate chain or client CA bundle (the maintainer, 2026-11-30: RSA-2048
-// may have been broken, so Lugh serves and trusts no RSA), said with the path; nothing when there is
-// none, and nothing for a file that cannot be read, which Dannan's loading reports.
-std::optional<std::string> rsa_refusal(const std::filesystem::path& path) {
-  if (path.empty()) return std::nullopt;
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return std::nullopt;
-  std::stringstream text;
-  text << in.rdbuf();
-  const auto found = client::rsa_in_pem(text.str());
-  if (!found) return std::nullopt;
-  return path.string() + ": " + *found + " has an RSA key, and Lugh refuses RSA (RSA-2048 may have been broken): use an ECDSA (P-256) or Ed25519 certificate";
 }
 
 bool write_all(int fd, const SecureBuffer& data) {
@@ -393,12 +374,6 @@ int run(const cli::Options& options) {
   // one's with the client CA.
   std::shared_ptr<dannan::listen::Certificates> certificates;
   std::shared_ptr<dannan::listen::Certificates> mtls_certificates;
-  for (const auto& path : {config.tls_certificate, config.mtls_port != 0 ? config.tls_client_ca : std::string()}) {
-    if (const auto refused = rsa_refusal(path)) {
-      logger.error(*refused);
-      return 1;
-    }
-  }
   try {
     certificates = std::make_shared<dannan::listen::Certificates>(dannan::listen::CertificatePaths{config.tls_certificate, config.tls_key, {}});
     if (config.mtls_port != 0) {
@@ -620,12 +595,6 @@ int run(const cli::Options& options) {
       if (ec) return;
       for (const auto& one : {certificates, mtls_certificates}) {
         if (!one) continue;
-        const auto refused = rsa_refusal(one->paths().chain);
-        const auto refused_ca = refused ? refused : rsa_refusal(one->paths().client_ca);
-        if (refused_ca) {
-          logger.error("Certificates not reloaded, the old ones kept: " + *refused_ca);
-          continue;
-        }
         try {
           one->reload();
           logger.info("Certificates reloaded from " + one->paths().chain.string());

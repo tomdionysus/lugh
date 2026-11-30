@@ -18,7 +18,6 @@
 #include "dannan/listen/certificates.h"
 #include "dannan/listen/connector.h"
 #include "dannan/listen/stream.h"
-#include "lugh/client/no_rsa.h"
 
 namespace lugh::client {
 
@@ -48,8 +47,7 @@ class Exchange : public std::enable_shared_from_this<Exchange> {
     _request.prepare_payload();
   }
 
-  void start(dannan::listen::StreamConnector& connector, dannan::listen::ClientTls tls, bool refuse_rsa) {
-    _refuse_rsa = refuse_rsa;
+  void start(dannan::listen::StreamConnector& connector, dannan::listen::ClientTls tls) {
     net::dispatch(_strand, [self = shared_from_this()] {
       self->_timer.expires_after(self->_deadline);
       self->_timer.async_wait([self](boost::system::error_code waited) {
@@ -62,10 +60,6 @@ class Exchange : public std::enable_shared_from_this<Exchange> {
       if (!stream) return self->_failed("the connection failed: " + why);
       if (self->_expired) return stream->abort();
       self->_stream = std::move(stream);
-      if (self->_refuse_rsa) {
-        if (const auto rsa = rsa_in_peer_chain(self->_stream->native_tls()))
-          return self->_failed("the server's certificate chain has an RSA key (" + *rsa + "), and RSA is refused", Fault::refused);
-      }
       beast::http::async_write(*self->_stream, self->_request, [self](boost::system::error_code written, std::size_t) {
         if (written) return self->_failed("the request could not be written");
         self->_parser.body_limit(HttpsClient::kMostAnswerBytes);
@@ -104,7 +98,6 @@ class Exchange : public std::enable_shared_from_this<Exchange> {
   // On the strand.
   std::shared_ptr<Stream> _stream;
   bool _expired = false;
-  bool _refuse_rsa = false;
   beast::http::request<beast::http::string_body> _request;
   beast::flat_buffer _buffer;
   beast::http::response_parser<beast::http::string_body> _parser;
@@ -147,8 +140,8 @@ std::optional<HttpsTarget> https_target(std::string_view url) {
   return out;
 }
 
-HttpsClient::HttpsClient(boost::asio::io_context& io_context, const std::string& ca_path, std::optional<Certificate> certificate, bool refuse_rsa)
-    : _io_context(io_context), _trust(std::make_shared<const dannan::listen::ClientTrust>(ca_path)), _refuse_rsa(refuse_rsa) {
+HttpsClient::HttpsClient(boost::asio::io_context& io_context, const std::string& ca_path, std::optional<Certificate> certificate)
+    : _io_context(io_context), _trust(std::make_shared<const dannan::listen::ClientTrust>(ca_path)) {
   if (certificate) {
     _certificate = std::make_shared<dannan::listen::Certificates>(dannan::listen::CertificatePaths{certificate->chain_path, certificate->key_path, {}});
   }
@@ -187,8 +180,7 @@ void HttpsClient::send(HttpsRequest request, Deadline deadline, Executor executo
   tls.trust = _trust;
   tls.certificate = _certificate;
   tls.minimum = dannan::listen::TlsVersion::tls12;
-  std::make_shared<Exchange>(_io_context, std::move(*where), *port, method, std::move(request), deadline, answer)
-      ->start(*_connector, std::move(tls), _refuse_rsa);
+  std::make_shared<Exchange>(_io_context, std::move(*where), *port, method, std::move(request), deadline, answer)->start(*_connector, std::move(tls));
 }
 
 }  // namespace lugh::client

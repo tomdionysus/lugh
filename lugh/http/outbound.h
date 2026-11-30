@@ -27,8 +27,7 @@ class Outbound {
 };
 
 // The real one, over lugh_client's HTTPS (lugh/client/https.h): the server's certificate and name
-// always verified, a redirect an answer, never followed, and a server whose certificate chain has
-// an RSA key refused before anything is sent. Runs on `io_context`.
+// always verified, a redirect an answer, never followed. Runs on `io_context`.
 class HttpsOutbound : public Outbound {
  public:
   // The roots outbound certificates are checked against: `ca_path` if given, otherwise the

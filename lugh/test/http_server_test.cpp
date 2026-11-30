@@ -305,18 +305,23 @@ TEST(HttpServer, TheMtlsListenerHandsOnTheClientCertificate) {
   EXPECT_NE(other.send(get("/")).body().find("|unverified"), std::string::npos);
 }
 
-// A client certificate with an RSA key is as none (the maintainer, 2026-11-30: RSA is refused),
-// whether self-signed or chained to the configured client CA; the connection is served all the same.
-TEST(HttpServer, AnRsaClientCertificateIsTakenAsNone) {
+// A client certificate with an RSA key ends the handshake on the mTLS listener (the maintainer,
+// 2026-11-30: RSA is refused; Dannan 0.12.3 refuses it, under `optional` too), so no route ever sees
+// one. In TLS 1.3 the client's handshake can finish before the server's alert arrives: either way,
+// no answer comes. A client with no certificate is served as before.
+TEST(HttpServer, AnRsaClientCertificateEndsTheHandshake) {
   const auto rsa = TestCertificate::rsa();
-  {
-    Running running({certificate_echo()}, {}, true);
-    Client client(running.server->port(), TLS1_3_VERSION, &rsa);
-    EXPECT_EQ(client.send(get("/")).body(), "none");
-  }
-  Running running({certificate_echo()}, {}, true, rsa.certificate_pem);
-  Client client(running.server->port(), TLS1_3_VERSION, &rsa);
-  EXPECT_EQ(client.send(get("/")).body(), "none");
+  Running running({certificate_echo()}, {}, true);
+  const auto answered = [&](const TestCertificate* certificate) {
+    try {
+      Client client(running.server->port(), TLS1_3_VERSION, certificate);
+      return client.send(get("/")).body();
+    } catch (const boost::system::system_error&) {
+      return std::string("no answer");
+    }
+  };
+  EXPECT_EQ(answered(&rsa), "no answer");
+  EXPECT_EQ(answered(nullptr), "none");
 }
 
 // Only the server says what certificate a client presented: a client's own claim is dropped.
