@@ -11,14 +11,14 @@ builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads 
 2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
 to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
 
-**0.7.0, promised to Louhi** (2026-11-24): cut from `develop` when Dagda 0.5.0 is tagged (about 2026-12-02, moved from 2026-11-27 by the maintainer's ruling on majority-acknowledged commits), on the
-latest Dannan 0.12.x, with the release gate and its Debian package. Louhi pins tags and moves onto Dannan 0.12 with Dagda
-0.5.0. It holds `develop`'s work, not P8's (the settings' new names stay on `feature/p8`).
+**0.7.0 is tagged** (2026-11-30, on Dannan 0.12.3 and Dagda 0.5.0; `COMPLETED.md`). Its Debian package is still to
+build, against Dannan 0.12.3's and Dagda 0.5.0's debs, then lintian and the install test; the apt upload is the
+maintainer's. Next on `develop`: merge it into `feature/p8`.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
 
 **Releases.** 0.2.0 (packaged), 0.3.0 (Dannan 0.10.0), 0.4.0 (the stack's config names), 0.5.0 (onto the rest of
-Dannan 0.10.x) and 0.6.0 (Dannan 0.11.0 and `@lugh/admin-ui`; source only) are tagged on `main`; `CHANGELOG.md` says what each holds. Main and release tags are pushed
+Dannan 0.10.x), 0.6.0 (Dannan 0.11.0 and `@lugh/admin-ui`; source only) and 0.7.0 (Dannan 0.12.3, Dagda 0.5.0, no RSA) are tagged on `main`; `CHANGELOG.md` says what each holds. Main and release tags are pushed
 once a release's gate is green, without asking (the maintainer, 2026-11-22).
 
 The dependants (Louhi, Kvasir, Mimir, Lir's plugin) were told of each change before it landed and at each tag; none
