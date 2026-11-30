@@ -29,6 +29,7 @@ add_executable(lugh_tests
     authn_enrolment_links_test.cpp
     authn_factors_test.cpp
     authn_genesis_test.cpp
+    authn_password_hash_test.cpp
     authn_passwords_test.cpp
     authn_policy_test.cpp
     authn_totp_test.cpp
@@ -81,6 +82,7 @@ add_executable(lugh_tests
     scopes_scope_test.cpp
     node_cli_test.cpp
     node_config_test.cpp
+    oauth_consents_test.cpp
     node_ioc_check_test.cpp
     node_process_api_test.cpp
     node_process_cli_test.cpp

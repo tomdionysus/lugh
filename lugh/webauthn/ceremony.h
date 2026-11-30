@@ -24,7 +24,8 @@
 // - Attestation is `none` (the maintainer, 2026-11-15). Any attestation statement is ignored, whatever
 //   its format, and the AAGUID is kept as the authenticator's claim, unverified.
 // - Each refusal is Fault::refused with a message naming the check, never a value read.
-// - Signatures are Dannan's: ES256 and EdDSA by verify(), RS256 by verify_rs256() (0.8.3).
+// - Signatures are Dannan's: ES256 and EdDSA by verify(). An RSA passkey is refused: at
+//   registration by its key, at an assertion before anything is checked (the maintainer, 2026-11-30).
 namespace lugh::webauthn {
 
 // Authenticator data flags (section 6.1).

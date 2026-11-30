@@ -2,32 +2,48 @@
 
 What is being worked on now and what comes next. When an item ships, move it to `COMPLETED.md` with the date and the outcome.
 
-## Resume here (2026-11-22)
+## Resume here (2026-11-24)
+
+**Now: P8.1 on `feature/p8`** (the long-lived P8 branch, the maintainer, 2026-11-24; its settled decisions and its four
+commits are in `2026-11-13-p8-plan.md`, "P8.1, settled"). Commit 1, the settings' new names, is written. P8.1 is carried
+as far as it goes without Dagda's caught-up signal; its health check (the caught-up spaces) waits for it, which Dagda
+builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads P8 (the maintainer's reprioritisation,
+2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
+to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
+
+**0.7.0 is tagged** (2026-11-30, on Dannan 0.12.3 and Dagda 0.5.0; `COMPLETED.md`). Its Debian package is still to
+build, against Dannan 0.12.3's and Dagda 0.5.0's debs, then lintian and the install test; the apt upload is the
+maintainer's. Next on `develop`: merge it into `feature/p8`.
+
+`develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
 
 **Releases.** 0.2.0 (packaged), 0.3.0 (Dannan 0.10.0), 0.4.0 (the stack's config names), 0.5.0 (onto the rest of
-Dannan 0.10.x) and 0.6.0 (Dannan 0.11.0 and `@lugh/admin-ui`; source only) are tagged on `main`; `CHANGELOG.md` says what each holds. Main and release tags are pushed
+Dannan 0.10.x), 0.6.0 (Dannan 0.11.0 and `@lugh/admin-ui`; source only) and 0.7.0 (Dannan 0.12.3, Dagda 0.5.0, no RSA) are tagged on `main`; `CHANGELOG.md` says what each holds. Main and release tags are pushed
 once a release's gate is green, without asking (the maintainer, 2026-11-22).
 
 The dependants (Louhi, Kvasir, Mimir, Lir's plugin) were told of each change before it landed and at each tag; none
 needs a change now.
 
-**The Debian package:** none in the apt repository since 0.2.0: that waits for Dagda's release on Dannan 0.10.x there,
-because the package build runs the tests against Dagda's packages. Meanwhile 0.5.0's is built locally on a build node
-(the maintainer, 2026-11-22), against Dannan 0.10.2's and Dagda's debs built from their tags there, then lintian and
-the install test; the .deb stays on the node. Putting it in the apt repository waits on the maintainer's word.
+**The Debian package:** none in the apt repository since 0.2.0. Its wait is over (the coordinator, 2026-11-23): Dagda
+0.4.0 is tagged on Dannan 0.11.1, the pair the package build tests against. 0.5.0's was built locally with `nocheck`
+(`COMPLETED.md`, 2026-11-22); the next release's is built with its tests, against Dannan 0.11.1's and Dagda 0.4.0's
+debs (from the apt repository, or built from their tags in a container), then lintian and the install test. Putting
+it in the apt repository waits on the maintainer's word.
 
 **Onto Dannan 0.10.x: done in 0.5.0** (`COMPLETED.md`, 2026-11-22). Not taken: `agree::MemoryStore`, `each_held` and
 the agreement teardown fixes, which are P8's; the ack levels.
 
-**Next, not blocked:**
-1. Louhi's neptune trial (the maintainer, relayed by Louhi, 2026-11-23): neptune's Lugh, 0.1.0 as a local install,
-   upgraded to 0.6.0 with `oauth.issuer` `https://corvus-neptune` and client secrets allowed; an `api` app with the
-   prefix `louhi`, then the trial's `service` client (`client_secret_basic`, client credentials, `louhi:louhi:run`
-   and `louhi:louhi:read`, audience `louhi`), its secret in a root-only file on neptune. Registering needs root at phr:
-   a script drives Chromium with a virtual authenticator, as the old end-to-end test did.
-2. Dannan 0.11.1, a patch: the pin moves, with its debug run.
-3. Coverage.
-P8 waits on Dannan and Dagda. Settled: the synchronous `Result` returns (the config loader, the record codecs) stay as
+**Next** (Dannan 0.12.1 pinned, 2026-11-24; 0.12.0's "Adopting 0.12.0", one step each):
+1. ~~The stored password~~: Dannan's since 2026-11-24 (`COMPLETED.md`).
+2. ~~Keyed limits~~: Dannan's since 2026-11-24 (`COMPLETED.md`).
+3. **P8.1** (`lugh-node` a Dannan node, on `feature/p8`): the settings, the main on `supervise::run_node_program`, the
+   keyring rooted in custody, `lugh` advertised and Dagda's `Node` opened. **Partly blocked**: its health checks take the
+   hashing backlog now and the caught-up spaces when Dagda's caught-up signal lands (after Dagda 0.5.0). Founding is
+   Dannan's third minor, so `lugh-node init` stays Lugh's command word until then.
+4. Coverage.
+5. The next release's Debian package, with its tests, against Dannan 0.12.1's and Dagda 0.4.0's debs (Dagda's arm64 debs
+   are in the tomcully.com apt repository; Dannan 0.12.1 is the first 0.12 with arm64 packages).
+P8.2 on waits as below. Settled: the synchronous `Result` returns (the config loader, the record codecs) stay as
 they are, per CONTRIBUTING's errors rule: what happened returns its result.
 
 **Also waiting to be done, not blocked:**
@@ -37,20 +53,29 @@ they are, per CONTRIBUTING's errors rule: what happened returns its result.
 
 **P8, the cluster on the stack** (`2026-11-13-p8-plan.md`). P8.0 is done. The rest waits on its dependencies, by the
 no-duplication rule:
-- P8.1 (lugh-node a Dannan node) waits on Dannan's node-program helper and founding act (Dannan's plan, items 4 and 14).
-- P8.2 to P8.4 wait on Dagda's register map (D6), which replaces Lugh's own merge and codec.
+- P8.1 (lugh-node a Dannan node): under way on `feature/p8`; Dannan 0.12.0 has the node-program helper. Its health check
+  of the caught-up spaces waits on Dagda's caught-up signal (below). Founding (item 4) comes in Dannan's third minor;
+  until then `lugh-node init` stays Lugh's own command word (asked of Dannan, 2026-11-23).
+- P8.2 to P8.4 take Dagda's register map (D6), which replaces Lugh's own merge and codec. D6 is public on Dagda's
+  develop (00e0a9f, 2026-11-23; contract version 3, on Dannan 0.11.1), tagged with D5 in Dagda 0.5.0. They also need
+  P8.1, so they start after it, against D6 at a commit pin if 0.5.0 is not yet tagged.
 - P8.5 waits on Dagda's slice 2; P8.6 on the durable AcceptorStore and Dannan's register layer; P8.7 on D9.
 
 ## Waiting on others
 
-- **Dagda's register map, D6** (`../dagda/TODO/2026-11-20-register-map.md`). `lugh/scope` and `lugh/secrets` become
+- **Dagda's register map, D6**: public on develop (00e0a9f), no longer waited on; the tag is Dagda 0.5.0
+  (`../dagda/TODO/2026-11-20-register-map.md`, "Going public: 0.5.0"). `dagda::Context::registers()`: `open(name,
+  options, deadline)` (Lugh's never-reused keys: `TombstonePolicy::never()` with tombstone-wins; HLC stamps by default),
+  `commit(space, ops, deadline)` with `RegisterEvidence` (each key's new version, or the conflict and the register found),
+  `get`, `get_register`, `list`, `changed(before, after)`, `now()`. `lugh/scope` and `lugh/secrets` become
   register-map spaces, and `merge::winner` and `merge()` go (`UniqueIndex` stays). Lugh's review was taken whole
   (2026-11-20):
   - tombstone-wins with "never" (the maintainer's "removal over edit, never resurrected");
   - a put onto a tombstone refused, and `get_register` for a 410;
   - `changed()` answering each key's before and after, for the indexes;
   - a 64 KiB value bound refused at put. Lugh's own bound (`merge::kMostValueBytes`, 256 KiB) drops to 64 KiB at P8.3.
-- **Dagda's caught-up signal** (`../dagda/TODO/2026-11-20-louhi-reads.md`, section 2), per space (`lugh/scope`,
+- **Dagda's caught-up signal** (`../dagda/TODO/2026-11-20-louhi-reads.md`, section 2): built by Dagda straight after its
+  0.5.0, ahead of the AcceptorStore, for P8.1's health check (the maintainer, 2026-11-24). Per space (`lugh/scope`,
   `lugh/secrets`, the back-off space), as a query and a notice:
   - The notice drives `/ready`.
   - The query goes before genesis, POSIX number allocation and unique-name writes, which are refused until caught up.
@@ -75,8 +100,8 @@ no-duplication rule:
 
 | Dependency | Pin | Used by |
 |---|---|---|
-| Dannan | 0.10.2 (`LUGH_DANNAN_REF`) | everything |
-| Dagda | 0.3.2 (`LUGH_DAGDA_REF`) | the tests only; the node does not link it until P8 |
+| Dannan | 0.12.1 (`LUGH_DANNAN_REF`; 0.6.0 is on 0.11.0) | everything |
+| Dagda | 0.4.0 (`LUGH_DAGDA_REF`; 0.6.0's tests used 0.3.2) | the tests only; the node does not link it until P8 |
 | Lir | 0.2.0 (`LUGH_LIR_REF`) | the tests and `lugh::client_topics` only |
 
 Each comes from the sibling checkout (`../dannan`, `../dagda`, `../lir`), cloned into the build tree. A relying party that
@@ -89,6 +114,13 @@ No builds or tests on the development workstation, only on the shared arm64 buil
 no clangd indexer either (kill this session's after a C++ edit). How to reach the nodes and their claim board is in the
 gitignored `CLAUDE.local.md`; real host names and addresses never go in the repository. A job claims only the cores it uses,
 runs at `nice -n 19`, and releases its claim when it ends or fails.
+
+No node is preferred (the maintainer, 2026-11-23): a job takes whichever node has the cores free now, never queues for one
+because it holds a warm build tree, an earlier build or a habit, and on a node that lacks a tool or a `-dev` package
+installs it (1 core claimed, `nice -n 19 apt-get install -y`, a board note naming the package and the node). The trees are
+synced there and built from scratch. A job waits only when no node has the cores, and then names every node it can run on
+(`--any`). The exceptions are jobs that genuinely need one node, said in the claim's job text: a service that lives on it
+(a node's Lugh test service), or memory (the 4 GB node takes no sanitizer, fuzz or coverage build).
 
 Each feature or milestone ends green once each in debug, ASan with UBSan and TSan, on the same code, before it merges into
 `develop`, with Dannan, Dagda and Lir built instrumented. Sanitizers run then, for a release, or to diagnose a named bug.

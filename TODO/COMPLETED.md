@@ -2,6 +2,99 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-11-30: 0.7.0, onto Dannan 0.12.3 and Dagda 0.5.0, and no RSA
+
+Tagged for Louhi. Dannan 0.12.2 then 0.12.3, Dagda 0.5.0. RSA is refused (the maintainer, 2026-11-30: RSA-2048 may
+have been broken): passkeys offer ES256 and EdDSA only, an RSA passkey enrolled before signs no one in, and the TLS
+refusal (served certificates, client certificates, servers called) is Dannan 0.12.3's, with no check of Lugh's own.
+Tests replaced, one for one: `WebAuthn.RegistersThenAssertsWithRs256` by `WebAuthn.AnRsaPasskeyIsRefused`, and
+`Cose.AnRs256Key` by `Cose.AnRsaKeyIsRefused` (RS256 is no longer something that works). Added:
+`HttpServer.AnRsaClientCertificateNeverReachesTheRoutes`; the node process tests gained an RSA pair refused at start and
+at SIGHUP. Tests 911 to 912. Gate at 18ccc08: debug 912 of 912 (node-a), ASan 912 of 912 with no sanitizer report
+(node-c); TSan 911 of 912 at 0181642 with no report, its one failure that test's wrong expectation (OpenSSL's client,
+offered only ECDSA and EdDSA, presents no RSA certificate rather than having its handshake ended), then the fixed test
+20 times at 18ccc08, no report; the fuzz campaigns, 13 targets of 300 s each, nothing found (node-b, 0181642; the fix
+touched only a test).
+
+## 2026-11-29: Coverage measured again, and three paths never run
+
+Lugh's own code on `develop` (453bee7), compiler-made branches filtered out as before: 98.8% of lines (12422 of 12574),
+96.0% of functions and 71.1% of branches, from 98.7%, 93.5% and 70.0% on 2026-11-20. What the low function rates are:
+templates in headers (`api_support.h`, `steps.h`), each instantiation counted. Three behaviours that had never run,
+each now tested from what it should do:
+- a second consent to the same application adds to the first, united, never narrowing it; a consent record that does not
+  decode is a fault, never read as no consent (`oauth_consents_test.cpp`, 3);
+- the device grants held are bounded, since anyone may start one: at the bound the oldest goes, and past its lifetime a
+  grant goes at the next start (1);
+- an app password's `scopes` or `networks` holding something not a string is refused, naming the member (in an existing
+  test).
+Still not run, and why: the `/me` of a session whose user is gone before the session is (the minute's refresh ends it),
+and what the 2026-11-20 entry lists. Tests 907 to 911. Debug, ASan and TSan on node-b at d72c7e9: 911 of 911 each, no
+sanitizer report.
+
+## 2026-11-24: Dannan 0.12.1
+
+The pin moved from 0.12.0, a patch with its ABI (the coordinator's ask, 2026-11-24: Louhi's move to 0.12 waits on Lugh and
+Dagda both being on it). Its one fix is a call watchdog's first wait inside a Dannan node's calls, which Lugh does not make
+yet; it is also the first 0.12 with arm64 packages, which the package build needs. Debug on node-b at a0bf524: 907 of 907
+(a pin move: no sanitizers).
+
+## 2026-11-24: the rate limiter is Dannan's
+
+`http::RateLimiter` is Dannan 0.12.0's `listen::RateLimiter` (moved there from Lugh's); `RateLimits` and `Throttle` stay
+Lugh's. One change of behaviour: Dannan's bound on the keys is hard (100000 by default; full buckets go first, then the
+least recently touched), where Lugh's only pruned full buckets above 10000. `RateLimiter.PrunesFullBuckets` tested Lugh's
+prune, which is gone; it became `NeverHoldsMoreThanItsBound`, the property Lugh relies on (callers choose the keys), and
+which keys go is Dannan's to test. 907, unchanged. Debug, ASan and TSan on node-a at d49c1ad: 907 of 907 each, no
+sanitizer report.
+
+## 2026-11-24: the stored password is Dannan's
+
+`authn::PasswordHash` is Dannan 0.12.0's `identity::PasswordHash` (moved there from Lugh's), made by `make_password` and
+checked by its `verify_password`; `hash_password` keeps its Result for the callers. What stays Lugh's is how a record
+carries it, the same bytes as before (the three costs, then the salt and the hash as blobs), so every stored password,
+client secret, app password and recovery code still verifies. A salt of other than 16 bytes is now refused on read (Lugh
+only ever wrote 16). New, `authn_password_hash_test.cpp` (4): a record built by hand in the old layout verifies and
+writes back byte for byte; a new hash round-trips; what Lugh never wrote is refused. 903 to 907.
+
+Found by the feature's TSan run and fixed in its own commit: `KeySourceTest.AnUnknownKidPromptsAFetchAtMostOnceAGap`
+waited for the second key fetch to be asked rather than answered (site A was fresh already), so under TSan's slower turns
+it checked the rotated token before its key was in. It now waits for the rotated token to verify, then checks the fetch
+count. A test's race, not the key source's. Debug, ASan and TSan on node-a at 9094ae8: 907 of 907 each, no sanitizer
+report.
+
+## 2026-11-24: Dannan 0.12.0
+
+The pin moved from 0.11.1 (a new minor, libdannan0.12). Dagda 0.4.0 still builds on it for the tests; the stepped
+clocks that now notify (`TimeSource::watch`) changed none of Lugh's tests. Debug on node-a at af351af: 903 of 903 (a pin
+move: no sanitizers). What it adds for Lugh, each its own step: the stored password (next), keyed limits, and for P8.1
+the health checks and the node-program helper.
+
+## 2026-11-23: Louhi's trial on node-c's Lugh
+
+The maintainer's word: node-c's Lugh test service (a local install, 0.1.0 since 2026-11-16) upgraded to 0.6.0 for
+Louhi's trial, its issuer the host's own name (by a systemd drop-in) and client secrets allowed (in the installed
+config file: `oauth.allow_client_secrets` has no flag or variable, so a later install from the repository turns it
+off again). Registered through the dashboard's API at phr, root's first sign-in made by a script driving Chromium with a
+virtual authenticator (no other way in, by design): an `api` with the prefix `louhi`, and the trial's `service` client
+(`client_secret_basic`, client credentials, `louhi:louhi:run` and `louhi:louhi:read`, audience `louhi`), its secret in a
+root-only file on that node. A token by client credentials checked: Bearer, 300 s, both scopes, the audience and issuer
+right. A second pass (the maintainer's word again): `louhi:louhi:register` added to the trial client, and an admin client
+(`louhi:admin` alone, audience `louhi`) for making the trial's project once, root signing in with the kept passkey;
+both tokens checked. The trial worked (Louhi: both clients signed in, the task ran under the trial client's token), and
+on its end both clients and the `louhi` api were removed and their secret files shredded; the old secret now gets
+`invalid_client`. Root's kept passkey needed its signature counter moved past its last use to sign in again (Lugh
+refuses a counter it has seen, as it should); the script now saves it back after each use. On the way: a first run registered nothing (client secrets were not yet on), so the node's state went back to
+its pre-upgrade copy and root's first sign-in was made again; root's passkey (the virtual authenticator's credential)
+and recovery codes are kept root-only on node-b.
+
+## 2026-11-23: Dannan 0.11.1 and Dagda 0.4.0
+
+The pins moved together (Dagda 0.4.0 needs Dannan 0.11.1; the coordinator pointed out it was tagged, and that the
+plan's package wait and pin table were stale, both corrected). Nothing in Lugh changes: Dannan 0.11.1's fixes are inside
+a Dannan node, Dagda 0.4.0's contract is 0.3.2's. The package now builds against `libdannan-dev (>= 0.11.1)` and tests
+against Dagda 0.4's. Debug on node-a at 5b9743d: 903 of 903 (a pin move: no sanitizers).
+
 ## 2026-11-23: Release 0.6.0
 
 Onto Dannan 0.11.0, ahead of coverage, as Lir's plugin waited on it (it links `lugh::client_topics` beside Lir on

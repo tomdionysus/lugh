@@ -111,18 +111,12 @@ TEST(Cose, AnEdDsaKey) {
   EXPECT_EQ(key->der, raw.der);
 }
 
-// RS256's numbers are carried, not judged: Dannan's verify_rs256 judges the modulus's size.
-TEST(Cose, AnRs256Key) {
-  const std::string n(256, '\xc5');
+// An RSA key is refused whatever its size (the maintainer, 2026-11-30: RSA-2048 may be broken).
+TEST(Cose, AnRsaKeyIsRefused) {
   const std::string e("\x01\x00\x01", 3);
-  const auto key = key_of({{1, 3}, {3, -257}, {-1, n}, {-2, e}});
-  ASSERT_TRUE(key);
-  EXPECT_EQ(key->kind, PublicKey::Kind::rs256);
-  EXPECT_EQ(key->algorithm(), -257);
-  EXPECT_EQ(key->modulus, n);
-  EXPECT_EQ(key->exponent, e);
-  EXPECT_FALSE(key_of({{1, 3}, {3, -257}, {-1, n}, {-2, std::string()}})) << "an empty exponent";
-  EXPECT_FALSE(key_of({{1, 3}, {3, -257}, {-1, n}})) << "no exponent";
+  for (const std::size_t bytes : {128u, 256u, 384u, 512u})
+    EXPECT_FALSE(key_of({{1, 3}, {3, -257}, {-1, std::string(bytes, '\xc5')}, {-2, e}})) << bytes * 8 << "-bit RS256";
+  EXPECT_FALSE(key_of({{1, 3}, {3, -37}, {-1, std::string(256, '\xc5')}, {-2, e}})) << "PS256";
 }
 
 TEST(Cose, AnAlgorithmThatDoesNotFitItsKeyIsRefused) {
@@ -141,9 +135,6 @@ TEST(Cose, APrivatePartIsRefused) {
   EXPECT_FALSE(key_of({{1, 2}, {3, -7}, {-1, 1}, {-2, raw.x}, {-3, raw.y}, {-4, std::string(32, 'd')}}));
   const auto ed = ed25519();
   EXPECT_FALSE(key_of({{1, 1}, {3, -8}, {-1, 6}, {-2, ed.x}, {-4, std::string(32, 'd')}}));
-  const std::string n(256, '\xc5');
-  EXPECT_FALSE(key_of({{1, 3}, {3, -257}, {-1, n}, {-2, std::string("\x01\x00\x01", 3)}, {-3, std::string(256, 'd')}})) << "RSA's d";
-  EXPECT_FALSE(key_of({{1, 3}, {3, -257}, {-1, n}, {-2, std::string("\x01\x00\x01", 3)}, {-12, std::string(8, 'p')}})) << "RSA's other primes";
 }
 
 TEST(Cose, KeyOpsMustAllowVerifying) {

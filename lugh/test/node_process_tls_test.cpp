@@ -113,6 +113,14 @@ TEST(NodeProcess, SighupReloadsTheCertificates) {
   EXPECT_TRUE(within_five_seconds([&] { return read_file(log).find("Certificates not reloaded") != std::string::npos; })) << read_file(log);
   EXPECT_NE(read_file(log).find(workspace.key.string()), std::string::npos) << read_file(log);
   EXPECT_EQ(presented(port), second);
+
+  // An RSA pair: refused by Dannan's load (0.12.3), what was loaded stays (the maintainer, 2026-11-30).
+  const auto rsa = TestCertificate::rsa();
+  write_file(workspace.certificate, rsa.certificate_pem);
+  write_file(workspace.key, rsa.key_pem);
+  node.signal(SIGHUP);
+  EXPECT_TRUE(within_five_seconds([&] { return read_file(log).find("a certificate with an RSA key or signature") != std::string::npos; })) << read_file(log);
+  EXPECT_EQ(presented(port), second);
   EXPECT_EQ(read_file(log).find("BEGIN"), std::string::npos) << "no key or certificate is ever logged";
 
   // Still serving, and still stops cleanly.
@@ -163,5 +171,16 @@ TEST(NodeProcess, StartRefusesCertificatesThatWillNotServe) {
   EXPECT_NE(missing.status, 0);
   EXPECT_NE(missing.err.find(key.string()), std::string::npos) << missing.err;
 
-  for (const auto* err : {&mismatched.err, &garbled.err, &missing.err}) EXPECT_EQ(err->find("BEGIN"), std::string::npos) << "no key is ever logged";
+  // An RSA certificate, with its own key, is refused at load (the maintainer, 2026-11-30: RSA may have
+  // been broken; Dannan 0.12.3 refuses it), and the error names the file.
+  const auto rsa = TestCertificate::rsa();
+  write_file(workspace.certificate, rsa.certificate_pem);
+  write_file(key, rsa.key_pem);
+  const auto rsa_refused = serve();
+  EXPECT_NE(rsa_refused.status, 0);
+  EXPECT_NE(rsa_refused.err.find(workspace.certificate.string() + ": a certificate with an RSA key or signature (certificate 1)"), std::string::npos)
+      << rsa_refused.err;
+
+  for (const auto* err : {&mismatched.err, &garbled.err, &missing.err, &rsa_refused.err})
+    EXPECT_EQ(err->find("BEGIN"), std::string::npos) << "no key is ever logged";
 }

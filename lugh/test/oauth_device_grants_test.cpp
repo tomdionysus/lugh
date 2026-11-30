@@ -77,3 +77,26 @@ TEST(DeviceGrants, DeniedAndExpired) {
   EXPECT_FALSE(devices.approve(late.user_code, CodeGrant{}));
   EXPECT_EQ(devices.poll(late.device_code, "app_tv").state, Poll::expired);
 }
+
+// What is held is bounded, since anyone may start a grant: past its lifetime a grant goes at the
+// next start, and at the bound the oldest goes to make room, so a flood of starts never grows it.
+TEST(DeviceGrants, TheHeldAreBounded) {
+  dannan::test::SteppedTime time;
+  DeviceGrants devices(time, 2);
+  const auto first = devices.start("app_tv", {});
+  time.advance(seconds(1));
+  const auto second = devices.start("app_tv", {});
+  time.advance(seconds(1));
+  const auto third = devices.start("app_tv", {});
+  EXPECT_FALSE(devices.find(first.user_code)) << "the oldest made room";
+  EXPECT_TRUE(devices.find(second.user_code));
+  EXPECT_TRUE(devices.find(third.user_code));
+
+  // Past their lifetime both go at the next start, which is then the one held.
+  time.advance(seconds(601));
+  const auto fourth = devices.start("app_tv", {});
+  EXPECT_FALSE(devices.find(second.user_code));
+  EXPECT_FALSE(devices.find(third.user_code));
+  EXPECT_TRUE(devices.find(fourth.user_code));
+  EXPECT_EQ(devices.poll(second.device_code, "app_tv").state, Poll::unknown) << "gone, not merely expired";
+}
