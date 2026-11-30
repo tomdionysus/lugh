@@ -167,7 +167,7 @@ Lugh signs people in for [Louhi](https://github.com/tomdionysus/louhi),
 
 ## Status
 
-Version 0.7.0, on Dannan 0.12.2 and Dagda 0.5.0. Built and
+Version 0.7.0, on Dannan 0.12.3 and Dagda 0.5.0. Built and
 tested: the directory, sign-in with a second factor and WebAuthn, the
 audit chain, the management API and the dashboard, genesis, OAuth 2 and OpenID Connect, writable
 LDAP, `lugh_client`, and hardening: fuzzing, the sandbox, key rotation drills and a threat model
