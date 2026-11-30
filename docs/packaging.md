@@ -1,59 +1,70 @@
 # Packaging
 
 Lugh is packaged for Debian trixie as `lugh` (the service, its configuration, the dashboard, the
-systemd unit and these documents) and `lugh-dbgsym`. There is no `-dev` package yet: the installed
-`lugh_client` package is still to come, and until then a relying party fetches Lugh into its own
-build ([client.md](client.md)). The package is built with debhelper from `debian/`, driving the
-CMake build; the CMake install rules decide where every file goes (`LUGH_INSTALL_LAYOUT=debian`).
+systemd unit, the manual page and these documents) and `lugh-dbgsym`. There is no `-dev` package:
+`lugh_client` has no install rules, so a relying party fetches Lugh into its own build
+([client.md](client.md)). The package is built with debhelper from `debian/`, driving the CMake
+build; the CMake install rules decide where every file goes (`LUGH_INSTALL_LAYOUT=debian`).
 
 ## Building
 
-On Debian trixie, natively for the machine's architecture, from a git checkout, with Dannan's
-development package installed (and Dagda's for the tests):
+On Debian trixie with the tomcully.com apt source added (for `libdannan-dev` and `libdagda-dev`),
+natively for the machine's architecture, from a git checkout:
 
 ```sh
+sudo curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
+sudo apt update
 sudo apt install dpkg-dev
 sudo apt build-dep ./
 tools/build-deb.sh
 ```
 
 The package is written to `build-deb/`. The dashboard is built inside the build (`npm ci` at the
-top, the npm workspace of the dashboard and `@lugh/admin-ui`, which fetches their dependencies);
-the tests run inside it too, and `DEB_BUILD_OPTIONS=nocheck` skips them.
+top, the npm workspace of the dashboard and `@lugh/admin-ui`, which fetches their dependencies).
+The tests run inside it too, as `debian/build/lugh_tests --gtest_brief=1`;
+`DEB_BUILD_OPTIONS=nocheck` skips them. With the tests on and no `liblir-dev` installed, a Lir
+checkout must sit beside Lugh (`../lir`).
 
 ## Dependencies
 
-Lugh links Dannan's shared library from `libdannan0.12`, found by `${shlibs:Depends}`; nothing is
-bundled. It is built against `libdannan-dev` (>= 0.12.3, << 0.13), and its tests against Dagda 0.5's
-`libdagda-dev`. The tests also need Dagda
-(`libdagda-dev`) and Lir's MQTT codec: Lir's installed package when there is one, otherwise Lir
-fetched for the tests alone and never installed.
+Lugh links Dannan's shared library (`${shlibs:Depends}`); nothing is bundled. It builds against
+`libdannan-dev` (>= 0.12.3, << 0.13). The tests also need `libdagda-dev` (>= 0.5.0, << 0.6),
+GoogleTest and GoogleMock, `libldap-dev`, `openssl`, and Lir's MQTT codec (`liblir-dev`, or Lir
+fetched from `../lir` for the tests alone).
 
 ## Versions
 
-The version comes from `git describe`. The tag `0.2.0` gives `0.2.0`; a build three commits later
-gives `0.2.0+git3.gabc1234`, which sorts after `0.2.0` and before `0.2.1`; uncommitted changes add
-`.dirty`. A build of a tag must match `project(lugh VERSION ...)` in `CMakeLists.txt`, or the
-script refuses it. Only builds of a tag are released.
+The version comes from `git describe`. The tag `0.7.0` gives `0.7.0`; a build three commits later
+gives `0.7.0+git3.gabc1234`, which sorts after `0.7.0` and before `0.7.1`; uncommitted changes add
+`.dirty`. Where no tag is reachable, the version is the tree's and the commit,
+`0.7.0+git.gabc1234`. A build of a tag must match `project(lugh VERSION ...)` in `CMakeLists.txt`,
+or the script refuses it. Only builds of a tag are released.
 
 ## What the package installs
 
 | Path | What |
 |---|---|
 | `/usr/bin/lugh-node` | the service, and `lugh-node init` |
-| `/etc/lugh/config.yaml` | the configuration, a conffile, readable by `lugh` only |
+| `/etc/lugh/config.yaml` | the configuration, a conffile, root's and readable by the `lugh` group |
 | `/etc/lugh/secrets.yaml` | made empty by the postinst if absent, never part of the package |
 | `/etc/lugh/tls/` | for the operator's `cert.pem` and `key.pem` |
+| `/etc/credstore.encrypted/` | made 0700 by the postinst, for the sealed master key |
 | `/usr/share/lugh/dashboard/` | the dashboard's build, served by the node |
 | `/usr/lib/systemd/system/lugh.service` | the unit |
 | `/usr/lib/sysusers.d/lugh.conf` | the `lugh` system user |
-| `/var/lib/lugh/` | the keyring and the store, the one place the service writes |
+| `/usr/share/man/man8/lugh-node.8.gz` | the manual page |
+| `/usr/share/doc/lugh/` | these documents |
+| `/var/lib/lugh/` | made by the postinst (`lugh:lugh`, 0700): the keyring and the store, the one place the service writes |
 
 ## What the package does
 
 - The configuration is a conffile, so an upgrade keeps local changes and asks before replacing a
   changed file.
-- The service is installed disabled and not started: it needs a TLS pair and a keyring first. An
-  upgrade restarts it if it is enabled or running.
+- The service is installed disabled and not started: it needs a TLS pair, `oauth.issuer` and a
+  keyring first ([README](../README.md), "First use"). An upgrade restarts it if it is enabled or
+  running.
+- The unit sets the port (443), the TLS pair in `/etc/lugh/tls`, the state directory and the
+  dashboard. The installed `config.yaml` is the development one in every other respect: its
+  `oauth.issuer` must be changed, and `lugh-node init` needs `--state-directory /var/lib/lugh`.
 - `apt remove` keeps `/etc/lugh`; `apt purge` deletes it. Neither touches `/var/lib/lugh` or the
   sealed master key in `/etc/credstore.encrypted`: they are the directory itself.

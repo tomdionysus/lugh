@@ -2,7 +2,7 @@
 
 `lugh_client` is the C++ library a relying party links to trust Lugh's tokens and to speak to a Lugh issuer: it verifies access
 and ID tokens offline, keeps each issuer's signing keys fresh over HTTPS, runs the OAuth 2 and OpenID Connect flows, and calls
-the management API. It knows nothing of any one consumer; Lir's Lugh plugin, for one, adapts its verifier to Lir's own.
+the management API.
 
 ## Linking it
 
@@ -11,16 +11,18 @@ of the node's. A project that fetches Lugh into its own build turns the node off
 
 ```cmake
 set(LUGH_BUILD_NODE OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(lugh GIT_REPOSITORY ... GIT_TAG <commit>)
+FetchContent_Declare(lugh GIT_REPOSITORY https://github.com/tomdionysus/lugh.git GIT_TAG 0.7.0)
 FetchContent_MakeAvailable(lugh)
 target_link_libraries(app PRIVATE lugh::client)
 ```
 
 - **One Dannan.** Declared after the consumer's own Dannan, Lugh uses that `dannan::dannan` and fetches none of its own. The
-  consumer's Dannan must be the minor the Lugh commit was tested on.
-- **Boost.JSON.** Its definitions are Dannan's, compiled once in libdannan (`dannan/json/json.h`, since Dannan 0.11.0); `lugh_client`
-  carries none of its own. A program that links it, and its own Boost.JSON code, links `dannan::dannan` and never compiles
-  `boost/json/src.hpp` or links Boost.JSON's library, or the process carries it twice.
+  consumer's Dannan must be the release Lugh's is pinned to (`LUGH_DANNAN_REF`; 0.12.3 for Lugh 0.7.0).
+- **Boost.JSON.** Its definitions are Dannan's, compiled once in libdannan (`dannan/json/json.h`); `lugh_client` carries none of
+  its own. A program that links it, and its own Boost.JSON code, links `dannan::dannan` and never compiles `boost/json/src.hpp`
+  or links Boost.JSON's library, or the process carries it twice.
+- **Topics.** A broker links `lugh::client_topics` as well, for `may_publish` and `may_subscribe` against topic scopes
+  (`topics.h`, `scopes.h`). It is built only where Lir's `lir::mqtt` target exists.
 
 Public headers are included as `"lugh/client/<name>.h"`. Every call that waits takes a deadline, an executor and a `done`
 callback, posted to that executor exactly once and never called inline. Secrets (tokens, a client secret, a PKCE verifier) are
@@ -42,12 +44,13 @@ auto checked = verifier.verify_access(token, "my-api");   // std::variant<Access
   side), with the audience asked for among its audiences, and with a `cnf`, if it has one, that binds it to a key (`jkt`) or a
   certificate (`x5t#S256`). The caller checks the binding against the request: a DPoP proof by that key, or that certificate on
   the connection.
-- An ID token (OpenID Connect Core 3.1.3.7) is good for a client when it has `typ` JWT, the client among its audiences, `azp`
-  naming the client when there are several audiences or any `azp` at all, `exp` and `iat`, and the nonce the client sent.
-- A refusal says why, in words a person can read. Three of them tell a key source to look again: "no keys yet for its issuer",
-  "no key with its kid", and the issuer is not trusted.
-- What offline verification cannot see: a revocation. A token is honoured until its `exp`; Lugh's access tokens are short-lived
-  by each application's setting. Introspection is the online question.
+- An ID token (OpenID Connect Core 3.1.3.7) is good for a client when it has `typ` JWT, a `sub`, the client among its audiences,
+  `azp` naming the client when there are several audiences or any `azp` at all, `exp` (a minute's skew) and `iat`, and the nonce
+  the client sent.
+- A refusal says why, in words a person can read. Two of them tell a key source to look again: "no keys yet for its issuer" and
+  "no key with its kid". A token from an issuer not trusted is refused as "not from an issuer trusted".
+- What offline verification cannot see: a revocation. A token is honoured until its `exp`; Lugh's access tokens live 300 seconds
+  unless the application sets 60 to 3600. Introspection is the online question.
 
 ## Keeping keys fresh
 
@@ -65,22 +68,36 @@ keys->start();
   minute per issuer, so a stream of forged kids costs one fetch a minute.
 - A failure keeps the keys already held and is tried again after a backoff of 5 seconds doubling to 5 minutes. `status()` shows
   each issuer as waiting for its first keys, fresh, or stale, with its failures and last error; `refresh_now()` fetches every
-  issuer at once.
+  issuer at once; `stop()` ends the schedule, and the verifier keeps its keys.
 - The settings (`refresh`, `missing_gap`, `first_backoff`, `most_backoff`, `fetch_deadline`) change those times.
+
+## Relying party helpers
+
+`relying_party.h` puts the pieces together:
+
+- `RelyingParty` is the verifier and the key source together, for one audience: `verify(token)` or
+  `verify_header(authorization)`, `status()`, `start()` and `stop()`.
+- `TokenSource` keeps a service's own client-credentials token: fetched at start and again at two thirds of its life (never
+  sooner than 10 seconds), trying the next issuer in order after a back-off of 5 seconds doubling to 5 minutes; `current()`
+  answers at once.
+- `discover()` reads an issuer's endpoints, and `bearer_token()` takes the token from an `Authorization` value of at most 16 KiB.
 
 ## HTTPS
 
 `HttpsClient` (`https.h`) is the library's HTTPS: GET, POST, PATCH, PUT and DELETE, with headers and a body, answering the
 status, type, caching, ETag and a body of at most 64 KiB. The server's certificate and name are always verified, with no way to
-turn that off; a redirect is an answer, never followed. Given a certificate chain and key, it presents them when a server asks
-(RFC 8705). Each request is one connection made by Dannan's `StreamConnector`. The roots (a PEM bundle, or the system's bundle
-file) and the client's certificate are read once when the client is made, so a bad path is an error then, not at the first
-request.
+turn that off; a redirect is an answer, never followed. It speaks TLS 1.2 or later, and refuses a server with RSA anywhere in its
+certificate chain, root included, with no setting to allow it. Given a certificate chain and key, it presents them when a server
+asks (RFC 8705); for Lugh's mTLS endpoints it must be ECDSA or Ed25519, since Lugh takes no RSA one. Each request is one
+connection made by Dannan's `StreamConnector`. The roots (a PEM bundle, or the system's bundle file) and the client's
+certificate are read once when the client is made, so a bad path is an error then, not at the first request.
 
 ## The flows
 
 `OAuthClient` (`oauth_client.h`) is built from an issuer's endpoints, read from its discovery document
-(`Endpoints::from_discovery`), and the client's identity:
+(`Endpoints::from_discovery`, which refuses a document that is not the issuer's or lacks https authorization and token
+endpoints), and the client's identity. The constructor throws `std::invalid_argument` for an empty `client_id`, or a method
+without its key, secret or certificate.
 
 | How the client authenticates | `ClientIdentity::Method` |
 |---|---|
@@ -96,7 +113,9 @@ request.
 - **Refresh**: `refresh()`; Lugh rotates refresh tokens, so the answer's refresh token replaces the old one.
 - **Client credentials** (RFC 6749 4.4): `client_credentials()`.
 - **Device** (RFC 8628): `device_authorization()` begins it and gives the code the person types; `device_tokens()` polls every
-  interval from the last answer, five seconds more after `slow_down`, until tokens, a refusal, or the code's expiry.
+  interval, the first one interval after the call (5 seconds if the issuer names none), five seconds more after each
+  `slow_down`, until tokens come, the issuer refuses (`access_denied`, `expired_token`), or the code expires (refused,
+  `expired_token`).
 - **DPoP** (RFC 9449): with `ClientIdentity::dpop_key`, every token request carries a proof, so the tokens are bound to the key;
   `dpop_proof_for()` makes the proof for a resource request, sent with `Authorization: DPoP <token>`. Lugh asks for no DPoP
   nonce.
@@ -107,8 +126,9 @@ A refusal from the issuer reads `<error>: <error_description>`, its OAuth error 
 
 ## The management API
 
-`ApiClient` (`api_client.h`) calls a node's `/api/v1` with an access token, as Bearer or, with a DPoP key, as DPoP with a proof per
-call. A write carries the ETag last read as `If-Match` (Lugh refuses a write without one); the answer carries the status, the JSON
-body and the record's ETag. The API's errors come back as Lugh's faults by their code: `not_found`; `changed` as a conflict
-(another wrote first: read again); `duplicate`; `invalid` and `if_match_required`; `refused`, and a 401 or 403, as refused. The
-routes are in `docs/api.md`.
+`ApiClient` (`api_client.h`) calls a node's `/api/v1` with an access token, as Bearer or, with a DPoP key, as DPoP with a proof
+per call. Its base URL is https and, for DPoP, exactly the node's `oauth.issuer`. A write to an existing record sets
+`ApiCall::if_match` to the ETag last read (or `*`). The answer carries the status, the JSON body and the ETag. The API's errors
+come back as faults by their code: `not_found`; `changed` as `conflict` (another wrote first: read again); `duplicate`; `invalid`
+and `if_match_required` as `invalid`; `refused`, and any 401 or 403, as `refused`; `timed_out`; `cancelled`; any 503 as
+`unavailable`; anything else, 429 included, as `failed`. The routes are in [api.md](api.md).
