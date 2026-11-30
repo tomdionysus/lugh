@@ -98,6 +98,10 @@ class Authenticator {
 
   const Bytes& credential_id() const { return _credential_id; }
   const dannan::identity::SigningKey& key() const { return *_key; }
+  // An RS256 authenticator's modulus and public exponent, big-endian: a credential stored before
+  // Lugh refused RSA.
+  std::string rsa_modulus() const { return string_of(rsa_part(OSSL_PKEY_PARAM_RSA_N)); }
+  std::string rsa_exponent() const { return string_of(rsa_part(OSSL_PKEY_PARAM_RSA_E)); }
 
   Created create(const std::string& challenge) const {
     Created out;
@@ -235,6 +239,8 @@ class Authenticator {
     out.resize(length);
     return out;
   }
+
+  static std::string string_of(const Bytes& bytes) { return std::string(bytes.begin(), bytes.end()); }
 
   // The modulus or the exponent, big-endian.
   Bytes rsa_part(const char* name) const {

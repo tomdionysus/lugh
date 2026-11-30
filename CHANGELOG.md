@@ -26,10 +26,23 @@ The mTLS and LDAP listeners still listen on the https address with the https pai
 listener never asks for a client certificate. The installed `config.yaml` and the unit's command line use the new names;
 a node's own configuration needs the same edit before the upgrade.
 
-## Unreleased
+## 0.7.0: onto Dannan 0.12.3 and Dagda 0.5.0 (2026-11-30)
+
+A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda
+0.5.0. It holds `develop`'s work and not P8's: the settings keep their 0.6.0 names. Lugh's stored passwords and its
+keyed limits are now Dannan's, and the dashboard's dependencies have their advisories fixed.
 
 ### Security
 
+- **RSA passkeys are refused** (the maintainer, 2026-11-30: RSA-2048 may have been broken).
+  - Enrolment, on the sign-in pages and through `/api/v1/me/factors`, offers only ES256 and EdDSA. An RSA (RS256) credential is refused whatever its size.
+  - A passkey enrolled with RSA before this release still reads, is listed, and can be removed, but signs no one in, even with a good signature. The refusal says "RSA passkeys are no longer accepted".
+  - Its owner signs in another way (a password with TOTP, a recovery code, or another passkey) and enrols a new passkey. Someone whose only factor was an RSA passkey, with no recovery codes left, needs an administrator to reset their factors.
+  - Lugh no longer calls Dannan's `verify_rs256`. Its tokens, client assertions and DPoP proofs were already ES256 and EdDSA only.
+- **Nothing Lugh serves is RSA** (the maintainer, 2026-11-30). Dannan 0.12.3 does this, and Lugh adds no check of its own.
+  - **Breaking for operators:** the node will not start with an RSA certificate. The node refuses to start if its certificate chain (`tls.certificate`) or its mTLS client CA bundle (`tls.client_ca`) has an RSA key or signature anywhere, naming the file. A renewed pair with RSA is refused at SIGHUP, and the old pair is kept. Use an ECDSA (P-256) or Ed25519 chain, from leaf to root.
+  - On the mTLS listener, no client certificate with an RSA key, or under an RSA CA, is taken. The listener asks for ECDSA or EdDSA signatures, so a client that can sign only with RSA presents no certificate and is served as one without; a client that sends one anyway ends the handshake.
+  - Outbound calls refuse a server with RSA anywhere in its verified chain, trust anchor included (Dannan 0.12.3's connector). This covers back-channel logout, so an application served with an RSA certificate no longer receives logout tokens until it moves to ECDSA or Ed25519. The exception for an external system that forces RSA is set per connection (Dannan 0.13.0's `allow_rsa`), and Lugh sets it on none.
 - The dashboard's react-router, `@react-router/node` and `@react-router/dev` move from 7.13.2 to 7.18.7 together, and
   `@lugh/admin-ui`'s own test pin with them: 7.13.2 has three high-severity advisories, fixed after 7.14.1 (found by
   Ilmarinen, whose admin frontend copied Lugh's pin). `npm audit --omit=dev` now reports none. `@lugh/admin-ui`'s peer range
@@ -39,6 +52,16 @@ a node's own configuration needs the same edit before the upgrade.
   Node 22, and the build nodes and CI run Node 20. The browser provider is its own package in Vitest 4
   (`@vitest/browser-playwright`, `provider: playwright()`). `npm audit` now reports none at all; the package's 24 tests
   and the dashboard's 19 pass in Chromium as before.
+
+Repin: Dannan 0.12.2 to 0.12.3, a patch with 0.12.2's ABI (three functions added). It refuses RSA in TLS, which
+the Security section above describes, and Dannan's `verify_rs256` now always answers false; Lugh calls it no longer.
+The package builds against `libdannan-dev (>= 0.12.3)`.
+
+Repin: Dannan 0.12.1 to 0.12.2 and Dagda 0.4.0 to 0.5.0, together, because Dagda 0.5.0 requires Dannan 0.12.2.
+Dannan 0.12.2 is a patch with 0.12.1's ABI. Its transfer pool keeps a large returning buffer over small idle ones, and
+Lugh doesn't use that pool. Dagda 0.5.0 serves contract versions 1 to 3. Lugh's tests run its cluster rig on Dagda, and
+nothing in that rig changes. The register map, leases, majority commits and the heads-only node are for P8. The
+package builds against `libdannan-dev (>= 0.12.2)`, and its tests against `libdagda-dev (>= 0.5.0, << 0.6)`.
 
 Repin: Dannan 0.12.0 to 0.12.1, a patch with 0.12.0's ABI. From its release notes nothing in Lugh changes: a call's
 watchdog counts from the call, inside a Dannan node's calls, which Lugh does not make yet; 0.12.1 is also the first

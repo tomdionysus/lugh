@@ -21,10 +21,9 @@ constexpr std::int64_t kAlg = 3;
 constexpr std::int64_t kKeyOps = 4;
 constexpr std::int64_t kKeyOpVerify = 2;
 
-// Key types (RFC 9053 section 7, RFC 8230 section 4).
+// Key types (RFC 9053 section 7).
 constexpr std::int64_t kOkp = 1;
 constexpr std::int64_t kEc2 = 2;
-constexpr std::int64_t kRsa = 3;
 
 // EC2 and OKP parameters (RFC 9053 sections 7.1 and 7.2).
 constexpr std::int64_t kCrv = -1;
@@ -33,12 +32,6 @@ constexpr std::int64_t kY = -3;
 constexpr std::int64_t kD = -4;
 constexpr std::int64_t kP256 = 1;
 constexpr std::int64_t kEd25519 = 6;
-
-// RSA parameters (RFC 8230 section 4): n and e; -3 to -12 are private.
-constexpr std::int64_t kN = -1;
-constexpr std::int64_t kE = -2;
-constexpr std::int64_t kFirstPrivateRsa = -3;
-constexpr std::int64_t kLastPrivateRsa = -12;
 
 std::span<const unsigned char> bytes_of(const cbor::Value& value) { return {reinterpret_cast<const unsigned char*>(value.string.data()), value.string.size()}; }
 
@@ -102,18 +95,8 @@ std::optional<PublicKey> public_key(const cbor::Value& cose) {
     return out;
   }
 
-  if (kty->integer == kRsa && alg->integer == kRs256) {
-    for (std::int64_t label = kFirstPrivateRsa; label >= kLastPrivateRsa; --label)
-      if (cose.find(label)) return std::nullopt;
-    const auto* n = bytes(cose, kN);
-    const auto* e = bytes(cose, kE);
-    if (!n || !e || n->string.empty() || e->string.empty()) return std::nullopt;
-    out.kind = PublicKey::Kind::rs256;
-    out.modulus = n->string;
-    out.exponent = e->string;
-    return out;
-  }
-
+  // RSA (kty 3) is refused whatever its size (the maintainer, 2026-11-30): an authenticator offered
+  // ES256 and EdDSA alone makes one of those.
   return std::nullopt;
 }
 

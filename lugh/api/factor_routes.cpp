@@ -138,8 +138,7 @@ void options(const std::shared_ptr<Shared>& shared, const RouteContext& context)
                                       {"name", found.value->name},
                                       {"displayName", found.value->display_name.empty() ? found.value->name : found.value->display_name}};
     boost::json::array algorithms;
-    for (const auto alg : {webauthn::kEs256, webauthn::kEdDsa, webauthn::kRs256})
-      algorithms.push_back(boost::json::object{{"type", "public-key"}, {"alg", alg}});
+    for (const auto alg : {webauthn::kEs256, webauthn::kEdDsa}) algorithms.push_back(boost::json::object{{"type", "public-key"}, {"alg", alg}});
     out["pubKeyCredParams"] = std::move(algorithms);
     out["authenticatorSelection"] = boost::json::object{{"residentKey", "required"}, {"requireResidentKey", true}, {"userVerification", "required"}};
     out["attestation"] = "none";

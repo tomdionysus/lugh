@@ -2,6 +2,20 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-11-30: 0.7.0, onto Dannan 0.12.3 and Dagda 0.5.0, and no RSA
+
+Tagged for Louhi. Dannan 0.12.2 then 0.12.3, Dagda 0.5.0. RSA is refused (the maintainer, 2026-11-30: RSA-2048 may
+have been broken): passkeys offer ES256 and EdDSA only, an RSA passkey enrolled before signs no one in, and the TLS
+refusal (served certificates, client certificates, servers called) is Dannan 0.12.3's, with no check of Lugh's own.
+Tests replaced, one for one: `WebAuthn.RegistersThenAssertsWithRs256` by `WebAuthn.AnRsaPasskeyIsRefused`, and
+`Cose.AnRs256Key` by `Cose.AnRsaKeyIsRefused` (RS256 is no longer something that works). Added:
+`HttpServer.AnRsaClientCertificateNeverReachesTheRoutes`; the node process tests gained an RSA pair refused at start and
+at SIGHUP. Tests 911 to 912. Gate at 18ccc08: debug 912 of 912 (node-a), ASan 912 of 912 with no sanitizer report
+(node-c); TSan 911 of 912 at 0181642 with no report, its one failure that test's wrong expectation (OpenSSL's client,
+offered only ECDSA and EdDSA, presents no RSA certificate rather than having its handshake ended), then the fixed test
+20 times at 18ccc08, no report; the fuzz campaigns, 13 targets of 300 s each, nothing found (node-b, 0181642; the fix
+touched only a test).
+
 ## 2026-11-29: Coverage measured again, and three paths never run
 
 Lugh's own code on `develop` (453bee7), compiler-made branches filtered out as before: 98.8% of lines (12422 of 12574),

@@ -110,7 +110,8 @@ bool verify(const PublicKey& key, std::span<const std::uint8_t> message, std::sp
     case PublicKey::Kind::eddsa:
       return dannan::identity::verify(dannan::identity::SigningAlgorithm::ed25519, key.der, message, signature);
     case PublicKey::Kind::rs256:
-      return dannan::identity::verify_rs256(bytes_of(key.modulus), bytes_of(key.exponent), message, signature);
+      // Refused before this, in check_assertion.
+      return false;
   }
   return false;
 }
@@ -196,6 +197,9 @@ Outcome<Registered> check_registration(const Expected& expected, std::span<const
 
 Outcome<Asserted> check_assertion(const Expected& expected, const Credential& credential, std::span<const std::uint8_t> client_data_json,
                                   std::span<const std::uint8_t> authenticator_data, std::span<const std::uint8_t> signature) {
+  // An RSA passkey stored before RSA was refused signs no one in, however good its signature.
+  if (credential.key.kind == PublicKey::Kind::rs256)
+    return refused<Asserted>("RSA passkeys are no longer accepted: sign in another way and enrol a new passkey");
   const auto client = parse_client_data(client_data_json);
   if (!client) return refused<Asserted>("the client data is not well formed");
   const auto data = parse_authenticator_data(authenticator_data);

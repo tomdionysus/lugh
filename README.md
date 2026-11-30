@@ -19,8 +19,8 @@ party in a few lines. Why it exists, and how it works: [docs/architecture.md](do
   that are unique whatever their case. A removal is final: the identifier dies with a
   tombstone kept for ever.
 - **Sign-in.** Argon2id passwords with a minimum length and a breached-password list; TOTP
-  as the second factor, with replay refused; passkeys and security keys (WebAuthn: ES256,
-  EdDSA and RS256), a passkey signing in alone with no name typed; recovery codes;
+  as the second factor, with replay refused; passkeys and security keys (WebAuthn: ES256 and
+  EdDSA; RSA is refused), a passkey signing in alone with no name typed; recovery codes;
   enrolment by a one-time link, so no administrator ever sees or sets a password; policy
   per group saying how sure Lugh must be of a person (`pwd`, `mfa`, or `phr`, phishing-
   resistant, which only WebAuthn reaches).
@@ -71,7 +71,9 @@ a certificate and a keyring first.
 ## Set up a node
 
 1. **The certificate.** Put the node's TLS pair in `/etc/lugh/tls/` as `cert.pem` and `key.pem`,
-   readable by the `lugh` group. Lugh speaks TLS 1.3 only; there is no plaintext listener.
+   readable by the `lugh` group. Lugh speaks TLS 1.3 only; there is no plaintext listener. The
+   certificate must be ECDSA (P-256) or Ed25519, from leaf to root: Lugh refuses RSA, at start and on reload, in the
+   chain and in `mtls.tls.ca` (RSA-2048 may have been broken).
 
 2. **The keyring and the master key.** Once per node, make the keyring and seal the master key
    with `systemd-creds`, to the TPM where there is one. The key passes through the pipe and is
@@ -165,7 +167,7 @@ Lugh signs people in for [Louhi](https://github.com/tomdionysus/louhi),
 
 ## Status
 
-Version 0.6.0, on Dannan 0.11.0; the package is 0.2.0's until Dagda's next release. Built and
+Version 0.7.0, on Dannan 0.12.3 and Dagda 0.5.0. Built and
 tested: the directory, sign-in with a second factor and WebAuthn, the
 audit chain, the management API and the dashboard, genesis, OAuth 2 and OpenID Connect, writable
 LDAP, `lugh_client`, and hardening: fuzzing, the sandbox, key rotation drills and a threat model
