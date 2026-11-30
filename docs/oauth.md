@@ -60,7 +60,7 @@ Codes live 60 seconds, are redeemed once, and only on the node that made them.
 |---|---|
 | `none` | `spa` and `native`: public, with PKCE |
 | `private_key_jwt` | Any confidential client; a replayed assertion is refused |
-| `tls_client_auth` | Through `oauth.mtls_port`, by subject DN or thumbprint. A client certificate with an RSA key or under an RSA CA ends the handshake |
+| `tls_client_auth` | Through `oauth.mtls_port`, by subject DN or thumbprint. A client certificate with an RSA key or under an RSA CA is never taken: the listener asks for ECDSA or EdDSA signatures, so a client that can sign only with RSA presents none, and one that sends it anyway ends the handshake |
 | `client_secret_basic` | Only where `oauth.allow_client_secrets` is on |
 
 ## Tokens

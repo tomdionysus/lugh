@@ -305,11 +305,12 @@ TEST(HttpServer, TheMtlsListenerHandsOnTheClientCertificate) {
   EXPECT_NE(other.send(get("/")).body().find("|unverified"), std::string::npos);
 }
 
-// A client certificate with an RSA key ends the handshake on the mTLS listener (the maintainer,
-// 2026-11-30: RSA is refused; Dannan 0.12.3 refuses it, under `optional` too), so no route ever sees
-// one. In TLS 1.3 the client's handshake can finish before the server's alert arrives: either way,
-// no answer comes. A client with no certificate is served as before.
-TEST(HttpServer, AnRsaClientCertificateEndsTheHandshake) {
+// No route ever sees a client certificate with an RSA key (the maintainer, 2026-11-30: RSA is refused).
+// Dannan 0.12.3's mTLS listener asks only for ECDSA and EdDSA signatures, so a client that can sign
+// only with RSA, as OpenSSL's here, presents no certificate and is served as one without; a client
+// that sends it anyway ends the handshake, and no answer comes. A client with no certificate is
+// served as before.
+TEST(HttpServer, AnRsaClientCertificateNeverReachesTheRoutes) {
   const auto rsa = TestCertificate::rsa();
   Running running({certificate_echo()}, {}, true);
   const auto answered = [&](const TestCertificate* certificate) {
@@ -320,7 +321,9 @@ TEST(HttpServer, AnRsaClientCertificateEndsTheHandshake) {
       return std::string("no answer");
     }
   };
-  EXPECT_EQ(answered(&rsa), "no answer");
+  const auto body = answered(&rsa);
+  EXPECT_TRUE(body == "none" || body == "no answer") << body;
+  EXPECT_EQ(body.find(thumbprint_of(rsa.certificate_pem)), std::string::npos);
   EXPECT_EQ(answered(nullptr), "none");
 }
 

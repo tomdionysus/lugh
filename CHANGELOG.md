@@ -18,7 +18,7 @@ keyed limits are now Dannan's, and the dashboard's dependencies have their advis
   - Lugh no longer calls Dannan's `verify_rs256`. Its tokens, client assertions and DPoP proofs were already ES256 and EdDSA only.
 - **Nothing Lugh serves is RSA** (the maintainer, 2026-11-30). Dannan 0.12.3 does this, and Lugh adds no check of its own.
   - **Breaking for operators:** the node will not start with an RSA certificate. The node refuses to start if its certificate chain (`tls.certificate`) or its mTLS client CA bundle (`tls.client_ca`) has an RSA key or signature anywhere, naming the file. A renewed pair with RSA is refused at SIGHUP, and the old pair is kept. Use an ECDSA (P-256) or Ed25519 chain, from leaf to root.
-  - On the mTLS listener, a client certificate with an RSA key, or under an RSA CA, ends the handshake.
+  - On the mTLS listener, no client certificate with an RSA key, or under an RSA CA, is taken. The listener asks for ECDSA or EdDSA signatures, so a client that can sign only with RSA presents no certificate and is served as one without; a client that sends one anyway ends the handshake.
   - Outbound calls refuse a server with RSA anywhere in its verified chain, trust anchor included (Dannan 0.12.3's connector). This covers back-channel logout, so an application served with an RSA certificate no longer receives logout tokens until it moves to ECDSA or Ed25519. The exception for an external system that forces RSA is set per connection (Dannan 0.13.0's `allow_rsa`), and Lugh sets it on none.
 - The dashboard's react-router, `@react-router/node` and `@react-router/dev` move from 7.13.2 to 7.18.7 together, and
   `@lugh/admin-ui`'s own test pin with them: 7.13.2 has three high-severity advisories, fixed after 7.14.1 (found by
