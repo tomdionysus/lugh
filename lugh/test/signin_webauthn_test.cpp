@@ -82,7 +82,11 @@ TEST(SigninWebAuthn, EnrolAPasskeyThenSignInWithItAlone) {
   EXPECT_EQ(text(made_options.at("authenticatorSelection").as_object(), "userVerification"), "required");
   EXPECT_EQ(text(made_options.at("authenticatorSelection").as_object(), "residentKey"), "required");
   EXPECT_EQ(text(made_options, "attestation"), "none");
-  EXPECT_EQ(made_options.at("pubKeyCredParams").as_array().size(), 3u);
+  // ES256 and EdDSA, never RS256 (the maintainer, 2026-11-30).
+  const auto& offered = made_options.at("pubKeyCredParams").as_array();
+  ASSERT_EQ(offered.size(), 2u);
+  EXPECT_EQ(offered[0].as_object().at("alg").to_number<std::int64_t>(), -7);
+  EXPECT_EQ(offered[1].as_object().at("alg").to_number<std::int64_t>(), -8);
 
   auto authenticator = for_lugh();
   const auto created = authenticator.create(raw(text(made_options, "challenge")));

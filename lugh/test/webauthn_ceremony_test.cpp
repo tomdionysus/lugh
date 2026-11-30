@@ -229,17 +229,23 @@ TEST(WebAuthn, Es256SignaturesAreStrictDer) {
   EXPECT_FALSE(es256_raw_signature(long_r)) << "an r longer than 32 bytes";
 }
 
-// RS256, as Windows Hello makes it (Dannan 0.8.3's verify_rs256).
-TEST(WebAuthn, RegistersThenAssertsWithRs256) {
+// RSA passkeys are refused (the maintainer, 2026-11-30: RSA-2048 may be broken). An RS256
+// authenticator, as Windows Hello makes one, cannot enrol, and one enrolled before signs no one
+// in, though its signature is good.
+TEST(WebAuthn, AnRsaPasskeyIsRefused) {
   auto authenticator = Authenticator::rs256();
   const auto made = registered(authenticator);
-  ASSERT_TRUE(made.ok()) << made.message;
-  EXPECT_EQ(made.value.credential.key.kind, PublicKey::Kind::rs256);
-  EXPECT_EQ(made.value.credential.key.modulus.size(), 256u);
-  const auto credential = credential_of(made.value);
-  ASSERT_TRUE(asserted(authenticator, credential).ok());
+  EXPECT_FALSE(made.ok()) << "an RS256 credential enrolled";
+  EXPECT_EQ(made.fault, lugh::Fault::refused);
 
-  auto proof = authenticator.get(kChallenge);
-  proof.signature[10] ^= 0x01;
-  EXPECT_FALSE(check_assertion(expected(), credential, proof.client_data_json, proof.authenticator_data, proof.signature).ok()) << "a bent signature";
+  PublicKey key;
+  key.kind = PublicKey::Kind::rs256;
+  key.modulus = authenticator.rsa_modulus();
+  key.exponent = authenticator.rsa_exponent();
+  ASSERT_EQ(key.modulus.size(), 256u);
+  const Credential stored{std::string(authenticator.credential_id().begin(), authenticator.credential_id().end()), key, 0, false};
+  const auto proof = asserted(authenticator, stored);
+  EXPECT_FALSE(proof.ok()) << "an RSA passkey stored before signed in";
+  EXPECT_EQ(proof.fault, lugh::Fault::refused);
+  EXPECT_NE(proof.message.find("RSA passkeys are no longer accepted"), std::string::npos) << proof.message;
 }

@@ -11,6 +11,14 @@ keyed limits are now Dannan's, and the dashboard's dependencies have their advis
 
 ### Security
 
+- **RSA passkeys are refused** (the maintainer, 2026-11-30: RSA-2048 may have been broken).
+  - Enrolment, on the sign-in pages and through `/api/v1/me/factors`, offers only ES256 and EdDSA. An RSA (RS256) credential is refused whatever its size.
+  - A passkey enrolled with RSA before this release still reads, is listed, and can be removed, but signs no one in, even with a good signature. The refusal says "RSA passkeys are no longer accepted".
+  - Its owner signs in another way (a password with TOTP, a recovery code, or another passkey) and enrols a new passkey. Someone whose only factor was an RSA passkey, with no recovery codes left, needs an administrator to reset their factors.
+  - Lugh no longer calls Dannan's `verify_rs256`, and has no other use of RSA: its tokens, client assertions and DPoP proofs were already ES256 and EdDSA only.
+
+### Security
+
 - The dashboard's react-router, `@react-router/node` and `@react-router/dev` move from 7.13.2 to 7.18.7 together, and
   `@lugh/admin-ui`'s own test pin with them: 7.13.2 has three high-severity advisories, fixed after 7.14.1 (found by
   Ilmarinen, whose admin frontend copied Lugh's pin). `npm audit --omit=dev` now reports none. `@lugh/admin-ui`'s peer range

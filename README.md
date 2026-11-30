@@ -19,8 +19,8 @@ party in a few lines. Why it exists, and how it works: [docs/architecture.md](do
   that are unique whatever their case. A removal is final: the identifier dies with a
   tombstone kept for ever.
 - **Sign-in.** Argon2id passwords with a minimum length and a breached-password list; TOTP
-  as the second factor, with replay refused; passkeys and security keys (WebAuthn: ES256,
-  EdDSA and RS256), a passkey signing in alone with no name typed; recovery codes;
+  as the second factor, with replay refused; passkeys and security keys (WebAuthn: ES256 and
+  EdDSA; RSA is refused), a passkey signing in alone with no name typed; recovery codes;
   enrolment by a one-time link, so no administrator ever sees or sets a password; policy
   per group saying how sure Lugh must be of a person (`pwd`, `mfa`, or `phr`, phishing-
   resistant, which only WebAuthn reaches).
