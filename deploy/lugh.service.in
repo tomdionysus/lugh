@@ -7,7 +7,7 @@
 
 [Unit]
 Description=Lugh
-Documentation=file://@LUGH_DOCDIR@/architecture.md
+Documentation=man:lugh-node(8)
 After=network-online.target
 Wants=network-online.target
 
@@ -36,16 +36,16 @@ Group=lugh
 Restart=on-failure
 RestartSec=5s
 
-# Port 443 (and 636, from P9) without root. Nothing else.
+# Ports 443 and 636 without root. Nothing else.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
 # /var/lib/lugh, made by systemd, 0700, the one place the service may write: the keyring
-# now, the store from P3.
+# and the store.
 StateDirectory=lugh
 StateDirectoryMode=0700
 
-# The master key, never on disk in clear. `lugh init` makes it and systemd-creds seals it
+# The master key, never on disk in clear. `lugh-node init` makes it and systemd-creds seals it
 # here, to the TPM where the host has one; systemd decrypts it at each start into a ramfs
 # only this service can read, as $CREDENTIALS_DIRECTORY/lugh-master-key. Without it the
 # unit does not start.
@@ -60,7 +60,7 @@ LimitCORE=0
 MemoryMax=256M
 TasksMax=64
 
-# Hardening, after blackraven-admin's unit. Not PrivateUsers: a capability inside a user
+# Hardening. Not PrivateUsers: a capability inside a user
 # namespace does not bind the host's port 443.
 NoNewPrivileges=yes
 PrivateTmp=yes

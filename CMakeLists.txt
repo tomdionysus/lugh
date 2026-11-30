@@ -77,7 +77,7 @@ set(LUGH_DANNAN_REF "0.12.3")
 set(LUGH_DAGDA_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dagda" CACHE PATH "Dagda's repository")
 set(LUGH_DAGDA_REF "0.5.0")
 # Lir's MQTT codec, the stack's one, for lugh::client_topics: only lir::mqtt is built
-# (LIR_BUILD_SERVER off). Now: 0.2.0, on Dannan 0.10.2 like Lugh; its codec's API is 0.1.0's.
+# (LIR_BUILD_SERVER off). Now: 0.2.0; its codec's API is 0.1.0's.
 set(LUGH_LIR_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../lir" CACHE STRING "Lir's repository, a path or a URL")
 set(LUGH_LIR_REF "0.2.0")
 # A sanitizer instruments Dannan too: half an instrumented process reports nothing true.

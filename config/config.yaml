@@ -1,7 +1,7 @@
 #
 # Lugh configuration
 #
-# Installed to /usr/local/etc/lugh/config.yaml on a node. Secrets go in secrets.yaml beside
+# Installed as /etc/lugh/config.yaml by the Debian package. Secrets go in secrets.yaml beside
 # it, in the same shape, and win over this file; never here. The environment (LUGH_*) and
 # the command line win over both, which is how the unit sets the port and the installed
 # certificate paths without editing this file. The master key is in none of these: it
@@ -14,7 +14,7 @@
 #
 
 log:
-  # debug, info, warn or error.
+  # all, debug, info, warn or error.
   level: info
   # text for the journal, json for a shipper.
   format: text
@@ -41,8 +41,8 @@ state:
 
 static:
   # The dashboard's built files, read once at start and served for every path Lugh's own do not
-  # take. Left out, there is no dashboard. In development, after `npm ci && npm run build` in
-  # dashboard/; the unit points at the installed copy.
+  # take. Left out, there is no dashboard. In development, after `npm ci && npm run build` at the
+  # top of the repository; the unit points at the installed copy.
   # directory: "dashboard/build/client"
 
 proxy:
@@ -57,7 +57,7 @@ authn:
   # A list of passwords no one may set, one per line, folded to lower case when read; '#'
   # starts a comment. Leave it out to check length and the user's own name and address
   # only. Read once at start; a list that cannot be read stops the start.
-  # breached_passwords: "/usr/local/etc/lugh/breached-passwords.txt"
+  # breached_passwords: "/etc/lugh/breached-passwords.txt"
 
 oauth:
   # Whether an application may authenticate with a client secret (client_secret_basic).
@@ -65,7 +65,8 @@ oauth:
   # secret of theirs, only a public key or a certificate's name.
   allow_client_secrets: false
   # The issuer: every token's iss, and the base of the metadata's URLs. The public https URL
-  # clients reach Lugh at, without a trailing '/'. Left out, no metadata is served.
+  # clients reach Lugh at, without a trailing '/'; its host is the passkeys' domain. Set it on
+  # every real node. Left out, no metadata is served and passkeys are not offered.
   issuer: "https://localhost:8443"
   # A second listener that asks every connection for a client certificate (RFC 8705): for
   # applications that authenticate with one (tls_client_auth) or whose tokens are bound to
