@@ -313,7 +313,7 @@ LDAP service accounts work the same way: a service account has no password of it
 - **Clients:** TLS 1.3 only on HTTPS, with HSTS. Certificates come from files the operator supplies, with ACME as an open question.
 - **LDAP:** LDAPS on 636, or StartTLS on 389 with every operation except StartTLS refused until TLS is up. Plain-text simple bind is never accepted.
 - **Between nodes:** TLS 1.3 with mutual authentication. Macha uses one shared cluster key and cannot revoke a single node, which is not acceptable for an identity server. Lugh gives each node its own key pair signed by a cluster CA that Lugh itself holds, so removing a node revokes its certificate and the others stop talking to it (proposed, open question 1).
-- **Outbound:** calls such as back-channel logout, webhooks and federation are TLS-verified with no option to turn verification off (`lugh/http/outbound.h`).
+- **Outbound:** calls such as back-channel logout, webhooks and federation are TLS-verified with no option to turn verification off (`lugh/http/outbound.h`). A server whose verified chain has an RSA key is refused before anything is sent (the maintainer, 2026-11-30).
 
 ### OAuth profile
 

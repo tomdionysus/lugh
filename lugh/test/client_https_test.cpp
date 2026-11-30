@@ -73,9 +73,9 @@ class HttpsTest : public ::testing::Test {
     server_thread.join();
   }
 
-  lugh::Outcome<HttpsResponse> send(HttpsRequest request, std::optional<HttpsClient::Certificate> certificate = std::nullopt) {
+  lugh::Outcome<HttpsResponse> send(HttpsRequest request, std::optional<HttpsClient::Certificate> certificate = std::nullopt, bool refuse_rsa = false) {
     net::io_context client_io;
-    HttpsClient client(client_io, roots, std::move(certificate));
+    HttpsClient client(client_io, roots, std::move(certificate), refuse_rsa);
     std::optional<lugh::Outcome<HttpsResponse>> out;
     client.send(std::move(request), kDeadline, client_io.get_executor(), [&](lugh::Outcome<HttpsResponse> answer) { out = std::move(answer); });
     client_io.run();
@@ -112,7 +112,43 @@ class HttpsTest : public ::testing::Test {
   std::string _answer_body = R"({"keys":[]})";
 };
 
+// The same server with an RSA certificate.
+class RsaServerTest : public HttpsTest {
+ protected:
+  void SetUp() override {
+    pair = TestCertificate::rsa();
+    start(false);
+  }
+};
+
 }  // namespace
+
+// RSA refused when the caller asks (Lugh's node, the maintainer, 2026-11-30): the server's chain
+// is judged once the handshake is done, and nothing is sent. The library's default is unchanged.
+TEST_F(RsaServerTest, AServerWithAnRsaCertificateIsRefusedWhenAsked) {
+  HttpsRequest request;
+  request.method = "POST";
+  request.url = "https://localhost:" + port + "/logout";
+  request.body = "logout_token=x";
+  const auto refused = send(request, std::nullopt, true);
+  ASSERT_FALSE(refused.ok());
+  EXPECT_EQ(refused.fault, lugh::Fault::refused);
+  EXPECT_NE(refused.message.find("RSA"), std::string::npos) << refused.message;
+  EXPECT_EQ(seen().method, "") << "the request was sent";
+
+  const auto answered = send(request);
+  ASSERT_TRUE(answered.ok()) << answered.message;
+  EXPECT_EQ(seen().method, "POST");
+}
+
+TEST_F(HttpsTest, AServerWithAnEcCertificateIsServedWhenRsaIsRefused) {
+  HttpsRequest request;
+  request.method = "GET";
+  request.url = "https://localhost:" + port + "/";
+  const auto answered = send(request, std::nullopt, true);
+  ASSERT_TRUE(answered.ok()) << answered.message;
+  EXPECT_EQ(answered.value.status, 200u);
+}
 
 TEST(HttpsTarget, TakesAnHttpsUrlApart) {
   const auto plain = https_target("https://client.example.com/logout?x=1");

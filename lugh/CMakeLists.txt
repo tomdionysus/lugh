@@ -18,6 +18,7 @@ add_library(lugh_client STATIC
     client/id_token.cpp
     client/jose.cpp
     client/key_source.cpp
+    client/no_rsa.cpp
     client/oauth_client.cpp
     client/relying_party.cpp
     client/scopes.cpp

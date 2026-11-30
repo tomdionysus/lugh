@@ -13,6 +13,7 @@
 #include <system_error>
 #include <utility>
 
+#include "lugh/client/no_rsa.h"
 #include "lugh/core/encoding.h"
 #include "lugh/http/api_json.h"
 #include "lugh/http/client_certificate.h"
@@ -30,10 +31,15 @@ class HttpSession : public std::enable_shared_from_this<HttpSession> {
   HttpSession(std::shared_ptr<Stream> stream, std::shared_ptr<const HttpPipeline> pipeline)
       : _stream(std::move(stream)), _pipeline(std::move(pipeline)), _peer(_stream->peer().address()) {
     // The certificate the client presented on the mTLS listener, whatever its chain: the routes
-    // judge it (RFC 8705).
+    // judge it (RFC 8705). One whose chain has an RSA key is as none presented: RSA is refused
+    // (the maintainer, 2026-11-30).
     if (_pipeline->client_certificates) {
       if (const auto& presented = _stream->client_certificate()) {
-        _certificate = ClientCertificate{encoding::base64url(presented->thumbprint), presented->subject, presented->verified};
+        if (const auto rsa = client::rsa_in_peer_chain(_stream->native_tls())) {
+          _pipeline->logger.info("A client certificate with an RSA key (" + *rsa + ") is taken as none: RSA is refused");
+        } else {
+          _certificate = ClientCertificate{encoding::base64url(presented->thumbprint), presented->subject, presented->verified};
+        }
       }
     }
   }

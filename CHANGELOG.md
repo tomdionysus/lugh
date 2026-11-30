@@ -15,10 +15,12 @@ keyed limits are now Dannan's, and the dashboard's dependencies have their advis
   - Enrolment, on the sign-in pages and through `/api/v1/me/factors`, offers only ES256 and EdDSA. An RSA (RS256) credential is refused whatever its size.
   - A passkey enrolled with RSA before this release still reads, is listed, and can be removed, but signs no one in, even with a good signature. The refusal says "RSA passkeys are no longer accepted".
   - Its owner signs in another way (a password with TOTP, a recovery code, or another passkey) and enrols a new passkey. Someone whose only factor was an RSA passkey, with no recovery codes left, needs an administrator to reset their factors.
-  - Lugh no longer calls Dannan's `verify_rs256`, and has no other use of RSA: its tokens, client assertions and DPoP proofs were already ES256 and EdDSA only.
-
-### Security
-
+  - Lugh no longer calls Dannan's `verify_rs256`. Its tokens, client assertions and DPoP proofs were already ES256 and EdDSA only.
+- **RSA is refused in TLS, both ways** (the maintainer, 2026-11-30).
+  - **Breaking for operators:** the node will not start with an RSA certificate. The node checks the certificate chain (`tls.certificate`) and the mTLS client CA bundle (`tls.client_ca`) at start, and refuses to start if any certificate in them has an RSA key, naming the file. A renewed pair with RSA is refused at SIGHUP, and the old pair kept. Use an ECDSA (P-256) or Ed25519 certificate.
+  - On the mTLS listener, a client certificate whose chain has an RSA key is taken as none, so `tls_client_auth` and certificate-bound tokens do not see it.
+  - Back-channel logout refuses a server whose verified chain has an RSA key, once the handshake is done and before anything is sent. An application served with an RSA certificate no longer receives logout tokens until it moves to ECDSA or Ed25519.
+  - `lugh_client`'s `HttpsClient` takes a `refuse_rsa` argument, off by default: the node turns it on, and a relying party chooses.
 - The dashboard's react-router, `@react-router/node` and `@react-router/dev` move from 7.13.2 to 7.18.7 together, and
   `@lugh/admin-ui`'s own test pin with them: 7.13.2 has three high-severity advisories, fixed after 7.14.1 (found by
   Ilmarinen, whose admin frontend copied Lugh's pin). `npm audit --omit=dev` now reports none. `@lugh/admin-ui`'s peer range

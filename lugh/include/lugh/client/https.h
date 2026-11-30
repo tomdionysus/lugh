@@ -85,8 +85,11 @@ class HttpsClient final : public Https {
   // The roots servers' certificates are checked against: the PEM bundle `ca_path` if given,
   // otherwise the system's bundle file; and the client's own certificate, if it has one. All are
   // read here, once. Throws std::runtime_error for roots, a chain or a key that cannot be read, or
-  // a key that is not the certificate's, naming the path.
-  explicit HttpsClient(boost::asio::io_context& io_context, const std::string& ca_path = "", std::optional<Certificate> certificate = std::nullopt);
+  // a key that is not the certificate's, naming the path. With `refuse_rsa`, a server whose
+  // certificate chain has an RSA key is refused once its handshake is done, before anything is
+  // sent (Lugh's node, which takes no RSA; the caller's choice, not the library's default).
+  explicit HttpsClient(boost::asio::io_context& io_context, const std::string& ca_path = "", std::optional<Certificate> certificate = std::nullopt,
+                       bool refuse_rsa = false);
   // Closes any connection still open.
   ~HttpsClient() override;
   HttpsClient(const HttpsClient&) = delete;
@@ -99,6 +102,7 @@ class HttpsClient final : public Https {
   std::shared_ptr<const dannan::listen::ClientTrust> _trust;
   std::shared_ptr<dannan::listen::Certificates> _certificate;
   std::unique_ptr<dannan::listen::StreamConnector> _connector;
+  bool _refuse_rsa = false;
 };
 
 }  // namespace lugh::client

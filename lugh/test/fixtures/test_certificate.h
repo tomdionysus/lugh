@@ -28,8 +28,14 @@ struct TestCertificate {
   std::string other_key_pem;
 
   // `names` in OpenSSL's subjectAltName syntax.
-  explicit TestCertificate(const char* names = "DNS:localhost,IP:127.0.0.1") {
-    EVP_PKEY* key = EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256");
+  explicit TestCertificate(const char* names = "DNS:localhost,IP:127.0.0.1") : TestCertificate(names, false) {}
+
+  // The same with a 2048-bit RSA key, for the tests that Lugh refuses RSA.
+  static TestCertificate rsa(const char* names = "DNS:localhost,IP:127.0.0.1") { return TestCertificate(names, true); }
+
+ private:
+  TestCertificate(const char* names, bool rsa_key) {
+    EVP_PKEY* key = rsa_key ? EVP_PKEY_Q_keygen(nullptr, nullptr, "RSA", static_cast<size_t>(2048)) : EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256");
     EVP_PKEY* other = EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256");
 
     X509* certificate = X509_new();
@@ -59,7 +65,6 @@ struct TestCertificate {
     EVP_PKEY_free(other);
   }
 
- private:
   static std::string _pem(const std::function<void(BIO*)>& write) {
     BIO* bio = BIO_new(BIO_s_mem());
     write(bio);

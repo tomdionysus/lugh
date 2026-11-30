@@ -305,6 +305,20 @@ TEST(HttpServer, TheMtlsListenerHandsOnTheClientCertificate) {
   EXPECT_NE(other.send(get("/")).body().find("|unverified"), std::string::npos);
 }
 
+// A client certificate with an RSA key is as none (the maintainer, 2026-11-30: RSA is refused),
+// whether self-signed or chained to the configured client CA; the connection is served all the same.
+TEST(HttpServer, AnRsaClientCertificateIsTakenAsNone) {
+  const auto rsa = TestCertificate::rsa();
+  {
+    Running running({certificate_echo()}, {}, true);
+    Client client(running.server->port(), TLS1_3_VERSION, &rsa);
+    EXPECT_EQ(client.send(get("/")).body(), "none");
+  }
+  Running running({certificate_echo()}, {}, true, rsa.certificate_pem);
+  Client client(running.server->port(), TLS1_3_VERSION, &rsa);
+  EXPECT_EQ(client.send(get("/")).body(), "none");
+}
+
 // Only the server says what certificate a client presented: a client's own claim is dropped.
 TEST(HttpServer, AClientCannotClaimACertificate) {
   for (const bool mtls : {false, true}) {

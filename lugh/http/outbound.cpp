@@ -9,7 +9,8 @@
 
 namespace lugh::http {
 
-HttpsOutbound::HttpsOutbound(net::io_context& io_context, const std::string& ca_path) : _https(io_context, ca_path) {}
+// RSA refused: a server whose chain has an RSA key is not told anything (the maintainer, 2026-11-30).
+HttpsOutbound::HttpsOutbound(net::io_context& io_context, const std::string& ca_path) : _https(io_context, ca_path, std::nullopt, true) {}
 
 void HttpsOutbound::post_form(std::string url, std::string body, Deadline deadline, Executor executor, Done<Outcome<unsigned>> done) {
   client::HttpsRequest request;

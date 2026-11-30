@@ -39,6 +39,7 @@ add_executable(lugh_tests
     client_https_test.cpp
     client_jose_test.cpp
     client_key_source_test.cpp
+    client_no_rsa_test.cpp
     client_oauth_test.cpp
     client_relying_party_test.cpp
     client_scopes_test.cpp

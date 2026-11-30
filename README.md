@@ -71,7 +71,9 @@ a certificate and a keyring first.
 ## Set up a node
 
 1. **The certificate.** Put the node's TLS pair in `/etc/lugh/tls/` as `cert.pem` and `key.pem`,
-   readable by the `lugh` group. Lugh speaks TLS 1.3 only; there is no plaintext listener.
+   readable by the `lugh` group. Lugh speaks TLS 1.3 only; there is no plaintext listener. The
+   certificate must be ECDSA (P-256) or Ed25519: Lugh refuses RSA, at start and on reload, in the
+   chain and in `tls.client_ca` (RSA-2048 may have been broken).
 
 2. **The keyring and the master key.** Once per node, make the keyring and seal the master key
    with `systemd-creds`, to the TPM where there is one. The key passes through the pipe and is
