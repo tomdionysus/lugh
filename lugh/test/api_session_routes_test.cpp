@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/signin_rig.h"
 
 using lugh::http::verb;
@@ -172,4 +173,31 @@ TEST_F(SessionRoutesTest, APasswordChangeIsTheOwnersAndComplete) {
   const auto by_token = rig.send(verb::post, "/api/v1/me/password", R"({"current":"correct horse battery","new":"a much better passphrase"})",
                                  {{"Content-Type", "application/json"}, {"Authorization", "Bearer " + issued.value.access_token}});
   EXPECT_EQ(by_token.status, 403u) << by_token.body;
+}
+
+// Changing your password: a body that is not two strings is refused; a store that cannot read
+// the person or the password is a failure, never a wrong password; a new password the rules
+// refuse leaves the old one.
+TEST_F(SessionRoutesTest, APasswordChangeThatCannotBeMade) {
+  const auto token = [&] {
+    const auto about = boost::json::parse(rig.get("/api/v1/me").body);
+    return std::string(about.at("session").at("csrf_token").as_string());
+  };
+  const auto change = [&](const std::string& body) {
+    return rig.send(verb::post, "/api/v1/me/password", body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", token()}}).status;
+  };
+  EXPECT_EQ(change("[]"), 400u);
+  EXPECT_EQ(change(R"({"current":7,"new":"a much better passphrase"})"), 400u);
+  EXPECT_EQ(change(R"({"current":"correct horse battery","new":7})"), 400u);
+
+  const auto failing = [&](const char* table, const std::string& body) {
+    const auto csrf = token();
+    rig.store->fail_reads(table);
+    return rig.send(verb::post, "/api/v1/me/password", body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", csrf}}).status;
+  };
+  const std::string good = R"({"current":"correct horse battery","new":"a much better passphrase"})";
+  EXPECT_GE(failing(lugh::directory::kUsers, good), 500u);
+  EXPECT_GE(failing(lugh::authn::Passwords::kTable, good), 500u);
+  EXPECT_EQ(change(R"({"current":"correct horse battery","new":"short"})"), 400u) << "the rules refuse it";
+  EXPECT_EQ(change(good), 204u) << "and the old password still works";
 }
