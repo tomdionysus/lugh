@@ -211,3 +211,52 @@ TEST_F(UserRoutesTest, AUsersGroups) {
   EXPECT_EQ(groups[0].at("name"), "staff");
   EXPECT_EQ(rig.get("/api/v1/users/nobody/groups").status, 404u);
 }
+
+// A store that cannot answer is a server's failure (5xx) at each read a user route makes, never
+// a user that is not there.
+TEST_F(UserRoutesTest, WhenTheStoreCannotAnswer) {
+  using lugh::directory::kGroups;
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  const auto id = rig.made_user("alice");
+  const auto staff = rig.post("/api/v1/groups", R"({"name":"staff"})");
+  ASSERT_EQ(staff.status, 201u);
+  ASSERT_EQ(rig.request(verb::put, "/api/v1/groups/" + std::string(staff.body.at("id").as_string()) + "/members/" + id).status, 204u);
+
+  const auto failing = [&](const char* table, verb method, const std::string& target) {
+    rig.store->fail_reads(table);
+    return rig.request(method, target).status;
+  };
+  EXPECT_GE(failing(kUsers, verb::get, "/api/v1/users"), 500u);
+  EXPECT_GE(failing(kUsers, verb::get, "/api/v1/users?name=alice"), 500u);
+  EXPECT_GE(failing(kUsers, verb::get, "/api/v1/users/" + id), 500u);
+  EXPECT_GE(failing(kUsers, verb::get, "/api/v1/users/" + id + "/groups"), 500u);
+  EXPECT_GE(failing(kMemberships, verb::get, "/api/v1/users/" + id + "/groups"), 500u);
+  EXPECT_GE(failing(kGroups, verb::get, "/api/v1/users/" + id + "/groups"), 500u);
+  EXPECT_GE(failing(kUsers, verb::get, "/api/v1/users/" + id + "/factors"), 500u);
+  EXPECT_GE(failing(lugh::authn::Factors::kTable, verb::get, "/api/v1/users/" + id + "/factors"), 500u);
+  EXPECT_GE(failing(kUsers, verb::delete_, "/api/v1/users/" + id + "/factors/totp-0000000000000001"), 500u);
+  EXPECT_EQ(rig.get("/api/v1/users/" + id + "/groups").status, 200u);
+}
+
+// Each user route refuses what is not its request, and names a user that is not there as such.
+TEST_F(UserRoutesTest, MoreThatTheRoutesRefuse) {
+  const auto id = rig.made_user("alice");
+  EXPECT_EQ(rig.post("/api/v1/users", "[]").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/users", R"({"name":"bob","family_name":7})").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/users", R"({"name":"bob","kind":"robot"})").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/users", R"({"name":"bob","kind":"person","email":"bob@example.com"})").status, 201u) << "person by name";
+
+  const auto patch = [&](const std::string& body) { return rig.request(verb::patch, "/api/v1/users/" + id, body, {{field::if_match, "*"}}).status; };
+  EXPECT_EQ(patch("[]"), 400u);
+  EXPECT_EQ(patch(R"({"email":7})"), 400u);
+  EXPECT_EQ(patch(R"({"family_name":7})"), 400u);
+  EXPECT_EQ(patch(R"({"disabled":"yes"})"), 400u);
+
+  EXPECT_EQ(rig.get("/api/v1/users/no-such-user/groups").status, 404u);
+  EXPECT_EQ(rig.get("/api/v1/users/no-such-user/factors").status, 404u);
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/users/no-such-user/factors/totp-0000000000000001").status, 404u);
+  EXPECT_EQ(rig.post("/api/v1/users/" + id + "/factors/reset", "[]").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/users/no-such-user/factors/reset", "{}").status, 404u);
+  EXPECT_EQ(rig.post("/api/v1/users/" + id + "/enrolment", "[]").status, 400u);
+}

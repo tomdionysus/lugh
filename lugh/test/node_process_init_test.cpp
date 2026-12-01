@@ -162,3 +162,27 @@ TEST(NodeProcessInit, WithAPassphrase) {
     EXPECT_NE(text.find("none was given"), std::string::npos) << text;
   }
 }
+
+// A table damaged where records follow (not a torn tail) stops the start, naming it: a node does
+// not serve from part of a table.
+TEST(NodeProcessInit, ADamagedTableStopsTheStart) {
+  Workspace workspace;
+  const auto state = workspace.path("state");
+  const auto credentials = workspace.path("credentials");
+  std::filesystem::create_directories(credentials);
+  const auto made = init(workspace, state);
+  ASSERT_EQ(made.status, 0) << made.err;
+  write_file(credentials / kCredential, made.out);
+
+  // Genesis writes many audit records; one byte early in the log is damage with records after it.
+  const auto log = state / "store" / "audit.log";
+  auto bytes = read_file(log);
+  ASSERT_GT(bytes.size(), 400u);
+  bytes[60] = static_cast<char>(bytes[60] ^ 0xFF);
+  write_file(log, bytes);
+
+  Serving serving(workspace, state, credentials);
+  EXPECT_FALSE(serving.up());
+  const auto text = serving.stop();
+  EXPECT_NE(text.find("audit.log"), std::string::npos) << text;
+}
