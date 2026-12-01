@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/api/user_routes.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/api_rig.h"
 
 using lugh::http::field;
@@ -259,4 +260,25 @@ TEST_F(UserRoutesTest, MoreThatTheRoutesRefuse) {
   EXPECT_EQ(rig.post("/api/v1/users/" + id + "/factors/reset", "[]").status, 400u);
   EXPECT_EQ(rig.post("/api/v1/users/no-such-user/factors/reset", "{}").status, 404u);
   EXPECT_EQ(rig.post("/api/v1/users/" + id + "/enrolment", "[]").status, 400u);
+}
+
+// A user's members that are not strings are refused, each by name; a user's groups stop at the
+// first that cannot be read.
+TEST_F(UserRoutesTest, MembersNotStringsAndReadsThatFail) {
+  for (const auto* member : {"name", "email", "display_name", "given_name", "family_name"}) {
+    const auto body = std::string(R"({"name":"zed",")") + member + R"(":7})";
+    EXPECT_EQ(rig.post("/api/v1/users", std::string(member) == "name" ? R"({"name":7})" : body).status, 400u) << member;
+  }
+  const auto alice = rig.made_user("alice");
+  const auto tag = rig.get("/api/v1/users/" + alice).header(field::etag);
+  for (const auto* member : {"name", "email"}) {
+    EXPECT_EQ(rig.request(verb::patch, "/api/v1/users/" + alice, std::string("{\"") + member + "\":7}", {{field::if_match, tag}}).status, 400u) << member;
+  }
+  for (const auto* name : {"staff", "ops"}) {
+    const auto group = std::string(rig.post("/api/v1/groups", std::string(R"({"name":")") + name + R"("})").body.at("id").as_string());
+    ASSERT_EQ(rig.request(verb::put, "/api/v1/groups/" + group + "/members/" + alice).status, 204u);
+  }
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_GE(rig.get("/api/v1/users/" + alice + "/groups").status, 500u);
+  EXPECT_EQ(rig.get("/api/v1/users/" + alice + "/groups").body.at("groups").as_array().size(), 2u);
 }
