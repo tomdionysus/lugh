@@ -3,34 +3,13 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
-## Unreleased
-
-### Changed
-
-- **Breaking for applications: a refresh token needs `offline_access`** (OpenID Connect Core section 11). The code and
-  device grants give one only when the request asked for `offline_access`, and the application must list it among its
-  scopes; the `refresh_token` grant alone is no longer enough. An application that refreshes adds `offline_access` to its
-  registered scopes and to its authorisation requests.
-- **The package installs a production configuration** (`deploy/config.yaml.in`): port 443, the TLS pair in
-  `/etc/lugh/tls`, the state in `/var/lib/lugh` and the installed dashboard, with `oauth.issuer` a placeholder that stops
-  `lugh-node` and `lugh-node init`, naming the setting, until it is set. The unit passes only `--config`, so an edit to
-  the configuration is what runs, and `init` needs no `--state-directory`. `config/config.yaml` is the development one
-  and is no longer installed. An upgrade from a package that installed the development one offers the new conffile:
-  take it and set the issuer.
-- The OpenID metadata lists only ES256 in `id_token_signing_alg_values_supported`, which is what Lugh signs with. The
-  EdDSA key is still kept and published in the JWKS.
-- The documentation is corrected throughout against the code, and the README is organised around installing and first
-  use.
-
-Repin: Dannan 0.12.3 to 0.12.4, a patch with 0.12.3's ABI. Its one fix is a stream channel delivering out of order when
-a gap's replay and a new message arrive together; Lugh uses no stream channel, so nothing in Lugh changes. The package
-builds against `libdannan-dev (>= 0.12.4)`.
-
-## 0.7.0: onto Dannan 0.12.3 and Dagda 0.5.0 (2026-11-30)
+## 0.7.0: onto Dannan 0.12.4 and Dagda 0.5.0 (2026-12-01)
 
 A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda
 0.5.0. It holds `develop`'s work and not P8's: the settings keep their 0.6.0 names. Lugh's stored passwords and its
-keyed limits are now Dannan's, and the dashboard's dependencies have their advisories fixed.
+keyed limits are now Dannan's, and the dashboard's dependencies have their advisories fixed. Recut on 2026-12-01
+before anyone installed it, with the production configuration, `offline_access` and the corrected documentation;
+the first cut's tag (2026-11-30) is gone.
 
 ### Security
 
@@ -52,6 +31,27 @@ keyed limits are now Dannan's, and the dashboard's dependencies have their advis
   Node 22, and the build nodes and CI run Node 20. The browser provider is its own package in Vitest 4
   (`@vitest/browser-playwright`, `provider: playwright()`). `npm audit` now reports none at all; the package's 24 tests
   and the dashboard's 19 pass in Chromium as before.
+
+### Changed
+
+- **Breaking for applications: a refresh token needs `offline_access`** (OpenID Connect Core section 11). The code and
+  device grants give one only when the request asked for `offline_access`, and the application must list it among its
+  scopes; the `refresh_token` grant alone is no longer enough. An application that refreshes adds `offline_access` to its
+  registered scopes and to its authorisation requests.
+- **The package installs a production configuration** (`deploy/config.yaml.in`): port 443, the TLS pair in
+  `/etc/lugh/tls`, the state in `/var/lib/lugh` and the installed dashboard, with `oauth.issuer` a placeholder that stops
+  `lugh-node` and `lugh-node init`, naming the setting, until it is set. The unit passes only `--config`, so an edit to
+  the configuration is what runs, and `init` needs no `--state-directory`. `config/config.yaml` is the development one
+  and is no longer installed. An upgrade from a package that installed the development one offers the new conffile:
+  take it and set the issuer.
+- The OpenID metadata lists only ES256 in `id_token_signing_alg_values_supported`, which is what Lugh signs with. The
+  EdDSA key is still kept and published in the JWKS.
+- The documentation is corrected throughout against the code, and the README is organised around installing and first
+  use.
+
+Repin: Dannan 0.12.3 to 0.12.4, a patch with 0.12.3's ABI. Its one fix is a stream channel delivering out of order when
+a gap's replay and a new message arrive together; Lugh uses no stream channel, so nothing in Lugh changes. The package
+builds against `libdannan-dev (>= 0.12.4)`.
 
 Repin: Dannan 0.12.2 to 0.12.3, a patch with 0.12.2's ABI (three functions added). It refuses RSA in TLS, which
 the Security section above describes, and Dannan's `verify_rs256` now always answers false; Lugh calls it no longer.

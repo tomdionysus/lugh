@@ -11,9 +11,15 @@ builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads 
 2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
 to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
 
-**0.7.0 is tagged** (2026-11-30, on Dannan 0.12.3 and Dagda 0.5.0; `COMPLETED.md`). Its Debian package is still to
-build, against Dannan 0.12.3's and Dagda 0.5.0's debs, then lintian and the install test; the apt upload is the
-maintainer's. Next on `develop`: merge it into `feature/p8`.
+**0.7.0 is being recut** (the maintainer, 2026-12-01: "recut to be clean and not a mess"; no one installs it yet).
+The first cut (2026-11-30, Dannan 0.12.3) was packaged and uploaded, but could not install (the repository had no
+`libdannan0.12` >= 0.12.3) and shipped the development configuration. The recut is `develop` as it stands: the
+production configuration, `offline_access`, ES256-only metadata, the corrected documents, Dannan 0.12.4. Steps: the
+coverage run's tests and ASan and TSan on `develop`; `main` fast-forwarded and the 0.7.0 tag moved to it; the package
+rebuilt from the tag against Dannan 0.12.4's and Dagda 0.5.0's (plain 0.5.0, being rebuilt by Dagda) debs, lintian,
+the install test; staged in place of the first cut, which the maintainer removes from the repository; the install
+checked from tomcully.com in a fresh `debian:trixie`; the dependants told the tag moved. Then merge `develop` into
+`feature/p8`.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
 
@@ -24,11 +30,9 @@ once a release's gate is green, without asking (the maintainer, 2026-11-22).
 The dependants (Louhi, Kvasir, Mimir, Lir's plugin) were told of each change before it landed and at each tag; none
 needs a change now.
 
-**The Debian package:** none in the apt repository since 0.2.0. Its wait is over (the coordinator, 2026-11-23): Dagda
-0.4.0 is tagged on Dannan 0.11.1, the pair the package build tests against. 0.5.0's was built locally with `nocheck`
-(`COMPLETED.md`, 2026-11-22); the next release's is built with its tests, against Dannan 0.11.1's and Dagda 0.4.0's
-debs (from the apt repository, or built from their tags in a container), then lintian and the install test. Putting
-it in the apt repository waits on the maintainer's word.
+**The Debian package:** 0.7.0's is in the apt repository (above). Each release's is built from its tag in a
+`debian:trixie` container with its tests, against the Dannan and Dagda debs it pins, then lintian and the install
+test; it is staged in the apt tree's `incoming/lugh/<version>/`, and adding and uploading it is the maintainer's.
 
 **Onto Dannan 0.10.x: done in 0.5.0** (`COMPLETED.md`, 2026-11-22). Not taken: `agree::MemoryStore`, `each_held` and
 the agreement teardown fixes, which are P8's; the ack levels.
