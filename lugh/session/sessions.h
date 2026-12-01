@@ -135,7 +135,8 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
   void on_end(std::function<void(const Session& session, const std::string& why)> listener);
 
   // Each live session's user and scopes read again, and when it was last seen saved; the
-  // sessions of users removed or disabled, and those expired, ended.
+  // sessions of users removed or disabled, and those expired, ended. An ended session whose
+  // record the store did not remove is removed again first.
   void refresh(Deadline deadline, Executor executor, Done<Status> done);
 
   static SecureBuffer encode(const Session& session);
@@ -148,6 +149,7 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
   bool _live(const Session& session, std::uint64_t now) const;
   void _remove(std::string key, std::string why, Executor executor, std::function<void()> then);
   void _refresh_one(std::string key, Executor executor, std::function<void()> then);
+  void _remove_again(Executor executor, std::function<void()> then);
   void _note_app(std::string key, std::string client_id, int tries, Executor executor, std::function<void(Outcome<>)> then);
 
   store::StoreCalls _calls;
@@ -161,6 +163,10 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
   std::map<std::string, Session> _held DANNAN_GUARDED_BY(_mutex);
   // When each session was last written, so refresh() saves only what has moved.
   std::map<std::string, std::uint64_t> _saved_seen DANNAN_GUARDED_BY(_mutex);
+  // Ended sessions whose record the store did not remove, which a restart would read back in:
+  // each with the moment it could no longer be live. refresh() removes them again, and forgets
+  // one once removed or past that moment, when its record can sign no one in.
+  std::map<std::string, std::uint64_t> _unremoved DANNAN_GUARDED_BY(_mutex);
   std::function<void(const Session&, const std::string&)> _on_end;
 };
 
