@@ -1,0 +1,88 @@
+#
+# Lugh configuration
+#
+# Installed as @LUGH_CONFDIR@/config.yaml. Secrets go in secrets.yaml beside it, in the same
+# shape, and win over this file; never here. LUGH_* environment variables and the command line
+# win over both. The master key is in none of these: it arrives as the systemd credential
+# lugh-master-key, or is typed at start after `lugh-node init --passphrase`.
+#
+# Before the first start: set oauth.issuer below, put the TLS pair in @LUGH_CONFDIR@/tls, and
+# make the keyring with `lugh-node init` (lugh-node(8)).
+#
+
+log:
+  # all, debug, info, warn or error.
+  level: info
+  # text for the journal, json for a shipper.
+  format: text
+
+server:
+  # Every address, on the HTTPS port.
+  address: "0.0.0.0"
+  port: 443
+  threads: 2
+
+tls:
+  # The certificate chain and its key: ECDSA (P-256) or Ed25519 from leaf to root, since RSA is
+  # refused. TLS 1.3 only; there is no plaintext listener. `systemctl reload lugh` reads them again.
+  certificate: "@LUGH_CONFDIR@/tls/cert.pem"
+  key: "@LUGH_CONFDIR@/tls/key.pem"
+  # The CA a client certificate must chain to for its subject to name an application on the mTLS
+  # listener; without it, only a certificate's thumbprint does.
+  # client_ca: "@LUGH_CONFDIR@/tls/client-ca.pem"
+
+state:
+  # The keyring and the store, the one place the service writes.
+  directory: "/var/lib/lugh"
+
+static:
+  # The dashboard's built files, read once at start.
+  directory: "@LUGH_SHAREDIR@/dashboard"
+
+proxy:
+  # A request from one of these networks is taken at the last address in its X-Forwarded-For
+  # that is not itself in them. Anything else is taken at its socket's address, and any
+  # forwarding header it sends is ignored. Empty: no proxy is trusted.
+  trusted_networks: []
+
+authn:
+  # A list of passwords no one may set, one per line, folded to lower case; '#' starts a
+  # comment. Left out, only length and the user's own name and address are checked.
+  # breached_passwords: "@LUGH_CONFDIR@/breached-passwords.txt"
+
+oauth:
+  # The issuer: the public https URL people and applications reach this node at, with no
+  # trailing '/'. Every token's iss, the base of the metadata's URLs, and the passkeys' domain.
+  # The node does not start until this is set.
+  issuer: "SET THIS: the https URL this node is reached at"
+  # Whether an application may authenticate with a client secret (client_secret_basic). Off:
+  # applications use private_key_jwt or a TLS client certificate.
+  allow_client_secrets: false
+  # A second listener that asks every connection for a client certificate (RFC 8705), for
+  # tls_client_auth and certificate-bound tokens. Left out, there is none.
+  # mtls_port: 8444
+  # The roots an application's certificate must chain to when Lugh posts a back-channel logout
+  # to it; the system's when not set.
+  # outbound_ca: "@LUGH_CONFDIR@/outbound-roots.pem"
+
+ldap:
+  # LDAPS, and a plaintext port that does nothing but StartTLS and the rootDSE. Left out, that
+  # listener is not there. TLS is the HTTPS listener's.
+  # port: 636
+  # starttls_port: 389
+  # The top of the tree; required for either.
+  # base_dn: "dc=example,dc=com"
+  # Operations a connection may have queued before Lugh stops reading it.
+  # most_pending: 8
+  # Seconds a connection may do nothing.
+  # idle: 600
+  # Whether a bind with no name and no password succeeds; it reads the rootDSE and nothing else.
+  # anonymous_bind: false
+  # POSIX numbers for posixAccount and posixGroup, each range first-last. The two ranges and
+  # primary_group go together.
+  # posix:
+  #   uid_range: 10000-59999
+  #   gid_range: 10000-59999
+  #   primary_group: staff
+  #   home: /home/{name}
+  #   shell: /bin/bash

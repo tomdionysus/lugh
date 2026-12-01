@@ -40,7 +40,8 @@ certificate and a keyring before it can start. On another system, build it from 
    serves TLS 1.3 only, with no plaintext listener.
 
 2. **The issuer.** In `/etc/lugh/config.yaml`, set `oauth.issuer` to the https URL people and
-   applications reach the node at, with no trailing `/`:
+   applications reach the node at, with no trailing `/`. Until it is set, `lugh-node` refuses to
+   run and says so:
 
    ```yaml
    oauth:
@@ -52,7 +53,7 @@ certificate and a keyring before it can start. On another system, build it from 
    clear:
 
    ```bash
-   sudo -u lugh lugh-node init --state-directory /var/lib/lugh \
+   sudo -u lugh lugh-node init \
      | sudo systemd-creds encrypt --name=lugh-master-key - /etc/credstore.encrypted/lugh-master-key
    ```
 
@@ -92,7 +93,8 @@ For software that only speaks LDAP (mail servers, NAS boxes, VPNs, PAM), set `ld
 
 Settings come from `/etc/lugh/config.yaml`, then `/etc/lugh/secrets.yaml` (for secrets, readable
 by the service only), then `LUGH_*` environment variables, then the command line, each overriding
-the one before. The installed `config.yaml` describes every setting; `lugh-node --help` lists
+the one before. The installed `config.yaml` holds every setting a node runs with, and describes
+each; `systemctl restart lugh` after editing it; `lugh-node --help` lists
 them with their flags. Unknown keys are warned about, and a bad value stops the start, naming
 the setting and where it came from. The master key is in none of them: it is the systemd
 credential `lugh-master-key`, or, after `lugh-node init --passphrase`, a passphrase typed at every

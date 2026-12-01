@@ -295,7 +295,10 @@ endif()
 
 install(TARGETS lugh-node RUNTIME DESTINATION bin)
 
-install(FILES config/config.yaml DESTINATION "${LUGH_CONFDIR}")
+# The installed configuration is the production one, its paths the layout's; config/config.yaml
+# is the development one and never installed.
+configure_file(deploy/config.yaml.in "${PROJECT_BINARY_DIR}/config.yaml" @ONLY)
+install(FILES "${PROJECT_BINARY_DIR}/config.yaml" DESTINATION "${LUGH_CONFDIR}")
 install(DIRECTORY docs/ DESTINATION "${LUGH_DOCDIR}")
 
 # The unit, its paths the layout's.

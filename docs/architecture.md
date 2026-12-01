@@ -110,7 +110,7 @@ Screens: the person's own account (factors behind the re-authentication window, 
 How it is served:
 
 - `npm ci && npm run build` at the top (the npm workspace of the dashboard and `@lugh/admin-ui`) writes `dashboard/build/client/`, and the install copies it to the layout's share directory (`/usr/share/lugh/dashboard` for the package, `/usr/local/share/lugh/dashboard` for a local install), deleting the old copy first, because Vite fingerprints its assets. The install fails with an explanation if the build is missing.
-- `static.directory` names it; the unit points at the installed copy, owned by root and read-only to the service.
+- `static.directory` names it; the installed configuration points at the installed copy, owned by root and read-only to the service.
 - The files are read once at start into memory (at most 4096 files, 64 MiB), so no request touches the disk and no path a request names is ever opened. Symbolic links and dot-files are left out when it is read. A directory that cannot be read, or has no `index.html`, stops the start.
 - `/api`, `/oauth2`, `/signin`, `/signout`, `/.well-known`, `/health` and `/ready` are reserved, so a wrong path there gets a JSON 404, never `index.html`. A path that is no file and has no extension is a route of the SPA and gets `index.html`; one with an extension is a JSON 404. `assets/` is cached for a year (`immutable`), everything else revalidated by its ETag.
 - Every response carries a strict CSP (`default-src 'self'`, `frame-ancestors 'none'`), and `X-Content-Type-Options: nosniff`. React Router's SPA page carries its context in an inline `<script>`, so a page's CSP allows each inline script it holds by its SHA-256, computed when the page is read; there is no `unsafe-inline`.

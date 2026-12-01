@@ -33,7 +33,7 @@ to standard output, which must not be a terminal. Pipe it to
 and the unit loads it as the credential lugh-master-key. With \-\-passphrase nothing is written
 to standard output. Init is also the genesis: it makes the store, and the user root in the group
 administrators, and shows root's password once on standard error. Init never replaces a keyring.
-On an installed host, run it as the lugh user with \-\-state\-directory /var/lib/lugh.
+On an installed host, run it as the lugh user, after setting oauth.issuer in the configuration.
 .SH OPTIONS
 .TP
 .BR \-c ", " \-\-config " \fIpath\fR"
@@ -65,7 +65,7 @@ log.format: text or json; text by default (LUGH_LOG_FORMAT).
 server.address: the IP address to listen on; 0.0.0.0 by default (LUGH_SERVER_ADDRESS).
 .TP
 .BR \-\-server\-port " \fIport\fR"
-server.port: 8443 by default; the unit sets 443 (LUGH_SERVER_PORT).
+server.port: 8443 by default; the installed configuration sets 443 (LUGH_SERVER_PORT).
 .TP
 .BR \-\-tls\-certificate " \fIpath\fR", " \-\-tls\-key " \fIpath\fR"
 tls.certificate and tls.key: the certificate chain, ECDSA or Ed25519 throughout, and its key

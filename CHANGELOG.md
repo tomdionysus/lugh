@@ -11,6 +11,12 @@ code. Newest first. The tags are on `main`.
   device grants give one only when the request asked for `offline_access`, and the application must list it among its
   scopes; the `refresh_token` grant alone is no longer enough. An application that refreshes adds `offline_access` to its
   registered scopes and to its authorisation requests.
+- **The package installs a production configuration** (`deploy/config.yaml.in`): port 443, the TLS pair in
+  `/etc/lugh/tls`, the state in `/var/lib/lugh` and the installed dashboard, with `oauth.issuer` a placeholder that stops
+  `lugh-node` and `lugh-node init`, naming the setting, until it is set. The unit passes only `--config`, so an edit to
+  the configuration is what runs, and `init` needs no `--state-directory`. `config/config.yaml` is the development one
+  and is no longer installed. An upgrade from a package that installed the development one offers the new conffile:
+  take it and set the issuer.
 - The OpenID metadata lists only ES256 in `id_token_signing_alg_values_supported`, which is what Lugh signs with. The
   EdDSA key is still kept and published in the JWKS.
 - The documentation is corrected throughout against the code, and the README is organised around installing and first

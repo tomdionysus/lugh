@@ -63,8 +63,9 @@ or the script refuses it. Only builds of a tag are released.
 - The service is installed disabled and not started: it needs a TLS pair, `oauth.issuer` and a
   keyring first ([README](../README.md), "First use"). An upgrade restarts it if it is enabled or
   running.
-- The unit sets the port (443), the TLS pair in `/etc/lugh/tls`, the state directory and the
-  dashboard. The installed `config.yaml` is the development one in every other respect: its
-  `oauth.issuer` must be changed, and `lugh-node init` needs `--state-directory /var/lib/lugh`.
+- The installed `config.yaml` (from `deploy/config.yaml.in`) is complete for a production node:
+  port 443, the TLS pair in `/etc/lugh/tls`, the state in `/var/lib/lugh`, the installed
+  dashboard. Its `oauth.issuer` is a placeholder, so `lugh-node` and `lugh-node init` refuse to
+  run, naming the setting, until the operator sets it. The unit passes only `--config`.
 - `apt remove` keeps `/etc/lugh`; `apt purge` deletes it. Neither touches `/var/lib/lugh` or the
   sealed master key in `/etc/credstore.encrypted`: they are the directory itself.
