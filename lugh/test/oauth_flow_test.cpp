@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
+
 #include "dannan/identity/crypto.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
@@ -96,8 +98,8 @@ class OAuthFlowTest : public ::testing::Test {
            "&state=st8&nonce=n0nce&code_challenge=" + kChallenge + "&code_challenge_method=S256" + extra;
   }
 
-  // Through the sign-in the authorisation request sends the browser to; the final redirect.
-  std::string sign_in_through(const std::string& signin_location) {
+  // Through the sign-in the authorisation request sends the browser to; what resuming it answers.
+  SigninRig::Page resume_after_sign_in(const std::string& signin_location) {
     EXPECT_EQ(signin_location.rfind("/signin?continue=", 0), 0u) << signin_location;
     const auto form = rig.get(signin_location);
     const auto resume = form.between("name=\"continue\" value=\"", "\"");
@@ -107,7 +109,27 @@ class OAuthFlowTest : public ::testing::Test {
     const auto factor = rig.get("/signin/factor");
     const auto done = rig.post("/signin/factor", {{"csrf", factor.csrf()}, {"code", rig.code_for(rig.secret)}});
     EXPECT_EQ(done.location().rfind("/oauth2/authorize/resume?id=", 0), 0u) << done.location();
-    return rig.get(done.location()).location();
+    return rig.get(done.location());
+  }
+
+  // The same; the final redirect.
+  std::string sign_in_through(const std::string& signin_location) { return resume_after_sign_in(signin_location).location(); }
+
+  // Signed in as alice, with her password and TOTP, outside any authorisation request.
+  void sign_in_alice() {
+    ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+    ASSERT_EQ(rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}}).location(), "/signin/done");
+  }
+
+  // An administrator's change to an application.
+  void change_app(const std::string& client_id, const std::function<void(lugh::apps::App&)>& change) {
+    auto app = wait_for<lugh::Outcome<std::optional<lugh::apps::App>>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->app(client_id, kTestDeadline, executor, done); });
+    ASSERT_TRUE(app.ok() && app.value) << client_id;
+    change(*app.value);
+    const auto replaced = wait_for<lugh::Outcome<lugh::apps::App>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->replace(rig.admin, *app.value, std::nullopt, kTestDeadline, executor, done); });
+    ASSERT_TRUE(replaced.ok()) << replaced.message;
   }
 
   SigninRig::Page redeem(const std::string& client_id, const std::string& secret, const std::string& code, const std::string& verifier = kVerifier) {
@@ -228,6 +250,103 @@ TEST_F(OAuthFlowTest, PhrIsNotMetByAnMfaSession) {
   EXPECT_EQ(query_value(phr.location(), "acr"), "urn:lugh:acr:phr") << "the level wanted goes with it";
   const auto silent = rig.get(authorize_target(app.client_id, "&acr_values=urn%3Alugh%3Aacr%3Aphr&prompt=none"));
   EXPECT_EQ(query_value(silent.location(), "error"), "login_required");
+}
+
+// An application's own least level (its acr) is asked for, as a request's acr_values is.
+TEST_F(OAuthFlowTest, TheApplicationsLeastLevelIsMet) {
+  const auto [app, secret] = register_web();
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.acr = "urn:lugh:acr:phr"; });
+  sign_in_alice();
+  const auto asked = rig.get(authorize_target(app.client_id));
+  EXPECT_EQ(asked.location().rfind("/signin?continue=", 0), 0u) << asked.location();
+  EXPECT_EQ(query_value(asked.location(), "acr"), "urn:lugh:acr:phr");
+}
+
+// max_age (OIDC Core 3.1.2.1), from the request or the application: a sign-in older than it is
+// done again; a younger one is enough.
+TEST_F(OAuthFlowTest, MaxAgeSendsAnOldSignInBack) {
+  const auto [app, secret] = register_web();
+  sign_in_alice();
+  EXPECT_FALSE(query_value(rig.get(authorize_target(app.client_id, "&max_age=600")).location(), "code").empty()) << "a fresh sign-in is young enough";
+  rig.advance(std::chrono::minutes(11));
+  EXPECT_EQ(rig.get(authorize_target(app.client_id, "&max_age=600")).location().rfind("/signin?continue=", 0), 0u);
+  EXPECT_FALSE(query_value(rig.get(authorize_target(app.client_id)).location(), "code").empty()) << "without max_age the session is enough";
+
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.max_age = 600; });
+  EXPECT_EQ(rig.get(authorize_target(app.client_id)).location().rfind("/signin?continue=", 0), 0u) << "the application's own max_age";
+  const auto silent = rig.get(authorize_target(app.client_id, "&prompt=none"));
+  EXPECT_EQ(query_value(silent.location(), "error"), "login_required");
+}
+
+// prompt=login (OIDC Core 3.1.2.1): signed in or not, the person signs in again, and a sign-in
+// made after the request was asked meets it.
+TEST_F(OAuthFlowTest, PromptLoginSignsInAgain) {
+  const auto [app, secret] = register_web();
+  sign_in_alice();
+  const auto asked = rig.get(authorize_target(app.client_id, "&prompt=login"));
+  ASSERT_EQ(asked.location().rfind("/signin?continue=", 0), 0u) << asked.location();
+  // Into the next TOTP step, since a code is good once.
+  rig.advance(std::chrono::seconds(31));
+  const auto back = sign_in_through(asked.location());
+  EXPECT_FALSE(query_value(back, "code").empty()) << back;
+}
+
+// prompt=none where consent is still to be given: consent_required, never a page.
+TEST_F(OAuthFlowTest, PromptNoneWithoutConsent) {
+  const auto [app, secret] = register_web(false);
+  sign_in_alice();
+  const auto silent = rig.get(authorize_target(app.client_id, "&prompt=none"));
+  EXPECT_EQ(query_value(silent.location(), "error"), "consent_required");
+  EXPECT_EQ(query_value(silent.location(), "state"), "st8");
+}
+
+// Disabled or removed while its user was signing in: the request it was waiting with signs no one
+// in.
+TEST_F(OAuthFlowTest, AnApplicationGoneWhileSigningInSignsNoOneIn) {
+  const auto [app, secret] = register_web();
+  const auto first = rig.get(authorize_target(app.client_id));
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.state = lugh::apps::State::disabled; });
+  const auto disabled = resume_after_sign_in(first.location());
+  EXPECT_EQ(disabled.status, 400u);
+  EXPECT_TRUE(disabled.says("not allowed to sign anyone in")) << disabled.body;
+  EXPECT_TRUE(disabled.location().empty());
+
+  const auto [other, other_secret] = register_web();
+  const auto pending = rig.get(authorize_target(other.client_id, "&prompt=login"));
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.apps->remove(rig.admin, other.client_id, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  rig.advance(std::chrono::seconds(31));
+  const auto removed = resume_after_sign_in(pending.location());
+  EXPECT_EQ(removed.status, 400u);
+  EXPECT_TRUE(removed.location().empty());
+}
+
+// What cannot even say which application it is for, or names a pushed request it may not use.
+TEST_F(OAuthFlowTest, RequestsThatNameNoUsableApplication) {
+  const auto [app, secret] = register_web();
+  const auto [other, other_secret] = register_web();
+  EXPECT_EQ(rig.get("/oauth2/authorize?response_type=code").status, 400u);
+  EXPECT_EQ(rig.get("/oauth2/authorize?client_id=" + app.client_id + "&request_uri=https%3A%2F%2Fevil.example.com%2Fr").status, 400u);
+  const auto pushed = rig.request(verb::post, "/oauth2/par",
+                                  {{"response_type", "code"},
+                                   {"redirect_uri", kRedirect},
+                                   {"scope", "openid"},
+                                   {"state", "p1"},
+                                   {"nonce", "n1"},
+                                   {"code_challenge", kChallenge},
+                                   {"code_challenge_method", "S256"}},
+                                  {{"Authorization", basic(app.client_id, secret)}});
+  ASSERT_EQ(pushed.status, 201u) << pushed.body;
+  const auto uri = std::string(boost::json::parse(pushed.body).at("request_uri").as_string());
+  const auto stolen = rig.get("/oauth2/authorize?client_id=" + other.client_id + "&request_uri=" + dannan::encoding::percent_encode(uri));
+  EXPECT_EQ(stolen.status, 400u);
+  EXPECT_TRUE(stolen.location().empty());
+  // The token endpoint's body is a form, one value per name.
+  const auto twice = rig.send(verb::post, "/oauth2/token", "grant_type=client_credentials&grant_type=client_credentials",
+                              {{"Content-Type", "application/x-www-form-urlencoded"}, {"Authorization", basic(app.client_id, secret)}});
+  EXPECT_EQ(twice.status, 400u);
+  EXPECT_EQ(boost::json::parse(twice.body).at("error"), "invalid_request");
 }
 
 TEST_F(OAuthFlowTest, OnlyTheAppsGroupsMayUseIt) {
