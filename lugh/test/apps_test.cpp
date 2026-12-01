@@ -9,6 +9,9 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
+
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
 using lugh::Fault;
@@ -257,4 +260,159 @@ TEST_F(AppsTest, GrantsCheckTheRegisteredPrefixes) {
   EXPECT_EQ(grant().fault, Fault::invalid);
   ASSERT_TRUE(create(api_draft("toms")).ok());
   EXPECT_TRUE(grant().ok());
+}
+
+namespace {
+
+lugh::store::StoreError store_failed() { return lugh::store::StoreError::failed; }
+
+}  // namespace
+
+// A store that cannot answer fails each call, and is never taken for an application that is
+// not there; a record that does not decode is a failure, not left out.
+TEST_F(AppsTest, WhenTheStoreCannotAnswer) {
+  const auto made = create(service_draft());
+  ASSERT_TRUE(made.ok());
+  const auto id = made.value.app.client_id;
+  const auto staff = group("staff");
+
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(create(service_draft()).fault, Fault::failed);
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(wait_for<Outcome<std::optional<App>>>([&](lugh::Executor e, auto d) { rig.apps->app(id, kTestDeadline, e, d); }).fault, Fault::failed);
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(wait_for<Outcome<std::vector<App>>>([&](lugh::Executor e, auto d) { rig.apps->apps(kTestDeadline, e, d); }).fault, Fault::failed);
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(wait_for<Outcome<std::vector<std::string>>>([&](lugh::Executor e, auto d) { rig.apps->prefixes(kTestDeadline, e, d); }).fault, Fault::failed);
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(replace(made.value.app, std::nullopt).fault, Fault::failed);
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->roles_set(rig.admin, id, staff.id, {"r"}, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  rig.store->fail_writes(kTable, store_failed());
+  EXPECT_EQ(create(service_draft()).fault, Fault::failed);
+  rig.store->fail_writes(kTable, lugh::store::StoreError::duplicate);
+  EXPECT_EQ(create(api_draft("raced")).fault, Fault::duplicate) << "another node took the prefix between the check and the write";
+  rig.store->fail_writes(kTable, store_failed());
+  EXPECT_EQ(remove(id).fault, Fault::failed);
+  ASSERT_TRUE(read(id));
+
+  ASSERT_TRUE(rig.store->put_now(kTable, "app_garbled", std::vector<unsigned char>{9, 9}).ok());
+  EXPECT_EQ(wait_for<Outcome<std::optional<App>>>([&](lugh::Executor e, auto d) { rig.apps->app("app_garbled", kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Outcome<std::vector<App>>>([&](lugh::Executor e, auto d) { rig.apps->apps(kTestDeadline, e, d); }).fault, Fault::failed);
+}
+
+// A new application is bare: no client_id, secret, access or roles of its own, and enabled.
+TEST_F(AppsTest, ANewApplicationBringsNothingOfItsOwn) {
+  for (const auto& change :
+       std::vector<std::function<void(App&)>>{[](App& a) { a.client_id = "app_mine"; }, [](App& a) { a.access = {"g1"}; },
+                                              [](App& a) { a.roles = {RoleMapping{"g1", {"r"}}}; }, [](App& a) { a.state = State::disabled; }}) {
+    auto draft = service_draft();
+    change(draft);
+    EXPECT_EQ(create(draft).fault, Fault::invalid);
+  }
+  auto with_secret = service_draft();
+  with_secret.secrets = {ClientSecret{}};
+  EXPECT_EQ(create(with_secret).fault, Fault::invalid);
+  auto unnamed = service_draft();
+  unnamed.name.clear();
+  EXPECT_EQ(create(unnamed).fault, Fault::invalid);
+  auto elsewhere = service_draft();
+  elsewhere.audiences = {"lugh", "nobodys"};
+  EXPECT_EQ(create(elsewhere).fault, Fault::invalid) << "no api has that audience";
+}
+
+// A replace: of what is there, at the version read; a removal is its own call; a secret is
+// made by rotating, not by changing the method; what it would leave as it is changes nothing.
+TEST_F(AppsTest, WhatAReplaceRefuses) {
+  auto api = create(api_draft("toms"));
+  ASSERT_TRUE(api.ok());
+  auto web = service_draft();
+  web.auth = ClientAuth::tls_client_auth;
+  web.tls_thumbprint = std::string(43, 'A');
+  const auto made = create(web);
+  ASSERT_TRUE(made.ok()) << made.message;
+  auto app = made.value.app;
+
+  EXPECT_EQ(replace(app, app.version + 1).fault, Fault::conflict);
+  auto removing = app;
+  removing.state = State::removed;
+  EXPECT_EQ(replace(removing, std::nullopt).fault, Fault::invalid);
+  auto to_secret = app;
+  to_secret.auth = ClientAuth::client_secret_basic;
+  to_secret.tls_thumbprint.clear();
+  EXPECT_EQ(replace(to_secret, std::nullopt).fault, Fault::invalid);
+  auto invalid = app;
+  invalid.access_seconds = 1;
+  EXPECT_EQ(replace(invalid, std::nullopt).fault, Fault::invalid);
+  auto unknown_audience = app;
+  unknown_audience.audiences = {"lugh", "nobodys"};
+  EXPECT_EQ(replace(unknown_audience, std::nullopt).fault, Fault::invalid);
+
+  const auto same = replace(app, std::nullopt);
+  ASSERT_TRUE(same.ok());
+  EXPECT_EQ(same.value.version, app.version) << "nothing written";
+
+  auto disabled = app;
+  disabled.state = State::disabled;
+  ASSERT_TRUE(replace(disabled, std::nullopt).ok());
+  auto enabled = disabled;
+  enabled.state = State::enabled;
+  ASSERT_TRUE(replace(enabled, std::nullopt).ok());
+  const auto actions = rig.actions();
+  EXPECT_NE(std::find(actions.begin(), actions.end(), "app.update"), actions.end());
+
+  // A removed application is not there to change, and its prefix stays taken.
+  ASSERT_TRUE(remove(api.value.app.client_id).ok());
+  EXPECT_FALSE(read(api.value.app.client_id));
+  EXPECT_EQ(replace(api.value.app, std::nullopt).fault, Fault::not_found);
+  EXPECT_EQ(create(api_draft("toms")).fault, Fault::duplicate);
+  auto referring = service_draft();
+  referring.audiences = {"lugh", "toms"};
+  EXPECT_EQ(create(referring).fault, Fault::invalid) << "a removed api is no audience";
+}
+
+// Access and roles change only what they name, and a change that changes nothing writes nothing.
+TEST_F(AppsTest, AccessAndRolesAtTheirEdges) {
+  const auto made = create(service_draft());
+  ASSERT_TRUE(made.ok());
+  const auto id = made.value.app.client_id;
+  const auto staff = group("staff");
+  const auto access = [&](const std::string& group_id, bool allowed) {
+    return wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, group_id, allowed, kTestDeadline, e, d); });
+  };
+  const auto roles = [&](const std::string& group_id, std::vector<std::string> names) {
+    return wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->roles_set(rig.admin, id, group_id, names, kTestDeadline, e, d); });
+  };
+
+  EXPECT_EQ(access("no-such-group", true).fault, Fault::not_found);
+  EXPECT_TRUE(access("no-such-group", false).ok()) << "taking away what is not there";
+  const auto first = access(staff.id, true);
+  ASSERT_TRUE(first.ok());
+  EXPECT_EQ(access(staff.id, true).value.version, first.value.version) << "allowed already";
+  EXPECT_TRUE(access(staff.id, false).value.access.empty());
+
+  EXPECT_EQ(roles("no-such-group", {"r"}).fault, Fault::not_found);
+  EXPECT_TRUE(roles(staff.id, {}).ok()) << "no roles where there were none";
+  const auto set = roles(staff.id, {"b", "a", "a"});
+  ASSERT_TRUE(set.ok());
+  EXPECT_EQ(set.value.roles, (std::vector<RoleMapping>{RoleMapping{staff.id, {"a", "b"}}}));
+  EXPECT_EQ(roles(staff.id, {"a", "b"}).value.version, set.value.version) << "the same roles";
+  EXPECT_EQ(roles(staff.id, {"not a role"}).fault, Fault::invalid);
+  const auto other = group("other");
+  ASSERT_TRUE(roles(other.id, {"c"}).ok());
+  EXPECT_EQ(roles(staff.id, {}).value.roles, (std::vector<RoleMapping>{RoleMapping{other.id, {"c"}}}));
+
+  // A secret only for the application that uses one.
+  const auto api = create(api_draft("toms"));
+  ASSERT_TRUE(api.ok());
+  EXPECT_EQ(
+      wait_for<Outcome<Apps::Made>>([&](lugh::Executor e, auto d) { rig.apps->secret_rotate(rig.admin, api.value.app.client_id, kTestDeadline, e, d); }).fault,
+      Fault::refused);
 }
