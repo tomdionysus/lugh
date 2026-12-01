@@ -29,7 +29,10 @@ Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches a
 batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85% of branches (1369 missed); after the
 second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
 branches (1186 missed); after the third (962: client authentication and the OAuth endpoints' refusals), 94.55% of
-regions and 87.61% of branches (1119 missed). `feature/p8` has the second batch merged, 959 of 959. Next: tests for
+regions and 87.61% of branches (1119 missed); after the fourth (967: the sign-in pages), 87.90% (1093 missed).
+`feature/p8` has the second batch merged, 959 of 959. Open with the maintainer: a sign-out, or any ended session, whose
+removal from the store fails is gone from memory but comes back at the next restart until its lifetime ends
+(`Sessions::_remove` ignores the write). Next: tests for
 what is missed, from the design, file by file, fault injection for the error paths.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
