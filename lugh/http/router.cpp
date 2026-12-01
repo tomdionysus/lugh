@@ -216,11 +216,12 @@ std::unordered_map<std::string, std::string> Router::_parse_query(const std::str
     // A form query: '+' is a space (dannan::encoding::Decoding::form). A malformed escape
     // throws, and _decode() answers 400.
     using dannan::encoding::Decoding;
+    using dannan::encoding::MalformedEscape;
     if (equals == std::string::npos) {
-      if (!part.empty()) parsed[dannan::encoding::percent_decode(part, Decoding::form)] = std::string();
+      if (!part.empty()) parsed[dannan::encoding::percent_decode(part, Decoding::form, MalformedEscape::refuse)] = std::string();
     } else {
-      parsed[dannan::encoding::percent_decode(part.substr(0, equals), Decoding::form)] =
-          dannan::encoding::percent_decode(part.substr(equals + 1), Decoding::form);
+      parsed[dannan::encoding::percent_decode(part.substr(0, equals), Decoding::form, MalformedEscape::refuse)] =
+          dannan::encoding::percent_decode(part.substr(equals + 1), Decoding::form, MalformedEscape::refuse);
     }
 
     start = amp + 1;
@@ -232,7 +233,9 @@ std::unordered_map<std::string, std::string> Router::_parse_query(const std::str
 bool Router::_decode(RouteContext& context, const std::string& query) {
   try {
     // A path is RFC 3986's: '+' is a literal '+', and only %XX is decoded.
-    for (auto& [name, value] : context.parameters) value = dannan::encoding::percent_decode(value, dannan::encoding::Decoding::strict);
+    for (auto& [name, value] : context.parameters) {
+      value = dannan::encoding::percent_decode(value, dannan::encoding::Decoding::strict, dannan::encoding::MalformedEscape::refuse);
+    }
     context.query = _parse_query(query);
   } catch (const std::invalid_argument&) {
     write_error(context.response, status::bad_request, "invalid", "the request target has a malformed percent-escape");

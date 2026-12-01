@@ -125,7 +125,7 @@ std::optional<TopicScope> decode_topic(std::string_view scope) {
     } else {
       if (raw.find_first_of("{}") != std::string_view::npos) return std::nullopt;
       try {
-        level.text = dannan::encoding::percent_decode(raw, dannan::encoding::Decoding::strict);
+        level.text = dannan::encoding::percent_decode(raw, dannan::encoding::Decoding::strict, dannan::encoding::MalformedEscape::refuse);
       } catch (const std::invalid_argument&) {
         return std::nullopt;
       }
