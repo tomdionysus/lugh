@@ -552,9 +552,11 @@ TEST_F(OAuthRefreshTest, ARefreshTokenNeedsOfflineAccess) {
   EXPECT_TRUE(body.contains("access_token"));
   EXPECT_FALSE(body.contains("refresh_token"));
 
-  // Asked for, but the application lacks the grant: none either.
+  // Asked for, but the application lacks the grant: none either. Alice is still signed in, so
+  // the authorization answers straight back to the application.
   auto [plain, plain_secret] = register_web(true, lugh::apps::kAuthorizationCode);
-  const auto plain_back = sign_in_through(rig.get(authorize_target(plain.client_id, "", kOfflineScope)).location());
+  const auto plain_back = rig.get(authorize_target(plain.client_id, "", kOfflineScope)).location();
+  ASSERT_EQ(plain_back.rfind(kRedirect, 0), 0u) << plain_back;
   const auto plain_tokens = redeem(plain.client_id, plain_secret, query_value(plain_back, "code"));
   ASSERT_EQ(plain_tokens.status, 200u) << plain_tokens.body;
   EXPECT_FALSE(boost::json::parse(plain_tokens.body).as_object().contains("refresh_token"));
