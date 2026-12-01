@@ -44,7 +44,11 @@ passwords, refresh token families, the OAuth client), 95.73% of regions and 89.9
 seventh (1013: the token issuer, LDAP messages and searches, WebAuthn, signing keys, the user routes, a damaged table
 at start), 96.16% of regions and 90.91% of branches (823 missed); after the eighth (1028: the token endpoint's grant
 failures, the device and consent answers, the authorization request's parameters, DPoP, the group and application
-routes), 96.53% of regions and 91.78% of branches (744 missed).
+routes), 96.53% of regions and 91.78% of branches (744 missed); after the ninth (1037: enrolment links, POSIX
+allocation, TOTP, the store log, the keyring manager), 96.72% of regions and 92.20% of branches (706 missed). Much of
+what is left a test cannot reach without faults inside the operating system or the crypto library: a syscall's EINTR
+or fsync failing (`system/`), a socket write failing mid-operation (`ldap/connection.cpp`), a seal or a random source
+failing (`store/`, `apps/`), and the composition root's start-up paths.
 `feature/p8` has the second batch merged, 959 of 959. An ended session whose removal from the store failed came back at
 the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01). Next:
 tests for
