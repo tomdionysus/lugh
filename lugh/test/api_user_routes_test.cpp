@@ -292,3 +292,11 @@ TEST_F(UserRoutesTest, NamesThatAreNotPrintable) {
         << member;
   }
 }
+
+// A factor id is a kind Lugh has and an instance: anything else names no factor.
+TEST_F(UserRoutesTest, FactorIdsNotOfLughsShape) {
+  const auto alice = rig.made_user("alice");
+  for (const auto* id : {"totp-", "sms-1", "nodash"}) {
+    EXPECT_EQ(rig.request(verb::delete_, "/api/v1/users/" + alice + "/factors/" + id).status, 404u) << id;
+  }
+}
