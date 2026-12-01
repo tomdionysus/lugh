@@ -23,7 +23,16 @@ decided each time (the maintainer, 2026-12-01); Ilmarinen pins 0.7.0 to its comm
 production configuration, unit and documents in P8's setting names. Dannan's develop decodes leniently by default
 (0.13.0); Lugh asks for canonical decoding and refused malformed escapes everywhere it decodes. 916 of 916 in debug.
 When the pin moves to 0.13.0, `node_config_test`'s Loader calls `supervise::add_program_settings(reader, prefix)`
-instead of declaring `log.level`, `log.format` and `node.io_threads` itself (Dannan's `feature/config-native`).
+instead of declaring `log.level`, `log.format` and `node.io_threads` itself (on Dannan's develop as ffa2c95). The pin
+does not move for that alone: a new Dannan or Dagda only at a minor release or for a fix Lugh needs (the maintainer,
+2026-12-01, `CLAUDE-STYLE-2026.md`, "Pins").
+
+**Gates and long jobs** (the maintainer, 2026-12-01, `CLAUDE-STYLE-2026.md`, "Gates" and "Long jobs"): the full local
+matrix (ASan, UBSan, TSan, fuzz, coverage, tidy, package) only for a minor release, once; a finding is checked by the one
+configuration that found it. A patch release or a branch: a release build and the suite on the cluster, sanitizers on
+hosted CI, read when it ends. Lugh keeps ASan and TSan once per phase, not after every fix. A long job runs as one
+background command that ends when the job does (an attached ssh), never a polling loop; the claim is released as the
+step ends. The coverage work measures once per batch of several files, and checks new tests in debug between.
 
 **Coverage, near 100% of lines, functions and branches** (the maintainer, 2026-12-01: "Branches too, near 100%").
 Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches are the source's conditions: on 0.7.0,
