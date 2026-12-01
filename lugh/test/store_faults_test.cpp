@@ -17,7 +17,10 @@
 #include "lugh/authn/factors.h"
 #include "lugh/authn/passwords.h"
 #include "lugh/directory/posix_numbers.h"
+#include "lugh/directory/records.h"
+#include "lugh/oauth/consents.h"
 #include "lugh/oauth/refresh_tokens.h"
+#include "lugh/session/sessions.h"
 #include "lugh/test/fixtures/signin_rig.h"
 
 using lugh::Fault;
@@ -106,12 +109,69 @@ class StoreFaultsTest : public ::testing::Test {
     return boost::json::parse(tokens.body);
   }
 
+  std::string authorize_target(const std::string& client_id) {
+    return "/oauth2/authorize?response_type=code&client_id=" + client_id + "&redirect_uri=" + dannan::encoding::percent_encode(kRedirect) +
+           "&scope=openid%20profile&state=s&nonce=n&code_challenge=" + kChallenge + "&code_challenge_method=S256";
+  }
+
+  void sign_in_alice() {
+    ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+    ASSERT_EQ(rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}}).location(), "/signin/done");
+  }
+
   SigninRig rig;
   lugh::directory::User alice;
   lugh::directory::Group staff;
 };
 
 }  // namespace
+
+// The authorisation endpoint, when what it reads cannot be read: never taken for absence. Before
+// the application is known, a page of Lugh's; after, the error goes back to it (RFC 6749 section
+// 4.1.2.1's server_error).
+TEST_F(StoreFaultsTest, AnAuthorizationWhoseReadsFailSaysSo) {
+  const auto [app, secret] = web_app();
+  rig.store->fail_reads(lugh::apps::kTable);
+  const auto unread = rig.get(authorize_target(app.client_id));
+  EXPECT_EQ(unread.status, 400u);
+  EXPECT_TRUE(unread.says("could not be read")) << unread.body;
+  EXPECT_TRUE(unread.location().empty());
+
+  // Read once to start, and again on resuming after the sign-in: that second read fails.
+  const auto first = rig.get(authorize_target(app.client_id));
+  const auto form = rig.get(first.location());
+  rig.post("/signin", {{"csrf", form.csrf()}, {"login", "alice"}, {"password", kPassword}, {"continue", form.between("name=\"continue\" value=\"", "\"")}});
+  const auto done = rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}});
+  ASSERT_EQ(done.location().rfind("/oauth2/authorize/resume?id=", 0), 0u) << done.location();
+  rig.store->fail_reads(lugh::apps::kTable);
+  const auto resumed = rig.get(done.location()).location();
+  EXPECT_EQ(query_value(resumed, "error"), "server_error") << resumed;
+
+  // Signed in: the person's groups, then whether they consented.
+  rig.store->fail_reads(lugh::directory::kMemberships);
+  EXPECT_EQ(query_value(rig.get(authorize_target(app.client_id)).location(), "error"), "server_error");
+  // The session that notes the application cannot be written: no code goes back.
+  rig.store->fail_writes(lugh::session::Sessions::kTable, StoreError::failed);
+  const auto unnoted = rig.get(authorize_target(app.client_id)).location();
+  EXPECT_EQ(query_value(unnoted, "error"), "server_error") << unnoted;
+  EXPECT_TRUE(query_value(unnoted, "code").empty());
+  EXPECT_FALSE(query_value(rig.get(authorize_target(app.client_id)).location(), "code").empty()) << "and the next one works";
+}
+
+TEST_F(StoreFaultsTest, AConsentThatCannotBeReadIsNotTakenForNone) {
+  const auto made = web_app().first;
+  auto app = *wait_for<lugh::Outcome<std::optional<lugh::apps::App>>>(
+                  [&](lugh::Executor executor, auto done) { rig.apps->app(made.client_id, kTestDeadline, executor, done); })
+                  .value;
+  app.first_party = false;
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::apps::App>>([&](lugh::Executor executor, auto done) {
+                rig.apps->replace(rig.admin, app, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  sign_in_alice();
+  rig.store->fail_reads(lugh::oauth::Consents::kTable);
+  const auto back = rig.get(authorize_target(app.client_id)).location();
+  EXPECT_EQ(query_value(back, "error"), "server_error") << back;
+}
 
 // RFC 9700 section 4.14.2: two rotations of one refresh token raced, and this one lost; it is the
 // reuse, so the family is revoked and neither token works.

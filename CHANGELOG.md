@@ -7,11 +7,19 @@ code. Newest first. The tags are on `main`.
 
 A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda
 0.5.0. It holds `develop`'s work and not P8's: the settings keep their 0.6.0 names. Lugh's stored passwords and its
-keyed limits are now Dannan's, and the dashboard's dependencies have their advisories fixed. Recut on 2026-12-01
-before anyone installed it, with the production configuration, `offline_access` and the corrected documentation;
-the first cut's tag (2026-11-30) is gone.
+keyed limits are now Dannan's, and the dashboard's dependencies have their advisories fixed. Recut twice on 2026-12-01,
+before anyone installed it: first with the production configuration, `offline_access` and the corrected documentation,
+then with the two fixes below that the coverage tests found. The earlier cuts' tags are gone.
 
 ### Security
+
+- `prompt=login` (OpenID Connect Core 3.1.2.1) now always asks the person to sign in again. A session signed in during
+  the same second as the request used to count as signed in after it, so a request made straight after a sign-in got
+  its code without the prompt.
+- A session ended (signed out, ended by an administrator, or its user disabled or removed) while the store refused to
+  remove its record ended at once, but a restart read the record back in and the session worked again until its
+  lifetime ran out. Its record is now removed again at each refresh until it is gone, or until it could no longer be
+  live.
 
 - **RSA passkeys are refused** (the maintainer, 2026-11-30: RSA-2048 may have been broken).
   - Enrolment, on the sign-in pages and through `/api/v1/me/factors`, offers only ES256 and EdDSA. An RSA (RS256) credential is refused whatever its size.

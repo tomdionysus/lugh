@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/authn/authenticator.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/authn_rig.h"
 #include "lugh/test/fixtures/soft_authenticator.h"
 
@@ -338,6 +339,223 @@ TEST_F(AuthenticatorTest, AResetMeansEnrollingAgain) {
               })->enrolled);
 }
 
+namespace {
+
+using lugh::directory::kUsers;
+using lugh::store::StoreError;
+
+// The steps' own failures: a store that cannot answer fails the step, and is never taken for a
+// wrong password or a wrong code, so it neither refuses anyone nor counts against them.
+class AuthenticatorFaultTest : public AuthenticatorTest {
+ protected:
+  Secret link_for(const lugh::directory::User& user) {
+    return wait_for<lugh::Outcome<lugh::Secret>>(
+               [&](lugh::Executor executor, auto done) { rig.links->issue(rig.admin, user.id, kTestDeadline, executor, done); })
+        .value;
+  }
+  void set_password(const lugh::directory::User& user) {
+    ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+                  rig.passwords->set(rig.admin, user, text_secret(kPassword), kTestDeadline, executor, done);
+                }).ok());
+  }
+  void enrolled_set(const lugh::directory::User& user, bool enrolled) {
+    ASSERT_TRUE(wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+                  rig.directory->enrolled_set(rig.admin, user.id, enrolled, kTestDeadline, executor, done);
+                }).ok());
+  }
+  bool enrolled(const std::string& user_id) {
+    return read_value<std::optional<lugh::directory::User>>(
+               [&](lugh::Executor executor, auto done) { rig.directory->user(user_id, kTestDeadline, executor, done); })
+        ->enrolled;
+  }
+  // Wrong guesses at other names from kSource until the address waits, keeping the sign-in.
+  void address_waits() {
+    const auto held = sign_in;
+    for (int i = 0; i < 20; ++i) password("guess" + std::to_string(i), "wrong password here");
+    sign_in = held;
+  }
+  Step reauthenticate(const std::string& user_id, const std::string& code) {
+    return wait_for<lugh::authn::Step>(
+        [&](lugh::Executor executor, auto done) { auth->reauthenticate_totp(user_id, code, kSource, kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<> remove_factor(const std::string& user_id, const std::string& factor_id) {
+    return wait_for<lugh::Outcome<lugh::Nothing>>(
+        [&](lugh::Executor executor, auto done) { auth->remove_factor(rig.admin, user_id, factor_id, kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<> reset(const std::string& user_id) {
+    return wait_for<lugh::Outcome<lugh::Nothing>>(
+        [&](lugh::Executor executor, auto done) { auth->reset_factors(rig.admin, user_id, kTestDeadline, executor, done); });
+  }
+};
+
+}  // namespace
+
+TEST_F(AuthenticatorFaultTest, APasswordStepTheStoreCannotAnswerFails) {
+  rig.enrolled("alice");
+  // The user, the password, the policy, the factors: each read in its turn.
+  for (const char* table : {kUsers, Passwords::kTable, Policies::kTable, Factors::kTable}) {
+    rig.store->fail_reads(table);
+    EXPECT_EQ(password("alice", kPassword).kind, Kind::failed) << table;
+  }
+  EXPECT_EQ(password("alice", kPassword).kind, Kind::next) << "none of it counted against her";
+
+  // Whether a person who is not enrolled may sign in for the first time.
+  const auto bob = rig.person("bob");
+  set_password(bob);
+  rig.store->fail_reads(EnrolmentLinks::kTable);
+  EXPECT_EQ(password("bob", kPassword).kind, Kind::failed);
+  EXPECT_EQ(password("bob", kPassword).kind, Kind::refused) << "a password alone does not enrol";
+}
+
+// Enrolled, with no second factor left, where the policy wants one: the password alone is not
+// enough, and it does not open enrolment either.
+TEST_F(AuthenticatorFaultTest, EnrolledWithoutASecondFactorWherePolicyWantsOne) {
+  const auto carol = rig.person("carol");
+  set_password(carol);
+  enrolled_set(carol, true);
+  EXPECT_EQ(password("carol", kPassword).kind, Kind::refused);
+  EXPECT_EQ(sign_in.stage, Stage::ended);
+}
+
+// Waiting on the account and the address at once: the step waits, for the longer of the two.
+TEST_F(AuthenticatorFaultTest, AnAccountAndAnAddressBothWaiting) {
+  rig.enrolled("alice");
+  for (int i = 0; i < 5; ++i) password("alice", "wrong password here", "198.51.100." + std::to_string(i));
+  const auto account_only = password("alice", kPassword, "203.0.113.9");
+  ASSERT_EQ(account_only.kind, Kind::wait);
+  address_waits();
+  const auto both = password("alice", kPassword);
+  EXPECT_EQ(both.kind, Kind::wait);
+  EXPECT_GE(both.retry_after, account_only.retry_after);
+}
+
+TEST_F(AuthenticatorFaultTest, ACodeStepWaitsFailsOrEnds) {
+  rig.enrolled("alice");
+  ASSERT_EQ(password("alice", kPassword).kind, Kind::next);
+  const auto at_second_factor = sign_in;
+
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(totp(rig.code_for(rig.secret)).kind, Kind::failed);
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::failed);
+  EXPECT_EQ(sign_in.wrong_codes, 0u) << "a store that did not answer is not a wrong code";
+
+  address_waits();
+  EXPECT_EQ(totp(rig.code_for(rig.secret)).kind, Kind::wait);
+  EXPECT_EQ(sign_in.stage, Stage::second_factor);
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::wait);
+
+  // A recovery code is a step of a live sign-in only.
+  sign_in = {};
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::ended);
+  sign_in = at_second_factor;
+  rig.advance(std::chrono::minutes(16));
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::ended);
+}
+
+// Where phr is required, a recovery code does not finish the sign-in, as a TOTP code does not.
+TEST_F(AuthenticatorFaultTest, ARecoveryCodeWherePhrIsRequired) {
+  rig.enrolled("alice");
+  ASSERT_EQ(keep(wait_for<lugh::authn::Step>([&](lugh::Executor executor, auto done) {
+              auth->password("alice", text_secret(kPassword), kSource, kTestDeadline, executor, done, Assurance::phr);
+            })).kind,
+            Kind::next);
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::refused);
+  EXPECT_EQ(sign_in.wrong_codes, 1u);
+  EXPECT_TRUE(rig.audited("signin.recovery.refused"));
+}
+
+TEST_F(AuthenticatorFaultTest, RedeemingALinkTheStoreCannotAnswer) {
+  // The link, then its user, cannot be read: the link is kept.
+  const auto bob = rig.person("bob");
+  const auto token = link_for(bob);
+  rig.store->fail_reads(EnrolmentLinks::kTable);
+  EXPECT_EQ(redeem(token, kPassword).kind, Kind::failed);
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(redeem(token, kPassword).kind, Kind::failed);
+  // Spending it fails: still kept.
+  rig.store->fail_writes(EnrolmentLinks::kTable, StoreError::failed);
+  EXPECT_EQ(redeem(token, kPassword).kind, Kind::failed);
+  EXPECT_EQ(redeem(token, kPassword).kind, Kind::next);
+
+  // Spent, the password set, and then the policy cannot be read.
+  const auto carol = rig.person("carol");
+  const auto carols = link_for(carol);
+  rig.store->fail_reads(Policies::kTable);
+  EXPECT_EQ(redeem(carols, kPassword).kind, Kind::failed);
+}
+
+TEST_F(AuthenticatorFaultTest, ALinkForSomeoneWhoCannotEnrol) {
+  const auto dave = rig.person("dave");
+  const auto token = link_for(dave);
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+                rig.directory->disable_user(rig.admin, dave.id, true, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  EXPECT_EQ(redeem(token, kPassword).kind, Kind::refused);
+  EXPECT_TRUE(rig.audited("enrolment.refused"));
+}
+
+// Wrong links from one address back off, as wrong passwords do.
+TEST_F(AuthenticatorFaultTest, WrongLinksBackOffByAddress) {
+  for (int i = 0; i < 20; ++i) redeem(text_secret("no such link " + std::to_string(i)), kPassword);
+  const auto bob = rig.person("bob");
+  EXPECT_EQ(redeem(link_for(bob), kPassword).kind, Kind::wait);
+}
+
+TEST_F(AuthenticatorFaultTest, EnrolmentTheStoreCannotAnswer) {
+  const auto erin = rig.person("erin");
+  ASSERT_EQ(redeem(link_for(erin), kPassword).kind, Kind::next);
+  const auto at_enrolment = sign_in;
+
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(enrol_begin().fault, Fault::failed);
+  sign_in.user_id = "no-such-user";
+  EXPECT_EQ(enrol_begin().fault, Fault::not_found);
+  sign_in = at_enrolment;
+
+  const auto setup = enrol_begin();
+  ASSERT_TRUE(setup.ok()) << setup.message;
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(enrol_confirm(setup.value.factor_id, rig.code_for(setup.value.secret)).kind, Kind::failed);
+  EXPECT_EQ(sign_in.wrong_codes, 0u);
+
+  // The factor is confirmed and the codes made, and the user cannot be marked enrolled: the
+  // sign-in does not finish, and they are not enrolled.
+  rig.store->fail_writes(kUsers, StoreError::failed);
+  EXPECT_EQ(enrol_confirm(setup.value.factor_id, rig.code_for(setup.value.secret)).kind, Kind::failed);
+  EXPECT_NE(sign_in.stage, Stage::complete);
+  EXPECT_FALSE(enrolled(erin.id));
+}
+
+TEST_F(AuthenticatorFaultTest, ReauthenticatingWhenTheStoreCannotAnswer) {
+  const auto alice = rig.enrolled("alice");
+  rig.store->fail_reads(Policies::kTable);
+  EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::failed);
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::failed);
+  address_waits();
+  EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::wait);
+}
+
+TEST_F(AuthenticatorFaultTest, RemovingAndResettingWhenTheStoreCannotAnswer) {
+  const auto alice = rig.enrolled("alice");
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(remove_factor(alice.id, "anything").fault, Fault::failed);
+
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(reset(alice.id).fault, Fault::failed);
+  EXPECT_EQ(reset("no-such-user").fault, Fault::not_found);
+  rig.store->fail_writes(kUsers, StoreError::failed);
+  EXPECT_EQ(reset(alice.id).fault, Fault::failed);
+  EXPECT_TRUE(enrolled(alice.id)) << "nothing changed";
+
+  // Held at enrolment first, then the factors cannot be read: she stays held.
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(reset(alice.id).fault, Fault::failed);
+  EXPECT_FALSE(enrolled(alice.id));
+  EXPECT_EQ(password("alice", kPassword).kind, Kind::refused);
+}
+
 TEST_F(AuthenticatorTest, EveryStepIsAudited) {
   rig.enrolled("alice");
   password("alice", kPassword);
@@ -510,4 +728,110 @@ TEST_F(WebAuthnSignInTest, WhereAnApplicationWantsPhrOnlyACredentialWillDo) {
   // A request can only raise what the policy requires.
   ASSERT_EQ(password("alice", kPassword).kind, Kind::next);
   EXPECT_EQ(sign_in.required, Assurance::mfa);
+}
+
+// A WebAuthn step the store cannot answer fails, and one out of turn ends or waits.
+TEST_F(WebAuthnSignInTest, ACredentialStepWaitsFailsOrEnds) {
+  soft_authenticator::Authenticator authenticator;
+  enrolled_with(authenticator);
+  ASSERT_EQ(password("alice", kPassword).kind, Kind::next);
+  const auto at_second_factor = sign_in;
+
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(second_factor(authenticator).kind, Kind::failed);
+  EXPECT_EQ(sign_in.wrong_codes, 0u);
+
+  const auto held = sign_in;
+  for (int i = 0; i < 20; ++i) password("guess" + std::to_string(i), "wrong password here");
+  sign_in = held;
+  EXPECT_EQ(second_factor(authenticator).kind, Kind::wait);
+
+  sign_in = {};
+  EXPECT_EQ(second_factor(authenticator).kind, Kind::ended);
+}
+
+TEST_F(WebAuthnSignInTest, APasskeyForNoOneWhoCanSignIn) {
+  soft_authenticator::Authenticator authenticator;
+  const auto alice = enrolled_with(authenticator);
+  EXPECT_EQ(passkey(authenticator, "").kind, Kind::refused) << "no user handle";
+
+  const auto backup = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+    rig.directory->create_user(rig.admin, {lugh::directory::Kind::service, "backup", "", "", "", ""}, kTestDeadline, executor, done);
+  });
+  ASSERT_TRUE(backup.ok());
+  EXPECT_EQ(passkey(authenticator, backup.value.id).kind, Kind::refused) << "a service";
+  const auto bob = rig.person("bob");
+  EXPECT_EQ(passkey(authenticator, bob.id).kind, Kind::refused) << "not enrolled";
+
+  // The user, the credential and the policy, each unreadable in turn: failed, not refused.
+  for (const char* table : {lugh::directory::kUsers, Factors::kTable, Policies::kTable}) {
+    rig.store->fail_reads(table);
+    EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::failed) << table;
+  }
+  EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::next);
+}
+
+TEST_F(WebAuthnSignInTest, EnrollingACredentialOutOfTurnOrUnstored) {
+  soft_authenticator::Authenticator authenticator;
+  const auto enrol = [&] {
+    const auto made = authenticator.create(kChallenge);
+    return keep(wait_for<lugh::authn::Step>([&](lugh::Executor executor, auto done) {
+      auth->enrol_webauthn(sign_in, "laptop", expected(true), bytes_of(made.client_data_json), bytes_of(made.attestation_object), kSource, kTestDeadline,
+                           executor, done);
+    }));
+  };
+  EXPECT_EQ(enrol().kind, Kind::ended) << "no sign-in at enrolment";
+
+  const auto alice = rig.person("alice");
+  ASSERT_EQ(redeem(wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
+                     rig.links->issue(rig.admin, alice.id, kTestDeadline, executor, done);
+                   }).value,
+                   kPassword)
+                .kind,
+            Kind::next);
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(enrol().kind, Kind::failed);
+  EXPECT_EQ(sign_in.stage, Stage::enrolment);
+  EXPECT_EQ(enrol().kind, Kind::next);
+}
+
+TEST_F(WebAuthnSignInTest, ReauthenticatingByACredential) {
+  soft_authenticator::Authenticator authenticator;
+  const auto alice = enrolled_with(authenticator);
+  const auto reauthenticate = [&](const std::string& source) {
+    const auto proof = authenticator.get(kChallenge);
+    return wait_for<lugh::authn::Step>([&](lugh::Executor executor, auto done) {
+      auth->reauthenticate_webauthn(alice.id, id_of(authenticator), expected(), bytes_of(proof.client_data_json), bytes_of(proof.authenticator_data),
+                                    bytes_of(proof.signature), source, kTestDeadline, executor, done);
+    });
+  };
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(reauthenticate(kSource).kind, Kind::failed);
+  EXPECT_EQ(reauthenticate(kSource).kind, Kind::next);
+  for (int i = 0; i < 20; ++i) password("guess" + std::to_string(i), "wrong password here");
+  EXPECT_EQ(reauthenticate(kSource).kind, Kind::wait);
+  EXPECT_EQ(reauthenticate("203.0.113.9").kind, Kind::next);
+}
+
+// A TOTP secret begun and never confirmed is not a second factor: the credential is still the
+// last one, and the policy is read to decide whether it may go.
+TEST_F(WebAuthnSignInTest, AnUnconfirmedCodeIsNotASecondFactor) {
+  soft_authenticator::Authenticator authenticator;
+  const auto alice = enrolled_with(authenticator);
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::authn::TotpSetup>>([&](lugh::Executor executor, auto done) {
+                rig.factors->totp_begin(rig.admin, alice.id, "Lugh", "alice", kTestDeadline, executor, done);
+              }).ok());
+  std::string credential;
+  for (const auto& factor :
+       read_value<std::vector<FactorInfo>>([&](lugh::Executor executor, auto done) { rig.factors->list(alice.id, kTestDeadline, executor, done); })) {
+    if (factor.kind == FactorKind::webauthn) credential = factor.id;
+  }
+  ASSERT_FALSE(credential.empty());
+  const auto remove = [&] {
+    return wait_for<lugh::Outcome<lugh::Nothing>>(
+        [&](lugh::Executor executor, auto done) { auth->remove_factor(rig.admin, alice.id, credential, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_reads(Policies::kTable);
+  EXPECT_EQ(remove().fault, Fault::failed);
+  EXPECT_EQ(remove().fault, Fault::refused);
 }

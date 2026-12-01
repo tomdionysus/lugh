@@ -7,8 +7,11 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/authn/factors.h"
 #include "lugh/authn/genesis.h"
+#include "lugh/directory/records.h"
 #include "lugh/scopes/scope.h"
+#include "lugh/session/sessions.h"
 #include "lugh/signin/html.h"
 #include "lugh/test/fixtures/signin_rig.h"
 
@@ -263,4 +266,140 @@ TEST(SigninPages, GuessingBacksOffWithRetryAfter) {
 
   rig.advance(std::chrono::seconds(1));
   EXPECT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+}
+
+namespace {
+
+constexpr const char* kFormType = "application/x-www-form-urlencoded";
+
+// Through the enrolment link's page to the TOTP step: the visitor is at enrolment.
+void at_enrolment(SigninRig& rig, const std::string& name) {
+  const auto user = rig.person(name);
+  const auto token =
+      wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) { rig.links->issue(rig.admin, user.id, kTestDeadline, executor, done); });
+  ASSERT_TRUE(token.ok());
+  const auto path = "/signin/enrol/" + std::string(lugh::secret_text(token.value));
+  const auto form = rig.get(path);
+  ASSERT_EQ(rig.post(path, {{"csrf", form.csrf()}, {"password", kPassword}, {"password_again", kPassword}}).location(), "/signin/enrol/totp");
+}
+
+SigninRig::Page options(SigninRig& rig, const std::string& csrf, const std::string& body) {
+  return rig.send(verb::post, "/signin/webauthn/options", body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", csrf}});
+}
+
+}  // namespace
+
+// A store that cannot answer is "not now" (500), never a refusal: at the password, at the
+// session a code would open, at the signed-in page and at signing out.
+TEST(SigninPages, AStoreThatCannotAnswerIsNotNow) {
+  SigninRig rig;
+  rig.enrolled("alice");
+  rig.store->fail_reads(lugh::directory::kUsers);
+  const auto unread = rig.sign_in("alice", kPassword);
+  EXPECT_EQ(unread.status, 500u);
+  EXPECT_TRUE(unread.says("Signing in could not be completed"));
+
+  ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+  const auto factor = rig.get("/signin/factor");
+  rig.store->fail_writes(lugh::session::Sessions::kTable, lugh::store::StoreError::failed);
+  EXPECT_EQ(rig.post("/signin/factor", {{"csrf", factor.csrf()}, {"code", rig.code_for(rig.secret)}}).status, 500u);
+  EXPECT_FALSE(rig.jar.count("__Host-lugh_session"));
+
+  rig.advance(std::chrono::seconds(30));
+  ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+  ASSERT_EQ(rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}}).location(), "/signin/done");
+  const auto done = rig.get("/signin/done");
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(rig.get("/signin/done").status, 500u);
+  EXPECT_EQ(rig.send(verb::post, "/signout", "csrf=a&csrf=b", {{"Content-Type", kFormType}}).status, 403u);
+  EXPECT_EQ(rig.post("/signout", {{"csrf", done.csrf()}}).status, 200u);
+  EXPECT_EQ(rig.post("/signout", {}).status, 200u) << "signed out already, it says so again";
+
+  // The enrolment page's factor cannot be begun.
+  at_enrolment(rig, "bob");
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(rig.get("/signin/enrol/totp").status, 500u);
+}
+
+// Each step's page, reached out of turn, sends the visitor back to the start; a form that
+// cannot be read is refused at every step.
+TEST(SigninPages, EachStepOutOfTurn) {
+  SigninRig rig;
+  rig.enrolled("alice");
+  EXPECT_EQ(rig.get("/signin/factor").location(), "/signin");
+  EXPECT_EQ(rig.get("/signin/enrol/totp").location(), "/signin");
+  const auto start = rig.get("/signin");
+  EXPECT_EQ(rig.post("/signin/factor", {{"csrf", start.csrf()}, {"code", "000000"}}).location(), "/signin");
+  EXPECT_EQ(rig.post("/signin/enrol/totp", {{"csrf", start.csrf()}, {"code", "000000"}}).location(), "/signin");
+  for (const auto* path : {"/signin/factor", "/signin/enrol/totp", "/signin/enrol/some-token", "/signin/webauthn"}) {
+    EXPECT_EQ(rig.send(verb::post, path, "csrf=a&csrf=b", {{"Content-Type", kFormType}}).status, 400u) << path;
+  }
+
+  // At the second factor, enrolment is not open.
+  ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+  EXPECT_EQ(rig.get("/signin/enrol/totp").location(), "/signin");
+  // At enrolment, before its factor is begun, a code confirms nothing.
+  at_enrolment(rig, "bob");
+  EXPECT_EQ(rig.post("/signin/enrol/totp", {{"csrf", rig.get("/signin").csrf()}, {"code", "000000"}}).location(), "/signin");
+}
+
+// Where a sign-in returns is Lugh's own: an authorisation request's id, base64url and short,
+// or nothing.
+TEST(SigninPages, OnlyAnIdLughMadeIsCarried) {
+  SigninRig rig;
+  EXPECT_FALSE(rig.get("/signin?continue=" + std::string(65, 'a')).says("name=\"continue\""));
+  EXPECT_FALSE(rig.get("/signin?continue=a.b").says("name=\"continue\""));
+  EXPECT_TRUE(rig.get("/signin?continue=" + std::string(64, 'a')).says("name=\"continue\""));
+  // A session cookie that names no session is not signed in.
+  rig.jar["__Host-lugh_session"] = "no-such-session";
+  EXPECT_EQ(rig.get("/signin").status, 200u);
+}
+
+// The back-off grows, and the page says it in seconds.
+TEST(SigninPages, ALongerWaitIsInSeconds) {
+  SigninRig rig;
+  rig.enrolled("alice");
+  for (int i = 0; i < 5; ++i) rig.sign_in("alice", "wrong password here");
+  rig.advance(std::chrono::seconds(1));
+  rig.sign_in("alice", "wrong password here");
+  const auto waiting = rig.sign_in("alice", kPassword);
+  ASSERT_EQ(waiting.status, 429u) << waiting.body;
+  EXPECT_TRUE(waiting.says(" seconds, then try again.")) << waiting.body;
+}
+
+// The WebAuthn options and results: for a purpose this sign-in is at, and nothing else.
+TEST(SigninPages, WebAuthnOutOfTurnOrUnanswered) {
+  SigninRig rig;
+  rig.enrolled("alice");
+  const auto csrf = rig.get("/signin").csrf();
+  EXPECT_EQ(options(rig, csrf, "{}").status, 400u);
+  EXPECT_EQ(options(rig, csrf, R"({"purpose":7})").status, 400u);
+  EXPECT_EQ(options(rig, csrf, R"({"purpose":"anything"})").status, 400u);
+  EXPECT_EQ(options(rig, csrf, R"({"purpose":"factor"})").status, 409u);
+  EXPECT_EQ(options(rig, csrf, R"({"purpose":"enrol"})").status, 409u);
+
+  // A challenge this visitor holds, offered for a step it is not at: back to the start.
+  for (const auto* purpose : {"factor", "enrol"}) {
+    const auto issued = options(rig, csrf, R"({"purpose":"passkey"})");
+    ASSERT_EQ(issued.status, 200u) << issued.body;
+    const auto challenge = std::string(boost::json::parse(issued.body).at("challenge").as_string());
+    EXPECT_EQ(rig.post("/signin/webauthn", {{"csrf", csrf}, {"purpose", purpose}, {"challenge", challenge}}).location(), "/signin") << purpose;
+  }
+  const auto issued = options(rig, csrf, R"({"purpose":"passkey"})");
+  const auto challenge = std::string(boost::json::parse(issued.body).at("challenge").as_string());
+  EXPECT_EQ(rig.post("/signin/webauthn", {{"csrf", csrf}, {"purpose", "anything"}, {"challenge", challenge}}).status, 400u);
+
+  // At the second factor, the credentials cannot be read.
+  ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+  rig.store->fail_reads(lugh::authn::Factors::kTable);
+  EXPECT_EQ(options(rig, rig.get("/signin/factor").csrf(), R"({"purpose":"factor"})").status, 500u);
+
+  // At enrolment: the person, then the credentials, cannot be read.
+  at_enrolment(rig, "bob");
+  const auto enrolling = rig.get("/signin/enrol/totp").csrf();
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 500u);
+  rig.store->fail_reads(lugh::authn::Factors::kTable);
+  EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 500u);
+  EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 200u);
 }

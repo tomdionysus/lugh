@@ -32,8 +32,9 @@ cmake_dependent_option(LUGH_BUILD_FUZZING "Build the libFuzzer targets in lugh/f
 # Campaigns hunt with ASan and UBSan. Off, a target is libFuzzer alone: for measuring a target's
 # own memory and speed, which ASan's allocator and shadow hide.
 cmake_dependent_option(LUGH_FUZZ_SANITIZERS "Build the fuzz build with ASan and UBSan" ON "LUGH_BUILD_FUZZING" OFF)
-# Line and branch coverage of Lugh's own targets (gcov), for the CI's report: the stack keeps it
-# near 100% (the maintainer, 2026-11-20).
+# Line and branch coverage of Lugh's own targets, for the CI's report (gcov under GCC) and for
+# finding untested branches (source-based under clang): the stack keeps it near 100% (the
+# maintainer, 2026-11-20).
 option(LUGH_COVERAGE "Instrument Lugh's targets for coverage" OFF)
 # On: build against the installed Dannan (libdannan-dev), and for the tests the installed Dagda
 # (libdagda-dev) and Lir (liblir-dev, or Lir fetched for the tests alone when it is not
@@ -224,7 +225,12 @@ function(lugh_flags target)
     target_compile_options(${target} PRIVATE ${LUGH_HARDEN_COMPILE})
     target_link_options(${target} PRIVATE ${LUGH_HARDEN_LINK})
 
-    if (LUGH_COVERAGE)
+    # gcov under GCC; source-based under clang, whose branches are the conditions written in the
+    # source, not the ones the compiler adds for captures, temporaries and destructors.
+    if (LUGH_COVERAGE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(${target} PRIVATE -fprofile-instr-generate -fcoverage-mapping -O0)
+        target_link_options(${target} PRIVATE -fprofile-instr-generate)
+    elseif (LUGH_COVERAGE)
         target_compile_options(${target} PRIVATE --coverage -O0)
         target_link_options(${target} PRIVATE --coverage)
     endif()

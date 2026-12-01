@@ -122,6 +122,42 @@ TEST_F(SessionsTest, SigningOutEndsItAtOnce) {
   EXPECT_TRUE(wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { sessions->end(rig.admin, handle(made), kTestDeadline, executor, done); }).ok());
 }
 
+// A session signed out while the store refuses to remove its record ends at once all the same,
+// and its record is removed again at the next refresh, so a restart does not read it back in.
+TEST_F(SessionsTest, AnEndedSessionTheStoreKeptIsRemovedAgain) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  const auto made = create(sessions, alice.id);
+  const auto end = [&](const Sessions::Created& which) {
+    return wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { sessions->end(rig.admin, handle(which), kTestDeadline, executor, done); });
+  };
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed);
+  EXPECT_TRUE(end(made).ok());
+  EXPECT_FALSE(sessions->find(handle(made)));
+  ASSERT_TRUE(rig.store->get_now(Sessions::kTable, made.session.key)) << "the store kept it";
+  EXPECT_TRUE(opened()->find(handle(made))) << "what a restart now would read back";
+
+  // Refused again: kept for the next refresh, which removes it.
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed);
+  refresh(sessions);
+  EXPECT_TRUE(rig.store->get_now(Sessions::kTable, made.session.key));
+  refresh(sessions);
+  EXPECT_FALSE(rig.store->get_now(Sessions::kTable, made.session.key));
+  EXPECT_FALSE(opened()->find(handle(made)));
+
+  // One the store will not remove is forgotten once it could no longer be live: its record,
+  // read back in, signs no one in.
+  const auto stuck = create(sessions, alice.id);
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed, 1000);
+  EXPECT_TRUE(end(stuck).ok());
+  rig.advance(hours(24 * 30) + hours(1));
+  refresh(sessions);
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed, 0);
+  refresh(sessions);
+  EXPECT_TRUE(rig.store->get_now(Sessions::kTable, stuck.session.key)) << "no longer tried";
+  EXPECT_FALSE(opened()->find(handle(stuck)));
+}
+
 // The scopes a session carries follow its user's groups at the next refresh, and a disabled or
 // removed user's sessions end then.
 TEST_F(SessionsTest, RefreshFollowsTheDirectory) {
