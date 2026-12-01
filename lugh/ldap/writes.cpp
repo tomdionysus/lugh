@@ -252,23 +252,28 @@ void Writes::_modify_group(const Asking& asking, const directory::Group& group, 
                            [answer](Outcome<directory::Group> changed) { answer->finish(result_of(changed)); });
 }
 
-void Writes::_members_of(std::vector<std::string> dns, Executor executor, std::function<void(std::optional<std::vector<std::string>>)> then) const {
+void Writes::_members_of(std::vector<std::string> dns, Executor executor, std::function<void(Outcome<std::vector<std::string>>)> then) const {
+  using Answer = Outcome<std::vector<std::string>>;
   auto self = shared_from_this();
   auto names = std::make_shared<std::vector<std::string>>(std::move(dns));
   auto ids = std::make_shared<std::vector<std::string>>();
   auto missing = std::make_shared<bool>(false);
+  auto unread = std::make_shared<bool>(false);
   in_turn<std::string>(
       names, 0,
       [=](const std::string& text, std::function<void()> next) {
+        if (*missing || *unread) return next();
         const auto dn = parse_dn(text);
         const auto place = dn ? self->_tree->locate(*dn) : Place{};
-        if (*missing || (place.kind != Place::Kind::person && place.kind != Place::Kind::service)) {
+        if (place.kind != Place::Kind::person && place.kind != Place::Kind::service) {
           *missing = true;
           return next();
         }
         self->_directory->user_by_name(place.name, kStepDeadline, executor, [=](Outcome<std::optional<directory::User>> user) {
           const auto wanted = place.kind == Place::Kind::service ? directory::Kind::service : directory::Kind::person;
-          if (!user.ok() || !user.value || user.value->kind != wanted) {
+          if (!user.ok()) {
+            *unread = true;
+          } else if (!user.value || user.value->kind != wanted) {
             *missing = true;
           } else {
             ids->push_back(user.value->id);
@@ -276,7 +281,11 @@ void Writes::_members_of(std::vector<std::string> dns, Executor executor, std::f
           next();
         });
       },
-      [=] { then(*missing ? std::nullopt : std::optional<std::vector<std::string>>(*ids)); });
+      [=] {
+        if (*unread) return then(Answer::failure(Fault::failed, "a member could not be read"));
+        if (*missing) return then(Answer::failure(Fault::not_found, "a member named is not in the tree"));
+        then(Answer::success(*ids));
+      });
 }
 
 void Writes::_modify_members(const Asking& asking, const directory::Group& group, const ModifyRequest& request, Executor executor,
@@ -288,8 +297,8 @@ void Writes::_modify_members(const Asking& asking, const directory::Group& group
   std::vector<std::string> all;
   for (const auto& change : request.changes) all.insert(all.end(), change.attribute.values.begin(), change.attribute.values.end());
   auto changes = std::make_shared<std::vector<Change>>(request.changes);
-  _members_of(all, executor, [=](std::optional<std::vector<std::string>> resolved) {
-    if (!resolved) return answer->finish(refused(ResultCode::no_such_object, "a member named is not in the tree"));
+  _members_of(all, executor, [=](Outcome<std::vector<std::string>> resolved) {
+    if (!resolved.ok()) return answer->finish(result_of(resolved));
     self->_directory->members(group_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> current) {
       if (!current.ok()) return answer->finish(result_of(current));
       struct Step {
@@ -300,8 +309,8 @@ void Writes::_modify_members(const Asking& asking, const directory::Group& group
       std::set<std::string> members(current.value.begin(), current.value.end());
       std::size_t at = 0;
       for (const auto& change : *changes) {
-        std::vector<std::string> values(resolved->begin() + static_cast<std::ptrdiff_t>(at),
-                                        resolved->begin() + static_cast<std::ptrdiff_t>(at + change.attribute.values.size()));
+        std::vector<std::string> values(resolved.value.begin() + static_cast<std::ptrdiff_t>(at),
+                                        resolved.value.begin() + static_cast<std::ptrdiff_t>(at + change.attribute.values.size()));
         at += change.attribute.values.size();
         if (change.operation == ModifyOperation::add) {
           for (const auto& id : values) {
@@ -391,11 +400,11 @@ void Writes::add(Asking asking, AddRequest request, Executor executor, Done<Resu
     auto self = shared_from_this();
     const auto description = one_of("description").value_or("");
     const auto member_dns = given.count("member") ? given.at("member") : std::vector<std::string>{};
-    return _members_of(member_dns, executor, [=](std::optional<std::vector<std::string>> members) {
-      if (!members) return answer->finish(refused(ResultCode::no_such_object, "a member named is not in the tree"));
+    return _members_of(member_dns, executor, [=](Outcome<std::vector<std::string>> members) {
+      if (!members.ok()) return answer->finish(result_of(members));
       self->_directory->create_group(actor, place.name, description, kStepDeadline, executor, [=](Outcome<directory::Group> made) {
         if (!made.ok()) return answer->finish(result_of(made));
-        auto ids = std::make_shared<std::vector<std::string>>(*members);
+        auto ids = std::make_shared<std::vector<std::string>>(members.value);
         auto failure = std::make_shared<std::optional<Result>>();
         in_turn<std::string>(
             ids, 0,

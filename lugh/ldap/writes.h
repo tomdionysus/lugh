@@ -61,8 +61,9 @@ class Writes : public std::enable_shared_from_this<Writes> {
                      Executor executor, std::shared_ptr<Completion<Result>> answer);
   void _modify_members(const Asking& asking, const directory::Group& group, const ModifyRequest& request, Executor executor,
                        std::shared_ptr<Completion<Result>> answer);
-  // Each DN's user ID, in order; no_such_object for the first that is nobody.
-  void _members_of(std::vector<std::string> dns, Executor executor, std::function<void(std::optional<std::vector<std::string>>)> then) const;
+  // Each DN's user ID, in order; not_found for the first that is nobody, and failed when a user
+  // could not be read, which is never taken for nobody.
+  void _members_of(std::vector<std::string> dns, Executor executor, std::function<void(Outcome<std::vector<std::string>>)> then) const;
 
   std::shared_ptr<Tree> _tree;
   std::shared_ptr<directory::Directory> _directory;

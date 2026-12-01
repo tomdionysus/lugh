@@ -3,6 +3,14 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
+## Unreleased
+
+### Fixed
+
+- An LDAP write naming members (a modify of `member`, or an add of a group) answered `noSuchObject` when a member's
+  entry could not be read, as if the member were not there. It answers `unavailable` now, as every other write does
+  when the store cannot answer. Found by the coverage tests.
+
 ## 0.7.0: onto Dannan 0.12.4 and Dagda 0.5.0 (2026-12-01)
 
 A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda
