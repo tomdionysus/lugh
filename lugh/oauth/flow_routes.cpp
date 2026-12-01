@@ -44,6 +44,10 @@ constexpr const char* kRequestUriPrefix = "urn:ietf:params:oauth:request_uri:";
 
 bool has(const std::vector<std::string>& list, std::string_view item) { return std::find(list.begin(), list.end(), item) != list.end(); }
 
+// A refresh token goes to an application with the grant, and only where the person allowed
+// offline_access (OpenID Connect Core section 11).
+bool refreshes(const apps::App& app, const CodeGrant& grant) { return (app.grants & apps::kRefreshToken) && has(grant.scopes, "offline_access"); }
+
 std::string encoded(std::string_view text) { return dannan::encoding::percent_encode(text, dannan::encoding::PercentSet::unreserved()); }
 
 void error_page(const RouteContext& context, const std::string& description) {
@@ -255,7 +259,7 @@ void token(const std::shared_ptr<Shared>& shared, RouteContext context) {
               [shared, context, app, grant = *grant, jkt, cnf](Outcome<Issued> issued) {
                 if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
                 if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
-                if (!(app.grants & apps::kRefreshToken)) return token_answer(context, issued.value);
+                if (!refreshes(app, grant)) return token_answer(context, issued.value);
                 shared->parts.refresh->issue(app, grant, issued.value.scopes, jkt.value_or(""), kStepDeadline, context.executor,
                                              [context, issued = issued.value](Outcome<std::string> refresh) mutable {
                                                if (!refresh.ok())
@@ -318,7 +322,7 @@ void token(const std::shared_ptr<Shared>& shared, RouteContext context) {
               [shared, context, app, grant = *polled.grant, jkt](Outcome<Issued> issued) {
                 if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
                 if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
-                if (!(app.grants & apps::kRefreshToken)) return token_answer(context, issued.value);
+                if (!refreshes(app, grant)) return token_answer(context, issued.value);
                 shared->parts.refresh->issue(app, grant, issued.value.scopes, jkt.value_or(""), kStepDeadline, context.executor,
                                              [context, issued = issued.value](Outcome<std::string> refresh) mutable {
                                                if (!refresh.ok())

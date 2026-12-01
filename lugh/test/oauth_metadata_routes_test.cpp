@@ -67,7 +67,7 @@ TEST_F(MetadataTest, TheMetadataDocument) {
     EXPECT_EQ(body.at("response_types_supported"), (boost::json::array{"code"}));
     EXPECT_EQ(body.at("code_challenge_methods_supported"), (boost::json::array{"S256"}));
     EXPECT_EQ(body.at("subject_types_supported"), (boost::json::array{"public"}));
-    EXPECT_EQ(body.at("id_token_signing_alg_values_supported"), (boost::json::array{"ES256", "EdDSA"}));
+    EXPECT_EQ(body.at("id_token_signing_alg_values_supported"), (boost::json::array{"ES256"}));
     const auto grants = body.at("grant_types_supported").as_array();
     EXPECT_EQ(std::find(grants.begin(), grants.end(), boost::json::value("implicit")), grants.end());
     EXPECT_EQ(std::find(grants.begin(), grants.end(), boost::json::value("password")), grants.end());

@@ -74,7 +74,7 @@ class OAuthFlowTest : public ::testing::Test {
     draft.auth = lugh::apps::ClientAuth::client_secret_basic;
     draft.grants = grants;
     draft.redirect_uris = {kRedirect};
-    draft.scopes = {"openid", "profile", "email", "groups", "lugh:directory.read"};
+    draft.scopes = {"openid", "profile", "email", "groups", "offline_access", "lugh:directory.read"};
     draft.audiences = {"lugh"};
     draft.first_party = first_party;
     draft.opaque_access_tokens = opaque;
@@ -88,10 +88,12 @@ class OAuthFlowTest : public ::testing::Test {
     return {made.value.app, std::string(lugh::secret_text(*made.value.secret))};
   }
 
-  std::string authorize_target(const std::string& client_id, const std::string& extra = "") {
-    return "/oauth2/authorize?response_type=code&client_id=" + client_id + "&redirect_uri=" + dannan::encoding::percent_encode(kRedirect) +
-           "&scope=openid%20profile%20groups%20lugh%3Adirectory.read&state=st8&nonce=n0nce&code_challenge=" + kChallenge + "&code_challenge_method=S256" +
-           extra;
+  static constexpr const char* kScope = "openid%20profile%20groups%20lugh%3Adirectory.read";
+  static constexpr const char* kOfflineScope = "openid%20profile%20groups%20offline_access%20lugh%3Adirectory.read";
+
+  std::string authorize_target(const std::string& client_id, const std::string& extra = "", const std::string& scope = kScope) {
+    return "/oauth2/authorize?response_type=code&client_id=" + client_id + "&redirect_uri=" + dannan::encoding::percent_encode(kRedirect) + "&scope=" + scope +
+           "&state=st8&nonce=n0nce&code_challenge=" + kChallenge + "&code_challenge_method=S256" + extra;
   }
 
   // Through the sign-in the authorisation request sends the browser to; the final redirect.
@@ -500,7 +502,7 @@ class OAuthRefreshTest : public OAuthFlowTest {
  protected:
   Refreshing start() {
     auto [app, secret] = register_web(true, lugh::apps::kAuthorizationCode | lugh::apps::kRefreshToken);
-    const auto back = sign_in_through(rig.get(authorize_target(app.client_id)).location());
+    const auto back = sign_in_through(rig.get(authorize_target(app.client_id, "", kOfflineScope)).location());
     const auto tokens = redeem(app.client_id, secret, query_value(back, "code"));
     EXPECT_EQ(tokens.status, 200u) << tokens.body;
     return {app, secret, boost::json::parse(tokens.body)};
@@ -537,6 +539,27 @@ TEST_F(OAuthRefreshTest, RotationAndReuse) {
   EXPECT_EQ(boost::json::parse(refresh(with, first).body).at("error"), "invalid_grant");
   EXPECT_EQ(boost::json::parse(refresh(with, next).body).at("error"), "invalid_grant");
   EXPECT_TRUE(rig.audited("refresh.revoke"));
+}
+
+// OpenID Connect Core section 11: a refresh token only where the person allowed offline_access,
+// even to an application registered with the grant.
+TEST_F(OAuthRefreshTest, ARefreshTokenNeedsOfflineAccess) {
+  auto [app, secret] = register_web(true, lugh::apps::kAuthorizationCode | lugh::apps::kRefreshToken);
+  const auto back = sign_in_through(rig.get(authorize_target(app.client_id)).location());
+  const auto tokens = redeem(app.client_id, secret, query_value(back, "code"));
+  ASSERT_EQ(tokens.status, 200u) << tokens.body;
+  const auto body = boost::json::parse(tokens.body).as_object();
+  EXPECT_TRUE(body.contains("access_token"));
+  EXPECT_FALSE(body.contains("refresh_token"));
+
+  // Asked for, but the application lacks the grant: none either. Alice is still signed in, so
+  // the authorization answers straight back to the application.
+  auto [plain, plain_secret] = register_web(true, lugh::apps::kAuthorizationCode);
+  const auto plain_back = rig.get(authorize_target(plain.client_id, "", kOfflineScope)).location();
+  ASSERT_EQ(plain_back.rfind(kRedirect, 0), 0u) << plain_back;
+  const auto plain_tokens = redeem(plain.client_id, plain_secret, query_value(plain_back, "code"));
+  ASSERT_EQ(plain_tokens.status, 200u) << plain_tokens.body;
+  EXPECT_FALSE(boost::json::parse(plain_tokens.body).as_object().contains("refresh_token"));
 }
 
 TEST_F(OAuthRefreshTest, ARefreshMayNarrowNeverWiden) {
@@ -659,7 +682,7 @@ TEST_F(OAuthFlowTest, DpopBindsTheToken) {
 // A family made with a proof refreshes only with a proof by the same key.
 TEST_F(OAuthRefreshTest, ABoundFamilyNeedsItsKey) {
   auto [app, secret] = register_web(true, lugh::apps::kAuthorizationCode | lugh::apps::kRefreshToken);
-  const auto back = sign_in_through(rig.get(authorize_target(app.client_id)).location());
+  const auto back = sign_in_through(rig.get(authorize_target(app.client_id, "", kOfflineScope)).location());
   const auto now = rig.wall.unix_ms() / 1000;
   const std::string token_url = std::string(SigninRig::kIssuer) + "/oauth2/token";
   DpopClient client;
@@ -745,7 +768,7 @@ TEST_F(OAuthFlowTest, TheDeviceGrant) {
   draft.name = "TV";
   draft.kind = lugh::apps::Kind::native;
   draft.grants = lugh::apps::kDeviceCode | lugh::apps::kRefreshToken;
-  draft.scopes = {"openid", "profile"};
+  draft.scopes = {"openid", "profile", "offline_access"};
   draft.first_party = true;
   const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
       [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
@@ -755,7 +778,7 @@ TEST_F(OAuthFlowTest, TheDeviceGrant) {
                 rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, executor, done);
               }).ok());
 
-  const auto asked = rig.post("/oauth2/device", {{"client_id", id}, {"scope", "openid profile"}});
+  const auto asked = rig.post("/oauth2/device", {{"client_id", id}, {"scope", "openid profile offline_access"}});
   ASSERT_EQ(asked.status, 200u) << asked.body;
   const auto codes = boost::json::parse(asked.body);
   const auto device_code = std::string(codes.at("device_code").as_string());

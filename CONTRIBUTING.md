@@ -9,9 +9,8 @@ directory of a stack of three projects with one set of conventions: Dannan the
 network layer (`../dannan`), Dagda the store (`../dagda`) and Lugh the directory
 (`../lugh`). `../dagda/TODO/2026-11-03-stack.md` says what each owns. Dagda and
 Lugh use Dannan as their network layer, Lugh uses Dagda as its datastore, and
-no code is duplicated between the three (the maintainer, 2026-11-03). Until Dagda carries
-Lugh's spaces, Lugh keeps its sealed store and keyring, frozen ("Keep the store
-until Dagda"); they are deleted then.
+no code is duplicated between the three. Until Dagda carries Lugh's spaces,
+Lugh keeps its sealed store and keyring, frozen; they are deleted then.
 
 `docs/architecture.md` says what Lugh is: users, groups, sign-in and the
 second factor, OAuth 2 and OIDC, LDAP, and the API and dashboard that manage
@@ -55,7 +54,8 @@ ctest --test-dir build
 
 Lugh keeps CMake presets, the stack's one exception (the maintainer, 2026-11-04: "because
 of auth"): `debug` (into `build/`), `release`, `asan`, `tsan` and `fuzz`, each into
-`build-<preset>/` except `debug`. They carry the MacPorts paths.
+`build-<preset>/` except `debug`. They carry MacPorts paths for macOS, which are
+harmless on Debian; CI configures without a preset (`cmake -S . -B build -G Ninja`).
 
 Dannan, Dagda and Lir are fetched from the sibling checkouts (`../dannan`,
 `../dagda`, `../lir`) at `LUGH_DANNAN_REF`, `LUGH_DAGDA_REF` and `LUGH_LIR_REF`
@@ -66,15 +66,15 @@ The node links Dannan; Dagda and Lir's MQTT codec are linked by the tests (and
 installed packages instead, as the Debian package does.
 
 Run `lugh_tests`: every test is in it, the units, the IoC check, and what only
-a whole process shows, the shutdown, `init` and API tests that drive the real
-`lugh-node` (`node_process_*`, through Dannan's `ChildProcess`). `ctest` runs
-the same binary, as the install's gate. There is no Python in Lugh, as in the
-rest of the stack (the maintainer, 2026-11-04). Builds and tests run on the
-stack's shared build nodes, not on a development workstation, and on GitHub CI
-(GCC on x86-64 and arm64, clang, coverage to Codecov, clang-tidy's
-use-after-move check, and CodeQL). `-DLUGH_BUILD_FUZZING=ON` builds the fuzz
-targets under a clang that has libFuzzer; `lugh/fuzz/campaign.sh` runs a
-campaign.
+a whole process shows, the process tests that drive the real `lugh-node`
+(`node_process_*`, through Dannan's `ChildProcess`). `ctest` runs the same
+binary, as the install's gate. There is no Python in Lugh, as in the rest of the
+stack. Builds and tests run on Linux, and on GitHub CI (GCC on x86-64 and arm64,
+clang, coverage to Codecov, clang-tidy's use-after-move check, CodeQL, and the
+npm workspace: typecheck, Vitest in Chromium, build). `-DLUGH_BUILD_FUZZING=ON`
+builds the fuzz targets under a clang that has libFuzzer; `lugh/fuzz/campaign.sh`
+runs a campaign. Every fuzz target also runs inside `lugh_tests` over its seeds
+and mutations (`fuzz_smoke_test.cpp`).
 
 Every feature or milestone ends, once each, with `lugh_tests` passing in debug,
 under AddressSanitizer with UndefinedBehaviorSanitizer (`--preset asan`) and
@@ -83,12 +83,11 @@ sanitizer build instruments Dannan, Dagda and Lir too (they are built from
 source with the same flags, never linked from a package), checked with `nm` for
 the sanitizer's symbols. A release adds the fuzz campaigns. This is Lugh's one
 stated exception to the stack's rule of sanitizers before a release: Lugh holds
-every credential (the maintainer, 2026-11-04). Tests run once; a test that fails
-at random is a bug to find, never noise. Under ASan the test
-binary turns off container-overflow detection (`lugh/test/sanitizer_options.cpp`):
-GoogleTest from MacPorts is not instrumented, and where its copy of libc++'s
-container code meets the instrumented one ASan reports an overflow that is not
-one.
+every credential. Tests run once; a test that fails at random is a bug to find,
+never noise. Under ASan the test binary turns off container-overflow detection
+(`lugh/test/sanitizer_options.cpp`): the system's GoogleTest is not instrumented,
+and where its container code meets the instrumented copy ASan reports an
+overflow that is not one.
 
 Tests write only inside the build tree: Dannan's `TempDir` (`build/test-tmp`). Time is stepped (Dannan's
 `SteppedTime` and `SteppedWall`), never slept. Cryptography Lugh owns is tested
@@ -101,15 +100,16 @@ current behaviour.
 ## Dependencies
 
 Dannan, Boost (Asio, Beast, JSON), OpenSSL 3 (the one Dannan links: one process,
-one OpenSSL) and yaml-cpp; for the tests GoogleTest, libldap, Dagda and Lir's MQTT
-codec; Node 20 and npm for the dashboard. Prefer writing
+one OpenSSL) and yaml-cpp; for the tests GoogleTest and GoogleMock, libldap,
+Dagda and Lir's MQTT codec; Node 20 and npm for the dashboard. A build without
+`LUGH_SYSTEM_DEPENDENCIES` fetches and builds Dannan, Dagda and Lir itself. Prefer writing
 something by hand over adding a library, and say so if a dependency really is
 the right call.
 
 ## Layout
 
-One layout for all three projects (the maintainer, 2026-11-03: "identical styles,
-conventions, and layouts"). For a project `<p>` (`dannan`, `dagda`, `lugh`):
+One layout for all three projects ("identical styles, conventions, and
+layouts", the maintainer, 2026-11-03). For a project `<p>` (`dannan`, `dagda`, `lugh`):
 
 ```
 CMakeLists.txt               the project, options <P>_BUILD_TESTING,
@@ -131,7 +131,7 @@ tools/                       executables, <p>_<tool>.cpp building <p>-<tool>
 test/compose/                multi-node beds (Docker), run by hand
 docs/                        how it works
 TODO/ACTIVE.md, COMPLETED.md the plan and the record
-CLAUDE.md, CONTRIBUTING.md   the rules (CLAUDE.md is gitignored globally)
+CONTRIBUTING.md              the rules
 ```
 
 Lugh's own beside these: `config/`, the shipped configuration; `deploy/`, the systemd unit
@@ -140,6 +140,7 @@ the Debian package (`docs/packaging.md`); `man/`, `lugh-node(8)`; `dashboard/`, 
 dashboard, and `lugh/ui`, `@lugh/admin-ui`, the stack's admin UI shell the dashboard and the
 other services' admin UIs consume, one npm workspace from `package.json` at the top (Vitest for
 their tests); `CHANGELOG.md`; and `CMakePresets.json`, which Dannan and Dagda do not have.
+Lugh has no `contract/` and no `test/compose/`.
 
 A file pair holds one component: a class and what serves only it. Names are
 `snake_case` files, `PascalCase` types, `_member`s, namespaces
@@ -167,8 +168,9 @@ happened returns its result, and one that happened on more than one node
 returns its evidence (who answered, what failed and why), never a bare
 boolean. A read that finds nothing succeeds with an empty value.
 
-Lugh's `Result`, `Status` and `Outcome` returns are older than this rule and
-move to it with the change to callback style. What a person or a client is told
+Lugh's synchronous `Result` returns (the config loader, the record codecs)
+stay: what happened returns its result. `Outcome` and `Status` carry the
+asynchronous answers. What a person or a client is told
 is a different thing: the API's `Fault` maps each refusal to one status and one
 message, and that stays.
 
@@ -203,9 +205,20 @@ message, and that stays.
 - `snake_case` for functions, methods, variables and files; `PascalCase` for
   types; private and protected members prefixed with `_`. Namespaces are
   `<project>::<subsystem>`.
-- Every source file starts with the Lugh header block (`CLAUDE.md` has it).
+- Every source file starts with the Lugh header block:
+
+  ```
+  //
+  // Lugh - The Directory
+  //
+  // Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+  // Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+  //
+  ```
+
 - No emoji anywhere.
-- Dependency injection over globals; the only process global is the io context.
+- Dependency injection over globals; only the composition root reaches the
+  process's clocks and environment.
 - Each component logs through its own scoped logger.
 - Thread-safety annotations on every guarded member; contracts declare their waits
   and thread safety beside each operation.

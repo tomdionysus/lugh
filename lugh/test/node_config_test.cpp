@@ -7,6 +7,9 @@
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+#include <iterator>
+
 #include "dannan/config/node_settings.h"
 #include "lugh/node/config.h"
 #include "lugh/test/fixtures/map_environment.h"
@@ -337,4 +340,41 @@ TEST(Config, TheMtlsListener) {
   const auto https_ca = Loader().load(with_config(dir.write("ca.yaml", "https: { tls: { ca: /etc/lugh/clients.pem } }\n").string()));
   EXPECT_FALSE(https_ca.ok);
   EXPECT_NE(https_ca.error.find("mtls.tls.ca"), std::string::npos) << https_ca.error;
+}
+
+// The configuration a package installs (deploy/config.yaml.in, its paths the Debian layout's):
+// complete for a production node, so neither the unit nor init needs a flag, and refused, naming
+// the setting, until the operator sets the issuer.
+TEST(Config, TheInstalledConfigurationWaitsOnlyForTheIssuer) {
+  std::ifstream in(std::string(LUGH_SOURCE_DIR) + "/deploy/config.yaml.in");
+  ASSERT_TRUE(in) << "deploy/config.yaml.in";
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  for (const auto& [from, to] : {std::pair<std::string, std::string>{"@LUGH_CONFDIR@", "/etc/lugh"}, {"@LUGH_SHAREDIR@", "/usr/share/lugh"}}) {
+    for (auto at = text.find(from); at != std::string::npos; at = text.find(from, at)) text.replace(at, from.size(), to);
+  }
+  ASSERT_EQ(text.find('@'), std::string::npos) << "every placeholder is filled";
+  TempDirectory dir;
+  const auto path = dir.write("config.yaml", text).string();
+
+  for (const auto& arguments : {Arguments{"--config", path}, Arguments{"--config", path, "init"}}) {
+    const auto unset = Loader().load(arguments);
+    EXPECT_FALSE(unset.ok);
+    EXPECT_NE(unset.error.find("oauth.issuer"), std::string::npos) << unset.error;
+  }
+
+  Loader loader({{"LUGH_OAUTH_ISSUER", "https://login.example.com"}});
+  const auto set = loader.load({"--config", path});
+  ASSERT_TRUE(set.ok) << set.error;
+  EXPECT_TRUE(loader.warnings().empty()) << "every key is one Lugh knows";
+  const auto& config = set.value;
+  EXPECT_EQ(config.issuer, "https://login.example.com");
+  EXPECT_EQ(config.port, 443);
+  EXPECT_EQ(config.address, "0.0.0.0");
+  EXPECT_EQ(config.tls_certificate, "/etc/lugh/tls/cert.pem");
+  EXPECT_EQ(config.tls_key, "/etc/lugh/tls/key.pem");
+  EXPECT_EQ(config.state_directory, "/var/lib/lugh");
+  EXPECT_EQ(config.static_directory, "/usr/share/lugh/dashboard");
+  EXPECT_FALSE(config.allow_client_secrets);
+  EXPECT_EQ(config.mtls_port, 0);
+  EXPECT_EQ(config.ldap_port, 0);
 }

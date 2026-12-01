@@ -3,13 +3,15 @@
 What Lugh's code was lifted from, and how it changed on the way in, as recorded at
 the time (2026-10, phases P1 to P5). The paths are those of the layout then
 (`src/`, `tests/`, `scripts/`); the move to the stack's layout (2026-11-03) put
-them under `lugh/<subsystem>/`, `lugh/test/` and `tools/`. Since then, aligning
-with Dannan has replaced several lifted pieces outright: the loggers, the clock
-and random ports, secure memory, the byte codec, HKDF, AES-GCM, `Secret` and the
-durable file write are Dannan's, and Lugh's copies are deleted
-(`TODO/COMPLETED.md`, "Aligning with Dannan and Dagda"). The sealed store and
-keyring are frozen until Dagda carries Lugh's spaces.
-
+them under `lugh/<subsystem>/`, `lugh/test/` and `tools/`: `src/main.cpp` is
+`tools/lugh_node.cpp`, `src/config` and `src/cli.h` are `lugh/node/`, and the
+Python IoC check and shutdown test are GoogleTest (`node_ioc_check_test.cpp`,
+`node_process_shutdown_test.cpp`). Since then, aligning with Dannan has replaced
+several lifted pieces outright: the loggers, the clock and random ports, secure
+memory, the byte codec, HKDF, AES-GCM, `Secret`, the durable file write, the
+sign-in back-off and keyed rate limits are Dannan's, and Lugh's copies are
+deleted. The sealed store and keyring stay Lugh's until its state moves onto
+Dagda.
 
 ## From blackraven-admin
 
@@ -55,7 +57,7 @@ presence index, space accounting, the durability domain) and the ledger
 content-addressed objects placed on some nodes by a DHT: the ledger records which objects
 a node holds, so a restart need not walk its disk. Lugh keys mutable records by table key
 and holds every one on every node, so a table's log is itself the record of what is held.
-P8 lifts the commit DAG and merge, which is the part of Macha's metadata Lugh does need.
+Replication is Dagda's; nothing more is taken from Macha.
 
 ## Written new
 
