@@ -666,3 +666,37 @@ TEST_F(LdapTest, ABaseThatIsAnOrganisation) {
   EXPECT_EQ(std::find(classes.begin(), classes.end(), "dcObject"), classes.end());
   EXPECT_EQ(values_of(answer.entries[0], "o"), (std::vector<std::string>{"Example"}));
 }
+
+// A bind the store cannot answer is unavailable (52), never invalidCredentials: the person's
+// entry, the app password, the scopes. And a bound identity that cannot be read again is a
+// failure, not an anonymous caller.
+TEST_F(LdapTest, ABindTheStoreCannotAnswerIsUnavailable) {
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  password_policy();
+  const auto alice_dn = dn("uid=alice,ou=people");
+  const auto device = app_password(alice);
+
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::authn::AppPasswords::kTable);
+  EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::authn::Passwords::kTable);
+  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+
+  const auto by_password = bind(alice_dn, kPassword);
+  ASSERT_EQ(by_password.result.code, ResultCode::success);
+  const auto by_device = bind(alice_dn, device);
+  ASSERT_EQ(by_device.result.code, ResultCode::success);
+  const auto reading = [&](const char* table, const Bound& bound) {
+    rig.store->fail_reads(table);
+    return wait_for<Outcome<std::optional<Bound>>>([&](Executor executor, auto done) { binder->current(bound, kTestDeadline, executor, done); }).fault;
+  };
+  EXPECT_EQ(reading(kUsers, *by_password.bound), lugh::Fault::failed);
+  EXPECT_EQ(reading(kMemberships, *by_password.bound), lugh::Fault::failed);
+  EXPECT_EQ(reading(lugh::authn::AppPasswords::kTable, *by_device.bound), lugh::Fault::failed);
+}
