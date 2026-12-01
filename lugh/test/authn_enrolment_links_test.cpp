@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/authn/enrolment_links.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
 using lugh::Fault;
@@ -146,4 +147,69 @@ TEST_F(EnrolmentLinksTest, RecordsRoundTrip) {
   EXPECT_EQ(back->user_id, "u1");
   EXPECT_EQ(back->expires, 10u);
   EXPECT_FALSE(EnrolmentLinks::decode(EnrolmentLinks::encode(EnrolmentLinks::Link{"", 5, 10})));
+}
+
+// A store that cannot answer fails each call, and is never taken for a link that is not there;
+// a link record that does not decode is passed over when a new link ends the earlier ones.
+TEST_F(EnrolmentLinksTest, WhenTheStoreCannotAnswer) {
+  using lugh::store::StoreError;
+  const auto issue = [&] {
+    return wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) { links->issue(rig.admin, alice.id, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(issue().fault, Fault::failed);
+  rig.store->fail_reads(EnrolmentLinks::kTable);
+  EXPECT_EQ(issue().fault, Fault::failed);
+  rig.store->fail_writes(EnrolmentLinks::kTable, StoreError::failed);
+  EXPECT_EQ(issue().fault, Fault::failed);
+
+  ASSERT_TRUE(rig.store->put_now(EnrolmentLinks::kTable, "enrol/garbled", std::vector<unsigned char>{9}).ok());
+  const auto token = issue();
+  ASSERT_TRUE(token.ok()) << token.message;
+
+  rig.store->fail_reads(EnrolmentLinks::kTable);
+  EXPECT_EQ(wait_for<lugh::Outcome<EnrolmentLinks::Link>>([&](lugh::Executor executor, auto done) {
+              links->link(copy_of(token.value), kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<EnrolmentLinks::Link>>([&](lugh::Executor executor, auto done) {
+              links->link(text_secret("not a token"), kTestDeadline, executor, done);
+            }).fault,
+            Fault::not_found);
+  EXPECT_EQ(wait_for<lugh::Outcome<std::string>>([&](lugh::Executor executor, auto done) {
+              links->spend(text_secret("not a token"), {"anonymous", "192.0.2.1"}, kTestDeadline, executor, done);
+            }).fault,
+            Fault::not_found);
+  rig.store->fail_writes(EnrolmentLinks::kTable, StoreError::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<std::string>>([&](lugh::Executor executor, auto done) {
+              links->spend(copy_of(token.value), {"anonymous", "192.0.2.1"}, kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  EXPECT_TRUE(
+      wait_for<lugh::Outcome<std::string>>([&](lugh::Executor executor, auto done) { links->peek(copy_of(token.value), kTestDeadline, executor, done); }).ok())
+      << "a spend not written leaves the link";
+
+  // Root's first sign-in: its record cannot be written, or read when it is spent.
+  rig.store->fail_writes(EnrolmentLinks::kTable, StoreError::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+              links->first_sign_in_allow(rig.admin, alice.id, kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  rig.store->fail_reads(EnrolmentLinks::kTable);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) { links->first_sign_in_spend(alice.id, kTestDeadline, executor, done); }).fault,
+            Fault::failed);
+}
+
+// The stored link: its format, and a user to name.
+TEST(EnrolmentLinkRecord, WhatEncodingWouldNotMake) {
+  EnrolmentLinks::Link link;
+  link.user_id = "u1";
+  link.issued = 1;
+  link.expires = 2;
+  auto bytes = EnrolmentLinks::encode(link);
+  ASSERT_TRUE(EnrolmentLinks::decode(bytes));
+  bytes[0] = 9;
+  EXPECT_FALSE(EnrolmentLinks::decode(bytes));
+  link.user_id.clear();
+  EXPECT_FALSE(EnrolmentLinks::decode(EnrolmentLinks::encode(link)));
 }
