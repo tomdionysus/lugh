@@ -28,7 +28,7 @@ checkout must sit beside Lugh (`../lir`).
 ## Dependencies
 
 Lugh links Dannan's shared library (`${shlibs:Depends}`); nothing is bundled. It builds against
-`libdannan-dev` (>= 0.12.3, << 0.13). The tests also need `libdagda-dev` (>= 0.5.0, << 0.6),
+`libdannan-dev` (>= 0.12.4, << 0.13). The tests also need `libdagda-dev` (>= 0.5.0, << 0.6),
 GoogleTest and GoogleMock, `libldap-dev`, `openssl`, and Lir's MQTT codec (`liblir-dev`, or Lir
 fetched from `../lir` for the tests alone).
 

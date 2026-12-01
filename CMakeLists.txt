@@ -64,13 +64,13 @@ find_package(OpenSSL 3.0 REQUIRED)
 # Dannan, the network layer Lugh hosts on, at a release tag, or at a commit while Lugh needs
 # something not yet tagged: from the sibling checkout, cloned into the build tree, so
 # building Lugh never touches ../dannan. Linked as dannan::dannan, the name an installed
-# Dannan exports too (find_package(dannan CONFIG)). Now: 0.12.3 (libdannan.so.0.12): Boost.JSON's
+# Dannan exports too (find_package(dannan CONFIG)). Now: 0.12.4 (libdannan.so.0.12): Boost.JSON's
 # compiled part (dannan/json/json.h), the stack's TSan suppressions (DANNAN_TSAN_SUPPRESSIONS),
 # what P8.1 takes: health checks, the node-program helper, keyed limits and the stored password,
 # and no RSA in TLS: refused in what the node serves, in client certificates and in servers it calls.
 set(LUGH_DANNAN_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dannan" CACHE PATH "Dannan's repository")
 # Not a cache variable: a moved pin must take effect without clearing the build tree.
-set(LUGH_DANNAN_REF "0.12.3")
+set(LUGH_DANNAN_REF "0.12.4")
 # Dagda, the store P8 moves Lugh onto, the same way: a release tag of the sibling checkout,
 # cloned into the build tree. Only the node needs it; lugh_client never does. Now: 0.5.0, on Dannan
 # 0.12.2 (the register map, head-backed leases, majority commits, and the heads-only node).

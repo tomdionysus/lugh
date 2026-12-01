@@ -22,6 +22,10 @@ code. Newest first. The tags are on `main`.
 - The documentation is corrected throughout against the code, and the README is organised around installing and first
   use.
 
+Repin: Dannan 0.12.3 to 0.12.4, a patch with 0.12.3's ABI. Its one fix is a stream channel delivering out of order when
+a gap's replay and a new message arrive together; Lugh uses no stream channel, so nothing in Lugh changes. The package
+builds against `libdannan-dev (>= 0.12.4)`.
+
 ## 0.7.0: onto Dannan 0.12.3 and Dagda 0.5.0 (2026-11-30)
 
 A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda
