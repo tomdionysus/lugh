@@ -45,7 +45,11 @@ seventh (1013: the token issuer, LDAP messages and searches, WebAuthn, signing k
 at start), 96.16% of regions and 90.91% of branches (823 missed); after the eighth (1028: the token endpoint's grant
 failures, the device and consent answers, the authorization request's parameters, DPoP, the group and application
 routes), 96.53% of regions and 91.78% of branches (744 missed); after the ninth (1037: enrolment links, POSIX
-allocation, TOTP, the store log, the keyring manager), 96.72% of regions and 92.20% of branches (706 missed). Much of
+allocation, TOTP, the store log, the keyring manager), 96.72% of regions and 92.20% of branches (706 missed); after the tenth (1047: the static site, LDAP binds, the key
+source's discovery), 96.99% of regions and 92.71% of branches (660 missed); after the eleventh (1056: genesis, the
+policy routes, the audit log, the password store and its change, LDAP values, requests and visibility), 97.23% of
+regions and 93.21% of branches (615 missed). The target is about 94% (the maintainer, 2026-12-01: "Stop near 94%, record the
+rest"), about 70 branches more, then a record of what is left and why. Much of
 what is left a test cannot reach without faults inside the operating system or the crypto library: a syscall's EINTR
 or fsync failing (`system/`), a socket write failing mid-operation (`ldap/connection.cpp`), a seal or a random source
 failing (`store/`, `apps/`), and the composition root's start-up paths.
