@@ -11,8 +11,10 @@ builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads 
 2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
 to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
 
-**0.7.0 is recut** (2026-12-01, `COMPLETED.md`): the tag is on `main` at the merge of `develop`, and its package is
-staged in the apt tree's `incoming/lugh/0.7.0` beside Dagda's plain 0.5.0. Waiting on the maintainer: the first cut
+**0.7.0 is being recut a second time** (the maintainer, 2026-12-01: "Fold into a recut 0.7.0"), with the
+prompt=login fix and the ended-session fix the coverage tests found: 968 of 968 in debug on `develop`; then ASan and TSan,
+the merge to `main`, the tag moved, the package rebuilt and restaged, the dependants told. The first recut's package
+was staged in the apt tree's `incoming/lugh/0.7.0` beside Dagda's plain 0.5.0. Waiting on the maintainer: the first cut
 removed from the repository, the recut and Dagda 0.5.0 added, the upload. Then check the install from tomcully.com in a
 fresh `debian:trixie` (the source added, `apt install lugh`, `lugh-node --version`). Whether a pushed tag may move is
 decided each time (the maintainer, 2026-12-01); Ilmarinen pins 0.7.0 to its commit and asked that tags not move again.
@@ -30,9 +32,9 @@ batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85%
 second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
 branches (1186 missed); after the third (962: client authentication and the OAuth endpoints' refusals), 94.55% of
 regions and 87.61% of branches (1119 missed); after the fourth (967: the sign-in pages), 87.90% (1093 missed).
-`feature/p8` has the second batch merged, 959 of 959. Open with the maintainer: a sign-out, or any ended session, whose
-removal from the store fails is gone from memory but comes back at the next restart until its lifetime ends
-(`Sessions::_remove` ignores the write). Next: tests for
+`feature/p8` has the second batch merged, 959 of 959. An ended session whose removal from the store failed came back at
+the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01). Next:
+tests for
 what is missed, from the design, file by file, fault injection for the error paths.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
