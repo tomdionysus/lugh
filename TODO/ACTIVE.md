@@ -20,10 +20,15 @@ decided each time (the maintainer, 2026-12-01); Ilmarinen pins 0.7.0 to its comm
 **`feature/p8` is on Dannan's develop at 50c413b** (no RSA, 0.12.4's work), with `develop`'s recut merged in, its
 production configuration, unit and documents in P8's setting names. Dannan's develop decodes leniently by default
 (0.13.0); Lugh asks for canonical decoding and refused malformed escapes everywhere it decodes. 916 of 916 in debug.
+When the pin moves to 0.13.0, `node_config_test`'s Loader calls `supervise::add_program_settings(reader, prefix)`
+instead of declaring `log.level`, `log.format` and `node.io_threads` itself (Dannan's `feature/config-native`).
 
 **Coverage, near 100% of lines, functions and branches** (the maintainer, 2026-12-01: "Branches too, near 100%").
 Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches are the source's conditions: on 0.7.0,
-98.85% of lines, 97.85% of functions, 92.68% of regions and 83.98% of branches (1447 of 9034 missed). Next: tests for
+98.85% of lines, 97.85% of functions, 92.68% of regions and 83.98% of branches (1447 of 9034 missed); after the first
+batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85% of branches (1369 missed); after the
+second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
+branches (1186 missed), before the client-authentication tests. Next: tests for
 what is missed, from the design, file by file, fault injection for the error paths.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
