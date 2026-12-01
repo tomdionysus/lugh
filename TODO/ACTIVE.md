@@ -37,7 +37,10 @@ Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches a
 batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85% of branches (1369 missed); after the
 second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
 branches (1186 missed); after the third (962: client authentication and the OAuth endpoints' refusals), 94.55% of
-regions and 87.61% of branches (1119 missed); after the fourth (967: the sign-in pages), 87.90% (1093 missed).
+regions and 87.61% of branches (1119 missed); after the fourth (967: the sign-in pages), 87.90% (1093 missed); after
+the fifth (982: LDAP writes, the sealed store, sessions, applications; an LDAP member that could not be read was taken
+for one not there, fixed), 95.24% of regions and 88.86% of branches (1008 missed). App passwords and refresh token
+families have their tests since, measured with the next batch.
 `feature/p8` has the second batch merged, 959 of 959. An ended session whose removal from the store failed came back at
 the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01). Next:
 tests for
