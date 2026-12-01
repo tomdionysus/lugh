@@ -2,6 +2,19 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-01: 0.7.0 recut again, with two fixes the coverage tests found
+
+The maintainer chose to fold them into 0.7.0, which nobody had installed, rather than cut a 0.7.1. The tag moved to
+`main` at 63ddb41; Ilmarinen, Dagda and Dannan were told, and Ilmarinen's pin moved.
+
+- prompt=login asked for no new sign-in when the session was signed in during the same second as the request.
+- An ended session whose record the store failed to remove came back at the next restart; its record is now removed
+  again at each refresh, until gone or past its absolute lifetime (the maintainer chose the retry).
+- The coverage work, four batches: 914 tests to 968, branches from 83.98% to 87.90% (source-based, clang).
+- Gate at 0319620 (`develop`, merged as 63ddb41): debug 968 of 968 (venus), ASan 968 of 968 (venus), TSan 968 of 968
+  (jupiter), no sanitizer report. The package: 968 tests, lintian clean, the install test in `debian:trixie` ok with
+  libdannan0.12 0.12.4; staged as `lugh_0.7.0_arm64.deb` (SHA-256 9ef5007e...f767), its dbgsym and `.changes`.
+
 ## 2026-12-01: 0.7.0 recut, with the production configuration, offline_access and the corrected documents
 
 The first cut could not install from the apt repository (no `libdannan0.12` >= 0.12.3 there) and installed the
