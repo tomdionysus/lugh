@@ -201,26 +201,26 @@ TEST_F(AppRoutesTest, AChangeThatIsNotAnApplicationIsRefused) {
 // docs/api.md, applications: each field's form is checked before anything is stored, and a field
 // of the wrong form is a 400 naming it.
 TEST_F(AppRoutesTest, EachFieldsForm) {
-  const auto with = [](const std::string& field, const std::string& value) {
+  const auto with = [](const std::string& member, const std::string& value) {
     auto body = boost::json::parse(kWeb).as_object();
-    body[field] = boost::json::parse(value);
+    body[member] = boost::json::parse(value);
     return boost::json::serialize(body);
   };
-  for (const auto& [field, value] : std::vector<std::pair<std::string, std::string>>{{"scopes", R"(["openid",7])"},
-                                                                                     {"scopes", R"("openid")"},
-                                                                                     {"max_age", R"("an hour")"},
-                                                                                     {"max_age", "-1"},
-                                                                                     {"max_age", "4294967296"},
-                                                                                     {"sender_constraint", "7"},
-                                                                                     {"sender_constraint", R"("carrier pigeon")"},
-                                                                                     {"grant_types", R"(["implicit"])"},
-                                                                                     {"lifetimes", "600"},
-                                                                                     {"lifetimes", R"({"forever":1})"},
-                                                                                     {"lifetimes", R"({"id_token":"long"})"},
-                                                                                     {"first_party", R"("yes")"},
-                                                                                     {"enabled", "1"}}) {
-    const auto refused = rig.post("/api/v1/apps", with(field, value));
-    EXPECT_EQ(refused.status, 400u) << field << " " << value << ": " << refused.response->body();
+  for (const auto& [member, value] : std::vector<std::pair<std::string, std::string>>{{"scopes", R"(["openid",7])"},
+                                                                                      {"scopes", R"("openid")"},
+                                                                                      {"max_age", R"("an hour")"},
+                                                                                      {"max_age", "-1"},
+                                                                                      {"max_age", "4294967296"},
+                                                                                      {"sender_constraint", "7"},
+                                                                                      {"sender_constraint", R"("carrier pigeon")"},
+                                                                                      {"grant_types", R"(["implicit"])"},
+                                                                                      {"lifetimes", "600"},
+                                                                                      {"lifetimes", R"({"forever":1})"},
+                                                                                      {"lifetimes", R"({"id_token":"long"})"},
+                                                                                      {"first_party", R"("yes")"},
+                                                                                      {"enabled", "1"}}) {
+    const auto refused = rig.post("/api/v1/apps", with(member, value));
+    EXPECT_EQ(refused.status, 400u) << member << " " << value << ": " << refused.response->body();
   }
   EXPECT_EQ(rig.post("/api/v1/apps", "[]").status, 400u);
   const auto no_acr = rig.post("/api/v1/apps", with("acr", "null"));
