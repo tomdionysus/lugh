@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <boost/asio/io_context.hpp>
+#include <fstream>
 #include <boost/json.hpp>
 
 #include "dannan/identity/crypto.h"
@@ -131,4 +132,41 @@ TEST(StaticSite, ADirectoryThatCannotServeIsRefusedAtTheStart) {
   EXPECT_THROW(StaticSite::read(dir.path() / "big", StaticSite::Limits{1, 1000}), std::runtime_error) << "past the file limit";
   EXPECT_NO_THROW(StaticSite::read(dir.path() / "big", StaticSite::Limits{10, 1000}));
   EXPECT_THROW(StaticSite({{"app.js", "1"}}), std::invalid_argument);
+}
+
+// A file's type comes from its own extension: none, one on a directory's name, or one Lugh does
+// not know, is plain bytes.
+TEST(StaticSite, AFileWithNoTypeKnownIsBytes) {
+  const StaticSite served({{"index.html", kIndex}, {"LICENSE", "text"}, {"v1.2/notes", "x"}, {"data.bin", "\x01"}});
+  for (const auto* path : {"/LICENSE", "/v1.2/notes", "/data.bin"}) {
+    EXPECT_EQ(header(get(served, path), "Content-Type"), "application/octet-stream") << path;
+  }
+  EXPECT_EQ(get(served, "/data.bin?v=2#top").response->body(), "\x01") << "the query and fragment are not the path";
+}
+
+// A page's policy hashes each inline script it can read whole: one left open, or a tag never
+// closed, is not hashed, so it does not run.
+TEST(StaticSite, OnlyWholeInlineScriptsAreHashed) {
+  const auto open_script = StaticSite::page_policy("<html><script>never closed");
+  const auto open_tag = StaticSite::page_policy("<html><script");
+  for (const auto& policy : {open_script, open_tag}) {
+    EXPECT_EQ(policy.find("'sha256-"), std::string::npos) << policy;
+    EXPECT_NE(policy.find("script-src 'self'"), std::string::npos) << policy;
+  }
+}
+
+// Reading the directory: dot-files and anything under a dot-directory are left out, and more
+// files than the limit stops the start.
+TEST(StaticSite, ReadingTheDirectory) {
+  TempDirectory dir;
+  std::filesystem::create_directories(dir.path() / ".git" / "objects");
+  std::ofstream(dir.path() / ".git" / "objects" / "pack") << "secret";
+  std::ofstream(dir.path() / "index.html") << kIndex;
+  std::ofstream(dir.path() / "app.js") << "1";
+  const auto files = StaticSite::read(dir.path());
+  EXPECT_EQ(files.size(), 2u);
+  EXPECT_FALSE(files.count(".git/objects/pack"));
+  StaticSite::Limits one;
+  one.most_files = 1;
+  EXPECT_THROW(StaticSite::read(dir.path(), one), std::runtime_error);
 }

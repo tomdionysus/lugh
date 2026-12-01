@@ -619,3 +619,61 @@ TEST(Message, ControlsMalformed) {
   EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, one(1)) + octets("") + octets("more"))));
   EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, one(1)) + octets("")) + "x"));
 }
+
+// Each attribute by its matching rule, where a stored value or the assertion is not of its
+// syntax: a number that is none, a DN that is none, a substring on a number or a DN.
+TEST(Filter, ValuesNotOfTheirSyntax) {
+  Entry entry;
+  entry.add("gidNumber", "not a number");
+  entry.add("gidNumber", "2000");
+  entry.add("member", "not a dn");
+  entry.add("memberOf", "cn=staff,dc=example,dc=com");
+  const auto match = [&](const std::string& encoded) {
+    const auto filter = filter_from(encoded);
+    EXPECT_TRUE(filter) << "parsed";
+    return filter ? filter->evaluate(entry) : Match::undefined;
+  };
+  EXPECT_EQ(match(equal("gidNumber", "2000")), Match::yes) << "past the value that is no number";
+  EXPECT_EQ(match(equal("gidNumber", "two")), Match::no);
+  EXPECT_EQ(match(equal("member", "cn=staff,dc=example,dc=com")), Match::no) << "the stored value is no DN";
+  EXPECT_EQ(match(equal("memberOf", "staff")), Match::no) << "the assertion is no DN";
+  EXPECT_EQ(match(assertion(0xA5, "gidNumber", "3000")), Match::no) << "no number is at least it";
+  EXPECT_EQ(match(assertion(0xA6, "gidNumber", "2000")), Match::yes);
+  for (const char* attribute : {"gidNumber", "memberOf"}) {
+    EXPECT_EQ(match(tlv(0xA4, octets(attribute) + tlv(0x30, tlv(0x80, "2")))), Match::undefined) << attribute;
+  }
+  EXPECT_FALSE(filter_from(tlv(0xA4, octets("") + tlv(0x30, tlv(0x80, "a"))))) << "a substring of no attribute";
+}
+
+// What RFC 4511 does not allow is refused whole: a limit or an id past an int, a rename with
+// no deleteOldRDN or a superior under another tag, a compare of no attribute, an attribute
+// list that ends inside an element.
+TEST(Message, OutOfRangeAndMisshapen) {
+  const std::string past_an_int("\x00\x80\x00\x00\x00", 5);
+  const auto search = [](const std::string& size, const std::string& time) {
+    return message(tlv(0x63, octets("dc=x") + tlv(0x0A, one(0)) + tlv(0x0A, one(0)) + tlv(0x02, size) + tlv(0x02, time) + tlv(0x01, one(0)) + tlv(0x87, "uid") +
+                                 tlv(0x30, "")));
+  };
+  EXPECT_TRUE(parse_message(view(search(one(0), one(0)))));
+  EXPECT_FALSE(parse_message(view(search(past_an_int, one(0))))) << "the size limit";
+  EXPECT_FALSE(parse_message(view(search(one(0), past_an_int)))) << "the time limit";
+  EXPECT_FALSE(parse_message(view(message(tlv(0x50, one(0xFF)))))) << "an abandon of a negative id";
+  EXPECT_FALSE(parse_message(view(message(tlv(0x50, past_an_int))))) << "an abandon past an int";
+  EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, past_an_int) + octets(""))));
+
+  EXPECT_FALSE(parse_message(view(message(tlv(0x6C, octets("uid=a,dc=x") + octets("uid=b")))))) << "no deleteOldRDN";
+  EXPECT_FALSE(parse_message(view(message(tlv(0x6C, octets("uid=a,dc=x") + octets("uid=b") + tlv(0x01, one(0)) + tlv(0x81, "dc=y"))))))
+      << "a superior under another tag";
+  EXPECT_FALSE(parse_message(view(message(tlv(0x6E, octets("uid=a,dc=x") + tlv(0x30, octets("") + octets("a@x"))))))) << "no attribute";
+  EXPECT_FALSE(parse_message(view(message(tlv(0x68, octets("uid=a,dc=x") + tlv(0x30,
+                                                                               "\x30\x05"
+                                                                               "ab"))))))
+      << "an attribute cut short";
+}
+
+// A critical control with no value is written as RFC 4511 gives it: the OID, then TRUE.
+TEST(Message, ACriticalControlWithNoValue) {
+  EXPECT_EQ(
+      encode_result(4, ResponseOp::search_done, {}, {{"1.2.3", true, std::nullopt}}),
+      tlv(0x30, tlv(0x02, one(4)) + tlv(0x65, tlv(0x0A, one(0)) + octets("") + octets("")) + tlv(0xA0, tlv(0x30, octets("1.2.3") + tlv(0x01, one(0xFF))))));
+}

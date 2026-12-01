@@ -45,14 +45,15 @@ seventh (1013: the token issuer, LDAP messages and searches, WebAuthn, signing k
 at start), 96.16% of regions and 90.91% of branches (823 missed); after the eighth (1028: the token endpoint's grant
 failures, the device and consent answers, the authorization request's parameters, DPoP, the group and application
 routes), 96.53% of regions and 91.78% of branches (744 missed); after the ninth (1037: enrolment links, POSIX
-allocation, TOTP, the store log, the keyring manager), 96.72% of regions and 92.20% of branches (706 missed). Much of
-what is left a test cannot reach without faults inside the operating system or the crypto library: a syscall's EINTR
-or fsync failing (`system/`), a socket write failing mid-operation (`ldap/connection.cpp`), a seal or a random source
-failing (`store/`, `apps/`), and the composition root's start-up paths.
-`feature/p8` has the second batch merged, 959 of 959. An ended session whose removal from the store failed came back at
-the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01). Next:
-tests for
-what is missed, from the design, file by file, fault injection for the error paths.
+allocation, TOTP, the store log, the keyring manager), 96.72% of regions and 92.20% of branches (706 missed); after the tenth (1047: the static site, LDAP binds, the key
+source's discovery), 96.99% of regions and 92.71% of branches (660 missed); after the eleventh (1056: genesis, the
+policy routes, the audit log, the password store and its change, LDAP values, requests and visibility), 97.23% of
+regions and 93.21% of branches (615 missed); after the twelfth to the fifteenth (1071: OAuth flows and the client,
+user and factor routes, sessions, the sign-in stages, refresh families, logout, DPoP, requests, secret reads), 97.36%
+of regions, 99.08% of lines and 93.92% of branches (550 missed). Done at that, as chosen (the maintainer, 2026-12-01:
+"Stop near 94%, record the rest"): `docs/coverage.md` records what is left and why, and names the LDAP connection's
+controls as the first place more would come from. An ended session whose removal from the store failed came back at
+the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01).
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
 
@@ -123,7 +124,13 @@ no-duplication rule:
   `Heads::caught_up` gates the writes, and Lugh holds a watch on each space for the node's life so the sign-in's query
   answers from the live table with no network. Lugh acts on `caught_up` only; `peers_compared == 0` is the "no peers"
   evidence. `lugh/scope` and `lugh/secrets` are not majority spaces, so in a split an unheard holder holds sign-in at
-  503 for up to `dead_after` (30 s), the maintainer's ruling of 2026-12-01.
+  503 for up to `dead_after` (30 s), the maintainer's ruling of 2026-12-01. Built and passing on the cluster (Dagda's
+`feature/caught-up`, d9fe219, on 0.5.1; to develop after 0.5.1). The gates before genesis, POSIX numbers and
+unique-name writes use `caught_up(space, heads::Freshness::fresh, deadline, executor, done)`, which covers any head a
+majority of holders accepted before the call, including one whose notice is still in flight; `/ready` and the
+sign-in use the watch and the table answer. Lugh takes it at the Dagda release that carries it.
+- **Dannan's HTTP server** is on Dannan's develop (74ce991) for 0.13.0, with PROXY v2 at the listener and a static site
+  for the dashboards; the DNS client and the HTTP client follow. Nothing moves before the 0.13.0 tag (the pin rule).
 - **Dagda's follower-lag fix** (slice 2) for P8.5: a disable seen on another node within about a second (the maintainer,
   2026-11-14).
 - **Dagda's switch for its tools** (agreed, its next release). Until then the fetched node build compiles `dagda-migrate`

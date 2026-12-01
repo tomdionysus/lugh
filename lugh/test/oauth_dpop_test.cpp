@@ -114,3 +114,19 @@ TEST(Dpop, AProofForAnotherMethod) {
   DpopClient client;
   EXPECT_EQ(checking.checker.check(client.proof("GET", kUrl, kNow), "POST", kUrl, std::nullopt).fault, Fault::invalid);
 }
+
+// A header that is not JSON, a signature that is not base64url, an htu or a jti that is no
+// string: each is no proof, and the checker says so.
+TEST(Dpop, PartsThatAreNotWhatTheyClaim) {
+  DpopClient client;
+  const auto good = client.proof("POST", kUrl, kNow);
+  const auto first = good.find('.');
+  const auto second = good.find('.', first + 1);
+  EXPECT_FALSE(parse_proof("ew" + good.substr(first))) << "a header that is not JSON";
+  EXPECT_FALSE(parse_proof(good.substr(0, second) + ".!!")) << "a signature that is not base64url";
+  for (const auto& claims : {boost::json::object{{"htu", 7}}, boost::json::object{{"jti", 7}}}) {
+    EXPECT_FALSE(parse_proof(client.proof("POST", kUrl, kNow, std::nullopt, {}, claims))) << boost::json::serialize(claims);
+  }
+  Checking checking;
+  EXPECT_EQ(checking.checker.check("not.a.proof", "POST", kUrl).fault, Fault::invalid);
+}

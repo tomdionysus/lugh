@@ -160,3 +160,23 @@ TEST(SystemFiles, AWriteMakesTheDirectoriesItNeedsOwnerOnly) {
     EXPECT_EQ(permissions & std::filesystem::perms::all, std::filesystem::perms::owner_all) << made;
   }
 }
+
+// A secret is read under the same rules as any file: no symlink, nothing but a regular file,
+// nothing missing, and nothing past the limit.
+TEST(SystemFiles, ASecretIsReadUnderTheSameRules) {
+  TempDirectory dir;
+  SystemFiles files(test_pool());
+  const auto target = dir.write("real", "secret");
+  const auto link = dir.path() / "link";
+  std::filesystem::create_symlink(target, link);
+  const auto through_link = run(files.read_secret(link.string(), 100));
+  EXPECT_FALSE(through_link.ok);
+  EXPECT_NE(through_link.error.find("symlink"), std::string::npos) << through_link.error;
+  EXPECT_FALSE(run(files.read_secret(dir.path().string(), 100)).ok) << "a directory";
+  EXPECT_FALSE(run(files.read_secret((dir.path() / "missing").string(), 100)).ok);
+  const auto big = run(files.read_secret(target.string(), 3));
+  EXPECT_FALSE(big.ok);
+  EXPECT_NE(big.error.find("larger than 3"), std::string::npos) << big.error;
+  EXPECT_TRUE(run(files.read_secret(target.string(), 6)).ok);
+  EXPECT_FALSE(run(files.append(dir.path().string(), bytes("x"))).ok) << "appending to a directory";
+}

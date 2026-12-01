@@ -444,3 +444,22 @@ TEST(SigninPages, WithoutARelyingPartyThereIsNoWebAuthn) {
   const auto factor = send(verb::get, "/signin/factor", "");
   EXPECT_NE(std::string(factor.response->body()).find("which this server does not offer"), std::string::npos) << factor.response->body();
 }
+
+// One stage's step taken at the other: a visitor enrolling reaches no second-factor step, and one
+// at the second factor no enrolment step; each is sent back to the start, or told to start again.
+TEST(SigninPages, EachStageKeepsToItsOwnSteps) {
+  SigninRig enrolling;
+  at_enrolment(enrolling, "bob");
+  const auto enrol_page = enrolling.get("/signin/enrol/totp");
+  ASSERT_EQ(enrol_page.status, 200u);
+  EXPECT_EQ(enrolling.get("/signin/factor").location(), "/signin");
+  EXPECT_EQ(enrolling.post("/signin/factor", {{"csrf", enrol_page.csrf()}, {"code", "000000"}}).location(), "/signin");
+  EXPECT_EQ(options(enrolling, enrol_page.csrf(), R"({"purpose":"factor"})").status, 409u);
+
+  SigninRig second;
+  second.enrolled("alice");
+  ASSERT_EQ(second.sign_in("alice", kPassword).location(), "/signin/factor");
+  const auto factor_page = second.get("/signin/factor");
+  EXPECT_EQ(second.post("/signin/enrol/totp", {{"csrf", factor_page.csrf()}, {"code", "000000"}}).location(), "/signin");
+  EXPECT_EQ(options(second, factor_page.csrf(), R"({"purpose":"enrol"})").status, 409u);
+}

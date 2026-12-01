@@ -371,3 +371,22 @@ TEST_F(RelyingPartyTest, AHeldUrlLetGoAnswersAgain) {
   ASSERT_TRUE(got);
   EXPECT_TRUE(got->ok());
 }
+
+// A token source needs its client id, and client_secret_basic its secret; started twice, it
+// fetches once.
+TEST_F(RelyingPartyTest, ATokenSourceNeedsItsIdAndSecretAndStartsOnce) {
+  auto settings = credentials({kSiteA});
+  settings.identity.client_id.clear();
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument);
+  settings = credentials({kSiteA});
+  settings.identity.secret.reset();
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument);
+
+  https.queue(token_url(kSiteA), 200, token_answer("first", 300));
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source->start();
+  source->start();
+  ASSERT_TRUE(pump([&] { return source->current() == "first"; }));
+  settle();
+  EXPECT_EQ(https.sent_to(token_url(kSiteA)), 1U);
+}

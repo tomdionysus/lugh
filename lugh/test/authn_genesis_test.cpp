@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/authn/genesis.h"
+#include "lugh/directory/records.h"
 #include "lugh/scopes/scope.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
@@ -149,4 +150,33 @@ TEST_F(GenesisTest, AWrongPasswordIsStillWrong) {
   });
   EXPECT_EQ(step.kind, Kind::refused);
   EXPECT_EQ(step.sign_in.stage, Stage::ended);
+}
+
+// Genesis fails at whichever step the store refuses, saying so, and shows no password: each
+// read, and each write of root, administrators, the membership, the scopes, the password and
+// the first sign-in.
+TEST(GenesisSteps, EachStepTheStoreRefuses) {
+  using lugh::store::StoreError;
+  const auto run_genesis = [](AuthnRig& rig) {
+    return wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
+      lugh::authn::Genesis(rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
+    });
+  };
+  for (const char* table : {lugh::directory::kUsers, lugh::directory::kGroups}) {
+    AuthnRig rig;
+    rig.store->fail_reads(table);
+    EXPECT_EQ(run_genesis(rig).fault, lugh::Fault::failed) << table;
+  }
+  for (const char* table : {lugh::directory::kUsers, lugh::directory::kGroups, lugh::directory::kMemberships, lugh::scopes::Grants::kTable,
+                            lugh::authn::Passwords::kTable, lugh::authn::EnrolmentLinks::kTable}) {
+    AuthnRig rig;
+    rig.store->fail_writes(table, StoreError::failed);
+    EXPECT_FALSE(run_genesis(rig).ok()) << table;
+  }
+  // A group there already is a cluster that has had its genesis.
+  AuthnRig rig;
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
+                rig.directory->create_group(rig.admin, "staff", "", kTestDeadline, executor, done);
+              }).ok());
+  EXPECT_EQ(run_genesis(rig).fault, lugh::Fault::refused);
 }

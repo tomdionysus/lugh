@@ -15,6 +15,7 @@
 
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/test/fixtures/audit_calls.h"
+#include "lugh/test/fixtures/authn_rig.h"
 #include "lugh/test/fixtures/memory_store.h"
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/run.h"
@@ -172,4 +173,40 @@ TEST_F(AuditLogTest, DecodeRefusesAnythingElse) {
   auto longer = lugh::Bytes(value.begin(), value.end());
   longer.push_back(0);
   EXPECT_FALSE(AuditLog::decode(longer));
+}
+
+// A log the store cannot read, or whose newest record cannot be read, does not open; a walk
+// that cannot read fails; a verify finds a record gone, garbled, or unreadable.
+TEST(AuditLogFaults, ReadsThatFailAndRecordsThatAreNot) {
+  AuthnRig rig;
+  rig.person("alice");
+  rig.person("bob");
+  const auto reopen = [&] {
+    return wait_for<lugh::Result<std::shared_ptr<lugh::audit::AuditLog>>>(
+        [&](lugh::Executor executor, auto done) { lugh::audit::AuditLog::open(rig.logger, rig.store, rig.wall, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_reads(lugh::audit::AuditLog::kTable);
+  EXPECT_FALSE(reopen().ok);
+  rig.store->fail_reads(lugh::audit::AuditLog::kTable);
+  EXPECT_EQ(wait_for<lugh::Outcome<std::vector<lugh::audit::Entry>>>([&](lugh::Executor executor, auto done) {
+              rig.audit->entries(1, 10, kTestDeadline, executor, done);
+            }).fault,
+            lugh::Fault::failed);
+  rig.store->fail_reads(lugh::audit::AuditLog::kTable);
+  EXPECT_FALSE(audit_verify(rig.audit).ok);
+
+  const auto records = rig.store->list_now(lugh::audit::AuditLog::kTable);
+  ASSERT_GE(records.size(), 2u);
+  const auto first = records.front();
+  ASSERT_TRUE(rig.store->put_now(lugh::audit::AuditLog::kTable, first.key, std::vector<unsigned char>{9}).ok());
+  const auto garbled = audit_verify(rig.audit);
+  EXPECT_FALSE(garbled.ok);
+  EXPECT_NE(garbled.error.find("cannot be read"), std::string::npos) << garbled.error;
+  ASSERT_TRUE(rig.store->remove_now(lugh::audit::AuditLog::kTable, first.key).ok());
+  const auto missing = audit_verify(rig.audit);
+  EXPECT_FALSE(missing.ok);
+  EXPECT_NE(missing.error.find("is missing"), std::string::npos) << missing.error;
+
+  ASSERT_TRUE(rig.store->put_now(lugh::audit::AuditLog::kTable, records.back().key, std::vector<unsigned char>{9}).ok());
+  EXPECT_FALSE(reopen().ok) << "the newest record cannot be read";
 }

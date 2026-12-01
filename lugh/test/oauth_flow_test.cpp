@@ -1664,3 +1664,67 @@ TEST_F(OAuthEndpointsTest, AnswersThatAreNotFormsOrDecisions) {
   rig.jar.clear();
   EXPECT_TRUE(rig.post("/oauth2/consent", {{"csrf", consent.csrf()}, {"id", id}, {"decision", "allow"}}).says("did not come from Lugh")) << "no session";
 }
+
+// A rotated secret works beside the new one for the overlap, then not at all; and a public or a
+// certificate-bound client that signs an assertion presents what it never registered.
+TEST_F(OAuthFlowTest, ARotatedSecretAndAssertionsFromClientsThatSignNothing) {
+  const auto [app, old_secret] = register_web();
+  const auto rotated = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->secret_rotate(rig.admin, app.client_id, kTestDeadline, executor, done); });
+  ASSERT_TRUE(rotated.ok() && rotated.value.secret) << rotated.message;
+  const std::string fresh(lugh::secret_text(*rotated.value.secret));
+  const auto revoking = [&](const std::string& secret) {
+    return rig.request(verb::post, "/oauth2/revoke", {{"token", "nothing"}}, {{"Authorization", basic(app.client_id, secret)}}).status;
+  };
+  EXPECT_EQ(revoking(fresh), 200u);
+  EXPECT_EQ(revoking(old_secret), 200u) << "within the overlap";
+  rig.advance(std::chrono::hours(25));
+  EXPECT_EQ(revoking(fresh), 200u);
+  EXPECT_EQ(revoking(old_secret), 401u) << "past the overlap";
+
+  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  lugh::apps::App spa;
+  spa.name = "spa";
+  spa.kind = lugh::apps::Kind::spa;
+  spa.auth = lugh::apps::ClientAuth::none;
+  spa.grants = lugh::apps::kAuthorizationCode;
+  spa.redirect_uris = {kRedirect};
+  spa.scopes = {"openid"};
+  lugh::apps::App hub;
+  hub.name = "hub";
+  hub.kind = lugh::apps::Kind::service;
+  hub.auth = lugh::apps::ClientAuth::tls_client_auth;
+  hub.tls_thumbprint = std::string(43, 'A');
+  hub.grants = lugh::apps::kClientCredentials;
+  hub.client_scopes = {"lugh:directory.read"};
+  const auto now = rig.wall.unix_ms() / 1000;
+  for (const auto& draft : {spa, hub}) {
+    const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+    ASSERT_TRUE(made.ok()) << made.message;
+    const auto id = made.value.app.client_id;
+    const auto assertion = lugh::client::jws_sign(
+        key, "k1", "JWT",
+        boost::json::object{{"iss", id}, {"sub", id}, {"aud", std::string(SigninRig::kIssuer)}, {"exp", now + 60}, {"jti", "j-" + draft.name}});
+    const auto answer = rig.request(
+        verb::post, "/oauth2/revoke",
+        {{"token", "nothing"}, {"client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}, {"client_assertion", assertion}}, {});
+    EXPECT_EQ(answer.status, 401u) << draft.name;
+  }
+}
+
+// The consent and resume pages with what they need missing: no id, no csrf, no decision (which
+// is no consent).
+TEST_F(OAuthFlowTest, ConsentAndResumeWithPartsMissing) {
+  const auto [app, secret] = register_web(false);
+  const auto at_consent = sign_in_through(rig.get(authorize_target(app.client_id)).location());
+  ASSERT_EQ(at_consent.rfind("/oauth2/consent?id=", 0), 0u) << at_consent;
+  const auto page = rig.get(at_consent);
+  const auto id = page.between("name=\"id\" value=\"", "\"");
+  EXPECT_EQ(rig.get("/oauth2/consent").status, 400u);
+  EXPECT_EQ(rig.get("/oauth2/authorize/resume").status, 400u);
+  EXPECT_EQ(rig.post("/oauth2/consent", {{"id", id}, {"decision", "allow"}}).status, 400u) << "no csrf";
+  EXPECT_EQ(rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"decision", "allow"}}).status, 400u) << "no id";
+  const auto undecided = rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"id", id}});
+  EXPECT_EQ(query_value(undecided.location(), "error"), "access_denied");
+}

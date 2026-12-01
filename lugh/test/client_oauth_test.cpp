@@ -736,3 +736,40 @@ TEST_F(OAuthTest, IntrospectionAndRevocationByTheMtlsAliases) {
   EXPECT_EQ(https.sent()[0].url, "https://lugh.example:8443/oauth2/introspect");
   EXPECT_EQ(https.sent()[1].url, "https://lugh.example:8443/oauth2/revoke");
 }
+
+// JSON that is no object is no answer at each endpoint; introspection's active must be a
+// boolean; a granted scope may end in a space; and an authorization endpoint must be https.
+TEST_F(OAuthTest, JsonThatIsNoObject) {
+  auto oauth = client(public_client());
+  const Secret token(lugh::byte_span("t"));
+  HttpsResponse array;
+  array.status = 200;
+  array.content_type = "application/json";
+  array.body = "[1]";
+  for (const auto& url : {std::string(kIssuer) + "/oauth2/par", device_url(), std::string(kIssuer) + "/oauth2/introspect", token_url()}) {
+    https.answer(url, array);
+  }
+  EXPECT_EQ(
+      wait<AuthorizationRequest>([&](auto done) { oauth.pushed_authorization(kRedirect, {"openid"}, std::chrono::seconds(5), io.get_executor(), done); }).fault,
+      lugh::Fault::invalid);
+  EXPECT_EQ(wait<DeviceAuthorization>([&](auto done) { oauth.device_authorization({}, std::chrono::seconds(5), io.get_executor(), done); }).fault,
+            lugh::Fault::invalid);
+  EXPECT_EQ(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::invalid);
+  EXPECT_EQ(wait<TokenSet>([&](auto done) { oauth.client_credentials({}, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::invalid);
+  array.status = 400;
+  https.answer(std::string(kIssuer) + "/oauth2/revoke", array);
+  EXPECT_EQ(wait<lugh::Nothing>([&](auto done) { oauth.revoke(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::failed);
+
+  https.answer(std::string(kIssuer) + "/oauth2/introspect", 200, {{"active", "yes"}});
+  EXPECT_EQ(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::invalid);
+  https.answer(std::string(kIssuer) + "/oauth2/introspect", 200, {{"active", true}, {"scope", "a  b "}});
+  EXPECT_EQ(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).value.scopes,
+            (std::vector<std::string>{"a", "b"}));
+  https.answer(token_url(), 200, {{"access_token", "at"}, {"token_type", "Bearer"}, {"scope", "a "}});
+  EXPECT_EQ(wait<TokenSet>([&](auto done) { oauth.client_credentials({}, std::chrono::seconds(5), io.get_executor(), done); }).value.scopes,
+            (std::vector<std::string>{"a"}));
+
+  auto plain = discovery();
+  plain["authorization_endpoint"] = "http://lugh.example/oauth2/authorize";
+  EXPECT_TRUE(std::holds_alternative<std::string>(Endpoints::from_discovery(plain, kIssuer)));
+}

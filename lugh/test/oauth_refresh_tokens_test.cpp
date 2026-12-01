@@ -166,3 +166,21 @@ TEST(RefreshFamily, AFieldOutOfRangeIsRefused) {
   ASSERT_TRUE(old);
   EXPECT_TRUE(old->jkt.empty());
 }
+
+// A token of Lugh's shape whose family the store no longer holds is no token; and a secret that is
+// not base64url is no secret.
+TEST_F(RefreshTokensTest, AFamilyTheStoreNoLongerHolds) {
+  const auto token = issue();
+  ASSERT_TRUE(token.ok());
+  const auto family = family_of(token.value);
+  const auto inspected = inspect("rt." + family + ".!!!");
+  ASSERT_TRUE(inspected.ok());
+  EXPECT_FALSE(inspected.value) << "a secret that is not base64url";
+
+  ASSERT_TRUE(rig.store->remove_now(RefreshTokens::kTable, "refresh/" + family).ok());
+  EXPECT_EQ(rotate(token.value).fault, Fault::refused);
+  const auto gone = inspect(token.value);
+  ASSERT_TRUE(gone.ok());
+  EXPECT_FALSE(gone.value);
+  EXPECT_TRUE(revoke(token.value).ok()) << "nothing to revoke";
+}

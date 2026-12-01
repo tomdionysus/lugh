@@ -100,3 +100,50 @@ TEST(DeviceGrants, TheHeldAreBounded) {
   EXPECT_TRUE(devices.find(fourth.user_code));
   EXPECT_EQ(devices.poll(second.device_code, "app_tv").state, Poll::unknown) << "gone, not merely expired";
 }
+
+// A user code is answered once: approved or denied, it is no longer waiting, and a code that is
+// not one, not held, or expired changes nothing.
+TEST(DeviceGrants, ACodeIsAnsweredOnce) {
+  dannan::test::SteppedTime time;
+  DeviceGrants devices(time);
+  EXPECT_FALSE(devices.approve("not a code", CodeGrant{}));
+  EXPECT_FALSE(devices.deny("not a code"));
+  EXPECT_FALSE(devices.find("not a code"));
+  EXPECT_FALSE(devices.approve("BCDF-GHJK", CodeGrant{}));
+  EXPECT_FALSE(devices.deny("BCDF-GHJK"));
+
+  const auto approved = devices.start("app_tv", {"openid"});
+  ASSERT_TRUE(devices.approve(approved.user_code, CodeGrant{}));
+  EXPECT_FALSE(devices.find(approved.user_code)) << "answered";
+  EXPECT_FALSE(devices.approve(approved.user_code, CodeGrant{}));
+  EXPECT_FALSE(devices.deny(approved.user_code));
+
+  const auto denied = devices.start("app_tv", {"openid"});
+  ASSERT_TRUE(devices.deny(denied.user_code));
+  EXPECT_FALSE(devices.find(denied.user_code));
+  EXPECT_FALSE(devices.approve(denied.user_code, CodeGrant{}));
+  EXPECT_FALSE(devices.deny(denied.user_code));
+
+  const auto stale = devices.start("app_tv", {"openid"});
+  time.advance(DeviceGrants::kLifetime + seconds(1));
+  EXPECT_FALSE(devices.find(stale.user_code));
+  EXPECT_FALSE(devices.approve(stale.user_code, CodeGrant{}));
+}
+
+// Expired grants are dropped as new ones start, and past the most it holds, the oldest goes.
+TEST(DeviceGrants, AtMostItHolds) {
+  dannan::test::SteppedTime time;
+  DeviceGrants devices(time, 2);
+  const auto first = devices.start("app_tv", {});
+  time.advance(seconds(1));
+  const auto second = devices.start("app_tv", {});
+  time.advance(seconds(1));
+  const auto third = devices.start("app_tv", {});
+  EXPECT_FALSE(devices.find(first.user_code)) << "the oldest went";
+  EXPECT_TRUE(devices.find(second.user_code));
+  EXPECT_TRUE(devices.find(third.user_code));
+  time.advance(DeviceGrants::kLifetime + seconds(1));
+  const auto fourth = devices.start("app_tv", {});
+  EXPECT_FALSE(devices.find(second.user_code));
+  EXPECT_TRUE(devices.find(fourth.user_code));
+}

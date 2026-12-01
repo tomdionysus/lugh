@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include "dannan/identity/crypto.h"
+#include "lugh/core/encoding.h"
 #include "lugh/oauth/request.h"
 
 using namespace lugh::oauth;
@@ -175,3 +177,16 @@ TEST(Request, ALoopbackRedirectsPort) {
 
 // What is asked for and cannot be granted is left out: a scope that is not one at all.
 TEST(Request, AScopeThatIsNoneIsNotGranted) { EXPECT_EQ(granted_scopes({"openid", "two words"}, {}, {"lugh"}), (Strings{"openid"})); }
+
+// A verifier may use every unreserved character; a URI with a query of its own is added to;
+// and acr_values climbs to the highest, in either order.
+TEST(Request, TheUnreservedQueriesAndRisingAcr) {
+  const std::string verifier = std::string(41, 'a') + "_~";
+  const auto hash = dannan::identity::sha256({reinterpret_cast<const unsigned char*>(verifier.data()), verifier.size()});
+  EXPECT_TRUE(pkce_ok(verifier, lugh::encoding::base64url(hash.bytes)));
+  EXPECT_EQ(with_query("https://client.example.com/cb?a=1", {{"b", "2 3"}}), "https://client.example.com/cb?a=1&b=2%203");
+  auto parameters = good();
+  parameters["acr_values"] = "urn:lugh:acr:pwd urn:lugh:acr:phr";
+  const auto rising = std::get<AuthorizationRequest>(check_request(web(), parameters));
+  EXPECT_EQ(rising.acr, lugh::authn::Assurance::phr);
+}
