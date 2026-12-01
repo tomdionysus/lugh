@@ -335,3 +335,29 @@ TEST_F(SessionsTest, ARefreshThatCannotReadLeavesTheSession) {
   refresh(sessions);
   EXPECT_FALSE(sessions->find(handle(made)));
 }
+
+// A handle longer than any made is no handle; a session whose record is already gone ends with
+// nothing to remove again; and a refresh whose write fails keeps the session, writing next time.
+TEST_F(SessionsTest, AnEndWithNothingStoredAndARefreshThatCannotWrite) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  EXPECT_FALSE(sessions->find(std::string(129, 'h')));
+
+  const auto gone = create(sessions, alice.id);
+  ASSERT_TRUE(rig.store->remove_now(Sessions::kTable, gone.session.key).ok());
+  EXPECT_TRUE(wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { sessions->end(rig.admin, handle(gone), kTestDeadline, executor, done); }).ok());
+  EXPECT_FALSE(sessions->find(handle(gone)));
+  refresh(sessions);
+  EXPECT_FALSE(rig.store->get_now(Sessions::kTable, gone.session.key)) << "nothing was kept to remove again";
+
+  const auto made = create(sessions, alice.id);
+  rig.advance(std::chrono::minutes(1));
+  ASSERT_TRUE(sessions->find(handle(made)));
+  const auto version = rig.store->get_now(Sessions::kTable, made.session.key)->version;
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed);
+  refresh(sessions);
+  EXPECT_TRUE(sessions->find(handle(made))) << "kept";
+  EXPECT_EQ(rig.store->get_now(Sessions::kTable, made.session.key)->version, version);
+  refresh(sessions);
+  EXPECT_GT(rig.store->get_now(Sessions::kTable, made.session.key)->version, version) << "written next time";
+}
