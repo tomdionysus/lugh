@@ -282,3 +282,13 @@ TEST_F(UserRoutesTest, MembersNotStringsAndReadsThatFail) {
   EXPECT_GE(rig.get("/api/v1/users/" + alice + "/groups").status, 500u);
   EXPECT_EQ(rig.get("/api/v1/users/" + alice + "/groups").body.at("groups").as_array().size(), 2u);
 }
+
+// A given or family name must be printable, as a display name must.
+TEST_F(UserRoutesTest, NamesThatAreNotPrintable) {
+  const auto alice = rig.made_user("alice");
+  for (const auto* member : {"given_name", "family_name"}) {
+    const auto tag = rig.get("/api/v1/users/" + alice).header(field::etag);
+    EXPECT_EQ(rig.request(verb::patch, "/api/v1/users/" + alice, std::string("{\"") + member + "\":\"a\\u0007b\"}", {{field::if_match, tag}}).status, 400u)
+        << member;
+  }
+}
