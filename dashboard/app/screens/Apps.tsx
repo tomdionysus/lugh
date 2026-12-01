@@ -29,7 +29,7 @@ export default function Apps() {
 				client_authentication: draft.kind === "spa" || draft.kind === "native" ? "none" : "client_secret_basic",
 				grant_types: interactive ? ["authorization_code", "refresh_token"] : ["client_credentials"],
 				redirect_uris: interactive && draft.redirect ? [draft.redirect] : [],
-				scopes: interactive ? ["openid", "profile", "email"] : [],
+				scopes: interactive ? ["openid", "profile", "email", "offline_access"] : [],
 			});
 			if (made.client_secret) setSecret(made.client_secret);
 			setDraft({ name: "", kind: "spa", redirect: "" });

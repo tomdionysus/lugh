@@ -3,6 +3,19 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
+## Unreleased
+
+### Changed
+
+- **Breaking for applications: a refresh token needs `offline_access`** (OpenID Connect Core section 11). The code and
+  device grants give one only when the request asked for `offline_access`, and the application must list it among its
+  scopes; the `refresh_token` grant alone is no longer enough. An application that refreshes adds `offline_access` to its
+  registered scopes and to its authorisation requests.
+- The OpenID metadata lists only ES256 in `id_token_signing_alg_values_supported`, which is what Lugh signs with. The
+  EdDSA key is still kept and published in the JWKS.
+- The documentation is corrected throughout against the code, and the README is organised around installing and first
+  use.
+
 ## 0.7.0: onto Dannan 0.12.3 and Dagda 0.5.0 (2026-11-30)
 
 A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda

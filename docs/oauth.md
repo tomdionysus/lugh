@@ -91,7 +91,8 @@ roles for the person's groups. Role mappings appear in the ID token and userinfo
 tokens. `email_verified` is always false: Lugh has not proved the person reads the address.
 
 **Refresh tokens** go to an application registered with the `refresh_token` grant, from the code
-and device grants. They are single use: each refresh gives a new one, and using an old one ends
+and device grants, and only when the request asked for `offline_access` (OpenID Connect Core
+section 11); the application must list `offline_access` among its scopes. They are single use: each refresh gives a new one, and using an old one ends
 the whole family. A family ends with the session it came from. A refresh may narrow the scopes
 and never widens them, and gives no new ID token.
 

@@ -73,7 +73,7 @@ class StoreFaultsTest : public ::testing::Test {
     draft.auth = lugh::apps::ClientAuth::client_secret_basic;
     draft.grants = lugh::apps::kAuthorizationCode | lugh::apps::kRefreshToken;
     draft.redirect_uris = {kRedirect};
-    draft.scopes = {"openid", "profile"};
+    draft.scopes = {"openid", "profile", "offline_access"};
     draft.audiences = {"lugh"};
     draft.first_party = true;
     auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
@@ -89,7 +89,7 @@ class StoreFaultsTest : public ::testing::Test {
   boost::json::value tokens_for(const lugh::apps::App& app, const std::string& secret) {
     const auto first =
         rig.get("/oauth2/authorize?response_type=code&client_id=" + app.client_id + "&redirect_uri=" + dannan::encoding::percent_encode(kRedirect) +
-                "&scope=openid%20profile&state=s&nonce=n&code_challenge=" + kChallenge + "&code_challenge_method=S256");
+                "&scope=openid%20profile%20offline_access&state=s&nonce=n&code_challenge=" + kChallenge + "&code_challenge_method=S256");
     const auto form = rig.get(first.location());
     const auto resume = form.between("name=\"continue\" value=\"", "\"");
     rig.post("/signin", {{"csrf", form.csrf()}, {"login", "alice"}, {"password", kPassword}, {"continue", resume}});
