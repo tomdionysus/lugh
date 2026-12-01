@@ -40,8 +40,10 @@ branches (1186 missed); after the third (962: client authentication and the OAut
 regions and 87.61% of branches (1119 missed); after the fourth (967: the sign-in pages), 87.90% (1093 missed); after
 the fifth (982: LDAP writes, the sealed store, sessions, applications; an LDAP member that could not be read was taken
 for one not there, fixed), 95.24% of regions and 88.86% of branches (1008 missed); after the sixth (1000: app
-passwords, refresh token families, the OAuth client), 95.73% of regions and 89.95% of branches (910 missed). The token
-issuer and the LDAP messages and tree have their tests since, measured with the next batch.
+passwords, refresh token families, the OAuth client), 95.73% of regions and 89.95% of branches (910 missed); after the
+seventh (1013: the token issuer, LDAP messages and searches, WebAuthn, signing keys, the user routes, a damaged table
+at start), 96.16% of regions and 90.91% of branches (823 missed). The token endpoint's grant failures and the device
+and consent answers have their tests since, measured with the next batch.
 `feature/p8` has the second batch merged, 959 of 959. An ended session whose removal from the store failed came back at
 the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01). Next:
 tests for
