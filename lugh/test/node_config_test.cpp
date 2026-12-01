@@ -35,6 +35,11 @@ class Loader {
   Result<Config> load(Arguments arguments, Purpose purpose = Purpose::serve) {
     dannan::config::Reader reader;
     dannan::config::add_node_settings(reader, "LUGH");
+    // The helper's own, which it adds beside the node's (supervise::run_node_program).
+    using Kind = dannan::config::Setting::Kind;
+    reader.settings.push_back({"log.level", Kind::value, "--log-level", "LUGH_LOG_LEVEL", "the log level"});
+    reader.settings.push_back({"log.format", Kind::value, "--log-format", "LUGH_LOG_FORMAT", "text or json"});
+    reader.settings.push_back({"node.io_threads", Kind::value, "--node-io-threads", "LUGH_NODE_IO_THREADS", "io threads"});
     ConfigLoader::add_settings(reader);
     reader.config_variable = "LUGH_CONFIG";
     reader.default_path = _default_path;
@@ -365,7 +370,9 @@ TEST(Config, TheInstalledConfigurationWaitsOnlyForTheIssuer) {
   Loader loader({{"LUGH_OAUTH_ISSUER", "https://login.example.com"}});
   const auto set = loader.load({"--config", path});
   ASSERT_TRUE(set.ok) << set.error;
-  EXPECT_TRUE(loader.warnings().empty()) << "every key is one Lugh knows";
+  std::string warned;
+  for (const auto& warning : loader.warnings()) warned += warning + "\n";
+  EXPECT_TRUE(warned.empty()) << "every key is one Lugh knows:\n" << warned;
   const auto& config = set.value;
   EXPECT_EQ(config.issuer, "https://login.example.com");
   EXPECT_EQ(config.port, 443);
