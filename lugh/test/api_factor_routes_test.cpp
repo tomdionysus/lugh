@@ -12,7 +12,10 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/authn/factors.h"
+#include "lugh/authn/policy.h"
 #include "lugh/core/encoding.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/signin_rig.h"
 #include "lugh/test/fixtures/soft_authenticator.h"
 
@@ -329,4 +332,74 @@ TEST_F(FactorRoutesTest, WithoutARelyingPartyThereIsNoWebAuthn) {
       ::call(rig.io, router->middleware("/api"), verb::post, "/api/v1/me/webauthn/options", "192.0.2.80", R"({"purpose":"reauthenticate"})", headers);
   ASSERT_TRUE(answer.answered);
   EXPECT_EQ(answer.response->result_int(), 404);
+}
+
+// A request that is not what the endpoint takes is refused before anything is read or changed.
+TEST_F(FactorRoutesTest, MalformedRequestsAreRefused) {
+  for (const auto* body : {"[]", R"({"purpose":1})", "{}"}) {
+    EXPECT_EQ(call(verb::post, "/api/v1/me/webauthn/options", body).status, 400u) << body;
+  }
+  EXPECT_EQ(call(verb::post, "/api/v1/me/reauthenticate", "[]").status, 400u);
+  EXPECT_EQ(call(verb::post, "/api/v1/me/reauthenticate", R"({"code":123456})").status, 400u);
+  EXPECT_EQ(call(verb::post, "/api/v1/me/reauthenticate", R"({"code":"000000","webauthn":{}})").status, 400u) << "one proof, not two";
+  EXPECT_EQ(call(verb::post, "/api/v1/me/reauthenticate", R"({"webauthn":"AAAA"})").status, 400u);
+  // An assertion missing each part in turn, or with a part that is not a base64url string.
+  for (const auto* part : {"challenge", "id", "client_data", "authenticator_data", "signature"}) {
+    boost::json::object parts{{"challenge", "AAAA"}, {"id", "AAAA"}, {"client_data", "AAAA"}, {"authenticator_data", "AAAA"}, {"signature", "AAAA"}};
+    parts.erase(part);
+    EXPECT_EQ(call(verb::post, "/api/v1/me/reauthenticate", boost::json::serialize(boost::json::object{{"webauthn", parts}})).status, 400u) << part;
+    parts[part] = 1;
+    EXPECT_EQ(call(verb::post, "/api/v1/me/reauthenticate", boost::json::serialize(boost::json::object{{"webauthn", parts}})).status, 400u) << part;
+  }
+
+  // Each change, with the window closed and then open.
+  const auto totp = id_of("totp");
+  EXPECT_EQ(call(verb::post, "/api/v1/me/factors/totp/" + totp + "/confirm", R"({"code":"000000"})").status, 403u);
+  EXPECT_EQ(call(verb::post, "/api/v1/me/factors/webauthn", "{}").status, 403u);
+  EXPECT_EQ(call(verb::patch, "/api/v1/me/factors/" + totp, R"({"name":"x"})").status, 403u);
+  ASSERT_EQ(reauthenticate_with_code(rig.code_for(rig.secret)).status, 200u);
+
+  EXPECT_EQ(call(verb::post, "/api/v1/me/factors/totp", "[]").status, 400u);
+  EXPECT_EQ(call(verb::post, "/api/v1/me/factors/recovery", "[]").status, 400u);
+  for (const auto* body : {"[]", R"({"code":1})", "{}"}) {
+    EXPECT_EQ(call(verb::post, "/api/v1/me/factors/totp/" + totp + "/confirm", body).status, 400u) << body;
+  }
+  EXPECT_EQ(call(verb::post, "/api/v1/me/factors/totp/not-a-factor-id/confirm", R"({"code":"000000"})").status, 404u);
+  EXPECT_EQ(call(verb::post, "/api/v1/me/factors/totp/nodash/confirm", R"({"code":"000000"})").status, 404u);
+  for (const auto* body : {"[]", R"({"name":1})", "{}"}) {
+    EXPECT_EQ(call(verb::patch, "/api/v1/me/factors/" + totp, body).status, 400u) << body;
+  }
+  EXPECT_EQ(call(verb::patch, "/api/v1/me/factors/nodash", R"({"name":"x"})").status, 404u);
+  EXPECT_EQ(call(verb::delete_, "/api/v1/me/factors/nodash", "").status, 404u);
+  for (const auto* body : {"[]", R"({"name":1})", R"({"name":"key","client_data":"AAAA","attestation_object":"AAAA"})",
+                           R"({"name":"key","challenge":"AAAA","attestation_object":"AAAA"})"}) {
+    EXPECT_EQ(call(verb::post, "/api/v1/me/factors/webauthn", body).status, 400u) << body;
+  }
+  EXPECT_EQ(factors().size(), 2u) << "nothing added";
+}
+
+// A store that cannot answer is a failure (5xx), never a refusal, and costs the person nothing:
+// the code that was not checked still works.
+TEST_F(FactorRoutesTest, WhatTheStoreCannotAnswerFails) {
+  using lugh::authn::Factors;
+  using lugh::authn::Policies;
+  // The request as the dashboard sends it, with the session's CSRF token read before the store
+  // is made to fail, so the failure falls on the endpoint's own read.
+  const auto failing = [&](const char* table, verb method, const std::string& target, const std::string& body = "{}") {
+    const auto about = boost::json::parse(rig.get("/api/v1/me").body);
+    const auto token = std::string(about.at("session").at("csrf_token").as_string());
+    rig.store->fail_reads(table);
+    return rig.send(method, target, body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", token}}).status;
+  };
+  EXPECT_GE(failing(Factors::kTable, verb::get, "/api/v1/me/factors", ""), 500u);
+  EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"reauthenticate"})"), 500u);
+  EXPECT_GE(failing(Policies::kTable, verb::post, "/api/v1/me/reauthenticate", R"({"code":")" + rig.code_for(rig.secret) + R"("})"), 500u);
+  ASSERT_EQ(reauthenticate_with_code(rig.code_for(rig.secret)).status, 200u);
+
+  EXPECT_GE(failing(lugh::directory::kUsers, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"register"})"), 500u);
+  EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"register"})"), 500u);
+  EXPECT_GE(failing(lugh::directory::kUsers, verb::post, "/api/v1/me/factors/totp"), 500u);
+  EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/factors/totp"), 500u);
+  EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/factors/recovery"), 500u);
+  EXPECT_EQ(factors().size(), 2u) << "nothing changed";
 }

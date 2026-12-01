@@ -582,6 +582,111 @@ TEST_F(OAuthFlowTest, PrivateKeyJwt) {
       401u);
 }
 
+// RFC 7523 section 3 and RFC 7521 section 4.2: every claim of a client assertion is checked; and
+// RFC 6749 section 2.3: a client presents one credential, the one it registered, in its place.
+TEST_F(OAuthFlowTest, EveryPartOfAClientCredentialIsChecked) {
+  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto jwk = *lugh::client::public_jwk({"k1", lugh::client::SigningAlgorithm::es256, key.public_key()});
+  lugh::apps::App draft;
+  draft.name = "hub";
+  draft.kind = lugh::apps::Kind::service;
+  draft.auth = lugh::apps::ClientAuth::private_key_jwt;
+  draft.jwks = boost::json::serialize(boost::json::object{{"keys", boost::json::array{jwk}}});
+  draft.grants = lugh::apps::kClientCredentials;
+  draft.client_scopes = {"lugh:directory.read"};
+  draft.audiences = {"lugh"};
+  const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+  ASSERT_TRUE(made.ok()) << made.message;
+  const auto id = made.value.app.client_id;
+  const auto now = rig.wall.unix_ms() / 1000;
+  const std::string issuer = SigninRig::kIssuer;
+  const std::string endpoint = issuer + "/oauth2/token";
+  constexpr const char* kJwtBearer = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+  int jtis = 0;
+  const auto claims = [&] {
+    return boost::json::object{{"iss", id}, {"sub", id}, {"aud", endpoint}, {"exp", now + 60}, {"jti", "j" + std::to_string(++jtis)}};
+  };
+  const auto sign = [&](const boost::json::object& with) { return lugh::client::jws_sign(key, "k1", "JWT", with); };
+  const auto ask = [&](std::map<std::string, std::string> form, std::vector<std::pair<std::string, std::string>> headers = {}) {
+    form.emplace("grant_type", "client_credentials");
+    return rig.request(verb::post, "/oauth2/token", form, headers).status;
+  };
+  const auto asserting = [&](const boost::json::object& with) { return ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(with)}}); };
+  const auto without = [&](const char* claim) {
+    auto out = claims();
+    out.erase(claim);
+    return out;
+  };
+  const auto changed = [&](const char* claim, boost::json::value value) {
+    auto out = claims();
+    out[claim] = std::move(value);
+    return out;
+  };
+
+  for (const auto* claim : {"iss", "sub", "aud", "exp", "jti"}) EXPECT_EQ(asserting(without(claim)), 401u) << "no " << claim;
+  EXPECT_EQ(asserting(changed("iss", 7)), 401u);
+  EXPECT_EQ(asserting(changed("iss", "no-such-client")), 401u);
+  EXPECT_EQ(asserting(changed("sub", 7)), 401u);
+  EXPECT_EQ(asserting(changed("sub", "another-client")), 401u);
+  EXPECT_EQ(asserting(changed("aud", boost::json::array{"https://elsewhere.example.com", 7})), 401u);
+  EXPECT_EQ(asserting(changed("exp", "soon")), 401u);
+  EXPECT_EQ(asserting(changed("jti", 7)), 401u);
+  EXPECT_EQ(asserting(changed("jti", "")), 401u);
+  // The audience is this server, by its issuer or the endpoint the assertion is sent to, alone or
+  // among others.
+  EXPECT_EQ(asserting(changed("aud", boost::json::array{"https://elsewhere.example.com", endpoint})), 200u);
+  EXPECT_EQ(asserting(changed("aud", boost::json::string(issuer))), 200u);
+  EXPECT_EQ(asserting(changed("aud", boost::json::string(issuer + "/oauth2/par"))), 200u);
+
+  // The assertion's own form.
+  EXPECT_EQ(ask({{"client_assertion_type", "urn:example:other"}, {"client_assertion", sign(claims())}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", "not.a.jwt"}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}, {"client_id", "another-client"}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}, {"client_id", id}}), 200u) << "client_id may repeat it";
+
+  // One credential, in its place.
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}, {"client_secret", "s"}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}}, {{"Authorization", basic(id, "s")}}), 401u);
+  EXPECT_EQ(ask({}, {{"Authorization", basic(id, "s")}}), 401u) << "this client signs an assertion";
+  EXPECT_EQ(ask({}), 401u) << "no client at all";
+  EXPECT_EQ(ask({}, {{"Authorization", "Bearer " + id}}), 401u);
+  EXPECT_EQ(ask({}, {{"Authorization", "Basic !!!"}}), 401u);
+  EXPECT_EQ(ask({}, {{"Authorization", "Basic " + std::string("bm9jb2xvbg==")}}), 401u) << "no colon";
+
+  // A disabled client is no client, whatever it signs.
+  change_app(id, [](lugh::apps::App& app) { app.state = lugh::apps::State::disabled; });
+  EXPECT_EQ(asserting(claims()), 401u);
+}
+
+// A public client presents nothing, and a certificate-bound one only its certificate.
+TEST_F(OAuthFlowTest, AClientPresentsOnlyWhatItRegistered) {
+  lugh::apps::App spa;
+  spa.name = "spa";
+  spa.kind = lugh::apps::Kind::spa;
+  spa.auth = lugh::apps::ClientAuth::none;
+  spa.grants = lugh::apps::kAuthorizationCode;
+  spa.redirect_uris = {kRedirect};
+  spa.scopes = {"openid"};
+  lugh::apps::App hub;
+  hub.name = "hub";
+  hub.kind = lugh::apps::Kind::service;
+  hub.auth = lugh::apps::ClientAuth::tls_client_auth;
+  hub.tls_thumbprint = std::string(43, 'A');
+  hub.grants = lugh::apps::kClientCredentials;
+  hub.client_scopes = {"lugh:directory.read"};
+  for (const auto& draft : {spa, hub}) {
+    const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+    ASSERT_TRUE(made.ok()) << made.message;
+    const auto answer =
+        rig.request(verb::post, "/oauth2/token", {{"grant_type", "client_credentials"}}, {{"Authorization", basic(made.value.app.client_id, "s")}});
+    EXPECT_EQ(answer.status, 401u) << draft.name;
+    EXPECT_EQ(boost::json::parse(answer.body).at("error"), "invalid_client") << draft.name;
+  }
+}
+
 // RFC 9126: the parameters pushed by an authenticated client, used by reference once.
 TEST_F(OAuthFlowTest, PushedAuthorizationRequests) {
   const auto [app, secret] = register_web();
