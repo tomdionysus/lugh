@@ -403,3 +403,44 @@ TEST(SigninPages, WebAuthnOutOfTurnOrUnanswered) {
   EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 500u);
   EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 200u);
 }
+
+// A node with no relying party configured offers no WebAuthn: its options and its result say so,
+// and where an application wants phr, the factor page says this server cannot give it.
+TEST(SigninPages, WithoutARelyingPartyThereIsNoWebAuthn) {
+  SigninRig rig;
+  rig.enrolled("alice");
+  auto router = std::make_shared<lugh::http::Router>(
+      rig.io.get_executor(), std::make_shared<lugh::http::Throttle>(rig.time, lugh::http::RateLimits{{1000, 1000}, {1000, 1000}}),
+      std::make_shared<lugh::session::SessionCallers>(rig.sessions, [](const lugh::http::HttpRequest&) { return std::optional<lugh::http::Caller>{}; }));
+  lugh::signin::Pages plain(rig.authenticator, rig.directory, rig.sessions, rig.pre);
+  plain.register_routes(*router);
+
+  std::string cookie;
+  const auto send = [&](verb method, const std::string& target, const std::string& body, std::vector<std::pair<std::string, std::string>> headers = {}) {
+    if (!cookie.empty()) headers.emplace_back("Cookie", cookie);
+    const auto answer = ::call(rig.io, router->middleware("/signin"), method, target, "192.0.2.90", body, headers);
+    EXPECT_TRUE(answer.answered) << target;
+    const std::string set(answer.response->base()[lugh::http::field::set_cookie]);
+    if (!set.empty()) cookie = set.substr(0, set.find(';'));
+    return answer;
+  };
+  const auto form = send(verb::get, "/signin", "");
+  const std::string body(form.response->body());
+  const auto at = body.find("name=\"csrf\" value=\"") + 19;
+  const auto csrf = body.substr(at, body.find('"', at) - at);
+  ASSERT_FALSE(csrf.empty());
+
+  EXPECT_EQ(send(verb::post, "/signin/webauthn/options", R"({"purpose":"passkey"})", {{"Content-Type", "application/json"}, {"X-CSRF-Token", csrf}})
+                .response->result_int(),
+            404);
+  EXPECT_EQ(
+      send(verb::post, "/signin/webauthn", "csrf=" + csrf + "&purpose=passkey", {{"Content-Type", "application/x-www-form-urlencoded"}}).response->result_int(),
+      404);
+
+  // A password sign-in asked for at phr: the factor page offers no code, and says why.
+  const auto password = send(verb::post, "/signin", "csrf=" + csrf + "&login=alice&password=correct+horse+battery&acr=urn%3Alugh%3Aacr%3Aphr",
+                             {{"Content-Type", "application/x-www-form-urlencoded"}});
+  ASSERT_EQ(password.response->result_int(), 303) << password.response->body();
+  const auto factor = send(verb::get, "/signin/factor", "");
+  EXPECT_NE(std::string(factor.response->body()).find("which this server does not offer"), std::string::npos) << factor.response->body();
+}
