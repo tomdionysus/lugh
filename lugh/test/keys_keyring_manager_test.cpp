@@ -300,13 +300,13 @@ TEST_F(KeyringManagerTest, AFailedWriteSavesNothing) {
 // A passphrase keyring: none typed, or the second time not typed at all, makes nothing; a keyring
 // that cannot be written is not made either.
 TEST_F(KeyringManagerTest, APassphraseThatIsNotGivenOrCannotBeSaved) {
-  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok) << "nothing typed";
+  EXPECT_FALSE(run(manager().create_with_passphrase()).ok) << "nothing typed";
   console->type(kPassphrase);
-  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok) << "typed once, not again";
+  EXPECT_FALSE(run(manager().create_with_passphrase()).ok) << "typed once, not again";
   console->type(kPassphrase);
   console->type(kPassphrase);
   files->fail_writes = true;
-  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok);
+  EXPECT_FALSE(run(manager().create_with_passphrase()).ok);
   files->fail_writes = false;
   EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
 }
