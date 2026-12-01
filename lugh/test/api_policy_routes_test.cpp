@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/api/policy_routes.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/api_rig.h"
 
 using lugh::http::verb;
@@ -36,4 +37,26 @@ TEST(PolicyRoutes, OnlyTheThreeLevels) {
   EXPECT_EQ(rig.request(verb::put, "/api/v1/policies/groups/nothing", R"({"acr":"urn:lugh:acr:mfa"})").status, 404u);
   EXPECT_EQ(read_value<lugh::authn::Assurance>([&](lugh::Executor executor, auto done) { rig.policies->global(kTestDeadline, executor, done); }),
             lugh::authn::Assurance::mfa);
+}
+
+// What the policy routes refuse, and a store that cannot answer at each read and write.
+TEST(PolicyRouteFaults, RefusalsAndFailures) {
+  ApiRig rig;
+  const auto staff = rig.post("/api/v1/groups", R"({"name":"staff"})");
+  ASSERT_EQ(staff.status, 201u);
+  const auto id = std::string(staff.body.at("id").as_string());
+  ASSERT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/groups/" + id, R"({"acr":"urn:lugh:acr:phr"})").status, 200u);
+
+  EXPECT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/global", "[]").status, 400u);
+  EXPECT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/global", R"({"acr":7})").status, 400u);
+  EXPECT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/global", R"({"acr":null})").status, 400u) << "the global level is never none";
+  EXPECT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/groups/" + id, R"({"acr":"best"})").status, 400u);
+
+  rig.store->fail_reads(lugh::authn::Policies::kTable);
+  EXPECT_GE(rig.get("/api/v1/policies").status, 500u);
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_GE(rig.get("/api/v1/policies").status, 500u);
+  rig.store->fail_writes(lugh::authn::Policies::kTable, lugh::store::StoreError::failed);
+  EXPECT_GE(rig.request(lugh::http::verb::put, "/api/v1/policies/global", R"({"acr":"urn:lugh:acr:phr"})").status, 500u);
+  EXPECT_EQ(rig.get("/api/v1/policies").status, 200u);
 }
