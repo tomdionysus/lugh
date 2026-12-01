@@ -28,7 +28,8 @@ Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches a
 98.85% of lines, 97.85% of functions, 92.68% of regions and 83.98% of branches (1447 of 9034 missed); after the first
 batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85% of branches (1369 missed); after the
 second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
-branches (1186 missed), before the client-authentication tests. Next: tests for
+branches (1186 missed); after the third (962: client authentication and the OAuth endpoints' refusals), 94.55% of
+regions and 87.61% of branches (1119 missed). `feature/p8` has the second batch merged, 959 of 959. Next: tests for
 what is missed, from the design, file by file, fault injection for the error paths.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
