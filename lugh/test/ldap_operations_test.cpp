@@ -616,3 +616,53 @@ TEST_F(LdapTest, WhoAmI) {
   EXPECT_EQ(Operations::who_am_i(reader()), "dn:" + dn("uid=alice,ou=people"));
   EXPECT_EQ(Operations::who_am_i(std::nullopt), "");
 }
+
+// TODO/2026-11-04-ldap.md, "Results": a search whose reads fail is unavailable (52), at each of
+// the ways the tree finds what a search covers; never an empty answer or noSuchObject.
+TEST_F(LdapTest, ASearchTheStoreCannotAnswerIsUnavailable) {
+  using lugh::directory::kGroups;
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  const auto code = [&](const std::string& base, Scope scope, Filter filter) { return search(reader(), request(base, scope, std::move(filter))).result.code; };
+  const auto failing = [&](const char* table, int count, const std::string& base, Scope scope, Filter filter) {
+    rig.store->fail_reads(table, count);
+    return code(base, scope, std::move(filter));
+  };
+  const auto alice_dn = dn("uid=alice,ou=people");
+  const auto staff_dn = dn("cn=staff,ou=groups");
+
+  // A leaf base.
+  EXPECT_EQ(failing(kUsers, 1, alice_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, staff_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(code(dn("cn=nobody,ou=groups"), Scope::base, present("objectclass")), ResultCode::no_such_object);
+  // A pinned lookup: by uid, by entryUUID (a user's, then a group's), by a group's cn.
+  EXPECT_EQ(failing(kUsers, 1, kBase, Scope::subtree, equal("uid", "alice")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kUsers, 1, kBase, Scope::subtree, equal("entryuuid", staff.id)), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, kBase, Scope::subtree, equal("entryuuid", staff.id)), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, dn("ou=groups"), Scope::one, equal("cn", "staff")), ResultCode::unavailable);
+  // Everything: the users, the groups, the memberships.
+  EXPECT_EQ(failing(kUsers, 1, kBase, Scope::subtree, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, kBase, Scope::subtree, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kMemberships, 1, kBase, Scope::subtree, present("objectclass")), ResultCode::unavailable);
+  // A user's groups, and the primary group after them.
+  EXPECT_EQ(failing(kMemberships, 1, alice_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 2, alice_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  // A group's members.
+  EXPECT_EQ(failing(kMemberships, 1, staff_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(code(staff_dn, Scope::base, present("objectclass")), ResultCode::success);
+}
+
+// A base that is an organisation, not a domain: no dcObject, and its o is its own name.
+TEST_F(LdapTest, ABaseThatIsAnOrganisation) {
+  auto org_tree = std::make_shared<Tree>(rig.directory, Tree::Settings{"o=Example", "/home/{name}", "/bin/bash", ""});
+  Operations::Settings settings;
+  settings.most_results = 5;
+  auto org = std::make_shared<Operations>(org_tree, settings);
+  const auto answer =
+      wait_for<SearchAnswer>([&](Executor executor, auto done) { org->search(reader(), request("o=Example", Scope::base), std::nullopt, executor, done); });
+  ASSERT_EQ(answer.result.code, ResultCode::success);
+  ASSERT_EQ(answer.entries.size(), 1u);
+  const auto classes = values_of(answer.entries[0], "objectClass");
+  EXPECT_EQ(std::find(classes.begin(), classes.end(), "dcObject"), classes.end());
+  EXPECT_EQ(values_of(answer.entries[0], "o"), (std::vector<std::string>{"Example"}));
+}

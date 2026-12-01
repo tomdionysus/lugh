@@ -342,3 +342,55 @@ TEST(SealedStore, OnDiskATornTailIsCut) {
   EXPECT_EQ(text(run(store.value->get("users", "u1"))->value), "alice:x");
   EXPECT_EQ(run(files->read(path, 1 << 20)).value, good);
 }
+
+// A table the store does not have: nothing to read, writes refused as not_found, and the
+// table's own operations failing with its name.
+TEST(SealedStore, ATableItDoesNotHave) {
+  SealedStoreRig rig(specs());
+  auto store = rig.open_ok();
+  run(store->put("users", "u1", secure("alice:x")));
+  EXPECT_FALSE(run(store->get("nope", "u1")));
+  EXPECT_FALSE(run(store->find("nope", "name", "alice")));
+  EXPECT_FALSE(run(store->find("users", "no-such-index", "alice")));
+  EXPECT_TRUE(run(store->list("nope")).empty());
+  EXPECT_FALSE(run(store->removed("nope", "u1")));
+  EXPECT_EQ(run(store->put("nope", "u1", secure("x"))).error, StoreError::not_found);
+  EXPECT_EQ(run(store->remove("nope", "u1")).error, StoreError::not_found);
+  EXPECT_FALSE(run(store->compact("nope")).ok);
+  EXPECT_FALSE(run(store->rotate("nope")).ok);
+  EXPECT_FALSE(store->usage("nope"));
+}
+
+// The first open must save the data keys it makes before anything is sealed under them.
+TEST(SealedStore, TheFirstOpenFailsWhenItsKeysCannotBeSaved) {
+  SealedStoreRig rig(specs());
+  rig.files->fail_writes = true;
+  const auto opened = rig.open();
+  EXPECT_FALSE(opened.ok);
+  EXPECT_FALSE(rig.files->exists_now("/state/keyring"));
+  rig.files->fail_writes = false;
+  rig.open_ok();
+}
+
+// A table's log that cannot be read, or whose torn tail cannot be cut, stops the open.
+TEST(SealedStore, ALogThatCannotBeReadOrCutStopsTheOpen) {
+  SealedStoreRig rig(specs());
+  {
+    auto store = rig.open_ok();
+    run(store->put("users", "u1", secure("alice:x")));
+    rig.files->tear_next_append = 40;
+    rig.files->fail_truncate = true;
+    EXPECT_EQ(run(store->put("users", "u2", secure("bob:y"))).error, StoreError::failed);
+    // A table that refuses writes compacts nothing either.
+    EXPECT_FALSE(run(store->compact("users")).ok);
+  }
+  // Still unable to cut it: the open says so rather than run past the tail.
+  EXPECT_FALSE(rig.open().ok);
+  rig.files->fail_truncate = false;
+  rig.open_ok();
+
+  // Where the log should be is not a file.
+  SealedStoreRig other(specs());
+  run(other.files->make_directory("/state/store/groups.log"));
+  EXPECT_FALSE(other.open().ok);
+}

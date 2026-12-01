@@ -11,24 +11,47 @@ builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads 
 2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
 to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
 
-**0.7.0 is recut** (2026-12-01, `COMPLETED.md`): the tag is on `main` at the merge of `develop`, and its package is
-staged in the apt tree's `incoming/lugh/0.7.0` beside Dagda's plain 0.5.0. Waiting on the maintainer: the first cut
-removed from the repository, the recut and Dagda 0.5.0 added, the upload. Then check the install from tomcully.com in a
-fresh `debian:trixie` (the source added, `apt install lugh`, `lugh-node --version`). Whether a pushed tag may move is
+**0.7.0 is released** (2026-12-01, `COMPLETED.md`): the tag is on `main` at 63ddb41, and the package is on
+tomcully.com. A fresh `debian:trixie` with the README's three lines installs lugh 0.7.0 (SHA-256 9ef5007e...f767, the
+recut's) with libdannan0.12 0.12.4, and `lugh-node --version` says 0.7.0. Whether a pushed tag may move is
 decided each time (the maintainer, 2026-12-01); Ilmarinen pins 0.7.0 to its commit and asked that tags not move again.
 
 **`feature/p8` is on Dannan's develop at 50c413b** (no RSA, 0.12.4's work), with `develop`'s recut merged in, its
 production configuration, unit and documents in P8's setting names. Dannan's develop decodes leniently by default
 (0.13.0); Lugh asks for canonical decoding and refused malformed escapes everywhere it decodes. 916 of 916 in debug.
 When the pin moves to 0.13.0, `node_config_test`'s Loader calls `supervise::add_program_settings(reader, prefix)`
-instead of declaring `log.level`, `log.format` and `node.io_threads` itself (Dannan's `feature/config-native`).
+instead of declaring `log.level`, `log.format` and `node.io_threads` itself (on Dannan's develop as ffa2c95). The pin
+does not move for that alone: a new Dannan or Dagda only at a minor release or for a fix Lugh needs (the maintainer,
+2026-12-01, `CLAUDE-STYLE-2026.md`, "Pins").
+
+**Gates and long jobs** (the maintainer, 2026-12-01, `CLAUDE-STYLE-2026.md`, "Gates" and "Long jobs"): the full local
+matrix (ASan, UBSan, TSan, fuzz, coverage, tidy, package) only for a minor release, once; a finding is checked by the one
+configuration that found it. A patch release or a branch: a release build and the suite on the cluster, sanitizers on
+hosted CI, read when it ends. Lugh keeps ASan and TSan once per phase, not after every fix. A long job runs as one
+background command that ends when the job does (an attached ssh), never a polling loop; the claim is released as the
+step ends. The coverage work measures once per batch of several files, and checks new tests in debug between.
 
 **Coverage, near 100% of lines, functions and branches** (the maintainer, 2026-12-01: "Branches too, near 100%").
 Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches are the source's conditions: on 0.7.0,
 98.85% of lines, 97.85% of functions, 92.68% of regions and 83.98% of branches (1447 of 9034 missed); after the first
 batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85% of branches (1369 missed); after the
 second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
-branches (1186 missed), before the client-authentication tests. Next: tests for
+branches (1186 missed); after the third (962: client authentication and the OAuth endpoints' refusals), 94.55% of
+regions and 87.61% of branches (1119 missed); after the fourth (967: the sign-in pages), 87.90% (1093 missed); after
+the fifth (982: LDAP writes, the sealed store, sessions, applications; an LDAP member that could not be read was taken
+for one not there, fixed), 95.24% of regions and 88.86% of branches (1008 missed); after the sixth (1000: app
+passwords, refresh token families, the OAuth client), 95.73% of regions and 89.95% of branches (910 missed); after the
+seventh (1013: the token issuer, LDAP messages and searches, WebAuthn, signing keys, the user routes, a damaged table
+at start), 96.16% of regions and 90.91% of branches (823 missed); after the eighth (1028: the token endpoint's grant
+failures, the device and consent answers, the authorization request's parameters, DPoP, the group and application
+routes), 96.53% of regions and 91.78% of branches (744 missed); after the ninth (1037: enrolment links, POSIX
+allocation, TOTP, the store log, the keyring manager), 96.72% of regions and 92.20% of branches (706 missed). Much of
+what is left a test cannot reach without faults inside the operating system or the crypto library: a syscall's EINTR
+or fsync failing (`system/`), a socket write failing mid-operation (`ldap/connection.cpp`), a seal or a random source
+failing (`store/`, `apps/`), and the composition root's start-up paths.
+`feature/p8` has the second batch merged, 959 of 959. An ended session whose removal from the store failed came back at
+the next restart; now its record is removed again at each refresh (the maintainer chose the retry, 2026-12-01). Next:
+tests for
 what is missed, from the design, file by file, fault injection for the error paths.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
@@ -95,7 +118,12 @@ no-duplication rule:
   - The query goes before genesis, POSIX number allocation and unique-name writes, which are refused until caught up.
   - Sign-in, token and bind decisions answer 503 rather than read a lagging view.
   - It compares only with peers that open the space, and keeps "no active peers" distinct from caught up.
-  It belongs to P8.1 and P8.3.
+  It belongs to P8.1 and P8.3. Dagda's design (`TODO/2026-12-01-caught-up.md` on its `feature/caught-up`, 8b735e8,
+  contract version 5) reviewed 2026-12-01 and serves all four: `Heads::watch_caught_up` (both edges) drives `/ready`,
+  `Heads::caught_up` gates the writes, and Lugh holds a watch on each space for the node's life so the sign-in's query
+  answers from the live table with no network. Lugh acts on `caught_up` only; `peers_compared == 0` is the "no peers"
+  evidence. `lugh/scope` and `lugh/secrets` are not majority spaces, so in a split an unheard holder holds sign-in at
+  503 for up to `dead_after` (30 s), the maintainer's ruling of 2026-12-01.
 - **Dagda's follower-lag fix** (slice 2) for P8.5: a disable seen on another node within about a second (the maintainer,
   2026-11-14).
 - **Dagda's switch for its tools** (agreed, its next release). Until then the fetched node build compiles `dagda-migrate`

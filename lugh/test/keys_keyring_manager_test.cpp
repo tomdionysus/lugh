@@ -296,3 +296,38 @@ TEST_F(KeyringManagerTest, AFailedWriteSavesNothing) {
   EXPECT_FALSE(run(keys.save_new(created.value.keyring)).ok);
   EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
 }
+
+// A passphrase keyring: none typed, or the second time not typed at all, makes nothing; a keyring
+// that cannot be written is not made either.
+TEST_F(KeyringManagerTest, APassphraseThatIsNotGivenOrCannotBeSaved) {
+  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok) << "nothing typed";
+  console->type(kPassphrase);
+  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok) << "typed once, not again";
+  console->type(kPassphrase);
+  console->type(kPassphrase);
+  files->fail_writes = true;
+  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok);
+  files->fail_writes = false;
+  EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
+}
+
+// What open() refuses: a keyring that cannot be read or is not one, an empty
+// $CREDENTIALS_DIRECTORY, and a credential that cannot be read.
+TEST_F(KeyringManagerTest, WhatOpenRefuses) {
+  initialise();
+  const auto keyring = *files->get("/var/lib/lugh/keyring");
+
+  files->put("/var/lib/lugh/keyring", lugh::Bytes{'n', 'o', 't'});
+  const auto not_one = run(manager().open());
+  EXPECT_FALSE(not_one.ok);
+  EXPECT_NE(not_one.error.find("is not a Lugh keyring"), std::string::npos) << not_one.error;
+  files->put("/var/lib/lugh/keyring", lugh::Bytes(2 * 1024 * 1024, 0));
+  EXPECT_FALSE(run(manager().open()).ok) << "larger than a keyring is";
+  files->put("/var/lib/lugh/keyring", keyring);
+
+  environment->set("CREDENTIALS_DIRECTORY", "");
+  EXPECT_NE(run(manager().open()).error.find("no $CREDENTIALS_DIRECTORY"), std::string::npos);
+  environment->set("CREDENTIALS_DIRECTORY", "/run/credentials/other");
+  run(files->make_directory("/run/credentials/other/lugh-master-key"));
+  EXPECT_FALSE(run(manager().open()).ok) << "the credential is not a file";
+}

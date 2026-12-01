@@ -77,3 +77,24 @@ TEST(Totp, OtpauthUri) {
   const auto uri = otpauth_uri("Lugh", "alice smith", kSecret);
   EXPECT_EQ(lugh::secret_text(uri), "otpauth://totp/Lugh:alice%20smith?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Lugh&algorithm=SHA1&digits=6&period=30");
 }
+
+// No key is no code; a code of anything but six digits matches nothing; and at the first step
+// there is no step before it to look at.
+TEST(Totp, TheEdgesOfAMatch) {
+  const std::vector<unsigned char> none;
+  EXPECT_FALSE(lugh::authn::hotp(none, 0, 6));
+  EXPECT_EQ(lugh::authn::totp_code(none, 1), "");
+  EXPECT_FALSE(lugh::authn::totp_match(none, "123456", 1000, std::nullopt));
+
+  const std::vector<unsigned char> secret(20, 0x31);
+  EXPECT_FALSE(lugh::authn::totp_match(secret, "12345a", 1000, std::nullopt));
+  const auto first = lugh::authn::totp_code(secret, 0);
+  EXPECT_EQ(lugh::authn::totp_match(secret, first, 10, std::nullopt), 0u) << "step zero, at the epoch";
+}
+
+// RFC 3986: the issuer and account in the otpauth URI are escaped, all but the unreserved.
+TEST(Totp, TheUriEscapesAllButTheUnreserved) {
+  const std::vector<unsigned char> secret(20, 0x31);
+  const auto uri = std::string(lugh::secret_text(lugh::authn::otpauth_uri("Lugh-1.0_x~y", "a b@c", secret)));
+  EXPECT_NE(uri.find("Lugh-1.0_x~y:a%20b%40c"), std::string::npos) << uri;
+}

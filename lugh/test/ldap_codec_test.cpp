@@ -546,3 +546,76 @@ TEST(Message, DamagedMessagesAreOnlyEverRefused) {
   }
   EXPECT_GT(parsed, 0) << "some damage leaves a message that still reads, or this tests only the first check";
 }
+
+// RFC 4511 section 4: each operation's parts, each malformed in turn, refuse the whole message.
+TEST(Message, EachOperationsPartsMalformed) {
+  const auto refused = [](const std::string& operation) { return !parse_message(view(message(operation))); };
+  const auto attribute = tlv(0x30, octets("mail") + tlv(0x31, octets("a@x")));
+
+  // A search: limits out of range, attributes not a sequence, an attribute not a string.
+  const auto search = [](const std::string& size, const std::string& time, const std::string& attributes) {
+    return tlv(0x63,
+               octets("dc=x") + tlv(0x0A, one(0)) + tlv(0x0A, one(0)) + tlv(0x02, size) + tlv(0x02, time) + tlv(0x01, one(0)) + tlv(0x87, "uid") + attributes);
+  };
+  EXPECT_TRUE(refused(search(one(0x80), one(0), tlv(0x30, "")))) << "a negative size limit";
+  EXPECT_TRUE(refused(search(one(0), one(0x80), tlv(0x30, "")))) << "a negative time limit";
+  EXPECT_TRUE(refused(search(one(0), one(0), tlv(0x31, "")))) << "attributes not a sequence";
+  EXPECT_TRUE(refused(search(one(0), one(0), tlv(0x30, tlv(0x02, one(1)))))) << "an attribute not a string";
+
+  // An attribute: no type, an empty type, values not a set, something after the values, a value
+  // not a string.
+  const auto modify_with = [](const std::string& attr) { return tlv(0x66, octets("x") + tlv(0x30, tlv(0x30, tlv(0x0A, one(2)) + attr))); };
+  EXPECT_TRUE(refused(modify_with(tlv(0x31, octets("a")))));
+  EXPECT_TRUE(refused(modify_with(tlv(0x30, octets("") + tlv(0x31, octets("a"))))));
+  EXPECT_TRUE(refused(modify_with(tlv(0x30, octets("mail") + tlv(0x30, octets("a"))))));
+  EXPECT_TRUE(refused(modify_with(tlv(0x30, octets("mail") + tlv(0x31, octets("a")) + octets("more")))));
+  EXPECT_TRUE(refused(modify_with(tlv(0x30, octets("mail") + tlv(0x31, tlv(0x02, one(1)))))));
+  EXPECT_TRUE(refused(tlv(0x66, octets("x") + tlv(0x30, octets("not a change")))));
+  EXPECT_TRUE(refused(tlv(0x66, octets("x") + tlv(0x31, ""))));
+
+  // An add: attributes not a sequence, an attribute malformed, something after them.
+  EXPECT_TRUE(refused(tlv(0x68, octets("x"))));
+  EXPECT_TRUE(refused(tlv(0x68, octets("x") + tlv(0x31, attribute))));
+  EXPECT_TRUE(refused(tlv(0x68, octets("x") + tlv(0x30, attribute) + octets("more"))));
+  EXPECT_TRUE(refused(tlv(0x68, octets("x") + tlv(0x30, tlv(0x31, "")))));
+
+  // A modify DN: a part missing, a superior with another tag, something after it.
+  EXPECT_TRUE(refused(tlv(0x6C, octets("uid=a") + octets("uid=b"))));
+  EXPECT_TRUE(refused(tlv(0x6C, octets("uid=a") + tlv(0x01, one(0)))));
+  EXPECT_TRUE(refused(tlv(0x6C, octets("uid=a") + octets("uid=b") + tlv(0x01, one(0)) + tlv(0x81, "dc=y"))));
+  EXPECT_TRUE(refused(tlv(0x6C, octets("uid=a") + octets("uid=b") + tlv(0x01, one(0)) + tlv(0x80, "dc=y") + octets("more"))));
+
+  // A compare: no assertion, one not a sequence, an empty attribute, no value, more after it.
+  EXPECT_TRUE(refused(tlv(0x6E, octets("x"))));
+  EXPECT_TRUE(refused(tlv(0x6E, octets("x") + tlv(0x31, octets("mail") + octets("a")))));
+  EXPECT_TRUE(refused(tlv(0x6E, octets("x") + tlv(0x30, octets("") + octets("a")))));
+  EXPECT_TRUE(refused(tlv(0x6E, octets("x") + tlv(0x30, octets("mail")))));
+  EXPECT_TRUE(refused(tlv(0x6E, octets("x") + tlv(0x30, octets("mail") + octets("a") + octets("b")))));
+  EXPECT_TRUE(refused(tlv(0x6E, octets("x") + tlv(0x30, octets("mail") + octets("a")) + octets("more"))));
+
+  // An abandon of a negative id; an extended request with no name, an empty one, a value with
+  // another tag, or more after it.
+  EXPECT_TRUE(refused(tlv(0x50, one(0x80))));
+  EXPECT_TRUE(refused(tlv(0x77, "")));
+  EXPECT_TRUE(refused(tlv(0x77, tlv(0x80, ""))));
+  EXPECT_TRUE(refused(tlv(0x77, tlv(0x81, "1.2.3"))));
+  EXPECT_TRUE(refused(tlv(0x77, tlv(0x80, "1.2.3") + tlv(0x82, "data"))));
+  EXPECT_TRUE(refused(tlv(0x77, tlv(0x80, "1.2.3") + tlv(0x81, "data") + tlv(0x81, "more"))));
+}
+
+// RFC 4511 section 4.1.11: a control is its OID, then criticality, then a value, and nothing else.
+TEST(Message, ControlsMalformed) {
+  const auto with = [](const std::string& controls) { return parse_message(view(message(tlv(0x42, ""), 1, controls))); };
+  EXPECT_FALSE(with(tlv(0xA0, octets("not a sequence"))));
+  EXPECT_FALSE(with(tlv(0xA0, tlv(0x30, octets("1.2.3") + tlv(0x01, ""))))) << "a criticality that is no boolean";
+  EXPECT_FALSE(with(tlv(0xA0, tlv(0x30, octets("1.2.3") + tlv(0x02, one(1)))))) << "a value that is not a string";
+  EXPECT_FALSE(with(tlv(0xA0, tlv(0x30, octets("1.2.3") + octets("v") + octets("more")))));
+  EXPECT_FALSE(with(tlv(0xA0, "") + tlv(0xA0, ""))) << "two sets of controls";
+
+  // The paged results value: a sequence of a size and a cookie, and only that.
+  EXPECT_FALSE(parse_paged_results(tlv(0x31, tlv(0x02, one(1)) + octets(""))));
+  EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, one(0x80)) + octets("")))) << "a negative size";
+  EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, one(1)))));
+  EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, one(1)) + octets("") + octets("more"))));
+  EXPECT_FALSE(parse_paged_results(tlv(0x30, tlv(0x02, one(1)) + octets("")) + "x"));
+}

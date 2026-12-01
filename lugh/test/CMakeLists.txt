@@ -77,6 +77,8 @@ add_executable(lugh_tests
     oauth_flow_test.cpp
     oauth_logout_test.cpp
     oauth_metadata_routes_test.cpp
+    oauth_issuer_test.cpp
+    oauth_refresh_tokens_test.cpp
     oauth_request_test.cpp
     scopes_grants_test.cpp
     scopes_scope_test.cpp

@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/directory/records.h"
 #include "lugh/session/sessions.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
@@ -122,6 +123,42 @@ TEST_F(SessionsTest, SigningOutEndsItAtOnce) {
   EXPECT_TRUE(wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { sessions->end(rig.admin, handle(made), kTestDeadline, executor, done); }).ok());
 }
 
+// A session signed out while the store refuses to remove its record ends at once all the same,
+// and its record is removed again at the next refresh, so a restart does not read it back in.
+TEST_F(SessionsTest, AnEndedSessionTheStoreKeptIsRemovedAgain) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  const auto made = create(sessions, alice.id);
+  const auto end = [&](const Sessions::Created& which) {
+    return wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { sessions->end(rig.admin, handle(which), kTestDeadline, executor, done); });
+  };
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed);
+  EXPECT_TRUE(end(made).ok());
+  EXPECT_FALSE(sessions->find(handle(made)));
+  ASSERT_TRUE(rig.store->get_now(Sessions::kTable, made.session.key)) << "the store kept it";
+  EXPECT_TRUE(opened()->find(handle(made))) << "what a restart now would read back";
+
+  // Refused again: kept for the next refresh, which removes it.
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed);
+  refresh(sessions);
+  EXPECT_TRUE(rig.store->get_now(Sessions::kTable, made.session.key));
+  refresh(sessions);
+  EXPECT_FALSE(rig.store->get_now(Sessions::kTable, made.session.key));
+  EXPECT_FALSE(opened()->find(handle(made)));
+
+  // One the store will not remove is forgotten once it could no longer be live: its record,
+  // read back in, signs no one in.
+  const auto stuck = create(sessions, alice.id);
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed, 1000);
+  EXPECT_TRUE(end(stuck).ok());
+  rig.advance(hours(24 * 30) + hours(1));
+  refresh(sessions);
+  rig.store->fail_writes(Sessions::kTable, lugh::store::StoreError::failed, 0);
+  refresh(sessions);
+  EXPECT_TRUE(rig.store->get_now(Sessions::kTable, stuck.session.key)) << "no longer tried";
+  EXPECT_FALSE(opened()->find(handle(stuck)));
+}
+
 // The scopes a session carries follow its user's groups at the next refresh, and a disabled or
 // removed user's sessions end then.
 TEST_F(SessionsTest, RefreshFollowsTheDirectory) {
@@ -186,4 +223,115 @@ TEST(SessionRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   auto format = bytes;
   format[0] = 3;
   EXPECT_FALSE(Sessions::decode(format));
+}
+
+// Each closed field of the stored record refuses what encoding never writes. The offsets are a
+// record's with a one-byte user and sid and no amr: the format, two strings (a u32 length and
+// its bytes), the acr, the amr count, three u64s, the CSRF blob, then the scope and app counts.
+TEST(SessionRecord, AFieldOutOfRangeIsRefused) {
+  Session session;
+  session.user_id = "u";
+  session.sid = "s";
+  session.acr = Assurance::mfa;
+  session.csrf = lugh::SecureBuffer(32, 7);
+  const auto bytes = Sessions::encode(session);
+  ASSERT_EQ(bytes.size(), 84u);
+  ASSERT_TRUE(Sessions::decode(bytes));
+  ASSERT_EQ(bytes[11], static_cast<unsigned char>(Assurance::mfa));
+
+  const auto changed = [&](std::size_t offset, unsigned char value) {
+    auto out = bytes;
+    out[offset] = value;
+    return Sessions::decode(out);
+  };
+  EXPECT_FALSE(changed(11, 0)) << "acr below pwd";
+  EXPECT_FALSE(changed(11, 4)) << "acr beyond phr";
+  EXPECT_FALSE(changed(15, 9)) << "more than eight methods";
+  EXPECT_FALSE(changed(43, 31)) << "a CSRF secret that is not 32 bytes";
+  EXPECT_FALSE(changed(77, 0x01)) << "more than 4096 scopes";
+  EXPECT_FALSE(changed(81, 0x01)) << "more than 4096 applications";
+
+  // Format 1 had no applications: read, with none.
+  auto first = bytes;
+  first[0] = 1;
+  first.resize(first.size() - 4);
+  const auto old = Sessions::decode(first);
+  ASSERT_TRUE(old);
+  EXPECT_TRUE(old->apps.empty());
+}
+
+// The store failing at each step: a session is never made, read or noted on a guess.
+TEST_F(SessionsTest, WhenTheStoreCannotAnswer) {
+  using lugh::store::StoreError;
+  const auto alice = rig.person("alice");
+  const auto sessions = opened();
+  const auto creating = [&] {
+    return wait_for<Outcome<Sessions::Created>>(
+        [&](lugh::Executor executor, auto done) { sessions->create(rig.admin, alice.id, Assurance::mfa, {"pwd"}, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_reads(lugh::directory::kMemberships);
+  EXPECT_FALSE(creating().ok()) << "the scopes could not be read";
+  rig.store->fail_writes(Sessions::kTable, StoreError::failed);
+  EXPECT_EQ(creating().fault, lugh::Fault::failed);
+  EXPECT_TRUE(sessions->of_user(alice.id).empty());
+
+  // Opening: the table unreadable, or a record in it that does not decode.
+  auto unopened = std::make_shared<Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+  rig.store->fail_reads(Sessions::kTable);
+  EXPECT_FALSE(wait_for<Status>([&](lugh::Executor executor, auto done) { unopened->open(kTestDeadline, executor, done); }).ok);
+  ASSERT_TRUE(rig.store->put_now(Sessions::kTable, "garbled", std::vector<unsigned char>{9, 9, 9}).ok());
+  const auto garbled = wait_for<Status>([&](lugh::Executor executor, auto done) { unopened->open(kTestDeadline, executor, done); });
+  EXPECT_FALSE(garbled.ok);
+  EXPECT_NE(garbled.error.find("garbled"), std::string::npos);
+  ASSERT_TRUE(rig.store->remove_now(Sessions::kTable, "garbled").ok());
+}
+
+// The session's own record of the applications signed in through it, for their logout: noted once,
+// retried past a refresh writing at the same moment, and refused for a session that has ended.
+TEST_F(SessionsTest, NotingAnApplication) {
+  using lugh::store::StoreError;
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  const auto made = create(sessions, alice.id);
+  const auto note = [&](const std::string& key) {
+    return wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { sessions->note_app(key, "client-a", kTestDeadline, executor, done); });
+  };
+  EXPECT_EQ(note("no-such-session").fault, lugh::Fault::not_found);
+
+  rig.store->fail_reads(Sessions::kTable);
+  EXPECT_EQ(note(made.session.key).fault, lugh::Fault::failed);
+  rig.store->fail_writes(Sessions::kTable, StoreError::failed);
+  EXPECT_EQ(note(made.session.key).fault, lugh::Fault::failed);
+  rig.store->fail_writes(Sessions::kTable, StoreError::conflict, 4);
+  EXPECT_EQ(note(made.session.key).fault, lugh::Fault::failed) << "four tries, each beaten";
+  rig.store->fail_writes(Sessions::kTable, StoreError::conflict, 2);
+  EXPECT_TRUE(note(made.session.key).ok()) << "beaten twice, then written";
+  EXPECT_EQ(sessions->find(handle(made))->apps, std::vector<std::string>{"client-a"});
+  EXPECT_TRUE(note(made.session.key).ok()) << "noted already";
+  EXPECT_EQ(Sessions::decode(rig.store->get_now(Sessions::kTable, made.session.key)->value)->apps, std::vector<std::string>{"client-a"});
+
+  // Held in memory, and gone from the store: ended.
+  const auto other = create(sessions, alice.id);
+  ASSERT_TRUE(rig.store->remove_now(Sessions::kTable, other.session.key).ok());
+  EXPECT_EQ(note(other.session.key).fault, lugh::Fault::not_found);
+}
+
+// A refresh that cannot read the user or their scopes leaves the session as it was, to be tried
+// again; one whose user is gone ends it.
+TEST_F(SessionsTest, ARefreshThatCannotReadLeavesTheSession) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  const auto made = create(sessions, alice.id);
+  rig.store->fail_reads(lugh::directory::kUsers);
+  refresh(sessions);
+  EXPECT_TRUE(sessions->find(handle(made)));
+  rig.store->fail_reads(lugh::directory::kMemberships);
+  refresh(sessions);
+  EXPECT_TRUE(sessions->find(handle(made)));
+
+  ASSERT_TRUE(wait_for<Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.directory->remove_user(rig.admin, alice.id, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  refresh(sessions);
+  EXPECT_FALSE(sessions->find(handle(made)));
 }

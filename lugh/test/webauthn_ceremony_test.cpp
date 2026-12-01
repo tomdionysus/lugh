@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/test/fixtures/soft_authenticator.h"
+#include "lugh/webauthn/cbor.h"
 #include "lugh/webauthn/ceremony.h"
 
 using namespace lugh::webauthn;
@@ -248,4 +249,124 @@ TEST(WebAuthn, AnRsaPasskeyIsRefused) {
   EXPECT_FALSE(proof.ok()) << "an RSA passkey stored before signed in";
   EXPECT_EQ(proof.fault, lugh::Fault::refused);
   EXPECT_NE(proof.message.find("RSA passkeys are no longer accepted"), std::string::npos) << proof.message;
+}
+
+namespace {
+
+using Bytes = std::vector<std::uint8_t>;
+
+Bytes bytes_of(std::string_view text) { return {text.begin(), text.end()}; }
+
+// CBOR (RFC 8949) by hand, for what the authenticator never sends: short strings and maps.
+Bytes cbor_text(std::string_view text) {
+  Bytes out{static_cast<std::uint8_t>(0x60 + text.size())};
+  out.insert(out.end(), text.begin(), text.end());
+  return out;
+}
+// Each length in its shortest form, as a strict decoder requires.
+Bytes cbor_bytes(const Bytes& bytes) {
+  Bytes out;
+  if (bytes.size() < 24) {
+    out.push_back(static_cast<std::uint8_t>(0x40 + bytes.size()));
+  } else if (bytes.size() < 256) {
+    out = {0x58, static_cast<std::uint8_t>(bytes.size())};
+  } else {
+    out = {0x59, static_cast<std::uint8_t>(bytes.size() >> 8), static_cast<std::uint8_t>(bytes.size() & 0xFF)};
+  }
+  out.insert(out.end(), bytes.begin(), bytes.end());
+  return out;
+}
+Bytes cbor_map(const std::vector<std::pair<std::string, Bytes>>& entries) {
+  Bytes out{static_cast<std::uint8_t>(0xA0 + entries.size())};
+  for (const auto& [key, value] : entries) {
+    const auto name = cbor_text(key);
+    out.insert(out.end(), name.begin(), name.end());
+    out.insert(out.end(), value.begin(), value.end());
+  }
+  return out;
+}
+
+std::string client_data(const std::string& members) { return "{" + members + "}"; }
+
+}  // namespace
+
+// Section 5.8.1: the client data is a JSON object of strings, its challenge base64url, its
+// crossOrigin false when present, and no topOrigin.
+TEST(WebAuthn, ClientDataThatIsNotOne) {
+  Authenticator authenticator;
+  const auto made = authenticator.create(kChallenge);
+  const auto with = [&](const std::string& json) { return check_registration(expected(), bytes_of(json), made.attestation_object); };
+  const std::string type = R"("type":"webauthn.create")";
+  const std::string challenge = R"("challenge":"YSBjaGFsbGVuZ2Ugb2YgMzIgYnl0ZXMsIHJhbmRvbSE")";
+  const std::string origin = R"("origin":"https://localhost")";
+  ASSERT_TRUE(with(client_data(type + "," + challenge + "," + origin)).ok()) << "the baseline is good";
+  for (const auto& json : std::vector<std::string>{"", "not json", "[1]", client_data(challenge + "," + origin), client_data(type + "," + origin),
+                                                   client_data(type + "," + challenge), client_data(R"("type":1,)" + challenge + "," + origin),
+                                                   client_data(type + R"(,"challenge":"!!",)" + origin),
+                                                   client_data(type + "," + challenge + "," + origin + R"(,"crossOrigin":"no")"),
+                                                   client_data(type + "," + challenge + "," + origin + R"(,"topOrigin":"https://x")")}) {
+    EXPECT_FALSE(with(json).ok()) << json;
+  }
+  EXPECT_TRUE(with(client_data(type + "," + challenge + "," + origin + R"(,"crossOrigin":false)")).ok()) << "false is as good as absent";
+}
+
+// Section 7.1, steps 11 to 13: the attestation object is a map of fmt (text), attStmt (a map) and
+// authData (bytes) holding a new credential.
+TEST(WebAuthn, AnAttestationObjectThatIsNotOne) {
+  Authenticator authenticator;
+  const auto made = authenticator.create(kChallenge);
+  const auto real = cbor::decode(made.attestation_object);
+  ASSERT_TRUE(real);
+  const Bytes auth_data(real->find("authData")->string.begin(), real->find("authData")->string.end());
+  const auto with = [&](const Bytes& object) { return check_registration(expected(), made.client_data_json, object); };
+  const auto none = cbor_text("none");
+  const auto empty_map = cbor_map({});
+  ASSERT_TRUE(with(cbor_map({{"fmt", none}, {"attStmt", empty_map}, {"authData", cbor_bytes(auth_data)}})).ok()) << "the baseline is good";
+
+  EXPECT_FALSE(with(Bytes{0x01}).ok()) << "not a map";
+  EXPECT_FALSE(with(Bytes{0xFF}).ok()) << "not CBOR";
+  EXPECT_FALSE(with(cbor_map({{"attStmt", empty_map}, {"authData", cbor_bytes(auth_data)}})).ok()) << "no fmt";
+  EXPECT_FALSE(with(cbor_map({{"fmt", Bytes{0x01}}, {"attStmt", empty_map}, {"authData", cbor_bytes(auth_data)}})).ok()) << "fmt not text";
+  EXPECT_FALSE(with(cbor_map({{"fmt", none}, {"authData", cbor_bytes(auth_data)}})).ok()) << "no attStmt";
+  EXPECT_FALSE(with(cbor_map({{"fmt", none}, {"attStmt", Bytes{0x01}}, {"authData", cbor_bytes(auth_data)}})).ok()) << "attStmt not a map";
+  EXPECT_FALSE(with(cbor_map({{"fmt", none}, {"attStmt", empty_map}})).ok()) << "no authData";
+  EXPECT_FALSE(with(cbor_map({{"fmt", none}, {"attStmt", empty_map}, {"authData", cbor_text("x")}})).ok()) << "authData not bytes";
+  EXPECT_FALSE(with(cbor_map({{"fmt", none}, {"attStmt", empty_map}, {"authData", cbor_bytes(bytes_of("short"))}})).ok()) << "authData malformed";
+
+  // Authenticator data with no attested credential: what an assertion carries, not a registration.
+  const auto proof = authenticator.get(kChallenge);
+  const auto registration = check_registration(expected(), made.client_data_json,
+                                               cbor_map({{"fmt", none}, {"attStmt", empty_map}, {"authData", cbor_bytes(proof.authenticator_data)}}));
+  EXPECT_FALSE(registration.ok());
+  EXPECT_NE(registration.message.find("made no credential"), std::string::npos) << registration.message;
+}
+
+// An assertion whose parts do not parse, or whose ES256 signature is not strict DER, signs no one in.
+TEST(WebAuthn, AnAssertionWhosePartsDoNotParse) {
+  Authenticator authenticator;
+  const auto made = registered(authenticator);
+  ASSERT_TRUE(made.ok());
+  const auto credential = credential_of(made.value);
+  const auto proof = authenticator.get(kChallenge);
+  EXPECT_FALSE(check_assertion(expected(), credential, bytes_of("not json"), proof.authenticator_data, proof.signature).ok());
+  EXPECT_FALSE(check_assertion(expected(), credential, proof.client_data_json, bytes_of("short"), proof.signature).ok());
+  EXPECT_FALSE(check_assertion(expected(), credential, proof.client_data_json, proof.authenticator_data, bytes_of("not der at all")).ok());
+
+  // DER INTEGERs: another tag, or a leading zero the next byte does not need.
+  EXPECT_FALSE(es256_raw_signature(Bytes{0x30, 0x06, 0x03, 0x01, 0x01, 0x02, 0x01, 0x01}));
+  EXPECT_FALSE(es256_raw_signature(Bytes{0x30, 0x07, 0x02, 0x02, 0x00, 0x01, 0x02, 0x01, 0x01}));
+  EXPECT_TRUE(es256_raw_signature(Bytes{0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01}));
+}
+
+// Section 6.1: extension data, when flagged, is a CBOR map, and nothing follows it.
+TEST(WebAuthn, ExtensionDataIsAMap) {
+  Bytes data(32, 0x11);
+  data.push_back(0x81);  // user present, extension data
+  data.insert(data.end(), {0, 0, 0, 1});
+  auto not_map = data;
+  not_map.push_back(0x01);
+  EXPECT_FALSE(parse_authenticator_data(not_map));
+  auto a_map = data;
+  a_map.push_back(0xA0);
+  EXPECT_TRUE(parse_authenticator_data(a_map));
 }

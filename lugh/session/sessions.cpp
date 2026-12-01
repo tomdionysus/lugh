@@ -29,6 +29,11 @@ constexpr const char* kChangeLate = "the sessions did not answer within the dead
 
 std::span<const unsigned char> bytes_of(std::string_view text) { return {reinterpret_cast<const unsigned char*>(text.data()), text.size()}; }
 
+// Whether a removal left no record: done, or nothing there to remove.
+bool gone(const store::Write& removed) {
+  return removed.ok() || removed.error == store::StoreError::not_found || removed.error == store::StoreError::removed;
+}
+
 }  // namespace
 
 Sessions::Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
@@ -185,8 +190,12 @@ void Sessions::_remove(std::string key, std::string why, Executor executor, std:
   }
   // Gone from memory at once, so the handle stops working before the disk has answered.
   auto self = shared_from_this();
-  _calls.remove_settled(kTable, key, std::nullopt, executor, [self, session, why, executor, then](store::Write) {
+  _calls.remove_settled(kTable, key, std::nullopt, executor, [self, key, session, why, executor, then](store::Write removed) {
     if (!session) return then();
+    if (!gone(removed)) {
+      dannan::contract::Lock state(self->_mutex);
+      self->_unremoved[key] = session->created + static_cast<std::uint64_t>(self->_settings.absolute.count());
+    }
     if (self->_on_end) self->_on_end(*session, why);
     self->_audit->record(audit::Event{"session.end", "lugh", session->user_id, {}, why + ", sid " + session->sid}, kStepDeadline, executor,
                          [then](Status) { then(); });
@@ -335,15 +344,46 @@ void Sessions::_refresh_one(std::string key, Executor executor, std::function<vo
 void Sessions::refresh(Deadline deadline, Executor executor, Done<Status> done) {
   auto answer =
       Completion<Status>::start(deadline, executor, std::move(done), [] { return Status::failure("the sessions were not refreshed within the deadline"); });
+  auto self = shared_from_this();
+  _remove_again(executor, [self, executor, answer] {
+    auto keys = std::make_shared<std::vector<std::string>>();
+    {
+      dannan::contract::Lock state(self->_mutex);
+      for (const auto& [key, session] : self->_held) keys->push_back(key);
+    }
+    in_turn<std::string>(
+        keys, 0, [self, executor](const std::string& key, std::function<void()> next) { self->_refresh_one(key, executor, std::move(next)); },
+        [answer] { answer->finish(Status::success()); });
+  });
+}
+
+void Sessions::_remove_again(Executor executor, std::function<void()> then) {
+  const auto now = _now();
   auto keys = std::make_shared<std::vector<std::string>>();
   {
     dannan::contract::Lock state(_mutex);
-    for (const auto& [key, session] : _held) keys->push_back(key);
+    for (auto one = _unremoved.begin(); one != _unremoved.end();) {
+      if (now >= one->second) {
+        one = _unremoved.erase(one);
+      } else {
+        keys->push_back(one->first);
+        ++one;
+      }
+    }
   }
   auto self = shared_from_this();
   in_turn<std::string>(
-      keys, 0, [self, executor](const std::string& key, std::function<void()> next) { self->_refresh_one(key, executor, std::move(next)); },
-      [answer] { answer->finish(Status::success()); });
+      keys, 0,
+      [self, executor](const std::string& key, std::function<void()> next) {
+        self->_calls.remove_settled(kTable, key, std::nullopt, executor, [self, key, next](store::Write removed) {
+          if (gone(removed)) {
+            dannan::contract::Lock state(self->_mutex);
+            self->_unremoved.erase(key);
+          }
+          next();
+        });
+      },
+      std::move(then));
 }
 
 }  // namespace lugh::session
