@@ -111,7 +111,12 @@ no-duplication rule:
   - The query goes before genesis, POSIX number allocation and unique-name writes, which are refused until caught up.
   - Sign-in, token and bind decisions answer 503 rather than read a lagging view.
   - It compares only with peers that open the space, and keeps "no active peers" distinct from caught up.
-  It belongs to P8.1 and P8.3.
+  It belongs to P8.1 and P8.3. Dagda's design (`TODO/2026-12-01-caught-up.md` on its `feature/caught-up`, 8b735e8,
+  contract version 5) reviewed 2026-12-01 and serves all four: `Heads::watch_caught_up` (both edges) drives `/ready`,
+  `Heads::caught_up` gates the writes, and Lugh holds a watch on each space for the node's life so the sign-in's query
+  answers from the live table with no network. Lugh acts on `caught_up` only; `peers_compared == 0` is the "no peers"
+  evidence. `lugh/scope` and `lugh/secrets` are not majority spaces, so in a split an unheard holder holds sign-in at
+  503 for up to `dead_after` (30 s), the maintainer's ruling of 2026-12-01.
 - **Dagda's follower-lag fix** (slice 2) for P8.5: a disable seen on another node within about a second (the maintainer,
   2026-11-14).
 - **Dagda's switch for its tools** (agreed, its next release). Until then the fetched node build compiles `dagda-migrate`
