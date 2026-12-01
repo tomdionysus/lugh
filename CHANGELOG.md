@@ -26,6 +26,14 @@ The mTLS and LDAP listeners still listen on the https address with the https pai
 listener never asks for a client certificate. The installed `config.yaml` (`deploy/config.yaml.in`) uses the new names;
 a node's own configuration needs the same edit before the upgrade.
 
+## Unreleased
+
+### Fixed
+
+- `prompt=login` (OpenID Connect Core 3.1.2.1) now always asks the person to sign in again. A session signed in during
+  the same second as the request used to count as signed in after it, so a request made straight after a sign-in got
+  its code without the prompt. Found by the coverage tests.
+
 ## 0.7.0: onto Dannan 0.12.4 and Dagda 0.5.0 (2026-12-01)
 
 A release for Louhi, promised when Dagda 0.5.0 was tagged: Louhi pins tags and moves onto Dannan 0.12 with Dagda

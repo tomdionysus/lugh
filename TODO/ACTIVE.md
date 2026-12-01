@@ -11,20 +11,30 @@ builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads 
 2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
 to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
 
-**0.7.0 is being recut** (the maintainer, 2026-12-01: "recut to be clean and not a mess"; no one installs it yet).
-The first cut (2026-11-30, Dannan 0.12.3) was packaged and uploaded, but could not install (the repository had no
-`libdannan0.12` >= 0.12.3) and shipped the development configuration. The recut is `develop` as it stands: the
-production configuration, `offline_access`, ES256-only metadata, the corrected documents, Dannan 0.12.4. Steps: the
-coverage run's tests and ASan and TSan on `develop`; `main` fast-forwarded and the 0.7.0 tag moved to it; the package
-rebuilt from the tag against Dannan 0.12.4's and Dagda 0.5.0's (plain 0.5.0, being rebuilt by Dagda) debs, lintian,
-the install test; staged in place of the first cut, which the maintainer removes from the repository; the install
-checked from tomcully.com in a fresh `debian:trixie`; the dependants told the tag moved. Then merge `develop` into
-`feature/p8`.
+**0.7.0 is recut** (2026-12-01, `COMPLETED.md`): the tag is on `main` at the merge of `develop`, and its package is
+staged in the apt tree's `incoming/lugh/0.7.0` beside Dagda's plain 0.5.0. Waiting on the maintainer: the first cut
+removed from the repository, the recut and Dagda 0.5.0 added, the upload. Then check the install from tomcully.com in a
+fresh `debian:trixie` (the source added, `apt install lugh`, `lugh-node --version`). Whether a pushed tag may move is
+decided each time (the maintainer, 2026-12-01); Ilmarinen pins 0.7.0 to its commit and asked that tags not move again.
+
+**`feature/p8` is on Dannan's develop at 50c413b** (no RSA, 0.12.4's work), with `develop`'s recut merged in, its
+production configuration, unit and documents in P8's setting names. Dannan's develop decodes leniently by default
+(0.13.0); Lugh asks for canonical decoding and refused malformed escapes everywhere it decodes. 916 of 916 in debug.
+When the pin moves to 0.13.0, `node_config_test`'s Loader calls `supervise::add_program_settings(reader, prefix)`
+instead of declaring `log.level`, `log.format` and `node.io_threads` itself (Dannan's `feature/config-native`).
+
+**Coverage, near 100% of lines, functions and branches** (the maintainer, 2026-12-01: "Branches too, near 100%").
+Measured source-based under clang (`LUGH_COVERAGE` with clang), whose branches are the source's conditions: on 0.7.0,
+98.85% of lines, 97.85% of functions, 92.68% of regions and 83.98% of branches (1447 of 9034 missed); after the first
+batch (926 tests, the prompt=login fix among them), 93.10% of regions and 84.85% of branches (1369 missed); after the
+second (955: applications, the authenticator, the factors and their endpoints), 94.13% of regions and 86.87% of
+branches (1186 missed), before the client-authentication tests. Next: tests for
+what is missed, from the design, file by file, fault injection for the error paths.
 
 `develop` keeps releasing 0.x for the dependants meanwhile, and is merged into `feature/p8` after each change there (merged, not rebased: a pushed branch is never force-pushed).
 
 **Releases.** 0.2.0 (packaged), 0.3.0 (Dannan 0.10.0), 0.4.0 (the stack's config names), 0.5.0 (onto the rest of
-Dannan 0.10.x), 0.6.0 (Dannan 0.11.0 and `@lugh/admin-ui`; source only) and 0.7.0 (Dannan 0.12.3, Dagda 0.5.0, no RSA) are tagged on `main`; `CHANGELOG.md` says what each holds. Main and release tags are pushed
+Dannan 0.10.x), 0.6.0 (Dannan 0.11.0 and `@lugh/admin-ui`; source only) and 0.7.0 (Dannan 0.12.4, Dagda 0.5.0, no RSA; recut 2026-12-01) are tagged on `main`; `CHANGELOG.md` says what each holds. Main and release tags are pushed
 once a release's gate is green, without asking (the maintainer, 2026-11-22).
 
 The dependants (Louhi, Kvasir, Mimir, Lir's plugin) were told of each change before it landed and at each tag; none

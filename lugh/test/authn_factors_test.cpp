@@ -443,3 +443,275 @@ TEST_F(FactorsTest, NoRecoveryCodesNoneToUse) {
             }).fault,
             Fault::refused);
 }
+
+namespace {
+
+using lugh::store::StoreError;
+
+// Each operation when the store cannot answer: a read that fails, or a write the store refuses.
+// Nothing is taken for a wrong code, and nothing changes.
+class FactorFaultsTest : public WebAuthnFactorsTest {
+ protected:
+  void fail_read() { rig.store->fail_reads(Factors::kTable); }
+  void fail_write(StoreError error = StoreError::failed) { rig.store->fail_writes(Factors::kTable, error); }
+
+  lugh::Outcome<TotpSetup> begin() {
+    return wait_for<lugh::Outcome<TotpSetup>>(
+        [&](lugh::Executor executor, auto done) { factors->totp_begin(rig.admin, alice.id, "Lugh", "alice", kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<> confirm(const TotpSetup& setup) {
+    return wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+      factors->totp_confirm(rig.admin, alice.id, setup.factor_id, rig.code_for(setup.secret), kTestDeadline, executor, done);
+    });
+  }
+  lugh::Outcome<> check(const Secret& secret) {
+    return wait_for<lugh::Outcome<lugh::Nothing>>(
+        [&](lugh::Executor executor, auto done) { factors->totp_check(alice.id, rig.code_for(secret), kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<std::vector<Secret>> generate() {
+    return wait_for<lugh::Outcome<std::vector<Secret>>>(
+        [&](lugh::Executor executor, auto done) { factors->recovery_generate(rig.admin, alice.id, kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<std::size_t> use(const Secret& code) {
+    return wait_for<lugh::Outcome<std::size_t>>(
+        [&](lugh::Executor executor, auto done) { factors->recovery_use(alice.id, lugh::Secret(code.reveal()), kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<FactorInfo> rename(const std::string& factor_id, const std::string& name) {
+    return wait_for<lugh::Outcome<FactorInfo>>(
+        [&](lugh::Executor executor, auto done) { factors->webauthn_rename(rig.admin, alice.id, factor_id, name, kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<> remove(const std::string& factor_id) {
+    return wait_for<lugh::Outcome<lugh::Nothing>>(
+        [&](lugh::Executor executor, auto done) { factors->remove(rig.admin, alice.id, factor_id, kTestDeadline, executor, done); });
+  }
+  lugh::Status forget() {
+    return wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { factors->forget(rig.admin, alice.id, kTestDeadline, executor, done); });
+  }
+  std::vector<FactorInfo> listed() {
+    return read_value<std::vector<FactorInfo>>([&](lugh::Executor executor, auto done) { factors->list(alice.id, kTestDeadline, executor, done); });
+  }
+};
+
+}  // namespace
+
+TEST_F(FactorFaultsTest, ReadsThatFail) {
+  const auto setup = confirmed_totp();
+  const auto codes = generate();
+  ASSERT_TRUE(codes.ok());
+  soft_authenticator::Authenticator authenticator;
+  const auto credential = register_with(authenticator, alice.id);
+  ASSERT_TRUE(credential.ok());
+
+  fail_read();
+  EXPECT_EQ(wait_for<lugh::Outcome<std::vector<FactorInfo>>>([&](lugh::Executor executor, auto done) {
+              factors->list(alice.id, kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  fail_read();
+  EXPECT_EQ(
+      wait_for<lugh::Outcome<bool>>([&](lugh::Executor executor, auto done) { factors->has_second_factor(alice.id, kTestDeadline, executor, done); }).fault,
+      Fault::failed);
+  fail_read();
+  EXPECT_EQ(wait_for<lugh::Outcome<std::vector<std::string>>>([&](lugh::Executor executor, auto done) {
+              factors->webauthn_credentials(alice.id, kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  fail_read();
+  EXPECT_EQ(begin().fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(confirm(setup).fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(check(setup.secret).fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(generate().fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(register_with(authenticator, alice.id, "again").fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(assert_with(authenticator, alice.id).fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(rename(credential.value.id, "renamed").fault, Fault::failed);
+  fail_read();
+  EXPECT_EQ(remove(credential.value.id).fault, Fault::failed);
+  fail_read();
+  EXPECT_FALSE(forget().ok);
+
+  // None of it used a code or changed a record.
+  EXPECT_EQ(listed().size(), 3u);
+  EXPECT_TRUE(check(setup.secret).ok());
+  EXPECT_EQ(use(codes.value[0]).value, Factors::kRecoveryCodes - 1);
+  EXPECT_TRUE(assert_with(authenticator, alice.id).ok());
+}
+
+TEST_F(FactorFaultsTest, WritesTheStoreRefuses) {
+  fail_write();
+  EXPECT_EQ(begin().fault, Fault::failed);
+  EXPECT_TRUE(listed().empty());
+
+  const auto setup = begin();
+  ASSERT_TRUE(setup.ok());
+  fail_write();
+  EXPECT_EQ(confirm(setup.value).fault, Fault::failed);
+  EXPECT_FALSE(listed()[0].confirmed);
+  ASSERT_TRUE(confirm(setup.value).ok());
+  rig.advance(std::chrono::seconds(30));
+
+  // A code whose use cannot be stored is not taken; one another sign-in used at the same moment
+  // is a wrong code.
+  fail_write();
+  EXPECT_EQ(check(setup.value.secret).fault, Fault::failed);
+  fail_write(StoreError::conflict);
+  EXPECT_EQ(check(setup.value.secret).fault, Fault::refused);
+  EXPECT_TRUE(check(setup.value.secret).ok());
+
+  fail_write();
+  EXPECT_EQ(generate().fault, Fault::failed);
+  const auto codes = generate();
+  ASSERT_TRUE(codes.ok());
+  fail_write();
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::failed);
+  fail_write(StoreError::conflict);
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::refused);
+  EXPECT_EQ(use(codes.value[0]).value, Factors::kRecoveryCodes - 1);
+
+  soft_authenticator::Authenticator authenticator;
+  fail_write();
+  EXPECT_EQ(register_with(authenticator, alice.id).fault, Fault::failed);
+  const auto credential = register_with(authenticator, alice.id);
+  ASSERT_TRUE(credential.ok());
+  fail_write();
+  EXPECT_EQ(assert_with(authenticator, alice.id).fault, Fault::failed);
+  fail_write(StoreError::conflict);
+  EXPECT_EQ(assert_with(authenticator, alice.id).fault, Fault::refused);
+  EXPECT_TRUE(assert_with(authenticator, alice.id).ok());
+
+  fail_write();
+  EXPECT_EQ(rename(credential.value.id, "renamed").fault, Fault::failed);
+  fail_write();
+  EXPECT_EQ(remove(credential.value.id).fault, Fault::failed);
+  fail_write();
+  EXPECT_FALSE(forget().ok);
+  EXPECT_FALSE(listed().empty());
+  EXPECT_TRUE(forget().ok);
+  EXPECT_TRUE(listed().empty());
+}
+
+TEST_F(FactorFaultsTest, RenamingACredential) {
+  soft_authenticator::Authenticator authenticator;
+  const auto credential = register_with(authenticator, alice.id);
+  ASSERT_TRUE(credential.ok());
+  EXPECT_EQ(rename(credential.value.id, "").fault, Fault::invalid);
+  EXPECT_EQ(rename(credential.value.id, std::string(65, 'n')).fault, Fault::invalid);
+  EXPECT_EQ(rename("someone-else/webauthn/0000000000000001", "key").fault, Fault::not_found);
+  EXPECT_EQ(rename(alice.id + "/webauthn/0000000000000001", "key").fault, Fault::not_found);
+  const auto setup = confirmed_totp();
+  EXPECT_EQ(rename(setup.factor_id, "key").fault, Fault::not_found) << "a TOTP secret is not a credential";
+  const auto damaged = alice.id + "/webauthn/00000000000000dd";
+  ASSERT_TRUE(rig.store->put_now(Factors::kTable, damaged, std::vector<unsigned char>{1, 0x7f}).ok());
+  EXPECT_EQ(rename(damaged, "key").fault, Fault::not_found) << "a record that is not a credential";
+  const auto renamed = rename(credential.value.id, "work laptop");
+  ASSERT_TRUE(renamed.ok());
+  EXPECT_EQ(renamed.value.name, "work laptop");
+  EXPECT_TRUE(rig.audited("factor.webauthn.rename"));
+}
+
+// Two credentials: an assertion is checked against the one it names, past the other.
+TEST_F(FactorFaultsTest, TheCredentialAnAssertionNames) {
+  soft_authenticator::Authenticator first;
+  soft_authenticator::Authenticator second;
+  ASSERT_TRUE(register_with(first, alice.id, "first").ok());
+  ASSERT_TRUE(register_with(second, alice.id, "second").ok());
+  EXPECT_TRUE(assert_with(first, alice.id).ok());
+  EXPECT_TRUE(assert_with(second, alice.id).ok());
+}
+
+// A record under one kind's keys that is not of that kind, or is damaged, is passed over by
+// every reader of that kind, and an unconfirmed TOTP secret signs no one in.
+TEST_F(FactorFaultsTest, RecordsOfAnotherKindAreLeftOut) {
+  const std::vector<unsigned char> damaged{1, 0x7f};
+  ASSERT_TRUE(rig.store->put_now(Factors::kTable, alice.id + "/totp/00000000000000aa", damaged).ok());
+  ASSERT_TRUE(rig.store->put_now(Factors::kTable, alice.id + "/webauthn/00000000000000cc", damaged).ok());
+
+  const auto unconfirmed = begin();
+  ASSERT_TRUE(unconfirmed.ok());
+  EXPECT_EQ(check(unconfirmed.value.secret).fault, Fault::refused);
+  const auto setup = confirmed_totp();
+  EXPECT_TRUE(check(setup.secret).ok());
+  EXPECT_TRUE(read_value<std::vector<std::string>>([&](lugh::Executor executor, auto done) {
+                factors->webauthn_credentials(alice.id, kTestDeadline, executor, done);
+              }).empty());
+  // A new set of codes replaces every record before it, so the damaged one comes after, keyed
+  // ahead of the set.
+  const auto codes = generate();
+  ASSERT_TRUE(codes.ok());
+  ASSERT_TRUE(rig.store->put_now(Factors::kTable, alice.id + "/recovery/0000000000000000", damaged).ok());
+  EXPECT_EQ(use(codes.value[0]).value, Factors::kRecoveryCodes - 1);
+}
+
+// The stored WebAuthn record: each key kind's own fields, and nothing else.
+TEST(WebAuthnRecord, EachKeyKindAndItsFields) {
+  WebAuthnRecord record;
+  record.name = "key";
+  record.credential_id = "id";
+  record.key.kind = lugh::webauthn::PublicKey::Kind::eddsa;
+  record.key.der = lugh::Bytes(44, 0x30);
+  const auto eddsa = decode_webauthn(encode(record));
+  ASSERT_TRUE(eddsa);
+  EXPECT_EQ(eddsa->key.kind, lugh::webauthn::PublicKey::Kind::eddsa);
+  EXPECT_EQ(eddsa->key.der, record.key.der);
+
+  record.key.der.clear();
+  EXPECT_FALSE(decode_webauthn(encode(record))) << "no key";
+
+  // An RS256 key with each part missing; then one relabelled ES256, which carries no exponent.
+  record.key.kind = lugh::webauthn::PublicKey::Kind::rs256;
+  record.key.modulus = std::string(256, 'n');
+  EXPECT_FALSE(decode_webauthn(encode(record))) << "no exponent";
+  record.key.modulus.clear();
+  record.key.exponent = std::string("\x01\x00\x01", 3);
+  EXPECT_FALSE(decode_webauthn(encode(record))) << "no modulus";
+  record.key.modulus = std::string(256, 'n');
+  auto relabelled = encode(record);
+  // The format and kind, two u64s, then the name and the credential id, each a u32 length and its bytes.
+  constexpr std::size_t kKeyKind = 2 + 8 + 8 + (4 + 3) + (4 + 2);
+  ASSERT_EQ(relabelled[kKeyKind], static_cast<unsigned char>(lugh::webauthn::PublicKey::Kind::rs256));
+  relabelled[kKeyKind] = static_cast<unsigned char>(lugh::webauthn::PublicKey::Kind::es256);
+  EXPECT_FALSE(decode_webauthn(relabelled));
+  relabelled[kKeyKind] = 9;
+  EXPECT_FALSE(decode_webauthn(relabelled)) << "no such key kind";
+
+  // A flag beyond backup eligible and backed up: the byte before the 16-byte AAGUID.
+  auto flagged = encode(record);
+  ASSERT_TRUE(decode_webauthn(flagged));
+  flagged[flagged.size() - 17] = 0x04;
+  EXPECT_FALSE(decode_webauthn(flagged));
+}
+
+// The stored recovery codes: each slot a selector of four characters, used or not, and a hash.
+TEST(RecoveryRecord, EachSlotAsWritten) {
+  const auto hash = hash_password(std::vector<unsigned char>{'c'}, {64, 1, 1});
+  ASSERT_TRUE(hash.ok);
+  RecoveryRecord record;
+  record.created = 1;
+  record.slots.push_back(RecoverySlot{"ABCD", false, hash.value});
+  const auto good = encode(record);
+  ASSERT_TRUE(decode_recovery(good));
+
+  record.slots[0].selector = "ABC";
+  EXPECT_FALSE(decode_recovery(encode(record))) << "a selector too short";
+
+  // The format and kind, the u64 created, the u8 count, the selector (a u32 length and four
+  // bytes), then the used byte and the hash.
+  constexpr std::size_t kUsed = 2 + 8 + 1 + (4 + 4);
+  auto used = good;
+  ASSERT_EQ(used[kUsed], 0);
+  used[kUsed] = 2;
+  EXPECT_FALSE(decode_recovery(used)) << "used is 0 or 1";
+  auto costly = good;
+  costly[kUsed + 1] = 0x7f;  // the hash's memory_kib, far past the bound
+  EXPECT_FALSE(decode_recovery(costly));
+  auto many = good;
+  many[2 + 8] = 17;
+  EXPECT_FALSE(decode_recovery(many)) << "at most 16 slots";
+}

@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
+
 #include "dannan/identity/crypto.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
@@ -96,8 +98,8 @@ class OAuthFlowTest : public ::testing::Test {
            "&state=st8&nonce=n0nce&code_challenge=" + kChallenge + "&code_challenge_method=S256" + extra;
   }
 
-  // Through the sign-in the authorisation request sends the browser to; the final redirect.
-  std::string sign_in_through(const std::string& signin_location) {
+  // Through the sign-in the authorisation request sends the browser to; what resuming it answers.
+  SigninRig::Page resume_after_sign_in(const std::string& signin_location) {
     EXPECT_EQ(signin_location.rfind("/signin?continue=", 0), 0u) << signin_location;
     const auto form = rig.get(signin_location);
     const auto resume = form.between("name=\"continue\" value=\"", "\"");
@@ -107,7 +109,27 @@ class OAuthFlowTest : public ::testing::Test {
     const auto factor = rig.get("/signin/factor");
     const auto done = rig.post("/signin/factor", {{"csrf", factor.csrf()}, {"code", rig.code_for(rig.secret)}});
     EXPECT_EQ(done.location().rfind("/oauth2/authorize/resume?id=", 0), 0u) << done.location();
-    return rig.get(done.location()).location();
+    return rig.get(done.location());
+  }
+
+  // The same; the final redirect.
+  std::string sign_in_through(const std::string& signin_location) { return resume_after_sign_in(signin_location).location(); }
+
+  // Signed in as alice, with her password and TOTP, outside any authorisation request.
+  void sign_in_alice() {
+    ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+    ASSERT_EQ(rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}}).location(), "/signin/done");
+  }
+
+  // An administrator's change to an application.
+  void change_app(const std::string& client_id, const std::function<void(lugh::apps::App&)>& change) {
+    auto app = wait_for<lugh::Outcome<std::optional<lugh::apps::App>>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->app(client_id, kTestDeadline, executor, done); });
+    ASSERT_TRUE(app.ok() && app.value) << client_id;
+    change(*app.value);
+    const auto replaced = wait_for<lugh::Outcome<lugh::apps::App>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->replace(rig.admin, *app.value, std::nullopt, kTestDeadline, executor, done); });
+    ASSERT_TRUE(replaced.ok()) << replaced.message;
   }
 
   SigninRig::Page redeem(const std::string& client_id, const std::string& secret, const std::string& code, const std::string& verifier = kVerifier) {
@@ -228,6 +250,103 @@ TEST_F(OAuthFlowTest, PhrIsNotMetByAnMfaSession) {
   EXPECT_EQ(query_value(phr.location(), "acr"), "urn:lugh:acr:phr") << "the level wanted goes with it";
   const auto silent = rig.get(authorize_target(app.client_id, "&acr_values=urn%3Alugh%3Aacr%3Aphr&prompt=none"));
   EXPECT_EQ(query_value(silent.location(), "error"), "login_required");
+}
+
+// An application's own least level (its acr) is asked for, as a request's acr_values is.
+TEST_F(OAuthFlowTest, TheApplicationsLeastLevelIsMet) {
+  const auto [app, secret] = register_web();
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.acr = "urn:lugh:acr:phr"; });
+  sign_in_alice();
+  const auto asked = rig.get(authorize_target(app.client_id));
+  EXPECT_EQ(asked.location().rfind("/signin?continue=", 0), 0u) << asked.location();
+  EXPECT_EQ(query_value(asked.location(), "acr"), "urn:lugh:acr:phr");
+}
+
+// max_age (OIDC Core 3.1.2.1), from the request or the application: a sign-in older than it is
+// done again; a younger one is enough.
+TEST_F(OAuthFlowTest, MaxAgeSendsAnOldSignInBack) {
+  const auto [app, secret] = register_web();
+  sign_in_alice();
+  EXPECT_FALSE(query_value(rig.get(authorize_target(app.client_id, "&max_age=600")).location(), "code").empty()) << "a fresh sign-in is young enough";
+  rig.advance(std::chrono::minutes(11));
+  EXPECT_EQ(rig.get(authorize_target(app.client_id, "&max_age=600")).location().rfind("/signin?continue=", 0), 0u);
+  EXPECT_FALSE(query_value(rig.get(authorize_target(app.client_id)).location(), "code").empty()) << "without max_age the session is enough";
+
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.max_age = 600; });
+  EXPECT_EQ(rig.get(authorize_target(app.client_id)).location().rfind("/signin?continue=", 0), 0u) << "the application's own max_age";
+  const auto silent = rig.get(authorize_target(app.client_id, "&prompt=none"));
+  EXPECT_EQ(query_value(silent.location(), "error"), "login_required");
+}
+
+// prompt=login (OIDC Core 3.1.2.1): signed in or not, the person signs in again, and a sign-in
+// made after the request was asked meets it.
+TEST_F(OAuthFlowTest, PromptLoginSignsInAgain) {
+  const auto [app, secret] = register_web();
+  sign_in_alice();
+  const auto asked = rig.get(authorize_target(app.client_id, "&prompt=login"));
+  ASSERT_EQ(asked.location().rfind("/signin?continue=", 0), 0u) << asked.location();
+  // Into the next TOTP step, since a code is good once.
+  rig.advance(std::chrono::seconds(31));
+  const auto back = sign_in_through(asked.location());
+  EXPECT_FALSE(query_value(back, "code").empty()) << back;
+}
+
+// prompt=none where consent is still to be given: consent_required, never a page.
+TEST_F(OAuthFlowTest, PromptNoneWithoutConsent) {
+  const auto [app, secret] = register_web(false);
+  sign_in_alice();
+  const auto silent = rig.get(authorize_target(app.client_id, "&prompt=none"));
+  EXPECT_EQ(query_value(silent.location(), "error"), "consent_required");
+  EXPECT_EQ(query_value(silent.location(), "state"), "st8");
+}
+
+// Disabled or removed while its user was signing in: the request it was waiting with signs no one
+// in.
+TEST_F(OAuthFlowTest, AnApplicationGoneWhileSigningInSignsNoOneIn) {
+  const auto [app, secret] = register_web();
+  const auto first = rig.get(authorize_target(app.client_id));
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.state = lugh::apps::State::disabled; });
+  const auto disabled = resume_after_sign_in(first.location());
+  EXPECT_EQ(disabled.status, 400u);
+  EXPECT_TRUE(disabled.says("not allowed to sign anyone in")) << disabled.body;
+  EXPECT_TRUE(disabled.location().empty());
+
+  const auto [other, other_secret] = register_web();
+  const auto pending = rig.get(authorize_target(other.client_id, "&prompt=login"));
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.apps->remove(rig.admin, other.client_id, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  rig.advance(std::chrono::seconds(31));
+  const auto removed = resume_after_sign_in(pending.location());
+  EXPECT_EQ(removed.status, 400u);
+  EXPECT_TRUE(removed.location().empty());
+}
+
+// What cannot even say which application it is for, or names a pushed request it may not use.
+TEST_F(OAuthFlowTest, RequestsThatNameNoUsableApplication) {
+  const auto [app, secret] = register_web();
+  const auto [other, other_secret] = register_web();
+  EXPECT_EQ(rig.get("/oauth2/authorize?response_type=code").status, 400u);
+  EXPECT_EQ(rig.get("/oauth2/authorize?client_id=" + app.client_id + "&request_uri=https%3A%2F%2Fevil.example.com%2Fr").status, 400u);
+  const auto pushed = rig.request(verb::post, "/oauth2/par",
+                                  {{"response_type", "code"},
+                                   {"redirect_uri", kRedirect},
+                                   {"scope", "openid"},
+                                   {"state", "p1"},
+                                   {"nonce", "n1"},
+                                   {"code_challenge", kChallenge},
+                                   {"code_challenge_method", "S256"}},
+                                  {{"Authorization", basic(app.client_id, secret)}});
+  ASSERT_EQ(pushed.status, 201u) << pushed.body;
+  const auto uri = std::string(boost::json::parse(pushed.body).at("request_uri").as_string());
+  const auto stolen = rig.get("/oauth2/authorize?client_id=" + other.client_id + "&request_uri=" + dannan::encoding::percent_encode(uri));
+  EXPECT_EQ(stolen.status, 400u);
+  EXPECT_TRUE(stolen.location().empty());
+  // The token endpoint's body is a form, one value per name.
+  const auto twice = rig.send(verb::post, "/oauth2/token", "grant_type=client_credentials&grant_type=client_credentials",
+                              {{"Content-Type", "application/x-www-form-urlencoded"}, {"Authorization", basic(app.client_id, secret)}});
+  EXPECT_EQ(twice.status, 400u);
+  EXPECT_EQ(boost::json::parse(twice.body).at("error"), "invalid_request");
 }
 
 TEST_F(OAuthFlowTest, OnlyTheAppsGroupsMayUseIt) {
@@ -461,6 +580,111 @@ TEST_F(OAuthFlowTest, PrivateKeyJwt) {
       ask(lugh::client::jws_sign(stranger, "k1", "JWT", boost::json::object{{"iss", id}, {"sub", id}, {"aud", endpoint}, {"exp", now + 60}, {"jti", "j5"}}))
           .status,
       401u);
+}
+
+// RFC 7523 section 3 and RFC 7521 section 4.2: every claim of a client assertion is checked; and
+// RFC 6749 section 2.3: a client presents one credential, the one it registered, in its place.
+TEST_F(OAuthFlowTest, EveryPartOfAClientCredentialIsChecked) {
+  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto jwk = *lugh::client::public_jwk({"k1", lugh::client::SigningAlgorithm::es256, key.public_key()});
+  lugh::apps::App draft;
+  draft.name = "hub";
+  draft.kind = lugh::apps::Kind::service;
+  draft.auth = lugh::apps::ClientAuth::private_key_jwt;
+  draft.jwks = boost::json::serialize(boost::json::object{{"keys", boost::json::array{jwk}}});
+  draft.grants = lugh::apps::kClientCredentials;
+  draft.client_scopes = {"lugh:directory.read"};
+  draft.audiences = {"lugh"};
+  const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+  ASSERT_TRUE(made.ok()) << made.message;
+  const auto id = made.value.app.client_id;
+  const auto now = rig.wall.unix_ms() / 1000;
+  const std::string issuer = SigninRig::kIssuer;
+  const std::string endpoint = issuer + "/oauth2/token";
+  constexpr const char* kJwtBearer = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+  int jtis = 0;
+  const auto claims = [&] {
+    return boost::json::object{{"iss", id}, {"sub", id}, {"aud", endpoint}, {"exp", now + 60}, {"jti", "j" + std::to_string(++jtis)}};
+  };
+  const auto sign = [&](const boost::json::object& with) { return lugh::client::jws_sign(key, "k1", "JWT", with); };
+  const auto ask = [&](std::map<std::string, std::string> form, std::vector<std::pair<std::string, std::string>> headers = {}) {
+    form.emplace("grant_type", "client_credentials");
+    return rig.request(verb::post, "/oauth2/token", form, headers).status;
+  };
+  const auto asserting = [&](const boost::json::object& with) { return ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(with)}}); };
+  const auto without = [&](const char* claim) {
+    auto out = claims();
+    out.erase(claim);
+    return out;
+  };
+  const auto changed = [&](const char* claim, boost::json::value value) {
+    auto out = claims();
+    out[claim] = std::move(value);
+    return out;
+  };
+
+  for (const auto* claim : {"iss", "sub", "aud", "exp", "jti"}) EXPECT_EQ(asserting(without(claim)), 401u) << "no " << claim;
+  EXPECT_EQ(asserting(changed("iss", 7)), 401u);
+  EXPECT_EQ(asserting(changed("iss", "no-such-client")), 401u);
+  EXPECT_EQ(asserting(changed("sub", 7)), 401u);
+  EXPECT_EQ(asserting(changed("sub", "another-client")), 401u);
+  EXPECT_EQ(asserting(changed("aud", boost::json::array{"https://elsewhere.example.com", 7})), 401u);
+  EXPECT_EQ(asserting(changed("exp", "soon")), 401u);
+  EXPECT_EQ(asserting(changed("jti", 7)), 401u);
+  EXPECT_EQ(asserting(changed("jti", "")), 401u);
+  // The audience is this server, by its issuer or the endpoint the assertion is sent to, alone or
+  // among others.
+  EXPECT_EQ(asserting(changed("aud", boost::json::array{"https://elsewhere.example.com", endpoint})), 200u);
+  EXPECT_EQ(asserting(changed("aud", boost::json::string(issuer))), 200u);
+  EXPECT_EQ(asserting(changed("aud", boost::json::string(issuer + "/oauth2/par"))), 200u);
+
+  // The assertion's own form.
+  EXPECT_EQ(ask({{"client_assertion_type", "urn:example:other"}, {"client_assertion", sign(claims())}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", "not.a.jwt"}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}, {"client_id", "another-client"}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}, {"client_id", id}}), 200u) << "client_id may repeat it";
+
+  // One credential, in its place.
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}, {"client_secret", "s"}}), 401u);
+  EXPECT_EQ(ask({{"client_assertion_type", kJwtBearer}, {"client_assertion", sign(claims())}}, {{"Authorization", basic(id, "s")}}), 401u);
+  EXPECT_EQ(ask({}, {{"Authorization", basic(id, "s")}}), 401u) << "this client signs an assertion";
+  EXPECT_EQ(ask({}), 401u) << "no client at all";
+  EXPECT_EQ(ask({}, {{"Authorization", "Bearer " + id}}), 401u);
+  EXPECT_EQ(ask({}, {{"Authorization", "Basic !!!"}}), 401u);
+  EXPECT_EQ(ask({}, {{"Authorization", "Basic " + std::string("bm9jb2xvbg==")}}), 401u) << "no colon";
+
+  // A disabled client is no client, whatever it signs.
+  change_app(id, [](lugh::apps::App& app) { app.state = lugh::apps::State::disabled; });
+  EXPECT_EQ(asserting(claims()), 401u);
+}
+
+// A public client presents nothing, and a certificate-bound one only its certificate.
+TEST_F(OAuthFlowTest, AClientPresentsOnlyWhatItRegistered) {
+  lugh::apps::App spa;
+  spa.name = "spa";
+  spa.kind = lugh::apps::Kind::spa;
+  spa.auth = lugh::apps::ClientAuth::none;
+  spa.grants = lugh::apps::kAuthorizationCode;
+  spa.redirect_uris = {kRedirect};
+  spa.scopes = {"openid"};
+  lugh::apps::App hub;
+  hub.name = "hub";
+  hub.kind = lugh::apps::Kind::service;
+  hub.auth = lugh::apps::ClientAuth::tls_client_auth;
+  hub.tls_thumbprint = std::string(43, 'A');
+  hub.grants = lugh::apps::kClientCredentials;
+  hub.client_scopes = {"lugh:directory.read"};
+  for (const auto& draft : {spa, hub}) {
+    const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+    ASSERT_TRUE(made.ok()) << made.message;
+    const auto answer =
+        rig.request(verb::post, "/oauth2/token", {{"grant_type", "client_credentials"}}, {{"Authorization", basic(made.value.app.client_id, "s")}});
+    EXPECT_EQ(answer.status, 401u) << draft.name;
+    EXPECT_EQ(boost::json::parse(answer.body).at("error"), "invalid_client") << draft.name;
+  }
 }
 
 // RFC 9126: the parameters pushed by an authenticated client, used by reference once.

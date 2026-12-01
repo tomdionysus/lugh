@@ -2,6 +2,19 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-01: 0.7.0 recut, with the production configuration, offline_access and the corrected documents
+
+The first cut could not install from the apt repository (no `libdannan0.12` >= 0.12.3 there) and installed the
+development configuration, so 0.7.0 was cut again from `develop` before anyone installed it (the maintainer: "recut to
+be clean and not a mess"): Dannan 0.12.4, a production configuration (`deploy/config.yaml.in`) that refuses to start
+until `oauth.issuer` is set, refresh tokens only with `offline_access` (OpenID Connect Core section 11), ES256 alone in
+the ID token algorithms, and every document corrected against the code. Tests 912 to 914:
+`OAuthRefreshTest.ARefreshTokenNeedsOfflineAccess` and `Config.TheInstalledConfigurationWaitsOnlyForTheIssuer`. Gate
+at b270df0: 914 of 914 under coverage (node-c), ASan and TSan with no sanitizer report (node-c); no fuzz campaign, as
+nothing a target reads changed. The package, built from the tag in `debian:trixie` against Dannan 0.12.4's and Dagda
+0.5.0's debs: 914 tests, lintian clean, the install test passed. The tag moved to the merge on `main`; Ilmarinen,
+Dagda and Dannan were told.
+
 ## 2026-11-30: 0.7.0, onto Dannan 0.12.3 and Dagda 0.5.0, and no RSA
 
 Tagged for Louhi. Dannan 0.12.2 then 0.12.3, Dagda 0.5.0. RSA is refused (the maintainer, 2026-11-30: RSA-2048 may
