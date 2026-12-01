@@ -64,20 +64,20 @@ find_package(OpenSSL 3.0 REQUIRED)
 # Dannan, the network layer Lugh hosts on, at a release tag, or at a commit while Lugh needs
 # something not yet tagged: from the sibling checkout, cloned into the build tree, so
 # building Lugh never touches ../dannan. Linked as dannan::dannan, the name an installed
-# Dannan exports too (find_package(dannan CONFIG)). Now: 0.12.3 (libdannan.so.0.12): Boost.JSON's
+# Dannan exports too (find_package(dannan CONFIG)). Now: 0.12.4 (libdannan.so.0.12): Boost.JSON's
 # compiled part (dannan/json/json.h), the stack's TSan suppressions (DANNAN_TSAN_SUPPRESSIONS),
 # what P8.1 takes: health checks, the node-program helper, keyed limits and the stored password,
 # and no RSA in TLS: refused in what the node serves, in client certificates and in servers it calls.
 set(LUGH_DANNAN_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dannan" CACHE PATH "Dannan's repository")
 # Not a cache variable: a moved pin must take effect without clearing the build tree.
-set(LUGH_DANNAN_REF "0.12.3")
+set(LUGH_DANNAN_REF "0.12.4")
 # Dagda, the store P8 moves Lugh onto, the same way: a release tag of the sibling checkout,
 # cloned into the build tree. Only the node needs it; lugh_client never does. Now: 0.5.0, on Dannan
 # 0.12.2 (the register map, head-backed leases, majority commits, and the heads-only node).
 set(LUGH_DAGDA_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dagda" CACHE PATH "Dagda's repository")
 set(LUGH_DAGDA_REF "0.5.0")
 # Lir's MQTT codec, the stack's one, for lugh::client_topics: only lir::mqtt is built
-# (LIR_BUILD_SERVER off). Now: 0.2.0, on Dannan 0.10.2 like Lugh; its codec's API is 0.1.0's.
+# (LIR_BUILD_SERVER off). Now: 0.2.0; its codec's API is 0.1.0's.
 set(LUGH_LIR_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../lir" CACHE STRING "Lir's repository, a path or a URL")
 set(LUGH_LIR_REF "0.2.0")
 # A sanitizer instruments Dannan too: half an instrumented process reports nothing true.
@@ -295,7 +295,10 @@ endif()
 
 install(TARGETS lugh-node RUNTIME DESTINATION bin)
 
-install(FILES config/config.yaml DESTINATION "${LUGH_CONFDIR}")
+# The installed configuration is the production one, its paths the layout's; config/config.yaml
+# is the development one and never installed.
+configure_file(deploy/config.yaml.in "${PROJECT_BINARY_DIR}/config.yaml" @ONLY)
+install(FILES "${PROJECT_BINARY_DIR}/config.yaml" DESTINATION "${LUGH_CONFDIR}")
 install(DIRECTORY docs/ DESTINATION "${LUGH_DOCDIR}")
 
 # The unit, its paths the layout's.

@@ -4,7 +4,7 @@
 .\" Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 .\" Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 .\"
-.TH LUGH-NODE 8 "2026-11-30" "Lugh 0.7.0" "System Administration"
+.TH LUGH-NODE 8 "2026-12-01" "Lugh 0.7.0" "System Administration"
 .SH NAME
 lugh-node \- the directory and single sign-on service
 .SH SYNOPSIS
@@ -30,9 +30,10 @@ installed disabled.
 makes this node's keyring in the state directory and writes a new master key, 32 raw bytes,
 to standard output, which must not be a terminal. Pipe it to
 .B systemd-creds encrypt \-\-name=lugh-master-key \- /etc/credstore.encrypted/lugh-master-key
-and the unit loads it as the credential lugh-master-key. On the first node, init is the
-genesis: it also makes the user root, in the group administrators, and shows root's password
-once. Init never replaces a keyring.
+and the unit loads it as the credential lugh-master-key. With \-\-passphrase nothing is written
+to standard output. Init is also the genesis: it makes the store, and the user root in the group
+administrators, and shows root's password once on standard error. Init never replaces a keyring.
+On an installed host, run it as the lugh user, after setting oauth.issuer in the configuration.
 .SH OPTIONS
 .TP
 .BR \-c ", " \-\-config " \fIpath\fR"
@@ -48,42 +49,67 @@ Print the version and exit.
 .BR \-h ", " \-\-help
 Print the options and every setting, and exit.
 .SH SETTINGS
-Each setting comes from the configuration file, its environment variable or its flag; each
-overrides the one before, after the defaults and
+Settings are read in this order, each overriding the one before: the defaults, the
+configuration file,
 .I secrets.yaml
-beside the configuration.
+beside it, the environment, then the command line. Only the settings below have a flag and a
+variable; the rest are set in the file, whose comments describe each one.
 .TP
 .BR \-\-log\-level " \fIlevel\fR"
-log.level: all, debug, info, warn or error (LUGH_LOG_LEVEL).
+log.level: all, debug, info, warn or error; info by default (LUGH_LOG_LEVEL).
 .TP
 .BR \-\-log\-format " \fIformat\fR"
-log.format: text or json (LUGH_LOG_FORMAT).
+log.format: text or json; text by default (LUGH_LOG_FORMAT).
 .TP
 .BR \-\-server\-address " \fIaddress\fR"
-server.address: the IP address to listen on (LUGH_SERVER_ADDRESS).
+server.address: the IP address to listen on; 0.0.0.0 by default (LUGH_SERVER_ADDRESS).
 .TP
 .BR \-\-server\-port " \fIport\fR"
-server.port (LUGH_SERVER_PORT).
+server.port: 8443 by default; the installed configuration sets 443 (LUGH_SERVER_PORT).
 .TP
 .BR \-\-tls\-certificate " \fIpath\fR", " \-\-tls\-key " \fIpath\fR"
-tls.certificate and tls.key (LUGH_TLS_CERTIFICATE, LUGH_TLS_KEY).
+tls.certificate and tls.key: the certificate chain, ECDSA or Ed25519 throughout, and its key
+(LUGH_TLS_CERTIFICATE, LUGH_TLS_KEY).
 .TP
 .BR \-\-state\-directory " \fIpath\fR"
-state.directory: the keyring and the store (LUGH_STATE_DIRECTORY).
+state.directory: the keyring and the store; /var/lib/lugh by default (LUGH_STATE_DIRECTORY).
 .TP
 .BR \-\-static\-directory " \fIpath\fR"
 static.directory: the dashboard's files (LUGH_STATIC_DIRECTORY).
 .TP
 .BR \-\-oauth\-issuer " \fIurl\fR"
-oauth.issuer: the https URL clients reach Lugh at (LUGH_OAUTH_ISSUER).
+oauth.issuer: the https URL clients reach Lugh at, without a query, fragment or trailing '/'.
+Unset, there is no OAuth metadata, code flow or token endpoint, and no passkeys
+(LUGH_OAUTH_ISSUER).
 .TP
 .BR \-\-oauth\-mtls\-port " \fIport\fR"
 oauth.mtls_port: a listener that asks for client certificates, or 0 for none
 (LUGH_OAUTH_MTLS_PORT).
+.PP
+Set in the file only: server.threads, proxy.trusted_networks, authn.breached_passwords,
+oauth.allow_client_secrets, tls.client_ca, oauth.outbound_ca, ldap.port, ldap.starttls_port,
+ldap.base_dn, ldap.most_pending, ldap.idle, ldap.anonymous_bind, and ldap.posix.uid_range,
+gid_range, primary_group, home and shell.
+.SH SIGNALS
+.TP
+.B SIGHUP
+Read the certificate files again for the next handshake on every listener. A reload that fails
+keeps the certificates loaded and logs which file.
+.TP
+.BR SIGTERM ", " SIGINT
+Stop.
+.SH ENVIRONMENT
+.TP
+.B LUGH_CONFIG
+The configuration to read when \-\-config names none.
+.TP
+.B CREDENTIALS_DIRECTORY
+Where systemd puts the decrypted credential lugh-master-key.
 .SH FILES
 .TP
 .I /etc/lugh/config.yaml
-The configuration, read when neither \-\-config nor LUGH_CONFIG names one.
+The configuration, read when neither \-\-config nor LUGH_CONFIG names one, and only if it
+exists.
 .TP
 .I /etc/lugh/secrets.yaml
 Secrets, in the configuration's shape.
@@ -98,4 +124,4 @@ The keyring and the store.
 The sealed master key.
 .SH SEE ALSO
 .BR systemd-creds (1),
-.I /usr/share/doc/lugh/architecture.md.gz
+.I /usr/share/doc/lugh/

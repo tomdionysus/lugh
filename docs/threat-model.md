@@ -1,7 +1,7 @@
 # Threat model
 
-What Lugh defends, from whom, and with what; and where it does not, said plainly. It describes Lugh as built (P1 to P11 and
-P7), before the cluster moves onto Dagda (P8). Where a defence is a plan rather than code, it says so.
+What Lugh defends, from whom, and with what; and where it does not, said plainly. It describes Lugh 0.7.0: one node with its
+own sealed store. Where a defence is planned rather than built, it says so.
 
 ## What is worth taking
 
@@ -25,13 +25,15 @@ P7), before the cluster moves onto Dagda (P8). Where a defence is a plan rather 
 - **An administrator acting beyond their role**, or one whose session is stolen.
 - **Someone on the host**: another local user, a backup reader, a stolen disk. Root on the host is out of scope: it holds the
   credential and the process.
-- **A node of the cluster** (from P8): within the trust boundary the maintainer accepted (2026-11-04); see "The cluster".
+- **A node of the cluster** (planned, P8): trusted with what its domains hold; see "The cluster".
 
 ## Surfaces
 
 ### HTTPS (`lugh/http`)
 
 - **Trusts**: nothing before a credential resolves. TLS 1.3 only, no plaintext listener.
+- **No RSA**: the certificates served, client certificates and the servers Lugh calls are ECDSA or EdDSA only; a certificate
+  chain with an RSA key or signature is refused at start and at reload, and an RSA client certificate never reaches the routes.
 - **Defences**: request size and time limits; a bounded number of requests in flight (`503 busy`); per-address limits on open
   routes and per-caller limits on authenticated ones; one JSON error shape that never carries a secret or what a caller typed;
   security headers on every page; the client address taken from `X-Forwarded-For` only through a proxy named in
@@ -45,13 +47,13 @@ P7), before the cluster moves onto Dagda (P8). Where a defence is a plan rather 
   any hashing, so a waiting guesser costs nothing. Refusals look the same whether the name, the password, the account's state or its
   enrolment was wrong; the audit log keeps the reason.
 - **Against a stolen password**: a second factor is required by default (`mfa`); enrolment starts only from a link an
-  administrator issued, so a password alone never enrols the thief's authenticator. Root's genesis password is shown once and
-  works for one first sign-in, which goes straight to enrolment.
+  administrator issued, so a password alone never enrols the thief's authenticator. Root's genesis password is shown once; alone,
+  it opens only root's first sign-in, which goes straight to enrolling a second factor.
 - **Against replay**: a TOTP code works once (the last step used is stored and compared under the record's version); a WebAuthn
   challenge is single-use, bound to the visitor or the session, and expires in five minutes; a sign count that goes backwards is
   refused.
 - **Against phishing**: WebAuthn checks the origin and the RP ID (the issuer's host); a relayed ceremony fails. Where `phr` is
-  required a code is refused.
+  required a code is refused. RSA passkeys are refused at enrolment and at sign-in; ES256 and EdDSA only.
 - **Against forged forms**: every form carries a CSRF token derived from the visitor's cookie under a key of the process's own;
   pages allow only their own stylesheet and one first-party script.
 - **Fuzzed**: `fuzz_records`, `fuzz_webauthn` (CBOR, COSE, attestation and assertion parsing).
@@ -86,7 +88,7 @@ P7), before the cluster moves onto Dagda (P8). Where a defence is a plan rather 
 - **Confidential clients** authenticate with `private_key_jwt` or `tls_client_auth`; client secrets only where policy allows, as
   Argon2id hashes, rotated with a day's overlap.
 - **Signing keys** rotate every 90 days, and are published an hour before they sign and two hours after they stop.
-- **Back-channel logout** reaches every application a session signed into, over HTTPS whose certificate is always checked.
+- **Back-channel logout** reaches every application a session signed into, over HTTPS whose certificate is always checked, and a server with RSA in its chain is refused.
 - **Fuzzed**: `fuzz_jws`, `fuzz_scope`, `fuzz_client` (the client library's parsing of what a server answers).
 
 ### LDAP (`lugh/ldap`)
@@ -108,7 +110,7 @@ P7), before the cluster moves onto Dagda (P8). Where a defence is a plan rather 
   `frame-ancestors 'none'`.
 - **Administering** needs `phr`, enforced on the server, not the page.
 
-### The store and the keyring (frozen until P8)
+### The store and the keyring
 
 - **At rest**: every record sealed with AES-256-GCM under a per-table data key, bound to its table, epoch and position; the keyring
   sealed under a KEK derived from the master key; a copy of the state directory without the master key yields neither records nor
@@ -122,12 +124,12 @@ P7), before the cluster moves onto Dagda (P8). Where a defence is a plan rather 
 - **The unit** runs as `lugh`, with `ProtectSystem=strict`, private `/tmp` and devices, no new privileges, a system call filter,
   only `CAP_NET_BIND_SERVICE`, `MemoryMax=256M`, `LimitCORE=0`, and the master key as an encrypted credential (to the TPM where there
   is one). The state directory is the one place it may write.
-- **Proved on Linux** (P12, on four build nodes): `systemd-analyze security` scores the unit 1.4 (OK); `LoadCredentialEncrypted=` opens the
+- **Proved on Linux**: `systemd-analyze security` scores the unit 1.4 (OK); `LoadCredentialEncrypted=` opens the
   store with the sealed key; `LimitMEMLOCK` holds the key memory locked; the key mappings are `MADV_DONTDUMP` and cores are off.
 
-### The cluster (P8)
+### The cluster (planned, P8)
 
-Within the boundary the maintainer accepted: a node of the cluster is trusted with what its domains hold. `lugh/secrets` lives on Lugh nodes
+A node of the cluster is trusted with what its domains hold. `lugh/secrets` lives on Lugh nodes
 only. A partition loosens the back-off to at most N times its limit, never removes it. Single-use grants are redeemed only on the
 node that issued them, and fail closed when it cannot be reached.
 
@@ -135,8 +137,8 @@ node that issued them, and fail closed when it cannot be reached.
 
 | Gap | Effect | Where it is closed |
 |---|---|---|
-| The hashing queue is unbounded | A flood of sign-ins queues Argon2id work without limit (the back-off still answers waiting callers before any hashing) | P8.1, on Dannan's `WorkerPool` |
+| The hashing queue is unbounded | A flood of sign-ins queues Argon2id work without limit (the back-off still answers waiting callers before any hashing) | Planned: Dannan's `WorkerPool` |
 | Back-off and the re-authentication window are per node | Across a cluster a guesser gets N times the limit; a window opened on one node is not open on another (which fails closed) | P8, summed by gossip |
 | The audit chain is tamper-evident, not tamper-proof | Someone with the master key and the disk can rewrite it from a point onwards; `/api/v1/audit/verify` finds a break, not a consistent rewrite | Shipping it off the node (not planned) |
 | Notifying a person of a change to their factors | Not yet: a stolen session that proved a factor could change factors unseen until the audit log is read | Principal events over Lir |
-| Fuzzing has run for minutes, not hours | Two campaigns of ten minutes a target (about 650 million inputs in the second, clean); two finds fixed | Hour-long campaigns, and binary seeds for the record and protocol targets |
+| Fuzzing has run for minutes, not hours | Campaigns of five to ten minutes a target (the latest, for 0.7.0, five minutes on each of 13 targets, nothing found); earlier campaigns found two bugs, both fixed | Hour-long campaigns, and binary seeds for the record and protocol targets |

@@ -1,11 +1,10 @@
 #
-# Lugh configuration
+# Lugh configuration, for development
 #
-# Installed to /usr/local/etc/lugh/config.yaml on a node. Secrets go in secrets.yaml beside
-# it, in the same shape, and win over this file; never here. The environment (LUGH_*) and
-# the command line win over both, which is how the unit sets the port and the installed
-# certificate paths without editing this file. The master key is in none of these: it
-# arrives as a systemd credential, or is typed at start on a host without one.
+# Never installed: an installed node's configuration is deploy/config.yaml.in. Secrets go in
+# secrets.yaml beside it, in the same shape, and win over this file; never here. The
+# environment (LUGH_*) and the command line win over both. The master key is in none of these:
+# it arrives as a systemd credential, or is typed at start on a host without one.
 #
 # Run from the repository root in development, after tools/lugh_dev_cert.sh and
 # tools/lugh_dev_init.sh:
@@ -14,13 +13,13 @@
 #
 
 log:
-  # debug, info, warn or error.
+  # all, debug, info, warn or error.
   level: info
   # text for the journal, json for a shipper.
   format: text
 
 server:
-  # Every address. The unit sets port 443.
+  # Every address. An installed node listens on 443.
   address: "0.0.0.0"
   port: 8443
   threads: 2
@@ -29,20 +28,20 @@ tls:
   # client_ca: the CA a client certificate must chain to for its subject to name an
   # application; without it, only a certificate's thumbprint does.
   # There is no plaintext listener: both are required. TLS 1.3 and nothing older. These
-  # are the development pair that tools/lugh_dev_cert.sh writes; the unit points at the
+  # are the development pair that tools/lugh_dev_cert.sh writes; an installed node uses the
   # installed ones.
   certificate: "config/dev/cert.pem"
   key: "config/dev/key.pem"
 
 state:
   # The keyring and the store. The development directory, which
-  # tools/lugh_dev_init.sh fills; the unit points at /var/lib/lugh.
+  # tools/lugh_dev_init.sh fills; an installed node uses /var/lib/lugh.
   directory: "config/dev/state"
 
 static:
   # The dashboard's built files, read once at start and served for every path Lugh's own do not
-  # take. Left out, there is no dashboard. In development, after `npm ci && npm run build` in
-  # dashboard/; the unit points at the installed copy.
+  # take. Left out, there is no dashboard. In development, after `npm ci && npm run build` at the
+  # top of the repository; an installed node uses the installed copy.
   # directory: "dashboard/build/client"
 
 proxy:
@@ -57,7 +56,7 @@ authn:
   # A list of passwords no one may set, one per line, folded to lower case when read; '#'
   # starts a comment. Leave it out to check length and the user's own name and address
   # only. Read once at start; a list that cannot be read stops the start.
-  # breached_passwords: "/usr/local/etc/lugh/breached-passwords.txt"
+  # breached_passwords: "/etc/lugh/breached-passwords.txt"
 
 oauth:
   # Whether an application may authenticate with a client secret (client_secret_basic).
@@ -65,7 +64,8 @@ oauth:
   # secret of theirs, only a public key or a certificate's name.
   allow_client_secrets: false
   # The issuer: every token's iss, and the base of the metadata's URLs. The public https URL
-  # clients reach Lugh at, without a trailing '/'. Left out, no metadata is served.
+  # clients reach Lugh at, without a trailing '/'; its host is the passkeys' domain. Set it on
+  # every real node. Left out, no metadata is served and passkeys are not offered.
   issuer: "https://localhost:8443"
   # A second listener that asks every connection for a client certificate (RFC 8705): for
   # applications that authenticate with one (tls_client_auth) or whose tokens are bound to
