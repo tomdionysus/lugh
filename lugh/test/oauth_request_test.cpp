@@ -136,3 +136,42 @@ TEST(Request, GrantedScopes) {
   EXPECT_EQ(granted_scopes(asked, held, {"toms", "lir"}), (Strings{"lir:sub:a/#", "openid", "profile", "toms:dns"}));
   EXPECT_EQ(granted_scopes(asked, held, {}), (Strings{"openid", "profile"}));
 }
+
+// Each parameter's form, past the cases above: PKCE's method and challenge, the scope, nonce and
+// state lengths, prompt, max_age; each refused alone.
+TEST(Request, EachParametersFormAlone) {
+  const auto with = [](const std::string& name, const std::string& value) {
+    auto out = good();
+    out[name] = value;
+    return out;
+  };
+  EXPECT_EQ(error_of(web(), with("code_challenge_method", "plain")).error, "invalid_request");
+  EXPECT_EQ(error_of(web(), with("code_challenge", std::string(43, '+'))).error, "invalid_request");
+  EXPECT_EQ(error_of(web(), with("scope", "a\"b")).error, "invalid_scope");
+  EXPECT_EQ(error_of(web(), with("nonce", std::string(513, 'n'))).error, "invalid_request");
+  EXPECT_EQ(error_of(web(), with("state", std::string(1025, 's'))).error, "invalid_request");
+  EXPECT_EQ(error_of(web(), with("prompt", "a\"b")).error, "invalid_request");
+  EXPECT_EQ(error_of(web(), with("max_age", "12345678901")).error, "invalid_request") << "more than ten digits";
+  EXPECT_EQ(error_of(web(), with("max_age", "1h")).error, "invalid_request");
+  EXPECT_TRUE(std::holds_alternative<AuthorizationRequest>(check_request(web(), with("response_mode", "query"))));
+
+  // acr_values: the highest of those Lugh knows, whatever their order.
+  const auto acr = std::get<AuthorizationRequest>(check_request(web(), with("acr_values", "urn:lugh:acr:phr urn:lugh:acr:pwd unknown")));
+  EXPECT_EQ(acr.acr, lugh::authn::Assurance::phr);
+}
+
+// RFC 8252 section 7.3: a native app's loopback redirect matches whatever port it asks on, and
+// only a port of digits.
+TEST(Request, ALoopbackRedirectsPort) {
+  auto native = web();
+  native.kind = lugh::apps::Kind::native;
+  native.redirect_uris = {"http://127.0.0.1/cb", "http://[::1]"};
+  EXPECT_TRUE(redirect_registered(native, "http://127.0.0.1:51004/cb"));
+  EXPECT_TRUE(redirect_registered(native, "http://[::1]:51004"));
+  EXPECT_FALSE(redirect_registered(native, "http://127.0.0.1:/cb")) << "an empty port";
+  EXPECT_FALSE(redirect_registered(native, "http://127.0.0.1:5x/cb"));
+  EXPECT_FALSE(redirect_registered(native, "http://localhost:51004/cb"));
+}
+
+// What is asked for and cannot be granted is left out: a scope that is not one at all.
+TEST(Request, AScopeThatIsNoneIsNotGranted) { EXPECT_EQ(granted_scopes({"openid", "two words"}, {}, {"lugh"}), (Strings{"openid"})); }
