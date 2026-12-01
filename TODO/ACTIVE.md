@@ -14,8 +14,9 @@ is left and why), and one fix in `CHANGELOG.md`'s Unreleased (an LDAP member tha
 
 **Now: P8.1 on `feature/p8`**, the long-lived P8 branch (`2026-11-13-p8-plan.md`, "P8.1, settled"): `lugh-node` a Dannan
 node, its settings in P8's names, the main on `supervise::run_node_program`, the keyring rooted in custody, `lugh`
-advertised and Dagda's `Node` opened. It is pinned to a Dannan develop commit (50c413b, 0.12.4's work and canonical
-decoding) and passes 1073 of 1073. It goes as far as it can without Dagda's caught-up signal, which its health check (the
+advertised and Dagda's `Node` opened. Commits 1 to 3 are done (the settings' new names, the main on the helper, the
+keyring under custody); 4, Dagda's `Node` heads only, is next, now that Dagda 0.5.0 is pinned. It is pinned to a Dannan
+develop commit (50c413b, 0.12.4's work and canonical decoding) and passes 1073 of 1073. It goes as far as it can without Dagda's caught-up signal, which its health check (the
 caught-up spaces) waits for. Founding is Dannan's third minor, so `lugh-node init` stays Lugh's command word until then.
 `develop` is merged into `feature/p8` after each change there, never rebased.
 
