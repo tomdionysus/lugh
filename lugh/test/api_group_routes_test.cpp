@@ -8,10 +8,20 @@
 #include <gtest/gtest.h>
 
 #include "lugh/api/group_routes.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/api_rig.h"
 
 using lugh::http::field;
 using lugh::http::verb;
+
+namespace {
+
+class GroupRoutesTest : public ::testing::Test {
+ protected:
+  ApiRig rig;
+};
+
+}  // namespace
 
 TEST(GroupRoutes, CreateUpdateRemove) {
   ApiRig rig;
@@ -69,4 +79,52 @@ TEST(GroupRoutes, ListAndRead) {
   EXPECT_EQ(one.body.at("description"), "Everyone");
   EXPECT_EQ(one.header(field::etag), "\"1\"");
   EXPECT_EQ(rig.get("/api/v1/groups/nobody").status, 404u);
+}
+
+// A store that cannot answer is a server's failure (5xx) at each read and write a group route
+// makes, never a group that is not there.
+TEST_F(GroupRoutesTest, WhenTheStoreCannotAnswer) {
+  using lugh::directory::kGroups;
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  using lugh::store::StoreError;
+  const auto made = rig.post("/api/v1/groups", R"({"name":"staff"})");
+  ASSERT_EQ(made.status, 201u);
+  const auto id = std::string(made.body.at("id").as_string());
+  const auto alice = rig.made_user("alice");
+  ASSERT_EQ(rig.request(verb::put, "/api/v1/groups/" + id + "/members/" + alice).status, 204u);
+
+  const auto reading = [&](const char* table, const std::string& target) {
+    rig.store->fail_reads(table);
+    return rig.get(target).status;
+  };
+  EXPECT_GE(reading(kGroups, "/api/v1/groups"), 500u);
+  EXPECT_GE(reading(kGroups, "/api/v1/groups?name=staff"), 500u);
+  EXPECT_GE(reading(kGroups, "/api/v1/groups/" + id), 500u);
+  EXPECT_GE(reading(kGroups, "/api/v1/groups/" + id + "/members"), 500u);
+  EXPECT_GE(reading(kMemberships, "/api/v1/groups/" + id + "/members"), 500u);
+  EXPECT_GE(reading(kUsers, "/api/v1/groups/" + id + "/members"), 500u);
+
+  rig.store->fail_writes(kGroups, StoreError::failed);
+  EXPECT_GE(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"description":"x"})", {{field::if_match, "*"}}).status, 500u);
+  rig.store->fail_writes(kGroups, StoreError::failed);
+  EXPECT_GE(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "*"}}).status, 500u);
+  EXPECT_EQ(rig.get("/api/v1/groups/" + id + "/members").status, 200u);
+}
+
+// What the group routes refuse before anything changes: a body that is not theirs, and an
+// If-Match that is not a version.
+TEST_F(GroupRoutesTest, MoreThatTheRoutesRefuse) {
+  const auto made = rig.post("/api/v1/groups", R"({"name":"staff"})");
+  ASSERT_EQ(made.status, 201u);
+  const auto id = std::string(made.body.at("id").as_string());
+  EXPECT_EQ(rig.post("/api/v1/groups", "[]").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/groups", R"({"name":7})").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/groups", R"({"name":"ops","description":7})").status, 400u);
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, "[]", {{field::if_match, "*"}}).status, 400u);
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"description":7})", {{field::if_match, "*"}}).status, 400u);
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":7})", {{field::if_match, "*"}}).status, 400u);
+  // RFC 9110 section 13.1.1: If-Match compares strongly, so a weak tag never matches.
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "W/\"1\""}}).status, 412u);
+  EXPECT_EQ(rig.request(verb::put, "/api/v1/groups/" + id + "/members/" + rig.made_user("bob"), "[]").status, 400u);
 }
