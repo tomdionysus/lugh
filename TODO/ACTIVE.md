@@ -123,7 +123,13 @@ no-duplication rule:
   `Heads::caught_up` gates the writes, and Lugh holds a watch on each space for the node's life so the sign-in's query
   answers from the live table with no network. Lugh acts on `caught_up` only; `peers_compared == 0` is the "no peers"
   evidence. `lugh/scope` and `lugh/secrets` are not majority spaces, so in a split an unheard holder holds sign-in at
-  503 for up to `dead_after` (30 s), the maintainer's ruling of 2026-12-01.
+  503 for up to `dead_after` (30 s), the maintainer's ruling of 2026-12-01. Built and passing on the cluster (Dagda's
+`feature/caught-up`, d9fe219, on 0.5.1; to develop after 0.5.1). The gates before genesis, POSIX numbers and
+unique-name writes use `caught_up(space, heads::Freshness::fresh, deadline, executor, done)`, which covers any head a
+majority of holders accepted before the call, including one whose notice is still in flight; `/ready` and the
+sign-in use the watch and the table answer. Lugh takes it at the Dagda release that carries it.
+- **Dannan's HTTP server** is on Dannan's develop (74ce991) for 0.13.0, with PROXY v2 at the listener and a static site
+  for the dashboards; the DNS client and the HTTP client follow. Nothing moves before the 0.13.0 tag (the pin rule).
 - **Dagda's follower-lag fix** (slice 2) for P8.5: a disable seen on another node within about a second (the maintainer,
   2026-11-14).
 - **Dagda's switch for its tools** (agreed, its next release). Until then the fetched node build compiles `dagda-migrate`
