@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/directory/records.h"
 #include "lugh/scopes/grants.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
@@ -160,4 +161,50 @@ TEST(GrantsRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   auto count = bytes;
   count[1] = 0xff;
   EXPECT_FALSE(Grants::decode(count));
+}
+
+// A store that cannot answer fails each grant call, and a grant record that does not decode is
+// a failure, never some other set of scopes.
+TEST(GrantFaults, WhenTheStoreCannotAnswer) {
+  AuthnRig rig;
+  const auto alice = rig.person("alice");
+  const auto staff = wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
+                       rig.directory->create_group(rig.admin, "staff", "", kTestDeadline, executor, done);
+                     }).value;
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.directory->add_member(rig.admin, staff.id, alice.id, kTestDeadline, executor, done);
+              }).ok());
+  const auto set = [&](const std::string& group_id) {
+    return wait_for<lugh::Outcome<lugh::scopes::Granted>>([&](lugh::Executor executor, auto done) {
+      rig.grants->group_set(rig.admin, group_id, {"lugh:directory.read"}, std::nullopt, kTestDeadline, executor, done);
+    });
+  };
+  const auto read = [&] {
+    return wait_for<lugh::Outcome<lugh::scopes::Granted>>(
+        [&](lugh::Executor executor, auto done) { rig.grants->group(staff.id, kTestDeadline, executor, done); });
+  };
+  const auto effective = [&] {
+    return wait_for<lugh::Outcome<std::vector<std::string>>>(
+        [&](lugh::Executor executor, auto done) { rig.grants->effective(alice.id, kTestDeadline, executor, done); });
+  };
+  using lugh::Fault;
+  EXPECT_EQ(set("no-such-group").fault, Fault::not_found);
+  rig.store->fail_reads(lugh::apps::kTable);
+  EXPECT_EQ(set(staff.id).fault, Fault::failed);
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_EQ(set(staff.id).fault, Fault::failed);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(set(staff.id).fault, Fault::failed);
+  rig.store->fail_writes(lugh::scopes::Grants::kTable, lugh::store::StoreError::failed);
+  EXPECT_EQ(set(staff.id).fault, Fault::failed);
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_EQ(read().fault, Fault::failed);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(read().fault, Fault::failed);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(effective().fault, Fault::failed);
+
+  ASSERT_TRUE(rig.store->put_now(lugh::scopes::Grants::kTable, staff.id, std::vector<unsigned char>{9}).ok());
+  EXPECT_EQ(read().fault, Fault::failed);
+  EXPECT_EQ(effective().fault, Fault::failed);
 }
