@@ -700,3 +700,26 @@ TEST_F(LdapTest, ABindTheStoreCannotAnswerIsUnavailable) {
   EXPECT_EQ(reading(kMemberships, *by_password.bound), lugh::Fault::failed);
   EXPECT_EQ(reading(lugh::authn::AppPasswords::kTable, *by_device.bound), lugh::Fault::failed);
 }
+
+// RFC 2696: a page size of zero with no cookie asks for no page size, so the server's limit
+// stands. A compare the store cannot answer is unavailable. One without directory.read sees
+// the tree's own entries, which say nothing, but no one else's; and a bound name that is no
+// DN is no one's.
+TEST_F(LdapTest, TheEdgesOfPagingCompareAndVisibility) {
+  for (const auto* name : {"bob", "carol", "dave", "erin", "fred"}) rig.person(name);
+  const auto unpaged = search(reader(), request(dn("ou=people"), Scope::one), PagedResults{0, ""});
+  EXPECT_EQ(unpaged.result.code, ResultCode::success);
+  EXPECT_EQ(unpaged.entries.size(), 5u);
+  ASSERT_TRUE(unpaged.paged);
+  EXPECT_FALSE(unpaged.paged->cookie.empty());
+
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(compare(reader(), dn("uid=alice,ou=people"), "uid", "alice").code, ResultCode::unavailable);
+
+  const auto own = as(alice, {});
+  EXPECT_EQ(dns_of(search(own, request(dn("ou=people"), Scope::base))), (std::vector<std::string>{dn("ou=people")}));
+  auto nobody = own;
+  nobody.dn = "not a dn";
+  EXPECT_TRUE(search(nobody, request(dn("uid=alice,ou=people"), Scope::base)).entries.empty());
+  EXPECT_EQ(dns_of(search(nobody, request(dn("ou=people"), Scope::base))), (std::vector<std::string>{dn("ou=people")}));
+}
