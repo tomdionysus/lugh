@@ -74,15 +74,19 @@ builds the fuzz targets under a clang that has libFuzzer; `lugh/fuzz/campaign.sh
 runs a campaign. Every fuzz target also runs inside `lugh_tests` over its seeds
 and mutations (`fuzz_smoke_test.cpp`).
 
-Every feature or milestone ends, once each, with `lugh_tests` passing in debug,
-under AddressSanitizer with UndefinedBehaviorSanitizer (`--preset asan`) and
-under ThreadSanitizer (`--preset tsan`), before it merges into `develop`. A
-sanitizer build instruments Dannan, Dagda and Lir too (they are built from
-source with the same flags, never linked from a package), checked with `nm` for
-the sanitizer's symbols. A release adds the fuzz campaigns. This is Lugh's one
-stated exception to the stack's rule of sanitizers before a release: Lugh holds
-every credential. Tests run once; a test that fails at random is a bug to find,
-never noise. Under ASan the test binary turns off container-overflow detection
+Each phase ends, once, with `lugh_tests` passing in debug, under
+AddressSanitizer with UndefinedBehaviorSanitizer (`--preset asan`) and under
+ThreadSanitizer (`--preset tsan`): Lugh's one exception to the stack's rule of
+sanitizers only before a release, because Lugh holds every credential. They are
+not rerun after each fix. A sanitizer build instruments Dannan, Dagda and Lir too
+(they are built from source with the same flags, never linked from a package),
+checked with `nm` for the sanitizer's symbols. A minor release (x.y.0) runs the
+whole matrix once (ASan, UBSan, TSan, the fuzz campaigns, coverage, clang-tidy
+and the package), and a finding is checked again by the one configuration that
+found it; a patch release or a branch gets a release build and the suite, with
+the sanitizers on CI. Tests run once; a test that fails at random is a bug to
+find, never noise. What the tests do not reach, and why, is in
+`docs/coverage.md`. Under ASan the test binary turns off container-overflow detection
 (`lugh/test/sanitizer_options.cpp`): the system's GoogleTest is not instrumented,
 and where its container code meets the instrumented copy ASan reports an
 overflow that is not one.

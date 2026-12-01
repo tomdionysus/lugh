@@ -2,6 +2,34 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-01: Coverage to 93.92% of branches, and the rest recorded
+
+The maintainer asked for branches "near 100%", then chose to stop near 94% and record the rest, with no seams added to
+production code. Measured source-based under clang over `lugh/` and `tools/`, once per batch of several files:
+
+| After | Tests | Regions | Branches (missed) |
+|---|---|---|---|
+| 0.7.0 | | 92.68% | 83.98% (1447) |
+| batch 1 (the prompt=login fix) | 926 | 93.10% | 84.85% (1369) |
+| 2 (applications, the authenticator, the factors) | 955 | 94.13% | 86.87% (1186) |
+| 3 (client authentication, the OAuth endpoints' refusals) | 962 | 94.55% | 87.61% (1119) |
+| 4 (the sign-in pages) | 967 | | 87.90% (1093) |
+| 5 (LDAP writes, the sealed store, sessions) | 982 | 95.24% | 88.86% (1008) |
+| 6 (app passwords, refresh families, the OAuth client) | 1000 | 95.73% | 89.95% (910) |
+| 7 (the issuer, LDAP searches, WebAuthn, signing keys) | 1013 | 96.16% | 90.91% (823) |
+| 8 (grant failures, device and consent, DPoP) | 1028 | 96.53% | 91.78% (744) |
+| 9 (enrolment links, POSIX, TOTP, the store log) | 1037 | 96.72% | 92.20% (706) |
+| 10 (the static site, LDAP binds, key discovery) | 1047 | 96.99% | 92.71% (660) |
+| 11 (genesis, policies, the audit log, passwords) | 1056 | 97.23% | 93.21% (615) |
+| 12 to 15 (OAuth flows, user and factor routes, sessions, sign-in stages, logout, secret reads) | 1071 | 97.36% | 93.92% (550) |
+
+Lines ended at 99.08%. `docs/coverage.md` records what is left and why: failures below Lugh (the node's start-up, a
+sealed log Lugh never writes, system calls, sockets, a random source), a directory changing mid-read, and a long tail of
+second halves of conditions. The tests found three faults, all fixed: prompt=login within the same second, an ended
+session the store failed to remove (now removed again at each refresh), and an LDAP member that could not be read taken
+for one not there (unavailable now, not "no such member"; `CHANGELOG.md`, Unreleased). `feature/p8` took each batch by
+merge, 1073 of 1073.
+
 ## 2026-12-01: 0.7.0 recut again, with two fixes the coverage tests found
 
 The maintainer chose to fold them into 0.7.0, which nobody had installed, rather than cut a 0.7.1. The tag moved to

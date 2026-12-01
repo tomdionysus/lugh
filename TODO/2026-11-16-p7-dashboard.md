@@ -1,5 +1,7 @@
 # P7: the dashboard
 
+**Done** (P7). Kept as the design record. `COMPLETED.md` has the outcome.
+
 The design is `docs/architecture.md`, "Frontend (`dashboard/`)" and "HTTP surface": React 19, React Router 7 in SPA mode, Vite 7,
 TypeScript 5.9, laid out like blackraven-admin's `dashboard/app/`, in T.O.M.S's look; same-origin, the Lugh session cookie and its
 CSRF token, no token in the browser; served from disk by `static.directory`. Tests: GoogleTest for the server side, Vitest for

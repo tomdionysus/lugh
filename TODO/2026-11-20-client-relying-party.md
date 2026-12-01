@@ -1,5 +1,7 @@
 # lugh_client for relying parties (after P8.0)
 
+**Done** (2026-11-20). Kept as the design record. `COMPLETED.md` has the outcome.
+
 From the stack's placement plan (`../lir-develop-cluster/TODO/2026-11-20-cluster-stack-placement.md`, "Lugh" item 1, agreed
 by every session 2026-11-20 under the maintainer's rule: what two or more projects need goes in the deepest shared dependency). Lugh is
 the dependency Lir and Louhi share for sign-in, so the relying-party code each wrote for itself comes here. Test-first, after
