@@ -11,10 +11,9 @@ builds straight after its 0.5.0, ahead of the AcceptorStore, because P8.1 heads 
 2026-11-24). P8.2 to P8.4 follow on Dagda's D6 at a commit pin on Dagda's develop if 0.5.0 is not tagged. Louhi's move
 to Dannan 0.12 waits on Lugh and Dagda both being on it: Lugh's `develop` is (0.12.1).
 
-**0.7.0 is recut a second time** (2026-12-01, `COMPLETED.md`): the tag is on `main` at 63ddb41, and its package is
-staged in the apt tree's `incoming/lugh/0.7.0` beside Dagda's plain 0.5.0 (arm64 and amd64). Waiting on the maintainer: the first cut
-removed from the repository, the recut and Dagda 0.5.0 added, the upload. Then check the install from tomcully.com in a
-fresh `debian:trixie` (the source added, `apt install lugh`, `lugh-node --version`). Whether a pushed tag may move is
+**0.7.0 is released** (2026-12-01, `COMPLETED.md`): the tag is on `main` at 63ddb41, and the package is on
+tomcully.com. A fresh `debian:trixie` with the README's three lines installs lugh 0.7.0 (SHA-256 9ef5007e...f767, the
+recut's) with libdannan0.12 0.12.4, and `lugh-node --version` says 0.7.0. Whether a pushed tag may move is
 decided each time (the maintainer, 2026-12-01); Ilmarinen pins 0.7.0 to its commit and asked that tags not move again.
 
 **`feature/p8` is on Dannan's develop at 50c413b** (no RSA, 0.12.4's work), with `develop`'s recut merged in, its
