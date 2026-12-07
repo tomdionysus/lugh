@@ -7,13 +7,16 @@
 
 // The composition root: the one file that names every concrete class. lugh-node is a Dannan node,
 // and its main is Dannan's node-program helper (dannan/supervise/node_program.h): the settings, the
-// node, the signals and the drain are the helper's. Lugh builds the adapters and the pools they block
-// on, opens the keyring and the store in a coroutine on the node's io_context, and starts its
-// listeners; the helper drains and stops it, in reverse. `lugh-node init` is genesis: the keyring,
-// the store, and root.
+// node, the signals and the drain are the helper's. Before the node is built, Lugh opens its keyring
+// under the node's key custody and gives the node that custody's source, so both open the one custody
+// with one passphrase; it prepares Dagda's node on the Dannan node before it starts, opens Dagda's store
+// once it has, then builds the adapters and the pools they block on, opens its own store in a coroutine
+// on the node's io_context, starts its listeners, and advertises that the node serves Lugh. The helper
+// drains and stops it, in reverse. `lugh-node init` is genesis: the keyring, the store, and root.
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <boost/asio.hpp>
 #include <cerrno>
@@ -22,11 +25,13 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "dagda/node.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/secure_memory.h"
@@ -60,10 +65,12 @@
 #include "lugh/http/rate_limiter.h"
 #include "lugh/http/router.h"
 #include "lugh/http/static_site.h"
+#include "lugh/keys/custody.h"
 #include "lugh/keys/keyring_manager.h"
 #include "lugh/ldap/ldap_server.h"
 #include "lugh/ldap/operations.h"
 #include "lugh/node/config.h"
+#include "lugh/node/store_domain.h"
 #include "lugh/oauth/backchannel.h"
 #include "lugh/oauth/client_auth.h"
 #include "lugh/oauth/consents.h"
@@ -106,6 +113,16 @@ T run_until(boost::asio::io_context& io, Task<T> task) {
   io.restart();
   return future.get();
 }
+
+// Two pools joined at the end of a scope, after everything that suspends on them has finished.
+struct JoinPools {
+  boost::asio::thread_pool& a;
+  boost::asio::thread_pool& b;
+  ~JoinPools() {
+    a.join();
+    b.join();
+  }
+};
 
 // Key material is on Dannan's locked pages when the lock limit allows. Said once the keys
 // are in hand, when it is known whether it did.
@@ -250,17 +267,13 @@ Task<int> run_init(bool passphrase, Ports ports, std::string state_directory) {
   co_return co_await genesis(ports, std::move(made.value.keyring), state_directory);
 }
 
-// The keyring, then the store under it, then the services over it, before the service says
-// it is up: a node that cannot read its tables whole does not serve.
-Task<Result<Services>> lugh_start(Ports ports, Config config) {
+// The store under the keyring opened before the node was built, then the services over it, before
+// the service says it is up: a node that cannot read its tables whole does not serve.
+Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyring) {
   using Answer = Result<Services>;
   const dannan::status::ScopedLogger logger(ports.log, "node");
 
-  auto keyring = co_await ports.keyrings->open();
-  if (!keyring.ok) co_return Answer::failure(keyring.error);
-
-  auto opened =
-      co_await store::SealedStore::open(ports.log, ports.files, ports.keyrings, std::move(keyring.value), config.state_directory + "/store", all_tables());
+  auto opened = co_await store::SealedStore::open(ports.log, ports.files, ports.keyrings, std::move(keyring), config.state_directory + "/store", all_tables());
   if (!opened.ok) co_return Answer::failure(opened.error);
   warn_if_unlocked(logger);
 
@@ -357,10 +370,12 @@ void cluster_of_one(const dannan::config::Settings& settings, dannan::NodeConfig
 // wait holds it, so a wait that completes after the stop still finds it whole.
 class Serving : public std::enable_shared_from_this<Serving> {
  public:
-  Serving(dannan::supervise::Program& program, Config config, std::shared_ptr<dannan::status::LogSink> log)
+  // `keyring`: opened before the node was built, and handed to the store at start().
+  Serving(dannan::supervise::Program& program, Config config, std::shared_ptr<dannan::status::LogSink> log, keys::Keyring keyring)
       : _program(program),
         _io(program.io()),
         _config(std::move(config)),
+        _keyring(std::move(keyring)),
         _log(std::move(log)),
         _logger(_log, "node"),
         _blocking(kBlockingThreads),
@@ -390,6 +405,8 @@ class Serving : public std::enable_shared_from_this<Serving> {
   dannan::supervise::Program& _program;
   boost::asio::io_context& _io;
   const Config _config;
+  // Moved to the store at start().
+  keys::Keyring _keyring;
   std::shared_ptr<dannan::status::LogSink> _log;
   dannan::status::ScopedLogger _logger;
   std::atomic<bool> _stopping{false};
@@ -441,18 +458,15 @@ void Serving::start() {
   const auto& wall = dannan::contract::system_wall_clock();
   const std::shared_ptr<const system::Environment> environment(&dannan::config::process_environment(), [](const system::Environment*) {});
 
-  _logger.info(std::string("Lugh ") + LUGH_VERSION);
-  _logger.info(_config.path.empty() ? "No configuration file; defaults, environment and command line only" : "Configuration " + _config.path);
-
   auto files = std::make_shared<system::SystemFiles>(_blocking.get_executor());
   auto console = std::make_shared<system::SystemConsole>(_blocking.get_executor());
   auto keyrings = std::make_shared<keys::KeyringManager>(_log, files, console, environment, _config.state_directory, _hashing.get_executor(),
                                                          keys::dannan_custody(_config.state_directory));
   const Ports ports{_log, time, wall, files, console, keyrings, _blocking.get_executor(), _hashing.get_executor()};
 
-  // The keyring, the store and the services, before anything is served: a node that cannot read
-  // its tables whole does not serve.
-  auto started = boost::asio::co_spawn(_io, lugh_start(ports, _config), boost::asio::use_future).get();
+  // The store and the services, before anything is served: a node that cannot read its tables whole
+  // does not serve.
+  auto started = boost::asio::co_spawn(_io, lugh_start(ports, _config, std::move(_keyring)), boost::asio::use_future).get();
   if (!started.ok) throw std::runtime_error(started.error);
   _services = std::move(started.value);
   const auto& services = _services;
@@ -698,15 +712,7 @@ int init(const dannan::config::Settings& settings) {
   boost::asio::io_context io_context;
   boost::asio::thread_pool blocking(kBlockingThreads);
   boost::asio::thread_pool hashing(kHashingThreads);
-  // Joined last, after everything that suspends on them has finished.
-  struct JoinPools {
-    boost::asio::thread_pool& a;
-    boost::asio::thread_pool& b;
-    ~JoinPools() {
-      a.join();
-      b.join();
-    }
-  } join_pools{blocking, hashing};
+  const JoinPools join_pools{blocking, hashing};
 
   auto files = std::make_shared<system::SystemFiles>(blocking.get_executor());
   auto console = std::make_shared<system::SystemConsole>(blocking.get_executor());
@@ -721,6 +727,28 @@ int init(const dannan::config::Settings& settings) {
                     blocking.get_executor(),
                     hashing.get_executor()};
   return run_until(io_context, run_init(config.passphrase, ports, config.state_directory));
+}
+
+// At a start, before the Dannan node is built, on pools of its own as init's: the keyring, opened under
+// the node's key custody. A keyring from before custody is moved under it here, so custody exists when
+// the node opens it, and a passphrase is typed once, for both.
+Result<keys::KeyringManager::Opened> open_keyring(const Config& config, std::shared_ptr<dannan::status::LogSink> log) {
+  const std::shared_ptr<const system::Environment> environment(&dannan::config::process_environment(), [](const system::Environment*) {});
+  boost::asio::io_context io_context;
+  boost::asio::thread_pool blocking(kBlockingThreads);
+  boost::asio::thread_pool hashing(kHashingThreads);
+  const JoinPools join_pools{blocking, hashing};
+
+  keys::KeyringManager keyrings(std::move(log), std::make_shared<system::SystemFiles>(blocking.get_executor()),
+                                std::make_shared<system::SystemConsole>(blocking.get_executor()), environment, config.state_directory, hashing.get_executor(),
+                                keys::dannan_custody(config.state_directory));
+  return run_until(io_context, keyrings.open());
+}
+
+// Lugh's store key is the cluster key's: a node that proves itself by certificate alone has none to
+// derive it from.
+bool holds_cluster_key(const dannan::identity::ClusterKey& key) {
+  return std::any_of(key.master.begin(), key.master.end(), [](uint8_t byte) { return byte != 0; });
 }
 
 }  // namespace
@@ -743,19 +771,52 @@ int main(int argc, char* argv[]) {
   // (exit 2), naming it.
   Config config;
   std::shared_ptr<dannan::status::LogSink> log;
+  std::filesystem::path state;
+  dannan::identity::ClusterKey cluster;
   spec.configure = [&](const dannan::config::Settings& settings, dannan::NodeConfig& node) {
     auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::serve);
     if (!loaded.ok) throw std::runtime_error(loaded.error);
     config = std::move(loaded.value);
     if (node.state_path.empty()) node.state_path = config.state_directory;
     cluster_of_one(settings, node, node.state_path);
+    if (!holds_cluster_key(node.key)) throw std::runtime_error("cluster.key is required: Lugh's store key is derived from it");
     log = node.log;
+    state = node.state_path;
+    cluster = node.key;
   };
   spec.commands["init"] = init;
 
+  // Before the node is built: the keyring, under custody, and custody's source the node's too, unless
+  // the operator named one (cluster.custody.*). A keyring that cannot be opened fails the start, exit 1.
+  keys::Keyring keyring;
+  spec.before_start = [&](const dannan::config::Settings&, dannan::NodeConfig& node) -> std::optional<int> {
+    const dannan::status::ScopedLogger logger(log, "node");
+    logger.info(std::string("Lugh ") + LUGH_VERSION);
+    logger.info(config.path.empty() ? "No configuration file; defaults, environment and command line only" : "Configuration " + config.path);
+    auto opened = open_keyring(config, log);
+    if (!opened.ok) {
+      logger.error(opened.error);
+      return 1;
+    }
+    if (!node.custody) node.custody = keys::dannan_key_source(opened.value.source);
+    keyring = std::move(opened.value.keyring);
+    return std::nullopt;
+  };
+
+  // Dagda's node, prepared on the Dannan node before it starts (its message types and readiness
+  // planes) and opened once it has: heads only, in Lugh's own domain, nothing in it used until P8.2.
+  std::unique_ptr<dagda::Node> store;
+  spec.prepare = [&](dannan::Node& node) {
+    dagda::NodeOptions options;
+    options.state = state / "dagda";
+    options.domain = lugh_domain();
+    options.key = lugh_storage_key(cluster);
+    store = std::make_unique<dagda::Node>(node.context(), std::move(options), dagda::Node::OpenLater{});
+  };
+
   std::shared_ptr<Serving> serving;
   const auto code = dannan::supervise::run_node_program(argc, argv, std::move(spec), [&](dannan::supervise::Program& program) {
-    serving = std::make_shared<Serving>(program, config, log);
+    serving = std::make_shared<Serving>(program, config, log, std::move(keyring));
     program.on_drain([&](dannan::contract::Deadline, std::function<void()> done) {
       if (serving) serving->drain();
       done();
@@ -764,11 +825,19 @@ int main(int argc, char* argv[]) {
       if (serving) serving->stop();
       serving.reset();
     });
+    // After Serving, which uses the store from P8.2, and before the Dannan node stops.
+    program.on_stop([&] {
+      if (store) store->stop();
+      store.reset();
+    });
     program.on_reload([&] {
       if (serving) serving->reload();
     });
     program.on_exit([&] { dannan::status::ScopedLogger(log, "node").info("Stopped"); });
+    // On the main thread: it waits on the devices.
+    store->open_store();
     serving->start();
+    program.context().nodes().advertise(std::string(kLughAdvert), {});
   });
   return code;
 }

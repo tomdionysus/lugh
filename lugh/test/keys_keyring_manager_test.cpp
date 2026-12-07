@@ -83,8 +83,32 @@ TEST_F(KeyringManagerTest, OpensWithTheCredential) {
   initialise();
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.size(), 0u);
+  EXPECT_EQ(opened.value.keyring.size(), 0u);
   EXPECT_NE(logger->text().find("Opened keyring"), std::string::npos);
+}
+
+// The source custody was opened under, for the Dannan node to open custody with in turn: the
+// credential's directory, or the passphrase typed once and held, never asked again.
+TEST_F(KeyringManagerTest, OpenGivesTheSourceCustodyWasOpenedUnder) {
+  initialise();
+  const auto by_credential = run(manager().open());
+  ASSERT_TRUE(by_credential.ok) << by_credential.error;
+  EXPECT_EQ(by_credential.value.source.kind, Custody::Source::Kind::credential);
+  EXPECT_EQ(by_credential.value.source.credentials_directory, kCredentials);
+
+  files = std::make_shared<MemoryFiles>();
+  custody = std::make_shared<MemoryCustody>(files);
+  console->type(kPassphrase);
+  console->type(kPassphrase);
+  ASSERT_TRUE(run(manager().create_with_passphrase()).ok);
+  console->type(kPassphrase);
+  const auto by_passphrase = run(manager().open());
+  ASSERT_TRUE(by_passphrase.ok) << by_passphrase.error;
+  EXPECT_EQ(by_passphrase.value.source.kind, Custody::Source::Kind::passphrase);
+  ASSERT_NE(by_passphrase.value.source.passphrase, nullptr);
+  const auto held = by_passphrase.value.source.passphrase->reveal();
+  EXPECT_EQ(std::string(held.begin(), held.end()), kPassphrase);
+  EXPECT_EQ(console->prompts.back(), "Lugh master passphrase: ") << "asked once, at the open";
 }
 
 TEST_F(KeyringManagerTest, TheMasterKeyIsNeverLogged) {
@@ -178,7 +202,7 @@ TEST_F(KeyringManagerTest, APassphraseKeyring) {
   console->type(kPassphrase);
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.id_hex(), created.value.id_hex());
+  EXPECT_EQ(opened.value.keyring.id_hex(), created.value.id_hex());
 
   console->type(kPassphrase + "!");
   const auto wrong = run(manager().open());
@@ -211,14 +235,14 @@ TEST_F(KeyringManagerTest, PassphrasesThatDiffer) {
 TEST_F(KeyringManagerTest, ARotationIsSavedAndReopened) {
   initialise();
   auto keys = manager();
-  auto keyring = run(keys.open()).value;
+  auto keyring = run(keys.open()).value.keyring;
   ASSERT_TRUE(keyring.rotate("users").ok);
   ASSERT_TRUE(run(keys.save(keyring)).ok);
 
   const auto reopened = run(manager().open());
   ASSERT_TRUE(reopened.ok) << reopened.error;
-  ASSERT_NE(reopened.value.current("users"), nullptr);
-  EXPECT_EQ(reopened.value.current("users")->epoch, 1u);
+  ASSERT_NE(reopened.value.keyring.current("users"), nullptr);
+  EXPECT_EQ(reopened.value.keyring.current("users")->epoch, 1u);
 }
 
 // P8.1: a keyring from before custody, at its first start. Custody adopts the credential the keyring
@@ -229,8 +253,8 @@ TEST_F(KeyringManagerTest, AKeyringFromBeforeCustodyMovesUnderItAtItsFirstStart)
 
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.header().source, MasterKeySource::custody_credential);
-  ASSERT_NE(opened.value.current("users"), nullptr) << "the same data keys";
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_credential);
+  ASSERT_NE(opened.value.keyring.current("users"), nullptr) << "the same data keys";
   EXPECT_EQ(custody->adopted, 1);
   EXPECT_EQ(custody->created, 0) << "adopted, not made: nothing new to seal";
   EXPECT_EQ(files->get("/var/lib/lugh/keyring.pre-custody"), before);
@@ -240,8 +264,8 @@ TEST_F(KeyringManagerTest, AKeyringFromBeforeCustodyMovesUnderItAtItsFirstStart)
   // The next start opens it under custody, with the same credential, and moves nothing again.
   const auto again = run(manager().open());
   ASSERT_TRUE(again.ok) << again.error;
-  EXPECT_EQ(again.value.id_hex(), opened.value.id_hex());
-  EXPECT_EQ(again.value.current("users")->key, opened.value.current("users")->key);
+  EXPECT_EQ(again.value.keyring.id_hex(), opened.value.keyring.id_hex());
+  EXPECT_EQ(again.value.keyring.current("users")->key, opened.value.keyring.current("users")->key);
   EXPECT_EQ(custody->adopted, 1);
 }
 
@@ -253,7 +277,7 @@ TEST_F(KeyringManagerTest, AMoveThatStoppedPartWayGoesOn) {
 
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.header().source, MasterKeySource::custody_credential);
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_credential);
   EXPECT_EQ(custody->adopted, 1);
   EXPECT_NE(logger->text().find("already there"), std::string::npos) << logger->text();
 }
@@ -270,13 +294,14 @@ TEST_F(KeyringManagerTest, APassphraseKeyringFromBeforeCustodyMoves) {
   console->type(kPassphrase);
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.header().source, MasterKeySource::custody_passphrase);
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_passphrase);
+  EXPECT_EQ(opened.value.source.kind, Custody::Source::Kind::passphrase) << "the passphrase it moved under";
   EXPECT_EQ(custody->adopted, 1);
 
   console->type(kPassphrase);
   const auto again = run(manager().open());
   ASSERT_TRUE(again.ok) << again.error;
-  EXPECT_EQ(again.value.id_hex(), opened.value.id_hex());
+  EXPECT_EQ(again.value.keyring.id_hex(), opened.value.keyring.id_hex());
 }
 
 // An init whose root never reached its credential leaves no custody behind, so it can run again.

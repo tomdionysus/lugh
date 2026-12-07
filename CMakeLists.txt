@@ -115,9 +115,9 @@ if (LUGH_SYSTEM_DEPENDENCIES)
     if (NOT TARGET dannan::dannan)
         find_package(dannan ${LUGH_DANNAN_REF} CONFIG REQUIRED)
     endif()
-    # The node itself links neither Dagda nor Lir yet: the tests' cluster rig and topic checks do.
+    # The node links Dagda (its store, from P8.1); Lir only the tests' topic checks do.
     # Dagda's package matches its release exactly (no release promises another's ABI yet): the pin.
-    if (LUGH_BUILD_TESTING AND NOT TARGET dagda::dagda)
+    if (LUGH_BUILD_NODE AND NOT TARGET dagda::dagda)
         find_package(dagda ${LUGH_DAGDA_REF} EXACT CONFIG REQUIRED)
     endif()
     if (LUGH_BUILD_TESTING AND NOT TARGET lir::mqtt)

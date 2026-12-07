@@ -68,11 +68,19 @@ class KeyringManager {
   // Saves a keyring over the one there.
   Task<Status> save(const Keyring& keyring);
 
-  // At start: reads the keyring, opens custody under its source (the credential, or the passphrase,
-  // asked for) and the keyring under custody's key. A keyring from before custody is opened under its
-  // own master key, then moved: custody adopts that root, the old file is kept beside it, and the keyring
-  // is sealed again under custody's key. A start that stops part way starts again where it was.
-  Task<Result<Keyring>> open();
+  // What open() gives: the keyring, and the source custody was opened under, which the Dannan node is
+  // given in turn so that both open the one custody with the one passphrase.
+  struct Opened {
+    Keyring keyring;
+    Custody::Source source;
+  };
+
+  // At start, before the Dannan node is built: reads the keyring, opens custody under its source (the
+  // credential, or the passphrase, asked for) and the keyring under custody's key. A keyring from before
+  // custody is opened under its own master key, then moved: custody adopts that root, the old file is
+  // kept beside it, and the keyring is sealed again under custody's key. A start that stops part way
+  // starts again where it was.
+  Task<Result<Opened>> open();
 
  private:
   Task<Status> _refuse_existing() const;

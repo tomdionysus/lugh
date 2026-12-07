@@ -122,6 +122,7 @@ add_library(lugh STATIC
     scopes/grants.cpp
     scopes/scope.cpp
     node/config.cpp
+    node/store_domain.cpp
     oauth/client_auth.cpp
     oauth/consents.cpp
     oauth/device_grants.cpp
@@ -161,6 +162,7 @@ target_link_libraries(lugh
     PUBLIC
         lugh_client
         dannan::dannan
+        dagda::dagda
         Boost::headers
         OpenSSL::SSL
         OpenSSL::Crypto

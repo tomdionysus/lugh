@@ -72,7 +72,7 @@ https.tls.certificate and https.tls.key: the certificate chain, ECDSA or Ed25519
 its key (LUGH_HTTPS_TLS_CERTIFICATE, LUGH_HTTPS_TLS_KEY).
 .TP
 .BR \-\-cluster\-state " \fIpath\fR"
-cluster.state: the keyring and the store; /var/lib/lugh by default (LUGH_CLUSTER_STATE).
+cluster.state: the key custody, the keyring, the store and Dagda's state (dagda/); /var/lib/lugh by default (LUGH_CLUSTER_STATE).
 .TP
 .BR \-\-static\-directory " \fIpath\fR"
 static.directory: the dashboard's files (LUGH_STATIC_DIRECTORY).
@@ -118,7 +118,7 @@ Secrets, in the configuration's shape.
 The node's certificate pair.
 .TP
 .I /var/lib/lugh
-The keyring and the store.
+The key custody (identity/custody), the keyring, the store, and Dagda's state (dagda/).
 .TP
 .I /etc/credstore.encrypted/lugh-master-key
 The sealed master key.

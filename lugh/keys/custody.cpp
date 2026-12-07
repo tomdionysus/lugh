@@ -22,13 +22,6 @@ using dannan::identity::KeySource;
 
 SecureBuffer buffer_of(const Secret& secret) { return SecureBuffer(secret.reveal().begin(), secret.reveal().end()); }
 
-KeySource key_source(const Custody::Source& source) {
-  if (source.kind == Custody::Source::Kind::credential) return KeySource::systemd_credential(kCredentialName, source.credentials_directory);
-  if (!source.passphrase) throw std::invalid_argument("a passphrase source holds its passphrase");
-  // Asked once per create or open: the passphrase the caller already holds, copied.
-  return KeySource::typed_passphrase([held = source.passphrase] { return Secret(held->reveal()); });
-}
-
 class DannanCustody final : public Custody {
  public:
   explicit DannanCustody(std::filesystem::path state) : _state(std::move(state)) {}
@@ -36,16 +29,16 @@ class DannanCustody final : public Custody {
   bool exists() const override { return KeyCustody::exists(_state); }
 
   Made create(const Source& source) override {
-    auto [custody, root] = KeyCustody::create_and_open(_state, key_source(source));
+    auto [custody, root] = KeyCustody::create_and_open(_state, dannan_key_source(source));
     Made made;
     made.keyring_key = buffer_of(custody.derive(kKeyringLabel));
     if (root) made.root = buffer_of(*root);
     return made;
   }
 
-  void adopt(const Source& source) override { KeyCustody::adopt(_state, key_source(source)); }
+  void adopt(const Source& source) override { KeyCustody::adopt(_state, dannan_key_source(source)); }
 
-  SecureBuffer open(const Source& source) const override { return buffer_of(KeyCustody::open(_state, key_source(source)).derive(kKeyringLabel)); }
+  SecureBuffer open(const Source& source) const override { return buffer_of(KeyCustody::open(_state, dannan_key_source(source)).derive(kKeyringLabel)); }
 
   void remove() override {
     std::error_code ignored;
@@ -57,6 +50,13 @@ class DannanCustody final : public Custody {
 };
 
 }  // namespace
+
+KeySource dannan_key_source(const Custody::Source& source) {
+  if (source.kind == Custody::Source::Kind::credential) return KeySource::systemd_credential(kCredentialName, source.credentials_directory);
+  if (!source.passphrase) throw std::invalid_argument("a passphrase source holds its passphrase");
+  // Asked once per create or open: the passphrase the caller already holds, copied.
+  return KeySource::typed_passphrase([held = source.passphrase] { return Secret(held->reveal()); });
+}
 
 std::shared_ptr<Custody> dannan_custody(std::string state_directory) { return std::make_shared<DannanCustody>(std::move(state_directory)); }
 

@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 
+#include "dannan/identity/key_custody.h"
 #include "lugh/core/secret.h"
 #include "lugh/core/secure_bytes.h"
 
@@ -71,5 +72,10 @@ class Custody {
 
 // The one in production: Dannan's KeyCustody in the node's state directory.
 std::shared_ptr<Custody> dannan_custody(std::string state_directory);
+
+// The same source as Dannan names it, for the Dannan node's NodeConfig::custody, so that the node opens
+// the custody the keyring was opened under. A passphrase is the one already typed, never asked again.
+// Throws std::invalid_argument for a passphrase source that holds none.
+dannan::identity::KeySource dannan_key_source(const Custody::Source& source);
 
 }  // namespace lugh::keys

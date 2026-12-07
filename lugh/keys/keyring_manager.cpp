@@ -123,8 +123,8 @@ Task<Status> KeyringManager::save(const Keyring& keyring) {
   co_return co_await _files->write(path(), std::move(sealed.value), true);
 }
 
-Task<Result<Keyring>> KeyringManager::open() {
-  using Answer = Result<Keyring>;
+Task<Result<KeyringManager::Opened>> KeyringManager::open() {
+  using Answer = Result<Opened>;
 
   if (!co_await _files->exists(path())) co_return Answer::failure("no keyring at " + path() + ": run `lugh-node init` first");
 
@@ -154,7 +154,7 @@ Task<Result<Keyring>> KeyringManager::open() {
     auto keyring = Keyring::open(file.value, key.value);
     if (!keyring.ok) co_return Answer::failure(path() + ": " + keyring.error);
     _logger.info("Opened keyring " + keyring.value.id_hex() + " at " + path() + ", holding " + std::to_string(keyring.value.size()) + " data keys");
-    co_return keyring;
+    co_return Answer::success(Opened{std::move(keyring.value), std::move(custody_source)});
   }
 
   // From before custody: the master key the keyring was made for.
@@ -169,7 +169,9 @@ Task<Result<Keyring>> KeyringManager::open() {
   if (!master_key.ok) co_return Answer::failure(master_key.error);
   auto keyring = Keyring::open(file.value, master_key.value);
   if (!keyring.ok) co_return Answer::failure(path() + ": " + keyring.error);
-  co_return co_await _move_under_custody(std::move(file.value), std::move(keyring.value), std::move(custody_source));
+  auto moved = co_await _move_under_custody(std::move(file.value), std::move(keyring.value), custody_source);
+  if (!moved.ok) co_return Answer::failure(moved.error);
+  co_return Answer::success(Opened{std::move(moved.value), std::move(custody_source)});
 }
 
 Task<Result<Keyring>> KeyringManager::_move_under_custody(Bytes file, Keyring keyring, Custody::Source source) {

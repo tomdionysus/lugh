@@ -26,6 +26,19 @@ The mTLS and LDAP listeners still listen on the https address with the https pai
 listener never asks for a client certificate. The installed `config.yaml` (`deploy/config.yaml.in`) uses the new names;
 a node's own configuration needs the same edit before the upgrade.
 
+### Changed: the node carries Dagda's node, and custody before it starts (P8.1)
+
+- The keyring is opened before the Dannan node is built, and the node opens the same key custody, from the source the
+  keyring was opened under, unless `cluster.custody.*` names one: a passphrase is typed once. A keyring that cannot be
+  opened stops the start with exit 1.
+- A cluster named by `cluster.bootstrap` needs `cluster.key` too, since Lugh's store key is derived from it. A cluster
+  of one still makes its own.
+- Dagda's node runs inside `lugh-node`, heads only, in Lugh's own domain (`lugh/domain/v1`), its state under
+  `<cluster.state>/dagda`, sealed under a key derived from the cluster key (`lugh/storage/v1`). Nothing is stored in it
+  until P8.2.
+- The node advertises `lugh` once it serves.
+- The package builds against `libdagda-dev` always, not only for its tests.
+
 ## Unreleased
 
 ### Added
