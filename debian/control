@@ -16,6 +16,8 @@ Build-Depends:
  npm,
  libdagda-dev (>= 0.7.1),
  libdagda-dev (<< 0.7.2~),
+ liblir-dev (>= 0.2.1),
+ liblir-dev (<< 0.3~),
  libgtest-dev <!nocheck>,
  libgmock-dev <!nocheck>,
  libldap-dev <!nocheck>,

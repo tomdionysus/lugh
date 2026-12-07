@@ -54,7 +54,7 @@ find_package(Threads REQUIRED)
 find_package(OpenSSL 3.0 REQUIRED)
 
 # Dannan, Dagda and Lir are linked, never copied in (the maintainer, 2026-12-07): the installed
-# packages (libdannan-dev, libdagda-dev from the tomcully.com apt source), or a sibling's install
+# packages (libdannan-dev, libdagda-dev, liblir-dev from the tomcully.com apt source), or a sibling's install
 # prefix named by CMAKE_PREFIX_PATH. Not cache variables: a moved pin takes effect in a build tree
 # that already exists.
 #
@@ -66,15 +66,13 @@ set(LUGH_DANNAN_REF "0.14.1")
 # yet): the register map, the heads-only node and the caught-up signal. Only the node needs it;
 # lugh_client never does.
 set(LUGH_DAGDA_REF "0.7.1")
-# Lir's MQTT codec, the stack's one, for lugh::client_topics. A stopgap, fetched from the sibling
-# checkout at its tag with only lir::mqtt built: Lir 0.2.0's package and installed configuration
-# are Dannan 0.10.x's, which no process holding Lugh's Dannan can link. It goes when liblir-dev on
-# the current Dannan is in the apt repository.
-set(LUGH_LIR_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../lir" CACHE STRING "Lir's repository, a path or a URL")
-set(LUGH_LIR_REF "0.2.0")
+# Lir 0.2.1 (liblir-dev, on Dannan 0.14.1): its MQTT codec, the stack's one, for
+# lugh::client_topics.
+set(LUGH_LIR_REF "0.2.1")
 # A sanitizer or fuzz build instruments every library in the process, and the installed ones are
-# built without it, so until Dannan and Dagda ship sanitized -dev packages those builds clone them
-# from the sibling checkouts at the same pins (the maintainer's ruling, 2026-12-07).
+# built without it, so until Dannan, Dagda and Lir ship sanitized -dev packages those builds clone
+# them from the sibling checkouts at the same pins (the maintainer's ruling, 2026-12-07).
+set(LUGH_LIR_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../lir" CACHE PATH "Lir's repository, for instrumented builds")
 set(LUGH_DANNAN_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dannan" CACHE PATH "Dannan's repository, for instrumented builds")
 set(LUGH_DAGDA_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dagda" CACHE PATH "Dagda's repository, for instrumented builds")
 if (NOT LUGH_SANITIZE STREQUAL "none" OR LUGH_BUILD_FUZZING)
@@ -135,13 +133,16 @@ if (LUGH_BUILD_NODE AND NOT TARGET dagda::dagda)
         find_package(dagda ${LUGH_DAGDA_REF} EXACT CONFIG REQUIRED)
     endif()
 endif()
-# Lugh fetched into Lir, or Lir into Lugh: either way one lir::mqtt. A relying party that adds
-# lugh_client alone needs no Lir.
+# Only the node and lugh::client_topics need Lir; lugh_client never does.
 if (LUGH_BUILD_NODE AND NOT TARGET lir::mqtt)
-    FetchContent_Declare(lir GIT_REPOSITORY "${LUGH_LIR_REPOSITORY}" GIT_TAG "${LUGH_LIR_REF}" EXCLUDE_FROM_ALL)
-    set(LIR_BUILD_SERVER OFF CACHE BOOL "" FORCE)
-    set(LIR_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(lir)
+    if (LUGH_INSTRUMENTED_DEPENDENCIES)
+        FetchContent_Declare(lir GIT_REPOSITORY "${LUGH_LIR_REPOSITORY}" GIT_TAG "${LUGH_LIR_REF}" EXCLUDE_FROM_ALL)
+        set(LIR_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+        set(LIR_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+        FetchContent_MakeAvailable(lir)
+    else()
+        find_package(lir ${LUGH_LIR_REF} CONFIG REQUIRED)
+    endif()
 endif()
 
 # ---------------------------------------------------------------- hardening
