@@ -40,6 +40,7 @@ add_executable(lugh_tests
     client_jose_test.cpp
     client_key_source_test.cpp
     client_oauth_test.cpp
+    client_path_scopes_test.cpp
     client_relying_party_test.cpp
     client_scopes_test.cpp
     client_topics_test.cpp

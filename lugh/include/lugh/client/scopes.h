@@ -107,4 +107,64 @@ class TopicGrants {
   std::vector<RefusedScope> _refused;
 };
 
+// Aonbharr's path scopes (its request L1, 2026-12-06; the matching rule agreed 2026-12-07).
+//
+//   path-scope = "aonbharr:" action ":" tenant prefix
+//   action     = "read" | "put" | "delete" | "purge"
+//   tenant     = 1*63( a-z / 0-9 / "-" ), no "-" at either end
+//   prefix     = "/" *( segment "/" ) [ segment ], a path in Aonbharr's normal form
+//
+// The prefix is Aonbharr's normal-form path as written, escapes and all, and is never decoded:
+// a path is granted when it is the prefix, or the prefix ends in '/' and the path starts with
+// it, or the path starts with the prefix followed by '/'. So "/a/b" grants "/a/b" and "/a/b/c",
+// never "/a/bc", and "/" grants the whole tenant. Each action stands alone: `put` does not
+// imply `read`, nor `purge` `delete`.
+inline constexpr std::string_view kPathPrefix = "aonbharr";
+
+enum class PathAction { read, put, del, purge };
+
+struct PathScope {
+  PathAction action = PathAction::read;
+  std::string tenant;
+  std::string prefix;
+
+  bool operator==(const PathScope&) const = default;
+};
+
+// An Aonbharr tenant id: 1 to 63 of a-z, 0-9 and '-', not starting or ending with '-'.
+bool valid_tenant(std::string_view tenant);
+
+// Whether a prefix is one: it starts with '/'; no empty segment but a final one (a trailing
+// '/'); no "." or ".." segment, an escaped dot counting as a dot; each '%' begins two hex
+// digits; every byte one a scope may hold.
+bool valid_path_prefix(std::string_view prefix);
+
+// The scope string; nothing for a tenant or prefix that is not valid, or a scope over
+// kMostScopeBytes.
+std::optional<std::string> encode_path(const PathScope& scope);
+
+// The scope; nothing for anything that is not a valid path scope.
+std::optional<PathScope> decode_path(std::string_view scope);
+
+// What a set of scopes lets a client do to Aonbharr's paths. Immutable once parsed, so any
+// thread may ask it.
+class PathGrants {
+ public:
+  // From a token's scope claim. Other applications' scopes are skipped silently; an
+  // "aonbharr:" scope that does not decode is refused, with why.
+  static PathGrants parse(std::span<const std::string> scopes);
+
+  // Whether some granted prefix for this action and tenant covers `path`, which is Aonbharr's
+  // normal-form path, compared byte for byte.
+  bool may(PathAction action, std::string_view tenant, std::string_view path) const;
+
+  const std::vector<PathScope>& granted() const { return _granted; }
+  const std::vector<RefusedScope>& refused() const { return _refused; }
+  bool empty() const { return _granted.empty(); }
+
+ private:
+  std::vector<PathScope> _granted;
+  std::vector<RefusedScope> _refused;
+};
+
 }  // namespace lugh::client
