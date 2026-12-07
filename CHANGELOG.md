@@ -5,6 +5,20 @@ code. Newest first. The tags are on `main`.
 
 ## P8, on `feature/p8` (released when v2 is frozen)
 
+### Changed: the stack is linked, not copied in
+
+Dannan 0.14.1 and Dagda 0.7.1 are found with `find_package` from their packages (`libdannan-dev`, `libdagda-dev`) or an
+install prefix, and Boost is the 1.92.0 Dannan's package names (`dannan-boost1.92-dev`), no longer Debian's 1.83.
+`LUGH_SYSTEM_DEPENDENCIES` is gone: linking is the only normal build. Sanitizer and fuzz builds still clone Dannan and
+Dagda from the sibling checkouts at the same pins until those projects ship sanitized packages. Lir's MQTT codec stays
+cloned at 0.2.0, a stopgap until `liblir-dev` on the current Dannan is in the apt repository: 0.2.0's package and
+installed configuration are Dannan 0.10.x's. CI installs the
+packages from the tomcully.com apt source instead of checking out Dannan and Dagda.
+
+What the repin lets Lugh drop: Dannan 0.13.0's `supervise::add_program_settings` replaces the log and io-thread settings
+`node_config_test`'s loader declared itself. Dagda 0.6.0's caught-up signal (`Heads::caught_up`, `watch_caught_up`)
+is what P8.1's health check was waiting for.
+
 ### Changed (breaking): the settings take the node program's names (P8.1)
 
 `lugh-node` becomes a Dannan node on Dannan's node-program helper, which names every program's listeners, threads and

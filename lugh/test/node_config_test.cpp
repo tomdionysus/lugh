@@ -11,6 +11,7 @@
 #include <iterator>
 
 #include "dannan/config/node_settings.h"
+#include "dannan/supervise/node_program.h"
 #include "lugh/node/config.h"
 #include "lugh/test/fixtures/map_environment.h"
 #include "lugh/test/fixtures/temp_directory.h"
@@ -34,12 +35,8 @@ class Loader {
 
   Result<Config> load(Arguments arguments, Purpose purpose = Purpose::serve) {
     dannan::config::Reader reader;
-    dannan::config::add_node_settings(reader, "LUGH");
-    // The helper's own, which it adds beside the node's (supervise::run_node_program).
-    using Kind = dannan::config::Setting::Kind;
-    reader.settings.push_back({"log.level", Kind::value, "--log-level", "LUGH_LOG_LEVEL", "the log level"});
-    reader.settings.push_back({"log.format", Kind::value, "--log-format", "LUGH_LOG_FORMAT", "text or json"});
-    reader.settings.push_back({"node.io_threads", Kind::value, "--node-io-threads", "LUGH_NODE_IO_THREADS", "io threads"});
+    // Exactly what the helper declares beside the program's own: the node's settings and its own.
+    dannan::supervise::add_program_settings(reader, "LUGH");
     ConfigLoader::add_settings(reader);
     reader.config_variable = "LUGH_CONFIG";
     reader.default_path = _default_path;

@@ -29,13 +29,12 @@ override_dh_auto_build:
 # Warnings are not errors here: dpkg's flags (-O2 with its hardening) are not the ones the code is
 # checked with, and GCC 14 at -O2 misreads libstdc++'s string copies and Boost.Asio's coroutine
 # frames. CI, the presets and the sanitizer builds keep -Werror.
-# FETCHCONTENT_FULLY_DISCONNECTED off: the tests' Lir, when liblir-dev is not installed, is cloned
-# from the sibling checkout at its pin, a local clone with no network.
+# FETCHCONTENT_FULLY_DISCONNECTED off: Lir's codec, the one dependency not yet linked (its package
+# is on an older Dannan), is cloned from the sibling checkout at its pin, a local clone with no network.
 override_dh_auto_configure:
 	dh_auto_configure -- \
 		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
 		-DLUGH_INSTALL_LAYOUT=debian \
-		-DLUGH_SYSTEM_DEPENDENCIES=ON \
 		-DLUGH_WARNINGS_AS_ERRORS=OFF \
 		-DFETCHCONTENT_FULLY_DISCONNECTED=OFF \
 		-DLUGH_BUILD_TESTING=$(TESTS)

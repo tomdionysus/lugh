@@ -57,13 +57,16 @@ of auth"): `debug` (into `build/`), `release`, `asan`, `tsan` and `fuzz`, each i
 `build-<preset>/` except `debug`. They carry MacPorts paths for macOS, which are
 harmless on Debian; CI configures without a preset (`cmake -S . -B build -G Ninja`).
 
-Dannan, Dagda and Lir are fetched from the sibling checkouts (`../dannan`,
-`../dagda`, `../lir`) at `LUGH_DANNAN_REF`, `LUGH_DAGDA_REF` and `LUGH_LIR_REF`
-(a release tag in full `x.y.z`, or a commit while Lugh needs something not yet
-tagged), into the build tree; building Lugh never touches a sibling checkout.
-The node links Dannan; Dagda and Lir's MQTT codec are linked by the tests (and
-`lugh::client_topics`) only. `LUGH_SYSTEM_DEPENDENCIES=ON` builds against the
-installed packages instead, as the Debian package does.
+Dannan and Dagda are linked, never copied in: `find_package` finds the
+installed `libdannan-dev` and `libdagda-dev` (the tomcully.com apt source), or a
+sibling's install prefix named by `CMAKE_PREFIX_PATH`, at `LUGH_DANNAN_REF` and
+`LUGH_DAGDA_REF` (full `x.y.z`); Boost is the one Dannan's package names. A
+sanitizer or fuzz build instruments every library in the process, so until
+Dannan and Dagda ship sanitized packages it clones them from the sibling
+checkouts (`../dannan`, `../dagda`) at the same pins. Lir's MQTT codec is a stopgap:
+its 0.2.0 package is on an older Dannan, so `lir::mqtt` alone is cloned from
+`../lir` at `LUGH_LIR_REF` until `liblir-dev` on the current Dannan is in the
+apt repository. Building Lugh never touches a sibling checkout.
 
 Run `lugh_tests`: every test is in it, the units, the IoC check, and what only
 a whole process shows, the process tests that drive the real `lugh-node`
@@ -105,8 +108,7 @@ current behaviour.
 
 Dannan, Boost (Asio, Beast, JSON), OpenSSL 3 (the one Dannan links: one process,
 one OpenSSL) and yaml-cpp; for the tests GoogleTest and GoogleMock, libldap,
-Dagda and Lir's MQTT codec; Node 20 and npm for the dashboard. A build without
-`LUGH_SYSTEM_DEPENDENCIES` fetches and builds Dannan, Dagda and Lir itself. Prefer writing
+Dagda and Lir's MQTT codec; Node 20 and npm for the dashboard. Prefer writing
 something by hand over adding a library, and say so if a dependency really is
 the right call.
 

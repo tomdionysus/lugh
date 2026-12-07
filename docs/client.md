@@ -16,8 +16,9 @@ FetchContent_MakeAvailable(lugh)
 target_link_libraries(app PRIVATE lugh::client)
 ```
 
-- **One Dannan.** Declared after the consumer's own Dannan, Lugh uses that `dannan::dannan` and fetches none of its own. The
-  consumer's Dannan must be the release Lugh's is pinned to (`LUGH_DANNAN_REF`; 0.12.4 for Lugh 0.7.0).
+- **One Dannan.** Declared after the consumer's own Dannan, Lugh uses that `dannan::dannan`; otherwise it finds the installed
+  one (`find_package(dannan)`). Either must be the release Lugh's is pinned to (`LUGH_DANNAN_REF`; 0.12.4 for Lugh 0.7.0,
+  0.14.1 from the next release, which also ships `lugh-dev` for `find_package(lugh)`).
 - **Boost.JSON.** Its definitions are Dannan's, compiled once in libdannan (`dannan/json/json.h`); `lugh_client` carries none of
   its own. A program that links it, and its own Boost.JSON code, links `dannan::dannan` and never compiles `boost/json/src.hpp`
   or links Boost.JSON's library, or the process carries it twice.

@@ -126,11 +126,12 @@ start.
 
 ## Build from source
 
-Debian 13 or similar, with a C++20 compiler, CMake 3.24 or later, Ninja, Boost 1.83 or later,
-OpenSSL 3, yaml-cpp, GoogleTest and libldap (the last two for the tests), and Node 20 for the
-dashboard. Lugh's own libraries, [Dannan](https://github.com/tomdionysus/dannan),
-[Dagda](https://github.com/tomdionysus/dagda) and [Lir](https://github.com/tomdionysus/lir), are
-cloned from checkouts beside this one at the versions `CMakeLists.txt` pins.
+Debian 13 or similar, with a C++20 compiler, CMake 3.24 or later, Ninja, OpenSSL 3, yaml-cpp,
+GoogleTest and libldap (the last two for the tests), and Node 20 for the dashboard. Lugh links the
+stack's packages from the tomcully.com apt source: [Dannan](https://github.com/tomdionysus/dannan)
+(`libdannan-dev`, which brings its Boost) and [Dagda](https://github.com/tomdionysus/dagda)
+(`libdagda-dev`), at the versions `CMakeLists.txt` pins. [Lir](https://github.com/tomdionysus/lir)'s
+MQTT codec is built from a checkout beside this one until Lir's package is on the current Dannan.
 
 ```bash
 cmake --preset debug && cmake --build build

@@ -22,15 +22,17 @@ tools/build-deb.sh
 The package is written to `build-deb/`. The dashboard is built inside the build (`npm ci` at the
 top, the npm workspace of the dashboard and `@lugh/admin-ui`, which fetches their dependencies).
 The tests run inside it too, as `debian/build/lugh_tests --gtest_brief=1`;
-`DEB_BUILD_OPTIONS=nocheck` skips them. With the tests on and no `liblir-dev` installed, a Lir
-checkout must sit beside Lugh (`../lir`).
+`DEB_BUILD_OPTIONS=nocheck` skips them. A Lir checkout must sit beside Lugh (`../lir`): Lir's MQTT
+codec is cloned from it at its pin (below).
 
 ## Dependencies
 
-Lugh links Dannan's shared library (`${shlibs:Depends}`); nothing is bundled. It builds against
-`libdannan-dev` (>= 0.12.4, << 0.13). The tests also need `libdagda-dev` (>= 0.5.0, << 0.6),
-GoogleTest and GoogleMock, `libldap-dev`, `openssl`, and Lir's MQTT codec (`liblir-dev`, or Lir
-fetched from `../lir` for the tests alone).
+Lugh links Dannan's and Dagda's shared libraries (`${shlibs:Depends}`); nothing is bundled. It
+builds against `libdannan-dev` (>= 0.14.1, << 0.15), with the Boost that package names
+(`dannan-boost1.92-dev`), and `libdagda-dev` 0.7.1. The tests also need GoogleTest and GoogleMock,
+`libldap-dev` and `openssl`. Lir's MQTT codec is a stopgap until `liblir-dev` on the current Dannan is in
+the apt repository: 0.2.0's is built on an older Dannan, so `lir::mqtt` alone is built from `../lir`
+at its tag.
 
 ## Versions
 

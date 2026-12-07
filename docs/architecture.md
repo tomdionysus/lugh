@@ -232,7 +232,7 @@ The profile follows the OAuth 2.1 draft and the OAuth 2.0 Security BCP (RFC 9700
 - **systemd:** the unit sets `ProtectSystem=strict`, `NoNewPrivileges`, `MemoryDenyWriteExecute`, `SystemCallFilter`, `RestrictAddressFamilies` and the rest, `CAP_NET_BIND_SERVICE` only, `LoadCredentialEncrypted` for the master key (systemd 250 or later; Debian trixie has 257), `LimitCORE=0`, `LimitMEMLOCK=16M`, `MemoryMax=256M`, `TasksMax=64`, and a dedicated `StateDirectory`.
 - **Secrets in memory:** secrets are Dannan's `Secret`, which converts to nothing, so a log call cannot take one; key material is `SecureBuffer`, locked and wiped when freed.
 - **Audit log:** every authentication, token issue, admin change and key operation goes to an append-only audit table. Each entry is SHA-256 over a context string, its fields and the previous entry's hash, so deletion or editing is detectable. `/api/v1/audit/verify` walks the whole chain and names the first entry that is missing, altered or out of order. One chain per node. Long fields are cut to fit rather than refused, because an action that has happened is recorded whatever its detail says.
-- **Dependencies:** Boost, OpenSSL, yaml-cpp and (for tests) GoogleTest and libldap from the system; Dannan, Dagda and Lir fetched at their pins, or the installed packages with `LUGH_SYSTEM_DEPENDENCIES=ON`.
+- **Dependencies:** Boost, OpenSSL, yaml-cpp and (for tests) GoogleTest and libldap from the system; Dannan (with its Boost) and Dagda linked from their installed packages at their pins (sanitizer and fuzz builds clone them from source until sanitized packages exist); Lir's MQTT codec cloned at its pin, a stopgap until Lir's package is on the current Dannan.
 
 ## HTTP surface
 
