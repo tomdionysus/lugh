@@ -34,7 +34,8 @@ Next, in order:
     (the coordinator's ruling; Dannan's in the release after 0.15.0, Dagda's from 0.9.0).
   - 0.8.0 ships `lugh-dev` (`lugh_client`, `find_package(lugh)` exporting `lugh::client`, no Lir dependency) for
     Kvasir and Lir's plugin, and `lugh-topics-dev` (`lugh::client_topics`, depending on `lugh-dev` and `liblir-dev`;
-    the coordinator, 2026-12-07: Lir building Lugh's topic files would copy sources). Lir 0.3.0's plugin links both.
+    the coordinator, 2026-12-07: Lir building Lugh's topic files would copy sources). Lir 0.3.0's `lir-plugin-lugh` links `lugh-dev`
+    only (the coordinator, 2026-12-07).
     `docs/client.md` moves to `find_package(lugh)`.
   - Dagda for 0.8.0: 0.8.1, a minor repin, for its register-space collector, on which Lugh's no-collector rule rests;
     `feature/p8` stays on 0.7.1 until 0.8.1 is on apt (nothing Lugh calls changed).
