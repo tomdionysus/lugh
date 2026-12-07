@@ -9,6 +9,20 @@ without custody); Dagda's `Node` runs heads only in Lugh's own domain (`lugh/dom
 key derives (`lugh/storage/v1`); `lugh` is advertised once the node serves. 1087 of 1087 pass (debug build on the
 cluster): the new `StoreDomainTest` (2) and `OpenGivesTheSourceCustodyWasOpenedUnder` among them.
 
+## 2026-12-07: Aonbharr's L1, path scopes (`develop`, e6e22d0)
+
+`aonbharr:<action>:<tenant>/<prefix>` beside `TopicGrants` in `client/scopes.h`, issued by consent and admin. The tenant
+is `[a-z0-9-]{1,63}` with no `-` at either end; the prefix is compared byte for byte at segment boundaries against
+Aonbharr's normal-form path and never decoded again. 1082 of 1082 pass (debug build on the cluster); Aonbharr confirmed
+the rules match its own. Its note: a prefix with lower-case hex or a needless escape (`/a%7Eb`) passes
+`valid_path_prefix()` but grants nothing, so anything that helps write these scopes emits upper-case hex and no needless
+escapes.
+
+## 2026-12-07: The forge mirror
+
+A second remote, `forge`, set up outside the repository (the maintainer approved). Pushed after each push to origin,
+`--all` and `--tags` only.
+
 ## 2026-12-01: Coverage to 93.92% of branches, and the rest recorded
 
 The maintainer asked for branches "near 100%", then chose to stop near 94% and record the rest, with no seams added to
