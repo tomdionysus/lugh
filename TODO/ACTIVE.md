@@ -5,7 +5,12 @@ What is being worked on now and what comes next. When an item ships, move it to 
 ## Resume here (2026-12-07)
 
 Resumed after the maintainer's pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
-tests pass, debug build on the cluster) and Aonbharr was told. Next: P8.1 commit 4 on `feature/p8`. Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
+tests pass, debug build on the cluster) and Aonbharr confirmed the rules match its own. Aonbharr's note: a prefix with
+lower-case hex or a needless escape (`/a%7Eb`) passes `valid_path_prefix()` but is never in Aonbharr's normal form, so
+it grants nothing (Aonbharr logs a WARN); anything in Lugh that helps write these scopes should emit upper-case hex
+and no needless escapes. In progress: P8.1 commit 4 on `feature/p8` (worktree `build/p8`, `develop` merged in at
+7b8a128, not yet pushed): Dagda's `Node` heads only, opened with `OpenLater` and `open_store()`. Lugh is not a priority
+session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
 
 ## Before the pause (2026-12-01)
 
