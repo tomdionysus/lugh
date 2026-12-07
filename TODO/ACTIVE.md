@@ -10,16 +10,21 @@ work, one LDAP fix (`CHANGELOG.md`, Unreleased) and Aonbharr's L1 (`client/scope
 `lugh-dev`). `feature/p8` has P8.1 commits 1 to 4 and the linked stack (6fc86fe: Dannan 0.14.1, Dagda 0.7.1, Boost
 1.92.0 by `find_package`; 1087 of 1087) and takes `develop` by merge, never rebase. Lugh steps run at -j2 or less.
 
+In progress:
+- Link Lir 0.2.1's `liblir-dev` (signed, on apt) on `feature/p8`, dropping the last fetch from normal builds: done in
+  the worktree, uncommitted; its incremental build and suite run on jupiter. On green, commit, push, record here and
+  in `COMPLETED.md`; P8.1 is then complete.
+- `liblir-dev` 0.2.1 on the four nodes (the coordinator's order): neptune from apt, jupiter from the same debs by
+  `dpkg -i`; saturn and venus queued, 1 core each, each wait with its own `--name` (the board's grant defect). Tell
+  the coordinator and Lir when all four have it.
+
 Next, in order:
-1. Link Lir 0.2.1's `liblir-dev` on `feature/p8` (staged in the apt repository's `incoming`, installed on a node by
-   `dpkg -i`), dropping the last fetch from normal builds.
-2. P8.1's health check on Dagda's caught-up signal (`dagda/heads/caught_up.h`).
-3. Merge P8.1 into `develop`; `lugh-dev` and `lugh-topics-dev` install rules; repin Dagda to 0.8.1 (its register-space
+1. Merge P8.1 into `develop`; `lugh-dev` and `lugh-topics-dev` install rules; repin Dagda to 0.8.1 (its register-space
    collector) when it is on apt.
-4. 0.8.0: full gate once, tag on green, report the tag to the coordinator, stage the debs to `incoming`; tell Kvasir
-   and Lir that `lugh-dev` landed.
-5. P0, when Dannan 0.15.0 is tagged.
-6. P8.2 to P8.4 on Dagda's register map, after P8.1.
+2. 0.8.0: full gate once, tag on green, report the tag to the coordinator, stage the debs to `incoming`; tell Kvasir
+   and Lir that `lugh-dev` landed (Lir asked to be told when the debs are staged).
+3. P0, when Dannan 0.15.0 is tagged.
+4. P8.2 to P8.4 on Dagda's register map, after P8.1; P8.3 carries the caught-up health check.
 
 ## Open, owned by Lugh
 
@@ -27,9 +32,8 @@ Next, in order:
   - Done on `feature/p8` (6fc86fe): Dannan and Dagda by `find_package` from the debs or an install prefix;
     `LUGH_SYSTEM_DEPENDENCIES` gone; packaging, CI and docs follow. `develop` keeps fetching 0.12.4 and 0.5.0 until
     P8.1 merges, a temporary exception.
-  - Lir: Lir 0.2.0's codec is fetched from the sibling as a stopgap (its package was on Dannan 0.10.x); `liblir-dev`
-    0.2.1 on Dannan 0.14.1 is staged (Lir, 2026-12-07: `find_package(lir 0.2.1)`, `lir::mqtt`, API unchanged), so the
-    fetch goes now (Next, 1).
+  - Lir: `liblir-dev` 0.2.1 on Dannan 0.14.1 is on apt (`find_package(lir 0.2.1)`, `lir::mqtt`, API unchanged); the
+    sibling fetch of 0.2.0 is gone from normal builds in the worktree (In progress, above).
   - Sanitizer and fuzz builds clone Dannan and Dagda from source at the same pins until their sanitized debs exist
     (the coordinator's ruling; Dannan's in the release after 0.15.0, Dagda's from 0.9.0).
   - 0.8.0 ships `lugh-dev` (`lugh_client`, `find_package(lugh)` exporting `lugh::client`, no Lir dependency) for
@@ -104,7 +108,7 @@ coordinator).
 |---|---|---|---|---|
 | Dannan | 0.12.4, fetched | 0.14.1, linked | 0.14.1 | everything |
 | Dagda | 0.5.0, fetched | 0.7.1, linked | 0.8.1 | the tests; the node from P8.1 |
-| Lir | 0.2.0, fetched | 0.2.0, fetched (stopgap) | 0.2.1, linked | the tests and `lugh::client_topics` only |
+| Lir | 0.2.0, fetched | 0.2.1, linked (uncommitted) | 0.2.1, linked | the tests and `lugh::client_topics` only |
 | Boost | 1.83 (Debian) | 1.92.0 (Dannan's) | 1.92.0 | everything |
 
 `LUGH_DANNAN_REF`, `LUGH_DAGDA_REF` and `LUGH_LIR_REF` in `CMakeLists.txt`. A pin moves only at a minor release or for a
@@ -123,6 +127,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   and drift from its releases.
 - Lugh 0.8.0 links Dagda 0.8.1, a minor repin, because Lugh's no-collector rule rests on 0.8.1's register-space
   collector (2026-12-07, in the dependency audit sent to the coordinator).
+- The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
+  (2026-12-07): P8.1 opens no space and P8.2's is node-local, so there is nothing replicated to watch until
+  `lugh/scope`; there the watch drives readiness, and a fresh query gates genesis, POSIX numbers and unique names.
 - Dependants items 2 (principal events) and 3 (Kvasir's app-password verification) come after P8.1 (the coordinator,
   2026-12-07). Kvasir's plan calls them items 2 and 3; "B1" to "B3" in this plan are IoC breaches only.
 - Dagda runs the collector, always; Lugh never runs a collector, sweep or deletion pass over Dagda's objects (the
@@ -164,5 +171,5 @@ finished phases, cited by source comments. `docs/` holds the design (`architectu
 
 ## Phases
 
-P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 under way on `feature/p8` (the health check
-left), P8.2 to P8.4 after it, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
+P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 on `feature/p8`, complete once the Lir link is
+green, P8.2 to P8.4 after it, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
