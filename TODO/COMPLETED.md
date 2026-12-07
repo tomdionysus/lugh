@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-07: The stack linked, not copied in (`feature/p8`, 6fc86fe)
+
+Dannan 0.14.1 and Dagda 0.7.1 are found by `find_package` from their debs (or a sibling's install prefix), with the
+Boost 1.92.0 Dannan's package names; `LUGH_SYSTEM_DEPENDENCIES` is gone, and `debian/`, CI, CodeQL and the documents
+follow. Sanitizer and fuzz builds clone the siblings from source at the same pins until sanitized debs exist; Lir 0.2.0's
+codec stays fetched as a stopgap until `liblir-dev` 0.2.1. `node_config_test` takes Dannan's `add_program_settings`.
+1087 of 1087 pass (debug build on the cluster). The dependency audit that followed went to the coordinator the same day.
+
 ## 2026-12-07: P8.1 commit 4, Dagda's node inside lugh-node (`feature/p8`, 68a9e31)
 
 The keyring is opened before the Dannan node is built and the node is given custody's source (Dagda refuses a node
