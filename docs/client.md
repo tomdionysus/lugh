@@ -6,24 +6,24 @@ the management API.
 
 ## Linking it
 
-The library is the `lugh_client` target, `lugh::client` to a consumer. It depends on Dannan, Boost and OpenSSL 3, and on nothing
-of the node's. A project that fetches Lugh into its own build turns the node off:
+The library is `lugh::client`, a static library in the `lugh-dev` package (from 0.8.0). It depends on Dannan, Boost and
+OpenSSL 3, and on nothing of the node's. A consumer links it, never copies Lugh's sources into its build:
 
 ```cmake
-set(LUGH_BUILD_NODE OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(lugh GIT_REPOSITORY https://github.com/tomdionysus/lugh.git GIT_TAG 0.7.0)
-FetchContent_MakeAvailable(lugh)
+find_package(lugh 0.8.0 CONFIG REQUIRED)
 target_link_libraries(app PRIVATE lugh::client)
 ```
 
-- **One Dannan.** Declared after the consumer's own Dannan, Lugh uses that `dannan::dannan`; otherwise it finds the installed
-  one (`find_package(dannan)`). Either must be the release Lugh's is pinned to (`LUGH_DANNAN_REF`; 0.12.4 for Lugh 0.7.0,
-  0.14.1 from the next release, which also ships `lugh-dev` for `find_package(lugh)`).
+- **One Dannan.** `find_package(lugh)` finds Dannan's installed package at the release Lugh is built against (`LUGH_DANNAN_REF`,
+  0.14.1 for Lugh 0.8.0); the consumer's own Dannan must be that release. A consumer is held to Lugh's minor release before
+  1.0.0. A build of Lugh's own sources (an install prefix named by `CMAKE_PREFIX_PATH`) installs the same files with
+  `cmake --install`.
 - **Boost.JSON.** Its definitions are Dannan's, compiled once in libdannan (`dannan/json/json.h`); `lugh_client` carries none of
   its own. A program that links it, and its own Boost.JSON code, links `dannan::dannan` and never compiles `boost/json/src.hpp`
   or links Boost.JSON's library, or the process carries it twice.
 - **Topics.** A broker links `lugh::client_topics` as well, for `may_publish` and `may_subscribe` against topic scopes
-  (`topics.h`, `scopes.h`). It is built only where Lir's `lir::mqtt` target exists.
+  (`topics.h`, `scopes.h`): the `lugh-topics-dev` package, found by `find_package(lugh 0.8.0 CONFIG REQUIRED COMPONENTS
+  topics)`, which also finds Lir's `liblir-dev`. A relying party that is no broker leaves it out and links no MQTT.
 
 Public headers are included as `"lugh/client/<name>.h"`. Every call that waits takes a deadline, an executor and a `done`
 callback, posted to that executor exactly once and never called inline. Secrets (tokens, a client secret, a PKCE verifier) are

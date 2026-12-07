@@ -1,0 +1,15 @@
+usr/include/lugh/client/api_client.h
+usr/include/lugh/client/dpop.h
+usr/include/lugh/client/https.h
+usr/include/lugh/client/key_source.h
+usr/include/lugh/client/oauth_client.h
+usr/include/lugh/client/relying_party.h
+usr/include/lugh/client/scopes.h
+usr/include/lugh/client/testing.h
+usr/include/lugh/client/tokens.h
+usr/include/lugh/client/verifier.h
+usr/include/lugh/core
+usr/lib/*/liblugh_client.a
+usr/lib/*/cmake/lugh/lughConfig.cmake
+usr/lib/*/cmake/lugh/lughConfigVersion.cmake
+usr/lib/*/cmake/lugh/lughClientTargets*.cmake

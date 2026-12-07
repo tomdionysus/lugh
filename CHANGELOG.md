@@ -19,7 +19,15 @@ built on Dannan 0.14.1 and finds it by version, which is what lets Lugh link its
 
 What the repin lets Lugh drop: Dannan 0.13.0's `supervise::add_program_settings` replaces the log and io-thread settings
 `node_config_test`'s loader declared itself. Dagda 0.6.0's caught-up signal (`Heads::caught_up`, `watch_caught_up`)
-is what P8.1's health check was waiting for.
+is what the caught-up health check uses, at P8.3 with the first replicated space.
+
+### Added: `lugh-dev` and `lugh-topics-dev`
+
+`lugh_client` is installed and packaged, so a relying party links it instead of building Lugh's sources:
+`find_package(lugh 0.8.0 CONFIG REQUIRED)` gives `lugh::client` (`lugh-dev`: the static library, its headers and the CMake
+package), and `COMPONENTS topics` adds `lugh::client_topics` (`lugh-topics-dev`, depending on `liblir-dev`), so a relying
+party that is no broker links no MQTT. A consumer is held to Lugh's minor release. What Kvasir, Louhi and Lir's Lugh
+plugin can now take: the installed package in place of fetching Lugh.
 
 ### Changed (breaking): the settings take the node program's names (P8.1)
 

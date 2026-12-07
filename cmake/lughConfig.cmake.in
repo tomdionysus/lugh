@@ -1,0 +1,30 @@
+#
+# Lugh - The Directory
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
+# find_package(lugh @PROJECT_VERSION@ CONFIG REQUIRED) gives lugh::client (lugh-dev);
+# COMPONENTS topics adds lugh::client_topics (lugh-topics-dev), the one part that needs Lir.
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+find_dependency(OpenSSL 3.0)
+find_dependency(dannan @LUGH_DANNAN_REF@ CONFIG)
+find_dependency(Boost 1.92.0 EXACT CONFIG)
+include("${CMAKE_CURRENT_LIST_DIR}/lughClientTargets.cmake")
+
+foreach(_lugh_component IN LISTS lugh_FIND_COMPONENTS)
+    if (_lugh_component STREQUAL "topics" AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/lughTopicsTargets.cmake")
+        find_dependency(lir @LUGH_LIR_REF@ CONFIG)
+        include("${CMAKE_CURRENT_LIST_DIR}/lughTopicsTargets.cmake")
+        set(lugh_topics_FOUND TRUE)
+    else()
+        set(lugh_${_lugh_component}_FOUND FALSE)
+    endif()
+endforeach()
+unset(_lugh_component)
+
+check_required_components(lugh)

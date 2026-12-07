@@ -1,0 +1,6 @@
+usr/bin/lugh-node
+etc/lugh
+usr/lib/systemd/system/lugh.service
+usr/share/doc/lugh
+usr/share/lugh
+usr/share/man/man8/lugh-node.8

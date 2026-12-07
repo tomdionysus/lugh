@@ -25,12 +25,14 @@ add_library(lugh_client STATIC
     client/verifier.cpp
 )
 add_library(lugh::client ALIAS lugh_client)
+set_target_properties(lugh_client PROPERTIES EXPORT_NAME client)
 
 target_include_directories(lugh_client
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 target_link_libraries(lugh_client
@@ -52,12 +54,39 @@ if (TARGET lir::mqtt)
         client/topics.cpp
     )
     add_library(lugh::client_topics ALIAS lugh_client_topics)
+    set_target_properties(lugh_client_topics PROPERTIES EXPORT_NAME client_topics)
     target_link_libraries(lugh_client_topics
         PUBLIC
             lugh_client
             lir::mqtt
     )
     lugh_flags(lugh_client_topics)
+endif()
+
+# lugh-dev and lugh-topics-dev (0.8.0): what a relying party links in place of building Lugh,
+# found by find_package(lugh), the topics as a component. Static, position-independent, so a
+# plugin's shared object can take it. The public headers are lugh/include's and the two core
+# headers they name.
+if (LUGH_INSTALL_CLIENT)
+    include(CMakePackageConfigHelpers)
+    set(LUGH_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/lugh")
+
+    install(TARGETS lugh_client EXPORT lughClientTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+    install(DIRECTORY include/lugh/client DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/lugh" FILES_MATCHING PATTERN "*.h" PATTERN "topics.h" EXCLUDE)
+    install(FILES core/completion.h core/outcome.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/lugh/core")
+    install(EXPORT lughClientTargets NAMESPACE lugh:: DESTINATION "${LUGH_CMAKEDIR}")
+
+    configure_package_config_file("${PROJECT_SOURCE_DIR}/cmake/lughConfig.cmake.in" "${PROJECT_BINARY_DIR}/lughConfig.cmake"
+                                  INSTALL_DESTINATION "${LUGH_CMAKEDIR}")
+    # Before 1.0.0 a minor release may change the interface, so a consumer is held to the minor.
+    write_basic_package_version_file("${PROJECT_BINARY_DIR}/lughConfigVersion.cmake" COMPATIBILITY SameMinorVersion)
+    install(FILES "${PROJECT_BINARY_DIR}/lughConfig.cmake" "${PROJECT_BINARY_DIR}/lughConfigVersion.cmake" DESTINATION "${LUGH_CMAKEDIR}")
+
+    if (TARGET lugh_client_topics)
+        install(TARGETS lugh_client_topics EXPORT lughTopicsTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+        install(FILES include/lugh/client/topics.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/lugh/client")
+        install(EXPORT lughTopicsTargets NAMESPACE lugh:: DESTINATION "${LUGH_CMAKEDIR}")
+    endif()
 endif()
 
 if (NOT LUGH_BUILD_NODE)

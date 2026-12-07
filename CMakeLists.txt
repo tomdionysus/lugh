@@ -21,8 +21,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Executables at the top of the build tree: ./build/lugh_tests, ./build/lugh-node.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
-# Off, only lugh_client is built: what a relying party that fetches Lugh into its own build
-# wants (Lir's Lugh plugin). The tests and fuzz targets need the node, so they go with it.
+# Off, only lugh_client is built (a relying party links lugh-dev instead). The tests and fuzz
+# targets need the node, so they go with it.
 option(LUGH_BUILD_NODE "Build lugh-node, its library, its tests and its install; off builds lugh_client alone" ON)
 include(CMakeDependentOption)
 cmake_dependent_option(LUGH_BUILD_TESTING "Build the test binary and register the tests" ON "LUGH_BUILD_NODE" OFF)
@@ -246,6 +246,12 @@ endif()
 set(LUGH_BINARY "${CMAKE_INSTALL_PREFIX}/bin/lugh-node")
 
 configure_file(lugh/include/lugh/version.h.in "${PROJECT_BINARY_DIR}/generated/lugh/version.h")
+
+# lugh-dev's install (lugh/CMakeLists.txt): only from Lugh's own build, against installed
+# dependencies; an export cannot name a dependency built in the same tree.
+include(GNUInstallDirs)
+cmake_dependent_option(LUGH_INSTALL_CLIENT "Install lugh_client (and lugh_client_topics) for find_package(lugh)" ON
+                       "PROJECT_IS_TOP_LEVEL;NOT LUGH_INSTRUMENTED_DEPENDENCIES" OFF)
 
 add_subdirectory(lugh)
 if (NOT LUGH_BUILD_NODE)

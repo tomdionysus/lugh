@@ -1,9 +1,10 @@
 # Packaging
 
 Lugh is packaged for Debian trixie as `lugh` (the service, its configuration, the dashboard, the
-systemd unit, the manual page and these documents) and `lugh-dbgsym`. There is no `-dev` package:
-`lugh_client` has no install rules, so a relying party fetches Lugh into its own build
-([client.md](client.md)). The package is built with debhelper from `debian/`, driving the CMake
+systemd unit, the manual page and these documents), `lugh-dev` (`lugh_client`, a static library,
+its headers and `find_package(lugh)`), `lugh-topics-dev` (`lugh_client_topics` and its header, the
+`topics` component, depending on `lugh-dev` and `liblir-dev`) and `lugh-dbgsym`. A relying party links
+`lugh-dev` ([client.md](client.md)). The packages are built with debhelper from `debian/`, driving the CMake
 build; the CMake install rules decide where every file goes (`LUGH_INSTALL_LAYOUT=debian`).
 
 ## Building
@@ -54,6 +55,11 @@ or the script refuses it. Only builds of a tag are released.
 | `/usr/share/man/man8/lugh-node.8.gz` | the manual page |
 | `/usr/share/doc/lugh/` | these documents |
 | `/var/lib/lugh/` | made by the postinst (`lugh:lugh`, 0700): the keyring and the store, the one place the service writes |
+
+`lugh-dev` installs `liblugh_client.a` and the CMake package (`lughConfig.cmake`, its version file and
+`lughClientTargets`) under `/usr/lib/<triplet>`, and the public headers under `/usr/include/lugh/client` and
+`/usr/include/lugh/core`; `lugh-topics-dev` adds `liblugh_client_topics.a`, `lughTopicsTargets` and
+`/usr/include/lugh/client/topics.h`. Each package's files are listed in `debian/<package>.install`.
 
 ## What the package does
 
