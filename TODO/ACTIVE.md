@@ -89,6 +89,15 @@ P8.5 waits on Dagda's slice 2, P8.6 on the durable AcceptorStore and Dannan's re
   - TOTP: `EvpHmac(sha1)`, wrapped by Lugh in `Relaxation::admit`. There is no RelaxedMac.
   - TLS for browsers and LDAP clients waits on 0.15.0 step (3): a group list per listener, classical only under a named
     Relaxation.
+- **Link dependencies, never copy their sources** (the maintainer, 2026-12-07: "You should be linking dependecies, NOT
+  copying in their sources"). Lugh's findings, sent to the coordinator: Dannan, Dagda and Lir are FetchContent clones of the
+  siblings by default (root `CMakeLists.txt`); `docs/client.md` tells relying parties to FetchContent `lugh_client`.
+  The removal: `find_package` only, from the tomcully apt debs (`libdannan-dev`, `libdagda-dev`, `liblir-dev`) or a
+  sibling's install prefix during development; the FetchContent paths go, with `LUGH_SYSTEM_DEPENDENCIES`. The
+  maintainer's answers (2026-12-07): sanitizer and fuzz builds link instrumented install prefixes of the siblings' pinned
+  refs, built on the build node outside Lugh's tree and found by `CMAKE_PREFIX_PATH`; `feature/p8` links an install prefix
+  of Dannan at its commit pin until Dannan's tag, then the deb; Lugh ships `lugh-dev` now (`lugh_client`'s headers, library
+  and CMake config, `find_package(lugh)`), with the next release, and `docs/client.md` moves to it.
 - **Forge mirror**, done 2026-12-07 (the maintainer approved): a second remote, `forge`, set up outside the repository.
   Push to it after each push to origin, with `--all` and `--tags` only.
 - **IoC fixes after the mission**: B3 (`StaticSite::read` reads files outside `system::Files`) and the check's gaps (file
@@ -195,6 +204,11 @@ The ones that shape the next work; the rest are in the plans and `COMPLETED.md`.
   custody; this way custody exists before the node opens it, a pre-custody keyring is moved under custody first, a
   passphrase is typed once, and a keyring that cannot be opened exits 1. The cost, accepted: custody is opened twice,
   so a passphrase install runs Argon2id twice at start (P8.1 commit 4, 2026-12-07).
+- Dependencies are linked, never copied in: installed packages or a sibling's install prefix, by `find_package`, pinned
+  by version (the maintainer, 2026-12-07). Instrumented builds link instrumented prefixes.
+- Dagda runs the collector, always; Lugh never runs a collector, sweep or deletion pass of its own over Dagda's objects
+  (the maintainer, 2026-12-07, relayed by Dagda). What Lugh keeps from P8.2 on is named in a register's refs or held by
+  a claim; anything else persisted becomes collectable after the grace period.
 - The synchronous `Result` returns (the config loader, the record codecs) stay as they are, per `CONTRIBUTING.md`'s
   errors rule: what happened returns its result.
 
