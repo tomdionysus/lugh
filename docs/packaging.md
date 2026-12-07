@@ -1,9 +1,10 @@
 # Packaging
 
 Lugh is packaged for Debian trixie as `lugh` (the service, its configuration, the dashboard, the
-systemd unit, the manual page and these documents) and `lugh-dbgsym`. There is no `-dev` package:
-`lugh_client` has no install rules, so a relying party fetches Lugh into its own build
-([client.md](client.md)). The package is built with debhelper from `debian/`, driving the CMake
+systemd unit, the manual page and these documents), `lugh-dev` (`lugh_client`, a static library,
+its headers and `find_package(lugh)`), `lugh-topics-dev` (`lugh_client_topics` and its header, the
+`topics` component, depending on `lugh-dev` and `liblir-dev`) and `lugh-dbgsym`. A relying party links
+`lugh-dev` ([client.md](client.md)). The packages are built with debhelper from `debian/`, driving the CMake
 build; the CMake install rules decide where every file goes (`LUGH_INSTALL_LAYOUT=debian`).
 
 ## Building
@@ -22,15 +23,14 @@ tools/build-deb.sh
 The package is written to `build-deb/`. The dashboard is built inside the build (`npm ci` at the
 top, the npm workspace of the dashboard and `@lugh/admin-ui`, which fetches their dependencies).
 The tests run inside it too, as `debian/build/lugh_tests --gtest_brief=1`;
-`DEB_BUILD_OPTIONS=nocheck` skips them. With the tests on and no `liblir-dev` installed, a Lir
-checkout must sit beside Lugh (`../lir`).
+`DEB_BUILD_OPTIONS=nocheck` skips them.
 
 ## Dependencies
 
-Lugh links Dannan's shared library (`${shlibs:Depends}`); nothing is bundled. It builds against
-`libdannan-dev` (>= 0.12.4, << 0.13). The tests also need `libdagda-dev` (>= 0.5.0, << 0.6),
-GoogleTest and GoogleMock, `libldap-dev`, `openssl`, and Lir's MQTT codec (`liblir-dev`, or Lir
-fetched from `../lir` for the tests alone).
+Lugh links Dannan's and Dagda's shared libraries (`${shlibs:Depends}`); nothing is bundled. It
+builds against `libdannan-dev` (>= 0.14.1, << 0.15), with the Boost that package names
+(`dannan-boost1.92-dev`), `libdagda-dev` 0.7.1 and `liblir-dev` (>= 0.2.1, << 0.3), Lir's MQTT codec.
+The tests also need GoogleTest and GoogleMock, `libldap-dev` and `openssl`. The build fetches nothing.
 
 ## Versions
 
@@ -55,6 +55,11 @@ or the script refuses it. Only builds of a tag are released.
 | `/usr/share/man/man8/lugh-node.8.gz` | the manual page |
 | `/usr/share/doc/lugh/` | these documents |
 | `/var/lib/lugh/` | made by the postinst (`lugh:lugh`, 0700): the keyring and the store, the one place the service writes |
+
+`lugh-dev` installs `liblugh_client.a` and the CMake package (`lughConfig.cmake`, its version file and
+`lughClientTargets`) under `/usr/lib/<triplet>`, and the public headers under `/usr/include/lugh/client` and
+`/usr/include/lugh/core`; `lugh-topics-dev` adds `liblugh_client_topics.a`, `lughTopicsTargets` and
+`/usr/include/lugh/client/topics.h`. Each package's files are listed in `debian/<package>.install`.
 
 ## What the package does
 

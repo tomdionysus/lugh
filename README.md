@@ -86,8 +86,8 @@ certificate and a keyring before it can start. On another system, build it from 
    find everything else at `https://login.example.com/.well-known/openid-configuration`
    ([docs/oauth.md](docs/oauth.md)).
 
-For software that only speaks LDAP (mail servers, NAS boxes, VPNs, PAM), set `ldap.port`
-(LDAPS) or `ldap.starttls_port`, and `ldap.base_dn` ([docs/ldap.md](docs/ldap.md)).
+For software that only speaks LDAP (mail servers, NAS boxes, VPNs, PAM), set `ldap.listen.port`
+(LDAPS) or `ldap.starttls.listen.port`, and `ldap.base_dn` ([docs/ldap.md](docs/ldap.md)).
 
 ## Configure
 
@@ -126,11 +126,12 @@ start.
 
 ## Build from source
 
-Debian 13 or similar, with a C++20 compiler, CMake 3.24 or later, Ninja, Boost 1.83 or later,
-OpenSSL 3, yaml-cpp, GoogleTest and libldap (the last two for the tests), and Node 20 for the
-dashboard. Lugh's own libraries, [Dannan](https://github.com/tomdionysus/dannan),
-[Dagda](https://github.com/tomdionysus/dagda) and [Lir](https://github.com/tomdionysus/lir), are
-cloned from checkouts beside this one at the versions `CMakeLists.txt` pins.
+Debian 13 or similar, with a C++20 compiler, CMake 3.24 or later, Ninja, OpenSSL 3, yaml-cpp,
+GoogleTest and libldap (the last two for the tests), and Node 20 for the dashboard. Lugh links the
+stack's packages from the tomcully.com apt source: [Dannan](https://github.com/tomdionysus/dannan)
+(`libdannan-dev`, which brings its Boost) and [Dagda](https://github.com/tomdionysus/dagda)
+(`libdagda-dev`) and [Lir](https://github.com/tomdionysus/lir) (`liblir-dev`, its MQTT codec), at
+the versions `CMakeLists.txt` pins.
 
 ```bash
 cmake --preset debug && cmake --build build

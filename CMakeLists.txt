@@ -21,8 +21,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Executables at the top of the build tree: ./build/lugh_tests, ./build/lugh-node.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
-# Off, only lugh_client is built: what a relying party that fetches Lugh into its own build
-# wants (Lir's Lugh plugin). The tests and fuzz targets need the node, so they go with it.
+# Off, only lugh_client is built (a relying party links lugh-dev instead). The tests and fuzz
+# targets need the node, so they go with it.
 option(LUGH_BUILD_NODE "Build lugh-node, its library, its tests and its install; off builds lugh_client alone" ON)
 include(CMakeDependentOption)
 cmake_dependent_option(LUGH_BUILD_TESTING "Build the test binary and register the tests" ON "LUGH_BUILD_NODE" OFF)
@@ -36,11 +36,6 @@ cmake_dependent_option(LUGH_FUZZ_SANITIZERS "Build the fuzz build with ASan and 
 # finding untested branches (source-based under clang): the stack keeps it near 100% (the
 # maintainer, 2026-11-20).
 option(LUGH_COVERAGE "Instrument Lugh's targets for coverage" OFF)
-# On: build against the installed Dannan (libdannan-dev), and for the tests the installed Dagda
-# (libdagda-dev) and Lir (liblir-dev, or Lir fetched for the tests alone when it is not
-# installed). The Debian package builds so, depending on those packages rather than carrying
-# copies (the stack's packaging convention). Off: each is fetched at its pin.
-option(LUGH_SYSTEM_DEPENDENCIES "Build against the installed Dannan, Dagda and Lir" OFF)
 # local: /usr/local, and `cmake --install` prepares the host and restarts the service. debian:
 # the package's paths (/usr, /etc/lugh, /usr/share/lugh), the host left to the package's scripts.
 set(LUGH_INSTALL_LAYOUT "local" CACHE STRING "local or debian")
@@ -51,10 +46,6 @@ set_property(CACHE LUGH_SANITIZE PROPERTY STRINGS none address thread)
 include(CheckCXXCompilerFlag)
 include(CheckPIESupported)
 
-# Boost 1.83 is Dannan's floor (Debian's, so the build nodes build with it), and Lugh's must be the one
-# Dannan is built with; Asio, Beast and JSON are all used header-only, and Boost.JSON's definitions
-# are Dannan's, compiled once in libdannan (dannan/json/json.h).
-find_package(Boost 1.83 REQUIRED CONFIG)
 find_package(Threads REQUIRED)
 
 # TLS, AEAD, Argon2id, signatures and randomness all come from OpenSSL 3, the same one
@@ -62,25 +53,33 @@ find_package(Threads REQUIRED)
 # (the presets say where).
 find_package(OpenSSL 3.0 REQUIRED)
 
-# Dannan, the network layer Lugh hosts on, at a release tag, or at a commit while Lugh needs
-# something not yet tagged: from the sibling checkout, cloned into the build tree, so
-# building Lugh never touches ../dannan. Linked as dannan::dannan, the name an installed
-# Dannan exports too (find_package(dannan CONFIG)). Now: 0.12.4 (libdannan.so.0.12): Boost.JSON's
-# compiled part (dannan/json/json.h), the stack's TSan suppressions (DANNAN_TSAN_SUPPRESSIONS),
-# what P8.1 takes: health checks, the node-program helper, keyed limits and the stored password,
-# and no RSA in TLS: refused in what the node serves, in client certificates and in servers it calls.
-set(LUGH_DANNAN_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dannan" CACHE PATH "Dannan's repository")
-# Not a cache variable: a moved pin must take effect without clearing the build tree.
-set(LUGH_DANNAN_REF "0.12.4")
-# Dagda, the store P8 moves Lugh onto, the same way: a release tag of the sibling checkout,
-# cloned into the build tree. Only the node needs it; lugh_client never does. Now: 0.5.0, on Dannan
-# 0.12.2 (the register map, head-backed leases, majority commits, and the heads-only node).
-set(LUGH_DAGDA_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dagda" CACHE PATH "Dagda's repository")
-set(LUGH_DAGDA_REF "0.5.0")
-# Lir's MQTT codec, the stack's one, for lugh::client_topics: only lir::mqtt is built
-# (LIR_BUILD_SERVER off). Now: 0.2.0; its codec's API is 0.1.0's.
-set(LUGH_LIR_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../lir" CACHE STRING "Lir's repository, a path or a URL")
-set(LUGH_LIR_REF "0.2.0")
+# Dannan, Dagda and Lir are linked, never copied in (the maintainer, 2026-12-07): the installed
+# packages (libdannan-dev, libdagda-dev, liblir-dev from the tomcully.com apt source), or a sibling's install
+# prefix named by CMAKE_PREFIX_PATH. Not cache variables: a moved pin takes effect in a build tree
+# that already exists.
+#
+# Dannan 0.14.1 (libdannan0.14), found by minor: the node-program helper, health checks, custody
+# adopted under the keyring's root (KeySource, KeyCustody::adopt), canonical decoding where a value
+# has one spelling, no RSA, and the stack's Boost 1.92.0.
+set(LUGH_DANNAN_REF "0.14.1")
+# Dagda 0.7.1, the store P8 moves Lugh onto, matched exactly (no release promises another's ABI
+# yet): the register map, the heads-only node and the caught-up signal. Only the node needs it;
+# lugh_client never does.
+set(LUGH_DAGDA_REF "0.7.1")
+# Lir 0.2.1 (liblir-dev, on Dannan 0.14.1): its MQTT codec, the stack's one, for
+# lugh::client_topics.
+set(LUGH_LIR_REF "0.2.1")
+# A sanitizer or fuzz build instruments every library in the process, and the installed ones are
+# built without it, so until Dannan, Dagda and Lir ship sanitized -dev packages those builds clone
+# them from the sibling checkouts at the same pins (the maintainer's ruling, 2026-12-07).
+set(LUGH_LIR_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../lir" CACHE PATH "Lir's repository, for instrumented builds")
+set(LUGH_DANNAN_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dannan" CACHE PATH "Dannan's repository, for instrumented builds")
+set(LUGH_DAGDA_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../dagda" CACHE PATH "Dagda's repository, for instrumented builds")
+if (NOT LUGH_SANITIZE STREQUAL "none" OR LUGH_BUILD_FUZZING)
+    set(LUGH_INSTRUMENTED_DEPENDENCIES ON)
+else()
+    set(LUGH_INSTRUMENTED_DEPENDENCIES OFF)
+endif()
 # A sanitizer instruments Dannan too: half an instrumented process reports nothing true.
 if (LUGH_SANITIZE STREQUAL "address")
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -104,33 +103,10 @@ if (LUGH_BUILD_FUZZING)
     add_link_options(${LUGH_FUZZ_INSTRUMENT})
 endif()
 include(FetchContent)
-# A sanitizer build instruments every library in the process, so it builds Dannan, Dagda and Lir
-# from source with its flags (above); an installed library is built without them.
-if (LUGH_SYSTEM_DEPENDENCIES AND NOT LUGH_SANITIZE STREQUAL "none")
-    message(FATAL_ERROR "LUGH_SANITIZE=${LUGH_SANITIZE} needs Dannan, Dagda and Lir built from source: turn LUGH_SYSTEM_DEPENDENCIES off")
-endif()
-if (LUGH_SYSTEM_DEPENDENCIES)
-    if (NOT TARGET dannan::dannan)
-        find_package(dannan ${LUGH_DANNAN_REF} CONFIG REQUIRED)
-    endif()
-    # The node itself links neither Dagda nor Lir yet: the tests' cluster rig and topic checks do.
-    # Dagda's package matches its release exactly (no release promises another's ABI yet): the pin.
-    if (LUGH_BUILD_TESTING AND NOT TARGET dagda::dagda)
-        find_package(dagda ${LUGH_DAGDA_REF} EXACT CONFIG REQUIRED)
-    endif()
-    if (LUGH_BUILD_TESTING AND NOT TARGET lir::mqtt)
-        find_package(lir ${LUGH_LIR_REF} CONFIG QUIET)
-        if (NOT lir_FOUND)
-            FetchContent_Declare(lir GIT_REPOSITORY "${LUGH_LIR_REPOSITORY}" GIT_TAG "${LUGH_LIR_REF}" EXCLUDE_FROM_ALL)
-            set(LIR_BUILD_SERVER OFF CACHE BOOL "" FORCE)
-            set(LIR_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-            FetchContent_MakeAvailable(lir)
-        endif()
-    endif()
-else()
-    # Fetched into another build (lugh_client in a relying party), Lugh takes the Dannan that build
-    # already has: one process, one Dannan. The consumer's pin must be one Lugh's commit is tested on.
-    if (NOT TARGET dannan::dannan)
+# A build that already has Dannan (lugh_client added to a relying party's build) keeps it: one
+# process, one Dannan.
+if (NOT TARGET dannan::dannan)
+    if (LUGH_INSTRUMENTED_DEPENDENCIES)
         # OVERRIDE_FIND_PACKAGE: Dagda's find_package(dannan) takes this one, not an installed one.
         FetchContent_Declare(dannan GIT_REPOSITORY "${LUGH_DANNAN_REPOSITORY}" GIT_TAG "${LUGH_DANNAN_REF}" OVERRIDE_FIND_PACKAGE)
         set(DANNAN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
@@ -138,26 +114,34 @@ else()
         if (NOT LUGH_SANITIZE STREQUAL "none")
             set(DANNAN_SANITIZE "${LUGH_SANITIZE}" CACHE STRING "" FORCE)
         endif()
-        # Lugh links the library; Dannan's tools (dannan-node, dannan-ca, ...) are neither built nor installed.
         set(DANNAN_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(dannan)
+    else()
+        find_package(dannan ${LUGH_DANNAN_REF} CONFIG REQUIRED)
     endif()
-    # Until Dagda has a switch for its tools (asked of Dagda, 2026-11-20), they are built, and an
-    # install carries dagda-migrate with the library. EXCLUDE_FROM_ALL would leave dagda-migrate unbuilt
-    # and fail the install.
-    if (LUGH_BUILD_NODE AND NOT TARGET dagda::dagda)
-        FetchContent_Declare(dagda GIT_REPOSITORY "${LUGH_DAGDA_REPOSITORY}" GIT_TAG "${LUGH_DAGDA_REF}")
+endif()
+# Boost's types cross Dannan's interface, so Lugh takes the Boost Dannan's configuration found (the
+# stack's 1.92.0, dannan-boost1.92-dev); Asio, Beast and JSON are used header-only, and Boost.JSON's
+# definitions are compiled once in libdannan (dannan/json/json.h).
+find_package(Boost 1.92.0 EXACT REQUIRED CONFIG)
+if (LUGH_BUILD_NODE AND NOT TARGET dagda::dagda)
+    if (LUGH_INSTRUMENTED_DEPENDENCIES)
+        FetchContent_Declare(dagda GIT_REPOSITORY "${LUGH_DAGDA_REPOSITORY}" GIT_TAG "${LUGH_DAGDA_REF}" EXCLUDE_FROM_ALL)
         set(DAGDA_BUILD_TESTING OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(dagda)
+    else()
+        find_package(dagda ${LUGH_DAGDA_REF} EXACT CONFIG REQUIRED)
     endif()
-    # Lir fetched into Lugh, or Lugh fetched into Lir: either way one lir::mqtt. Only the node's
-    # build (its tests) fetches it; a relying party that fetches lugh_client alone needs no Lir, and
-    # a broker that does already has lir::mqtt, which builds lugh::client_topics.
-    if (LUGH_BUILD_NODE AND NOT TARGET lir::mqtt)
-        FetchContent_Declare(lir GIT_REPOSITORY "${LUGH_LIR_REPOSITORY}" GIT_TAG "${LUGH_LIR_REF}")
+endif()
+# Only the node and lugh::client_topics need Lir; lugh_client never does.
+if (LUGH_BUILD_NODE AND NOT TARGET lir::mqtt)
+    if (LUGH_INSTRUMENTED_DEPENDENCIES)
+        FetchContent_Declare(lir GIT_REPOSITORY "${LUGH_LIR_REPOSITORY}" GIT_TAG "${LUGH_LIR_REF}" EXCLUDE_FROM_ALL)
         set(LIR_BUILD_SERVER OFF CACHE BOOL "" FORCE)
         set(LIR_BUILD_TESTING OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(lir)
+    else()
+        find_package(lir ${LUGH_LIR_REF} CONFIG REQUIRED)
     endif()
 endif()
 
@@ -262,6 +246,12 @@ endif()
 set(LUGH_BINARY "${CMAKE_INSTALL_PREFIX}/bin/lugh-node")
 
 configure_file(lugh/include/lugh/version.h.in "${PROJECT_BINARY_DIR}/generated/lugh/version.h")
+
+# lugh-dev's install (lugh/CMakeLists.txt): only from Lugh's own build, against installed
+# dependencies; an export cannot name a dependency built in the same tree.
+include(GNUInstallDirs)
+cmake_dependent_option(LUGH_INSTALL_CLIENT "Install lugh_client (and lugh_client_topics) for find_package(lugh)" ON
+                       "PROJECT_IS_TOP_LEVEL;NOT LUGH_INSTRUMENTED_DEPENDENCIES" OFF)
 
 add_subdirectory(lugh)
 if (NOT LUGH_BUILD_NODE)

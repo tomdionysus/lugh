@@ -316,8 +316,10 @@ TEST(SealedStore, OnDiskATornTailIsCut) {
   TempDirectory dir;
   auto files = std::make_shared<lugh::system::SystemFiles>(test_pool());
   auto logger = std::make_shared<RecordingSink>();
-  auto keyrings = std::make_shared<lugh::keys::KeyringManager>(logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(),
-                                                               dir.path().string(), test_pool());
+  // Custody unused: the store only saves the keyring.
+  auto keyrings =
+      std::make_shared<lugh::keys::KeyringManager>(logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(), dir.path().string(),
+                                                   test_pool(), std::make_shared<MemoryCustody>(std::make_shared<MemoryFiles>()));
   lugh::keys::KeyringHeader header;
   header.id = dannan::identity::random_bytes(16);
   const auto master = lugh::Bytes(32, 0x11);

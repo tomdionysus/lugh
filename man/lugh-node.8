@@ -61,18 +61,18 @@ log.level: all, debug, info, warn or error; info by default (LUGH_LOG_LEVEL).
 .BR \-\-log\-format " \fIformat\fR"
 log.format: text or json; text by default (LUGH_LOG_FORMAT).
 .TP
-.BR \-\-server\-address " \fIaddress\fR"
-server.address: the IP address to listen on; 0.0.0.0 by default (LUGH_SERVER_ADDRESS).
+.BR \-\-https\-listen\-address " \fIaddress\fR"
+https.listen.address: the IP address to listen on; 0.0.0.0 by default (LUGH_HTTPS_LISTEN_ADDRESS).
 .TP
-.BR \-\-server\-port " \fIport\fR"
-server.port: 8443 by default; the installed configuration sets 443 (LUGH_SERVER_PORT).
+.BR \-\-https\-listen\-port " \fIport\fR"
+https.listen.port: 8443 by default; the installed configuration sets 443 (LUGH_HTTPS_LISTEN_PORT).
 .TP
-.BR \-\-tls\-certificate " \fIpath\fR", " \-\-tls\-key " \fIpath\fR"
-tls.certificate and tls.key: the certificate chain, ECDSA or Ed25519 throughout, and its key
-(LUGH_TLS_CERTIFICATE, LUGH_TLS_KEY).
+.BR \-\-https\-tls\-certificate " \fIpath\fR", " \-\-https\-tls\-key " \fIpath\fR"
+https.tls.certificate and https.tls.key: the certificate chain, ECDSA or Ed25519 throughout, and
+its key (LUGH_HTTPS_TLS_CERTIFICATE, LUGH_HTTPS_TLS_KEY).
 .TP
-.BR \-\-state\-directory " \fIpath\fR"
-state.directory: the keyring and the store; /var/lib/lugh by default (LUGH_STATE_DIRECTORY).
+.BR \-\-cluster\-state " \fIpath\fR"
+cluster.state: the key custody, the keyring, the store and Dagda's state (dagda/); /var/lib/lugh by default (LUGH_CLUSTER_STATE).
 .TP
 .BR \-\-static\-directory " \fIpath\fR"
 static.directory: the dashboard's files (LUGH_STATIC_DIRECTORY).
@@ -82,13 +82,13 @@ oauth.issuer: the https URL clients reach Lugh at, without a query, fragment or 
 Unset, there is no OAuth metadata, code flow or token endpoint, and no passkeys
 (LUGH_OAUTH_ISSUER).
 .TP
-.BR \-\-oauth\-mtls\-port " \fIport\fR"
-oauth.mtls_port: a listener that asks for client certificates, or 0 for none
-(LUGH_OAUTH_MTLS_PORT).
+.BR \-\-mtls\-listen\-port " \fIport\fR"
+mtls.listen.port: a listener that asks for client certificates, or 0 for none
+(LUGH_MTLS_LISTEN_PORT).
 .PP
-Set in the file only: server.threads, proxy.trusted_networks, authn.breached_passwords,
-oauth.allow_client_secrets, tls.client_ca, oauth.outbound_ca, ldap.port, ldap.starttls_port,
-ldap.base_dn, ldap.most_pending, ldap.idle, ldap.anonymous_bind, and ldap.posix.uid_range,
+Set in the file only: node.io_threads, proxy.trusted_networks, authn.breached_passwords,
+oauth.allow_client_secrets, mtls.tls.ca, oauth.outbound_ca, ldap.listen.port,
+ldap.starttls.listen.port, ldap.base_dn, ldap.most_pending, ldap.idle, ldap.anonymous_bind, and ldap.posix.uid_range,
 gid_range, primary_group, home and shell.
 .SH SIGNALS
 .TP
@@ -118,7 +118,7 @@ Secrets, in the configuration's shape.
 The node's certificate pair.
 .TP
 .I /var/lib/lugh
-The keyring and the store.
+The key custody (identity/custody), the keyring, the store, and Dagda's state (dagda/).
 .TP
 .I /etc/credstore.encrypted/lugh-master-key
 The sealed master key.

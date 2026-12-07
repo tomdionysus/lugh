@@ -7,15 +7,17 @@ Build-Depends:
  dh-sequence-installsysusers,
  cmake,
  git,
- libboost-dev (>= 1.83),
+ dannan-boost1.92-dev,
  libssl-dev,
  libyaml-cpp-dev,
- libdannan-dev (>= 0.12.4),
- libdannan-dev (<< 0.13~),
+ libdannan-dev (>= 0.14.1),
+ libdannan-dev (<< 0.15~),
  nodejs (>= 20),
  npm,
- libdagda-dev (>= 0.5.0) <!nocheck>,
- libdagda-dev (<< 0.6~) <!nocheck>,
+ libdagda-dev (>= 0.7.1),
+ libdagda-dev (<< 0.7.2~),
+ liblir-dev (>= 0.2.1),
+ liblir-dev (<< 0.3~),
  libgtest-dev <!nocheck>,
  libgmock-dev <!nocheck>,
  libldap-dev <!nocheck>,
@@ -43,3 +45,39 @@ Description: directory and single sign-on for a cluster of trusted machines
  The service is installed disabled: put the TLS pair in /etc/lugh/tls, run
  lugh-node init once to make the keyring and seal the master key, then
  enable lugh.service. The dashboard is served from /usr/share/lugh/dashboard.
+
+Package: lugh-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: same
+Depends:
+ libdannan-dev (>= 0.14.1),
+ libdannan-dev (<< 0.15~),
+ dannan-boost1.92-dev,
+ libssl-dev,
+ ${misc:Depends},
+Description: Lugh's client library for relying parties (development files)
+ lugh_client verifies Lugh's access and ID tokens against the cluster's
+ published keys, runs the OAuth 2 and OpenID Connect flows of a relying
+ party, makes DPoP proofs and speaks to Lugh's management API. It links
+ Dannan and nothing of the service.
+ .
+ A static library and its headers, found by find_package(lugh) as
+ lugh::client.
+
+Package: lugh-topics-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: same
+Depends:
+ lugh-dev (= ${binary:Version}),
+ liblir-dev (>= 0.2.1),
+ liblir-dev (<< 0.3~),
+ ${misc:Depends},
+Description: Lugh's topic grants for MQTT brokers (development files)
+ lugh_client_topics checks a client's MQTT topic filters against the topic
+ grants in its Lugh access token, on Lir's MQTT codec. Apart from lugh-dev
+ so that a relying party which is no broker links no MQTT.
+ .
+ A static library and its header, found by find_package(lugh COMPONENTS
+ topics) as lugh::client_topics.

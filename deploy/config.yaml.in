@@ -16,24 +16,25 @@ log:
   # text for the journal, json for a shipper.
   format: text
 
-server:
-  # Every address, on the HTTPS port.
-  address: "0.0.0.0"
-  port: 443
-  threads: 2
+https:
+  listen:
+    # Every address, on the HTTPS port.
+    address: "0.0.0.0"
+    port: 443
+  tls:
+    # The certificate chain and its key: ECDSA (P-256) or Ed25519 from leaf to root, since RSA is
+    # refused. TLS 1.3 only; there is no plaintext listener. `systemctl reload lugh` reads them
+    # again.
+    certificate: "@LUGH_CONFDIR@/tls/cert.pem"
+    key: "@LUGH_CONFDIR@/tls/key.pem"
 
-tls:
-  # The certificate chain and its key: ECDSA (P-256) or Ed25519 from leaf to root, since RSA is
-  # refused. TLS 1.3 only; there is no plaintext listener. `systemctl reload lugh` reads them again.
-  certificate: "@LUGH_CONFDIR@/tls/cert.pem"
-  key: "@LUGH_CONFDIR@/tls/key.pem"
-  # The CA a client certificate must chain to for its subject to name an application on the mTLS
-  # listener; without it, only a certificate's thumbprint does.
-  # client_ca: "@LUGH_CONFDIR@/tls/client-ca.pem"
+node:
+  # The threads that serve every listener.
+  io_threads: 2
 
-state:
+cluster:
   # The keyring and the store, the one place the service writes.
-  directory: "/var/lib/lugh"
+  state: "/var/lib/lugh"
 
 static:
   # The dashboard's built files, read once at start.
@@ -58,18 +59,29 @@ oauth:
   # Whether an application may authenticate with a client secret (client_secret_basic). Off:
   # applications use private_key_jwt or a TLS client certificate.
   allow_client_secrets: false
-  # A second listener that asks every connection for a client certificate (RFC 8705), for
-  # tls_client_auth and certificate-bound tokens. Left out, there is none.
-  # mtls_port: 8444
   # The roots an application's certificate must chain to when Lugh posts a back-channel logout
   # to it; the system's when not set.
   # outbound_ca: "@LUGH_CONFDIR@/outbound-roots.pem"
 
+mtls:
+  # A second listener, on the https address and pair, that asks every connection for a client
+  # certificate (RFC 8705), for tls_client_auth and certificate-bound tokens. Left out, there is
+  # none; the https listener never asks.
+  # listen:
+  #   port: 8444
+  # tls:
+  #   # The CA a client certificate must chain to for its subject to name an application; without
+  #   # it, only a certificate's thumbprint does. RSA anywhere in it stops the start.
+  #   ca: "@LUGH_CONFDIR@/tls/client-ca.pem"
+
 ldap:
-  # LDAPS, and a plaintext port that does nothing but StartTLS and the rootDSE. Left out, that
-  # listener is not there. TLS is the HTTPS listener's.
-  # port: 636
-  # starttls_port: 389
+  # LDAPS, and a plaintext port that does nothing but StartTLS and the rootDSE, on the https
+  # address. Left out, that listener is not there. TLS is the https listener's pair.
+  # listen:
+  #   port: 636
+  # starttls:
+  #   listen:
+  #     port: 389
   # The top of the tree; required for either.
   # base_dn: "dc=example,dc=com"
   # Operations a connection may have queued before Lugh stops reading it.

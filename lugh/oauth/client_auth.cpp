@@ -50,8 +50,10 @@ std::optional<Basic> basic_of(const http::HttpRequest& request) {
   const auto colon = text.find(':');
   if (colon == std::string::npos) return Basic{};
   try {
-    return Basic{dannan::encoding::percent_decode(text.substr(0, colon), dannan::encoding::Decoding::form),
-                 dannan::encoding::percent_decode(text.substr(colon + 1), dannan::encoding::Decoding::form)};
+    using dannan::encoding::Decoding;
+    using dannan::encoding::MalformedEscape;
+    return Basic{dannan::encoding::percent_decode(text.substr(0, colon), Decoding::form, MalformedEscape::refuse),
+                 dannan::encoding::percent_decode(text.substr(colon + 1), Decoding::form, MalformedEscape::refuse)};
   } catch (const std::invalid_argument&) {
     return Basic{};
   }

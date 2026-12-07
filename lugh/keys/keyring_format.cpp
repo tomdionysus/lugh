@@ -56,12 +56,15 @@ std::optional<ParsedHeader> decode_header(std::span<const unsigned char> file) {
 
     ParsedHeader parsed;
     const auto source = reader.u8();
-    if (source == static_cast<std::uint8_t>(MasterKeySource::credential)) {
-      parsed.header.source = MasterKeySource::credential;
-    } else if (source == static_cast<std::uint8_t>(MasterKeySource::passphrase)) {
-      parsed.header.source = MasterKeySource::passphrase;
-    } else {
-      return std::nullopt;
+    switch (source) {
+      case static_cast<std::uint8_t>(MasterKeySource::credential):
+      case static_cast<std::uint8_t>(MasterKeySource::passphrase):
+      case static_cast<std::uint8_t>(MasterKeySource::custody_credential):
+      case static_cast<std::uint8_t>(MasterKeySource::custody_passphrase):
+        parsed.header.source = static_cast<MasterKeySource>(source);
+        break;
+      default:
+        return std::nullopt;
     }
 
     const auto id = reader.view(kKeyringIdBytes);

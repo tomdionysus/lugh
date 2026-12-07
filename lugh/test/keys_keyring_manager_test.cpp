@@ -10,6 +10,7 @@
 #include "lugh/keys/keyring_manager.h"
 #include "lugh/test/fixtures/hex.h"
 #include "lugh/test/fixtures/map_environment.h"
+#include "lugh/test/fixtures/memory_custody.h"
 #include "lugh/test/fixtures/memory_files.h"
 #include "lugh/test/fixtures/pools.h"
 #include "lugh/test/fixtures/recording_sink.h"
@@ -22,10 +23,25 @@ namespace {
 
 const lugh::crypto::Argon2Costs kCheap{64, 1, 1};
 const std::string kPassphrase = "correct horse battery staple";
+const std::string kCredentials = "/run/credentials/lugh.service";
 
 class KeyringManagerTest : public ::testing::Test {
  protected:
-  KeyringManager manager() { return KeyringManager(logger, files, console, environment, "/var/lib/lugh", test_pool()); }
+  KeyringManager manager() { return KeyringManager(logger, files, console, environment, "/var/lib/lugh", test_pool(), custody); }
+
+  // A keyring as Lugh made it before custody (P8.1): under the credential's bytes as its master key,
+  // holding one data key, and the credential where systemd puts it.
+  lugh::Bytes before_custody_by_credential() {
+    const auto master = repeated(7, kMasterKeyBytes);
+    auto keyring = Keyring::create(KeyringHeader{MasterKeySource::credential, repeated(1, kKeyringIdBytes), {}, {}}, master);
+    EXPECT_TRUE(keyring.ok) << keyring.error;
+    EXPECT_TRUE(keyring.value.rotate("users").ok);
+    auto sealed = keyring.value.seal();
+    files->put("/var/lib/lugh/keyring", sealed.value);
+    files->put(kCredentials + "/lugh-master-key", lugh::Bytes(master.begin(), master.end()));
+    environment->set("CREDENTIALS_DIRECTORY", kCredentials);
+    return sealed.value;
+  }
 
   // A keyring made for a credential, saved, and the credential where systemd puts it.
   lugh::SecureBuffer initialise() {
@@ -42,6 +58,7 @@ class KeyringManagerTest : public ::testing::Test {
   std::shared_ptr<MemoryFiles> files = std::make_shared<MemoryFiles>();
   std::shared_ptr<ScriptedConsole> console = std::make_shared<ScriptedConsole>();
   std::shared_ptr<MapEnvironment> environment = std::make_shared<MapEnvironment>();
+  std::shared_ptr<MemoryCustody> custody = std::make_shared<MemoryCustody>(files);
 };
 
 }  // namespace
@@ -52,8 +69,9 @@ TEST_F(KeyringManagerTest, InitMakesAKeyButSavesNothingUntilAsked) {
   auto keys = manager();
   const auto created = run(keys.create_for_credential());
   ASSERT_TRUE(created.ok) << created.error;
-  EXPECT_EQ(created.value.master_key.size(), kMasterKeyBytes);
-  EXPECT_EQ(created.value.keyring.header().source, MasterKeySource::credential);
+  EXPECT_EQ(created.value.master_key.size(), kMasterKeyBytes) << "custody's new root, for systemd-creds";
+  EXPECT_EQ(created.value.keyring.header().source, MasterKeySource::custody_credential);
+  EXPECT_TRUE(custody->exists());
   EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
 
   ASSERT_TRUE(run(keys.save_new(created.value.keyring)).ok);
@@ -65,8 +83,32 @@ TEST_F(KeyringManagerTest, OpensWithTheCredential) {
   initialise();
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.size(), 0u);
+  EXPECT_EQ(opened.value.keyring.size(), 0u);
   EXPECT_NE(logger->text().find("Opened keyring"), std::string::npos);
+}
+
+// The source custody was opened under, for the Dannan node to open custody with in turn: the
+// credential's directory, or the passphrase typed once and held, never asked again.
+TEST_F(KeyringManagerTest, OpenGivesTheSourceCustodyWasOpenedUnder) {
+  initialise();
+  const auto by_credential = run(manager().open());
+  ASSERT_TRUE(by_credential.ok) << by_credential.error;
+  EXPECT_EQ(by_credential.value.source.kind, Custody::Source::Kind::credential);
+  EXPECT_EQ(by_credential.value.source.credentials_directory, kCredentials);
+
+  files = std::make_shared<MemoryFiles>();
+  custody = std::make_shared<MemoryCustody>(files);
+  console->type(kPassphrase);
+  console->type(kPassphrase);
+  ASSERT_TRUE(run(manager().create_with_passphrase()).ok);
+  console->type(kPassphrase);
+  const auto by_passphrase = run(manager().open());
+  ASSERT_TRUE(by_passphrase.ok) << by_passphrase.error;
+  EXPECT_EQ(by_passphrase.value.source.kind, Custody::Source::Kind::passphrase);
+  ASSERT_NE(by_passphrase.value.source.passphrase, nullptr);
+  const auto held = by_passphrase.value.source.passphrase->reveal();
+  EXPECT_EQ(std::string(held.begin(), held.end()), kPassphrase);
+  EXPECT_EQ(console->prompts.back(), "Lugh master passphrase: ") << "asked once, at the open";
 }
 
 TEST_F(KeyringManagerTest, TheMasterKeyIsNeverLogged) {
@@ -88,8 +130,9 @@ TEST_F(KeyringManagerTest, InitNeverReplacesAKeyring) {
 
   console->type(kPassphrase);
   console->type(kPassphrase);
-  EXPECT_FALSE(run(keys.create_with_passphrase(kCheap)).ok);
+  EXPECT_FALSE(run(keys.create_with_passphrase()).ok);
   EXPECT_TRUE(console->prompts.empty());
+  EXPECT_EQ(custody->created, 1) << "nor its custody";
 
   EXPECT_EQ(files->get("/var/lib/lugh/keyring"), before);
 }
@@ -150,16 +193,16 @@ TEST_F(KeyringManagerTest, TheWrongCredential) {
 TEST_F(KeyringManagerTest, APassphraseKeyring) {
   console->type(kPassphrase);
   console->type(kPassphrase);
-  const auto created = run(manager().create_with_passphrase(kCheap));
+  const auto created = run(manager().create_with_passphrase());
   ASSERT_TRUE(created.ok) << created.error;
-  EXPECT_EQ(created.value.header().source, MasterKeySource::passphrase);
+  EXPECT_EQ(created.value.header().source, MasterKeySource::custody_passphrase);
   EXPECT_EQ(console->prompts, (std::vector<std::string>{"New master passphrase: ", "Again: "}));
   EXPECT_TRUE(run(files->exists("/var/lib/lugh/keyring")));
 
   console->type(kPassphrase);
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.id_hex(), created.value.id_hex());
+  EXPECT_EQ(opened.value.keyring.id_hex(), created.value.id_hex());
 
   console->type(kPassphrase + "!");
   const auto wrong = run(manager().open());
@@ -173,7 +216,7 @@ TEST_F(KeyringManagerTest, APassphraseKeyring) {
 
 TEST_F(KeyringManagerTest, APassphraseThatIsTooShort) {
   console->type("fifteen chars!!");
-  const auto created = run(manager().create_with_passphrase(kCheap));
+  const auto created = run(manager().create_with_passphrase());
   EXPECT_FALSE(created.ok);
   EXPECT_NE(created.error.find("16 characters"), std::string::npos);
   EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
@@ -182,23 +225,93 @@ TEST_F(KeyringManagerTest, APassphraseThatIsTooShort) {
 TEST_F(KeyringManagerTest, PassphrasesThatDiffer) {
   console->type(kPassphrase);
   console->type(kPassphrase + " ");
-  const auto created = run(manager().create_with_passphrase(kCheap));
+  const auto created = run(manager().create_with_passphrase());
   EXPECT_FALSE(created.ok);
   EXPECT_NE(created.error.find("differ"), std::string::npos);
   EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
+  EXPECT_FALSE(custody->exists());
 }
 
 TEST_F(KeyringManagerTest, ARotationIsSavedAndReopened) {
   initialise();
   auto keys = manager();
-  auto keyring = run(keys.open()).value;
+  auto keyring = run(keys.open()).value.keyring;
   ASSERT_TRUE(keyring.rotate("users").ok);
   ASSERT_TRUE(run(keys.save(keyring)).ok);
 
   const auto reopened = run(manager().open());
   ASSERT_TRUE(reopened.ok) << reopened.error;
-  ASSERT_NE(reopened.value.current("users"), nullptr);
-  EXPECT_EQ(reopened.value.current("users")->epoch, 1u);
+  ASSERT_NE(reopened.value.keyring.current("users"), nullptr);
+  EXPECT_EQ(reopened.value.keyring.current("users")->epoch, 1u);
+}
+
+// P8.1: a keyring from before custody, at its first start. Custody adopts the credential the keyring
+// was opened with, so the install keeps its one credential; the keyring is sealed again under
+// custody's key, holding the same data keys, and the file it was is kept beside it.
+TEST_F(KeyringManagerTest, AKeyringFromBeforeCustodyMovesUnderItAtItsFirstStart) {
+  const auto before = before_custody_by_credential();
+
+  const auto opened = run(manager().open());
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_credential);
+  ASSERT_NE(opened.value.keyring.current("users"), nullptr) << "the same data keys";
+  EXPECT_EQ(custody->adopted, 1);
+  EXPECT_EQ(custody->created, 0) << "adopted, not made: nothing new to seal";
+  EXPECT_EQ(files->get("/var/lib/lugh/keyring.pre-custody"), before);
+  EXPECT_NE(files->get("/var/lib/lugh/keyring"), before);
+  EXPECT_NE(logger->text().find("moved under the node's key custody"), std::string::npos) << logger->text();
+
+  // The next start opens it under custody, with the same credential, and moves nothing again.
+  const auto again = run(manager().open());
+  ASSERT_TRUE(again.ok) << again.error;
+  EXPECT_EQ(again.value.keyring.id_hex(), opened.value.keyring.id_hex());
+  EXPECT_EQ(again.value.keyring.current("users")->key, opened.value.keyring.current("users")->key);
+  EXPECT_EQ(custody->adopted, 1);
+}
+
+// A start that stopped after custody was adopted, before the keyring was sealed again, goes on from
+// there: custody is opened, not adopted twice (it is never replaced).
+TEST_F(KeyringManagerTest, AMoveThatStoppedPartWayGoesOn) {
+  before_custody_by_credential();
+  custody->adopt(Custody::Source::credential(kCredentials));
+
+  const auto opened = run(manager().open());
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_credential);
+  EXPECT_EQ(custody->adopted, 1);
+  EXPECT_NE(logger->text().find("already there"), std::string::npos) << logger->text();
+}
+
+// A passphrase keyring from before custody moves the same way, under the passphrase typed at start.
+TEST_F(KeyringManagerTest, APassphraseKeyringFromBeforeCustodyMoves) {
+  const auto salt = repeated(3, kPassphraseSaltBytes);
+  const auto master = lugh::crypto::stretch(lugh::byte_span(kPassphrase), salt, kCheap, kMasterKeyBytes);
+  ASSERT_TRUE(master.ok) << master.error;
+  auto keyring = Keyring::create(KeyringHeader{MasterKeySource::passphrase, repeated(1, kKeyringIdBytes), kCheap, salt}, master.value);
+  ASSERT_TRUE(keyring.ok) << keyring.error;
+  files->put("/var/lib/lugh/keyring", keyring.value.seal().value);
+
+  console->type(kPassphrase);
+  const auto opened = run(manager().open());
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_passphrase);
+  EXPECT_EQ(opened.value.source.kind, Custody::Source::Kind::passphrase) << "the passphrase it moved under";
+  EXPECT_EQ(custody->adopted, 1);
+
+  console->type(kPassphrase);
+  const auto again = run(manager().open());
+  ASSERT_TRUE(again.ok) << again.error;
+  EXPECT_EQ(again.value.keyring.id_hex(), opened.value.keyring.id_hex());
+}
+
+// An init whose root never reached its credential leaves no custody behind, so it can run again.
+TEST_F(KeyringManagerTest, AnInitThatCouldNotSealItsRootLeavesNoCustody) {
+  auto keys = manager();
+  ASSERT_TRUE(run(keys.create_for_credential()).ok);
+  ASSERT_TRUE(custody->exists());
+  ASSERT_TRUE(run(keys.discard_new()).ok);
+  EXPECT_FALSE(custody->exists());
+  EXPECT_TRUE(run(keys.create_for_credential()).ok) << "init runs again";
 }
 
 TEST_F(KeyringManagerTest, AFailedWriteSavesNothing) {
@@ -212,13 +325,13 @@ TEST_F(KeyringManagerTest, AFailedWriteSavesNothing) {
 // A passphrase keyring: none typed, or the second time not typed at all, makes nothing; a keyring
 // that cannot be written is not made either.
 TEST_F(KeyringManagerTest, APassphraseThatIsNotGivenOrCannotBeSaved) {
-  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok) << "nothing typed";
+  EXPECT_FALSE(run(manager().create_with_passphrase()).ok) << "nothing typed";
   console->type(kPassphrase);
-  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok) << "typed once, not again";
+  EXPECT_FALSE(run(manager().create_with_passphrase()).ok) << "typed once, not again";
   console->type(kPassphrase);
   console->type(kPassphrase);
   files->fail_writes = true;
-  EXPECT_FALSE(run(manager().create_with_passphrase(kCheap)).ok);
+  EXPECT_FALSE(run(manager().create_with_passphrase()).ok);
   files->fail_writes = false;
   EXPECT_FALSE(run(files->exists("/var/lib/lugh/keyring")));
 }

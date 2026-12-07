@@ -1,0 +1,3 @@
+usr/include/lugh/client/topics.h
+usr/lib/*/liblugh_client_topics.a
+usr/lib/*/cmake/lugh/lughTopicsTargets*.cmake

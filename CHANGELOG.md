@@ -3,6 +3,66 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
+## P8, on `feature/p8` (released when v2 is frozen)
+
+### Changed: the stack is linked, not copied in
+
+Dannan 0.14.1, Dagda 0.7.1 and Lir 0.2.1 are found with `find_package` from their packages (`libdannan-dev`,
+`libdagda-dev`, `liblir-dev`) or an install prefix, and Boost is the 1.92.0 Dannan's package names
+(`dannan-boost1.92-dev`), no longer Debian's 1.83. `LUGH_SYSTEM_DEPENDENCIES` is gone: linking is the only normal build,
+and the package fetches nothing. Sanitizer and fuzz builds still clone Dannan, Dagda and Lir from the sibling checkouts
+at the same pins until those projects ship sanitized packages. CI installs the packages from the tomcully.com apt source
+instead of checking out the siblings.
+
+Repin: Lir 0.2.0 to 0.2.1. From its release notes nothing in Lugh changes: `lir::mqtt`'s API is 0.2.0's; 0.2.1 is
+built on Dannan 0.14.1 and finds it by version, which is what lets Lugh link its package at all.
+
+What the repin lets Lugh drop: Dannan 0.13.0's `supervise::add_program_settings` replaces the log and io-thread settings
+`node_config_test`'s loader declared itself. Dagda 0.6.0's caught-up signal (`Heads::caught_up`, `watch_caught_up`)
+is what the caught-up health check uses, at P8.3 with the first replicated space.
+
+### Added: `lugh-dev` and `lugh-topics-dev`
+
+`lugh_client` is installed and packaged, so a relying party links it instead of building Lugh's sources:
+`find_package(lugh 0.8.0 CONFIG REQUIRED)` gives `lugh::client` (`lugh-dev`: the static library, its headers and the CMake
+package), and `COMPONENTS topics` adds `lugh::client_topics` (`lugh-topics-dev`, depending on `liblir-dev`), so a relying
+party that is no broker links no MQTT. A consumer is held to Lugh's minor release. What Kvasir, Louhi and Lir's Lugh
+plugin can now take: the installed package in place of fetching Lugh.
+
+### Changed (breaking): the settings take the node program's names (P8.1)
+
+`lugh-node` becomes a Dannan node on Dannan's node-program helper, which names every program's listeners, threads and
+state alike. The old names are gone, not aliased (the maintainer, 2026-11-24). The flag and the variable are made from
+the whole dotted key, as before (`https.listen.port`: `--https-listen-port`, `LUGH_HTTPS_LISTEN_PORT`).
+
+| Was | Now |
+|---|---|
+| `server.address`, `server.port` | `https.listen.address`, `https.listen.port` |
+| `server.threads` | `node.io_threads` |
+| `tls.certificate`, `tls.key` | `https.tls.certificate`, `https.tls.key` |
+| `state.directory` | `cluster.state` |
+| `oauth.mtls_port` | `mtls.listen.port` |
+| `tls.client_ca` | `mtls.tls.ca` |
+| `ldap.port` | `ldap.listen.port` |
+| `ldap.starttls_port` | `ldap.starttls.listen.port` |
+
+The mTLS and LDAP listeners still listen on the https address with the https pair. `https.tls.ca` is refused: the https
+listener never asks for a client certificate. The installed `config.yaml` (`deploy/config.yaml.in`) uses the new names;
+a node's own configuration needs the same edit before the upgrade.
+
+### Changed: the node carries Dagda's node, and custody before it starts (P8.1)
+
+- The keyring is opened before the Dannan node is built, and the node opens the same key custody, from the source the
+  keyring was opened under, unless `cluster.custody.*` names one: a passphrase is typed once. A keyring that cannot be
+  opened stops the start with exit 1.
+- A cluster named by `cluster.bootstrap` needs `cluster.key` too, since Lugh's store key is derived from it. A cluster
+  of one still makes its own.
+- Dagda's node runs inside `lugh-node`, heads only, in Lugh's own domain (`lugh/domain/v1`), its state under
+  `<cluster.state>/dagda`, sealed under a key derived from the cluster key (`lugh/storage/v1`). Nothing is stored in it
+  until P8.2.
+- The node advertises `lugh` once it serves.
+- The package builds against `libdagda-dev` always, not only for its tests.
+
 ## Unreleased
 
 ### Added

@@ -103,6 +103,7 @@ const std::set<std::string> kAdapters = {
     "lugh/system/system_files.cpp",
     "lugh/system/system_console.h",  // SystemConsole: a passphrase typed without echo
     "lugh/system/system_console.cpp",
+    "lugh/keys/custody.cpp",  // the Custody port's adapter: Dannan's KeyCustody, in the state directory
 };
 
 // The text with // and /* */ comments blanked, line breaks kept, string literals kept.

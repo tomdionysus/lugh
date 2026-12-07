@@ -122,6 +122,44 @@ Still not run, and why: the `/me` of a session whose user is gone before the ses
 and what the 2026-11-20 entry lists. Tests 907 to 911. Debug, ASan and TSan on node-b at d72c7e9: 911 of 911 each, no
 sanitizer report.
 
+## 2026-11-29, on `feature/p8`: P8.1's third commit, the keyring under the node's key custody
+
+On Dannan's develop (31488d5, a commit pin until 0.13.0), for `KeyCustody::adopt` (asked of Dannan, on the maintainer's
+word). Custody is a port, `keys::Custody` (`lugh/keys/custody.h`), its adapter Dannan's `KeyCustody` (among the IoC
+check's adapters), its tests' fake in memory (`MemoryCustody`), since the keyring manager's tests run over files in
+memory. The keyring's master key is custody's `derive("lugh/keyring/1")`; the header's source gains 3 (custody by
+credential) and 4 (custody by passphrase). `init` makes custody, its new root to standard output for systemd-creds
+under the same credential name, and removes it again if that or the keyring's save fails. A keyring of source 1 or 2
+is moved at its first start: opened under its own key, custody adopted over the same credential or passphrase (or only
+opened, after a start that stopped part way), the old file kept as `keyring.pre-custody`, and the keyring re-keyed and
+saved; one log line says so.
+Tests 903 to 909: the format's custody headers (1; and 3 is no longer an unknown source, 5 is), the manager's move by
+credential, its resumption part way, the move by passphrase and an init that could not seal its root (4), and the
+process test on the real binary (1): an install turned back to before custody moves at its first start, keeps its one
+credential, and opens under custody at the next. Found on the way, both the tests' own: the IoC check rightly refused
+the adapter until listed, and the test custody did not say a wrong credential's length. Debug on node-a at 10ba5e4:
+909 of 909. ASan and TSan at P8.1's end.
+
+## 2026-11-24, on `feature/p8`: P8.1's first two commits
+
+1. **The settings take the node program's names** (`CHANGELOG.md`, "P8"): `https.listen.*`, `https.tls.*`, `cluster.state`,
+   `mtls.listen.port`, `mtls.tls.ca`, `ldap.listen.port`, `ldap.starttls.listen.port`, `node.io_threads`; no aliases (the
+   maintainer). `https.tls.ca` is refused. The installed `config.yaml`, the unit and the docs with them. Its first run
+   aborted the binary: the POSIX process test still named `ldap: { port }`, so no LDAPS listener started, and the test
+   read the absent answer unchecked; both fixed. 907 of 907.
+2. **`lugh-node` on Dannan's node-program helper**: the reader, `--help`, `--version`, the signals and the drain are
+   Dannan's; `init` its command word, `--passphrase` a setting of Lugh's; a cluster of one when no cluster is named (its
+   key made in the state directory at the first start, the node on loopback); the serving parts one shared object, drained
+   by `on_drain`, stopped by `on_stop`, reloaded by `on_reload`; `lugh.serving` on the node's readiness. A setting that
+   cannot be used exits 2, the stack's code (was 1). Debug on node-b at 6a7c4f9: 903 of 903.
+
+   **907 to 903, four tests gone with what is Dannan's now**: `node_cli_test.cpp`'s three (`Cli.TheSwitches`,
+   `Cli.EverythingElseGoesToTheReaderInOrder`, `Cli.UsageNamesEverySetting`) tested Lugh's own argument parser,
+   `lugh/node/cli.h`, deleted (the helper parses the command line; `NodeProcessCli`'s `--help` test now checks every
+   setting is described, as the usage test did); `Config.TheCommandWord` tested Lugh's command-word parsing, now the
+   helper's (tested in Dannan). The log level and format and the threads went from the other config tests for the same
+   reason, as Lir's log test went at its own move.
+
 ## 2026-11-24: Dannan 0.12.1
 
 The pin moved from 0.12.0, a patch with its ABI (the coordinator's ask, 2026-11-24: Louhi's move to 0.12 waits on Lugh and
