@@ -4,8 +4,18 @@ What is being worked on now and what comes next. When an item ships, move it to 
 
 ## Resume here (2026-12-07)
 
-Resumed after the maintainer's pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
-tests pass, debug build on the cluster) and Aonbharr was told. Next: P8.1 commit 4 on `feature/p8`. Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
+Tir ML keeps 2 cores on every build node (the maintainer, 2026-12-07): every Lugh step runs at -j2 or less.
+
+**P8.1 commit 4 is done** on `feature/p8` (68a9e31, pushed; 1087 of 1087): Dagda's node runs inside `lugh-node`, the
+keyring opened under custody before the node starts. P8.1 now waits only on Dagda's caught-up signal for its health
+check; P0 waits for Dannan's 0.15.0 tag. Lugh has nothing to build until one of them lands, except Aonbharr's L2 (after
+P0) and the IoC fixes (after the mission).
+
+Earlier (2026-12-07): Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
+tests pass, debug build on the cluster) and Aonbharr confirmed the rules match its own. Aonbharr's note: a prefix with
+lower-case hex or a needless escape (`/a%7Eb`) passes `valid_path_prefix()` but is never in Aonbharr's normal form, so
+it grants nothing (Aonbharr logs a WARN); anything in Lugh that helps write these scopes should emit upper-case hex
+and no needless escapes. Lugh is not a priority session on the build cluster. The forge mirror is in place.
 
 ## Before the pause (2026-12-01)
 
@@ -19,9 +29,9 @@ is left and why), and one fix in `CHANGELOG.md`'s Unreleased (an LDAP member tha
 
 **Now: P8.1 on `feature/p8`**, the long-lived P8 branch (`2026-11-13-p8-plan.md`, "P8.1, settled"): `lugh-node` a Dannan
 node, its settings in P8's names, the main on `supervise::run_node_program`, the keyring rooted in custody, `lugh`
-advertised and Dagda's `Node` opened. Commits 1 to 3 are done (the settings' new names, the main on the helper, the
-keyring under custody); 4, Dagda's `Node` heads only, is next, now that Dagda 0.5.0 is pinned. It is pinned to a Dannan
-develop commit (50c413b, 0.12.4's work and canonical decoding) and passes 1073 of 1073. It goes as far as it can without Dagda's caught-up signal, which its health check (the
+advertised and Dagda's `Node` opened. Commits 1 to 4 are done (the settings' new names, the main on the helper, the
+keyring under custody, Dagda's `Node` heads only). It is pinned to a Dannan develop commit (50c413b, 0.12.4's work and
+canonical decoding) and passes 1087 of 1087. It goes as far as it can without Dagda's caught-up signal, which its health check (the
 caught-up spaces) waits for. Founding is Dannan's third minor, so `lugh-node init` stays Lugh's command word until then.
 `develop` is merged into `feature/p8` after each change there, never rebased.
 
@@ -180,6 +190,11 @@ The ones that shape the next work; the rest are in the plans and `COMPLETED.md`.
 - `lugh_client` links Dannan and knows nothing of Lir; Lir's MQTT permissions are Lugh topic scopes, checked by
   `lugh::client_topics` on Lir's codec.
 - WebAuthn is offered only when `oauth.issuer` is set, whose host is the RP ID.
+- At a start the keyring is opened before the Dannan node is built (`before_start`, on pools of its own), and the
+  node is given the source custody was opened under, unless `cluster.custody.*` names one. Dagda refuses a node without
+  custody; this way custody exists before the node opens it, a pre-custody keyring is moved under custody first, a
+  passphrase is typed once, and a keyring that cannot be opened exits 1. The cost, accepted: custody is opened twice,
+  so a passphrase install runs Argon2id twice at start (P8.1 commit 4, 2026-12-07).
 - The synchronous `Result` returns (the config loader, the record codecs) stay as they are, per `CONTRIBUTING.md`'s
   errors rule: what happened returns its result.
 

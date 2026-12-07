@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-07: P8.1 commit 4, Dagda's node inside lugh-node (`feature/p8`, 68a9e31)
+
+The keyring is opened before the Dannan node is built and the node is given custody's source (Dagda refuses a node
+without custody); Dagda's `Node` runs heads only in Lugh's own domain (`lugh/domain/v1`) under a store key the cluster
+key derives (`lugh/storage/v1`); `lugh` is advertised once the node serves. 1087 of 1087 pass (debug build on the
+cluster): the new `StoreDomainTest` (2) and `OpenGivesTheSourceCustodyWasOpenedUnder` among them.
+
 ## 2026-12-01: Coverage to 93.92% of branches, and the rest recorded
 
 The maintainer asked for branches "near 100%", then chose to stop near 94% and record the rest, with no seams added to
