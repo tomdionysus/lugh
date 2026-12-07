@@ -15,16 +15,21 @@ In progress:
   the worktree, uncommitted; its incremental build and suite run on jupiter. On green, commit, push, record here and
   in `COMPLETED.md`; P8.1 is then complete.
 - `liblir-dev` 0.2.1 on the four nodes (the coordinator's order): neptune from apt, jupiter from the same debs by
-  `dpkg -i`; saturn and venus queued, 1 core each, each wait with its own `--name` (the board's grant defect). Tell
-  the coordinator and Lir when all four have it.
+  `dpkg -i`; saturn and venus claimed directly when a core frees there (the board misgrants waits until its fix
+  rolls out). Tell the coordinator and Lir when all four have it.
 
-Next, in order:
-1. Merge P8.1 into `develop`; `lugh-dev` and `lugh-topics-dev` install rules; repin Dagda to 0.8.1 (its register-space
-   collector) when it is on apt.
-2. 0.8.0: full gate once, tag on green, report the tag to the coordinator, stage the debs to `incoming`; tell Kvasir
-   and Lir that `lugh-dev` landed (Lir asked to be told when the debs are staged).
-3. P0, when Dannan 0.15.0 is tagged.
-4. P8.2 to P8.4 on Dagda's register map, after P8.1; P8.3 carries the caught-up health check.
+0.8.0 is the repin release (the maintainer's order, 2026-12-07, relayed by the coordinator): everyone gets up to date
+on Dannan and Dagda; new work unrelated to that is paused. Next, in order:
+1. Merge `feature/p8` into `develop` (P8.1's four finished commits ship with it: the repin sits on them).
+2. `lugh-dev` and `lugh-topics-dev` install rules; `docs/client.md` to `find_package(lugh)`.
+3. Repin Dagda to 0.8.1 (its register-space collector), against its debs unpacked in the build tree until it is on apt
+   (location asked of Dagda); fix by cause whatever the repin breaks.
+4. 0.8.0: cut as soon as Dagda 0.8.1 is on apt; full gate once, tag on green, stage the debs to `incoming`, report to
+   the coordinator; tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
+5. P0, when Dannan 0.15.0 is tagged.
+
+Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
+dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
 
 ## Open, owned by Lugh
 
