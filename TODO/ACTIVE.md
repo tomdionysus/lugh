@@ -7,16 +7,18 @@ and test counts.
 
 Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` has since gained the coverage
 work, one LDAP fix (`CHANGELOG.md`, Unreleased) and Aonbharr's L1 (`client/scopes.h`, which ships in 0.8.0's
-`lugh-dev`). `feature/p8` has P8.1 commits 1 to 4 and the linked stack (6fc86fe: Dannan 0.14.1, Dagda 0.7.1, Boost
-1.92.0 by `find_package`; 1087 of 1087) and takes `develop` by merge, never rebase. Lugh steps run at -j2 or less.
+`lugh-dev`). `feature/p8` has P8.1 complete: commits 1 to 4, the linked stack (6fc86fe: Dannan 0.14.1, Dagda 0.7.1,
+Boost 1.92.0 by `find_package`) and Lir 0.2.1's `liblir-dev` (d6a8bf5; 1087 of 1087), and takes `develop` by merge,
+never rebase. Lugh steps run at -j2 or less.
 
 In progress:
-- Link Lir 0.2.1's `liblir-dev` (signed, on apt) on `feature/p8`, dropping the last fetch from normal builds: done in
-  the worktree, uncommitted; its incremental build and suite run on jupiter. On green, commit, push, record here and
-  in `COMPLETED.md`; P8.1 is then complete.
-- `liblir-dev` 0.2.1 on the four nodes (the coordinator's order): neptune from apt, jupiter from the same debs by
-  `dpkg -i`; saturn and venus claimed directly when a core frees there (the board misgrants waits until its fix
-  rolls out). Tell the coordinator and Lir when all four have it.
+- `lugh-dev` and `lugh-topics-dev` (step 2 below), in the `feature/p8` worktree, uncommitted: `cmake/lughConfig.cmake.in`
+  (one package, `lugh`, with an optional `topics` component), install rules in `lugh/CMakeLists.txt` under
+  `LUGH_INSTALL_CLIENT` (on for a top-level, uninstrumented build), the two stanzas in `debian/control`, the three
+  `debian/*.install` files, and `docs/client.md`, `docs/packaging.md` and `CHANGELOG.md`. Next: build, `cmake --install`
+  into a staging prefix on a node, build a consumer against it (with and without `topics`), then commit alone.
+- `liblir-dev` 0.2.1 on the four nodes (the coordinator's order): jupiter, neptune and venus have it; saturn next.
+  Then tell the coordinator and Lir.
 
 0.8.0 is the repin release (the maintainer's order, 2026-12-07, relayed by the coordinator): everyone gets up to date
 on Dannan and Dagda; new work unrelated to that is paused. Next, in order:
@@ -37,8 +39,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Done on `feature/p8` (6fc86fe): Dannan and Dagda by `find_package` from the debs or an install prefix;
     `LUGH_SYSTEM_DEPENDENCIES` gone; packaging, CI and docs follow. `develop` keeps fetching 0.12.4 and 0.5.0 until
     P8.1 merges, a temporary exception.
-  - Lir: `liblir-dev` 0.2.1 on Dannan 0.14.1 is on apt (`find_package(lir 0.2.1)`, `lir::mqtt`, API unchanged); the
-    sibling fetch of 0.2.0 is gone from normal builds in the worktree (In progress, above).
+  - Done on `feature/p8` (d6a8bf5): Lir by `find_package(lir 0.2.1)` from `liblir-dev`; normal builds fetch nothing.
   - Sanitizer and fuzz builds clone Dannan and Dagda from source at the same pins until their sanitized debs exist
     (the coordinator's ruling; Dannan's in 0.16.0, Dagda's with its first release on Dannan 0.16.0).
   - 0.8.0 ships `lugh-dev` (`lugh_client`, `find_package(lugh)` exporting `lugh::client`, no Lir dependency) for

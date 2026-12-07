@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-07: Lir linked, P8.1 complete (`feature/p8`, d6a8bf5)
+
+Lir 0.2.1 is found by `find_package(lir 0.2.1)` from `liblir-dev` (`lir::mqtt`, API unchanged from 0.2.0); its codec
+is no longer fetched, so a normal build and the package fetch nothing. Instrumented builds still clone Lir with Dannan
+and Dagda. The caught-up health check moved to P8.3, where the first replicated space gives it something to check, so
+P8.1 is complete. 1087 of 1087 pass (incremental debug build on the cluster).
+
 ## 2026-12-07: The stack linked, not copied in (`feature/p8`, 6fc86fe)
 
 Dannan 0.14.1 and Dagda 0.7.1 are found by `find_package` from their debs (or a sibling's install prefix), with the
