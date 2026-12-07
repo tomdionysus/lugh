@@ -35,7 +35,7 @@ Next, in order:
   - Lir: `liblir-dev` 0.2.1 on Dannan 0.14.1 is on apt (`find_package(lir 0.2.1)`, `lir::mqtt`, API unchanged); the
     sibling fetch of 0.2.0 is gone from normal builds in the worktree (In progress, above).
   - Sanitizer and fuzz builds clone Dannan and Dagda from source at the same pins until their sanitized debs exist
-    (the coordinator's ruling; Dannan's in the release after 0.15.0, Dagda's from 0.9.0).
+    (the coordinator's ruling; Dannan's in 0.16.0, Dagda's with its first release on Dannan 0.16.0).
   - 0.8.0 ships `lugh-dev` (`lugh_client`, `find_package(lugh)` exporting `lugh::client`, no Lir dependency) for
     Kvasir and Lir's plugin, and `lugh-topics-dev` (`lugh::client_topics`, depending on `lugh-dev` and `liblir-dev`;
     the coordinator, 2026-12-07: Lir building Lugh's topic files would copy sources). Lir 0.3.0's `lir-plugin-lugh` links `lugh-dev`
@@ -53,7 +53,8 @@ Next, in order:
   `Argon2id` as `PasswordHash` (verify holds a PHC string's costs to given limits), `SystemEntropy` as `Entropy` (the
   free `random_bytes` stays, and Lugh's IoC check may forbid it), custody upgrade (`kdf_v1` removed in 0.16.0), and
   ML-DSA-65 identity with handshake v3. Still to come: step 3, per-listener TLS groups, with the negotiated group
-  exposed per connection. Sanitized debs (arm64) in the release after. Waits on the 0.15.0 tag; Lugh does not pin `feature/crypto-ports` (no Lugh-side copies of Dannan's ports). Dannan's
+  exposed per connection. Sanitized debs (arm64) in 0.16.0. Dannan's OpenSSL floor becomes 3.5 (`find_package`,
+  `find_dependency`, Depends; breaking): Lugh's own OpenSSL requirement and Depends follow at the P0 repin. Waits on the 0.15.0 tag; Lugh does not pin `feature/crypto-ports` (no Lugh-side copies of Dannan's ports). Dannan's
   answer to Lugh's needs (2026-12-07):
   - The root builds `crypto::openssl::EvpSigner` and `EvpVerifier` for es256, ed25519 and ml_dsa_65; ES256 signatures
     are raw r||s. `EvpHash(sha256)` serves PKCE and DPoP.
@@ -98,7 +99,8 @@ coordinator).
     v20 cut (0.10.0).
   - D9 (P8.7): not scheduled; after the rest of Dagda's plan.
   - Sanitized debs `libdagda-asan-dev` (`/opt/dagda/asan`) and `libdagda-tsan-dev` (`/opt/dagda/tsan`), with CMake
-    configs and `dagda::test_fixtures`: from 0.9.0, after Dannan's sanitized debs. Dagda sends the names when on apt.
+    configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
+    (`libdannan-asan-dev`, `libdannan-tsan-dev`, `libsha1dc-dev`; Dagda's correction, 2026-12-07). Dagda sends the names when on apt.
   - `DAGDA_BUILD_TOOLS` is no longer a Lugh need (told to Dagda): normal builds link the deb.
 - **The maintainer, at P13**: `docs/architecture.md` question 10 (TLS for T.O.M.S sites, or sign-in only at the hub).
 
