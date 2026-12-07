@@ -5,30 +5,20 @@ and test counts.
 
 ## Resume here (2026-12-07)
 
-Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` has since gained the coverage
-work, one LDAP fix (`CHANGELOG.md`, Unreleased) and Aonbharr's L1 (`client/scopes.h`, which ships in 0.8.0's
-`lugh-dev`). `feature/p8` has P8.1 complete: commits 1 to 4, the linked stack (6fc86fe: Dannan 0.14.1, Dagda 0.7.1,
-Boost 1.92.0 by `find_package`) and Lir 0.2.1's `liblir-dev` (d6a8bf5; 1087 of 1087), and takes `develop` by merge,
-never rebase. Lugh steps run at -j2 or less.
+Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` (0782c70) now holds
+`feature/p8` merged: P8.1 complete, the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.7.1, Lir 0.2.1, Boost
+1.92.0), `lugh-dev` and `lugh-topics-dev` (3b48084), with the coverage work, the LDAP fix and Aonbharr's L1; 1087 of
+1087 pass. `liblir-dev` 0.2.1 is on all four nodes (the coordinator and Lir told). Lugh steps run at -j2 or less.
 
-In progress:
-- `lugh-dev` and `lugh-topics-dev` (step 2 below), in the `feature/p8` worktree, uncommitted: `cmake/lughConfig.cmake.in`
-  (one package, `lugh`, with an optional `topics` component), install rules in `lugh/CMakeLists.txt` under
-  `LUGH_INSTALL_CLIENT` (on for a top-level, uninstrumented build), the two stanzas in `debian/control`, the three
-  `debian/*.install` files, and `docs/client.md`, `docs/packaging.md` and `CHANGELOG.md`. Next: build, `cmake --install`
-  into a staging prefix on a node, build a consumer against it (with and without `topics`), then commit alone.
-- `liblir-dev` 0.2.1 on the four nodes (the coordinator's order): jupiter, neptune and venus have it; saturn next.
-  Then tell the coordinator and Lir.
+Waiting on Dagda: 0.8.1's tag and debs; Dagda says when they are staged, with the path.
 
-0.8.0 is the repin release (the maintainer's order, 2026-12-07, relayed by the coordinator): everyone gets up to date
-on Dannan and Dagda; new work unrelated to that is paused. Next, in order:
-1. Merge `feature/p8` into `develop` (P8.1's four finished commits ship with it: the repin sits on them).
-2. `lugh-dev` and `lugh-topics-dev` install rules; `docs/client.md` to `find_package(lugh)`.
-3. Repin Dagda to 0.8.1 (its register-space collector), against its debs unpacked in the build tree until it is on apt
+0.8.0 is the repin release (the maintainer's order, 2026-12-07, restated by the coordinator: every agent's single focus
+is the latest Dannan and Dagda it can take). Next, in order:
+1. Repin Dagda to 0.8.1 (its register-space collector), against its debs unpacked in the build tree until it is on apt
    (location asked of Dagda); fix by cause whatever the repin breaks.
-4. 0.8.0: cut as soon as Dagda 0.8.1 is on apt; full gate once, tag on green, stage the debs to `incoming`, report to
+2. 0.8.0: cut as soon as Dagda 0.8.1 is on apt; full gate once, tag on green, stage the debs to `incoming`, report to
    the coordinator; tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
-5. P0, when Dannan 0.15.0 is tagged.
+3. P0, when Dannan 0.15.0 is tagged.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
@@ -36,21 +26,19 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 ## Open, owned by Lugh
 
 - **Link dependencies, never copy their sources** (the maintainer, 2026-12-07):
-  - Done on `feature/p8` (6fc86fe): Dannan and Dagda by `find_package` from the debs or an install prefix;
-    `LUGH_SYSTEM_DEPENDENCIES` gone; packaging, CI and docs follow. `develop` keeps fetching 0.12.4 and 0.5.0 until
-    P8.1 merges, a temporary exception.
-  - Done on `feature/p8` (d6a8bf5): Lir by `find_package(lir 0.2.1)` from `liblir-dev`; normal builds fetch nothing.
+  - Done (6fc86fe, merged to `develop` in 0782c70): Dannan and Dagda by `find_package` from the debs or an install
+    prefix; `LUGH_SYSTEM_DEPENDENCIES` gone; packaging, CI and docs follow.
+  - Done (d6a8bf5): Lir by `find_package(lir 0.2.1)` from `liblir-dev`; normal builds fetch nothing.
   - Sanitizer and fuzz builds clone Dannan and Dagda from source at the same pins until their sanitized debs exist
     (the coordinator's ruling; Dannan's in 0.16.0, Dagda's with its first release on Dannan 0.16.0).
-  - 0.8.0 ships `lugh-dev` (`lugh_client`, `find_package(lugh)` exporting `lugh::client`, no Lir dependency) for
-    Kvasir and Lir's plugin, and `lugh-topics-dev` (`lugh::client_topics`, depending on `lugh-dev` and `liblir-dev`;
-    the coordinator, 2026-12-07: Lir building Lugh's topic files would copy sources). Lir 0.3.0's `lir-plugin-lugh` links `lugh-dev`
-    only (the coordinator, 2026-12-07).
-    `docs/client.md` moves to `find_package(lugh)`.
+  - Done (3b48084): `lugh-dev` (`find_package(lugh)`, `lugh::client`, no Lir) and `lugh-topics-dev` (the `topics`
+    component, `lugh::client_topics`, on `liblir-dev`); a staged install built a consumer with and without `topics`,
+    and `topics` is refused where its targets are absent. Ships in 0.8.0 for Kvasir, Louhi and Lir 0.3.0's
+    `lir-plugin-lugh` (which links `lugh-dev` only).
   - Dagda for 0.8.0: 0.8.1, a minor repin, for its register-space collector, on which Lugh's no-collector rule rests;
-    `feature/p8` stays on 0.7.1 until 0.8.1 is on apt (nothing Lugh calls changed).
+    `develop` stays on 0.7.1 until 0.8.1 is staged (nothing Lugh calls changed).
 - **Move onto Dannan's `http::StaticSite`** (in 0.14.1, since 0.13.0): Lugh's own `StaticSite` duplicates it, and the
-  move clears IoC breach B3. With P8.1's merge or after it.
+  move clears IoC breach B3. Paused until the update is done.
 - **P0, post-quantum crypto behind ports** (the maintainer, 2026-12-06, outranks everything): Lugh's crypto moves onto
   Dannan 0.15.0's `dannan::crypto` Suite, built in the root, with ML-DSA-65 beside ES256 and EdDSA for tokens; today's
   free functions (`dannan::identity` sign, verify, HMAC, AEAD, HKDF, Argon2, `random_bytes`) are injected instead.

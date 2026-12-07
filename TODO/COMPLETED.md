@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-07: `lugh-dev` and `lugh-topics-dev`; `feature/p8` merged (3b48084, `develop` 0782c70)
+
+`lugh_client` is installed under `LUGH_INSTALL_CLIENT` (on for a top-level, uninstrumented build) as one CMake package,
+`lugh`, with an optional `topics` component, and packaged as `lugh-dev` and `lugh-topics-dev`; the service's files
+move to `debian/lugh.install`. A consumer built against a staged install links `lugh::client`, and with `COMPONENTS
+topics` `lugh::client_topics`; asking for `topics` where its targets are absent fails at configure. `feature/p8` then
+merged into `develop` cleanly (the trees differ only in `TODO/`): 1087 of 1087 pass (debug build on the cluster).
+
 ## 2026-12-07: Lir linked, P8.1 complete (`feature/p8`, d6a8bf5)
 
 Lir 0.2.1 is found by `find_package(lir 0.2.1)` from `liblir-dev` (`lir::mqtt`, API unchanged from 0.2.0); its codec
