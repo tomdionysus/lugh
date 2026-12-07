@@ -4,13 +4,23 @@ What is being worked on now and what comes next. When an item ships, move it to 
 
 ## Resume here (2026-12-07)
 
-Resumed after the maintainer's pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
+**Paused** by the maintainer (2026-12-07, "Pause everything except tir ml"); start nothing until told to resume. Stopped
+at: P8.1 commit 4's code and docs written in `build/p8`, uncommitted and not yet built; its first debug build and suite
+on the cluster was stopped at 18 of 410 steps, with every claim released. On resume: sync `build/p8` to a node, run a
+cold debug build and the suite, then commit, push to origin and the forge, record it in `COMPLETED.md`, and delete the
+scratch clones `build/dagda-050` and `build/dannan-50c`.
+
+Before that: resumed after the maintainer's earlier pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
 tests pass, debug build on the cluster) and Aonbharr confirmed the rules match its own. Aonbharr's note: a prefix with
 lower-case hex or a needless escape (`/a%7Eb`) passes `valid_path_prefix()` but is never in Aonbharr's normal form, so
 it grants nothing (Aonbharr logs a WARN); anything in Lugh that helps write these scopes should emit upper-case hex
 and no needless escapes. In progress: P8.1 commit 4 on `feature/p8` (worktree `build/p8`, `develop` merged in at
-7b8a128, not yet pushed): Dagda's `Node` heads only, opened with `OpenLater` and `open_store()`. Lugh is not a priority
-session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
+7b8a128, not yet pushed): Dagda's `Node` heads only, opened with `OpenLater` and `open_store()`. The code is written
+(the keyring opened in `before_start`, the node given custody's source, Dagda's node made in `prepare` in Lugh's own
+domain `lugh/domain/v1` under a store key derived from the cluster key, `lugh` advertised once serving); next: a debug
+build and the suite on the cluster, then commit, push (origin, then forge), and the docs (CHANGELOG, the P8 plan's
+commit 4, `docs/architecture.md`). Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0
+tag. The forge mirror is in place.
 
 ## Before the pause (2026-12-01)
 
@@ -185,6 +195,11 @@ The ones that shape the next work; the rest are in the plans and `COMPLETED.md`.
 - `lugh_client` links Dannan and knows nothing of Lir; Lir's MQTT permissions are Lugh topic scopes, checked by
   `lugh::client_topics` on Lir's codec.
 - WebAuthn is offered only when `oauth.issuer` is set, whose host is the RP ID.
+- At a start the keyring is opened before the Dannan node is built (`before_start`, on pools of its own), and the
+  node is given the source custody was opened under, unless `cluster.custody.*` names one. Dagda refuses a node without
+  custody; this way custody exists before the node opens it, a pre-custody keyring is moved under custody first, a
+  passphrase is typed once, and a keyring that cannot be opened exits 1. The cost, accepted: custody is opened twice,
+  so a passphrase install runs Argon2id twice at start (P8.1 commit 4, 2026-12-07).
 - The synchronous `Result` returns (the config loader, the record codecs) stay as they are, per `CONTRIBUTING.md`'s
   errors rule: what happened returns its result.
 
