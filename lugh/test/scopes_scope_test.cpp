@@ -54,6 +54,11 @@ TEST(Scope, WhatIsNotGrantable) {
   // Lir's prefix holds only topic scopes.
   EXPECT_EQ(grantable("lir:admin").fault, Fault::invalid);
   EXPECT_EQ(grantable("lir:sub:a/#/b").fault, Fault::invalid);
+  // Aonbharr's prefix holds only path scopes, which are an application's otherwise.
+  EXPECT_EQ(grantable("aonbharr:upload").fault, Fault::invalid);
+  EXPECT_EQ(grantable("aonbharr:read:a/../b").fault, Fault::invalid);
+  EXPECT_EQ(grantable("aonbharr:read:A/b").fault, Fault::invalid);
+  EXPECT_EQ(grantable("aonbharr:read:site-1/docs/").value, Kind::application);
   EXPECT_EQ(grantable("two words").fault, Fault::invalid);
 }
 

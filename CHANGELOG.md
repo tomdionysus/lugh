@@ -28,6 +28,13 @@ a node's own configuration needs the same edit before the upgrade.
 
 ## Unreleased
 
+### Added
+
+- Aonbharr's path scopes, `aonbharr:read|put|delete|purge:<tenant>/<prefix>`, in `lugh_client` beside Lir's topic
+  scopes (`client/scopes.h`): `encode_path`, `decode_path` and `PathGrants`, whose `may()` compares the prefix byte for
+  byte with Aonbharr's normal-form path at segment boundaries, never decoding it (`/a/b` grants `/a/b/c`, not `/a/bc`).
+  Lugh grants an `aonbharr:` scope only in that grammar, to a registered Aonbharr api.
+
 ### Fixed
 
 - An LDAP write naming members (a modify of `member`, or an add of a group) answered `noSuchObject` when a member's

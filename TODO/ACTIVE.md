@@ -2,7 +2,12 @@
 
 What is being worked on now and what comes next. When an item ships, move it to `COMPLETED.md` with the date and the outcome.
 
-## Resume here (2026-12-01)
+## Resume here (2026-12-07)
+
+Resumed after the maintainer's pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
+tests pass, debug build on the cluster) and Aonbharr was told. Next: P8.1 commit 4 on `feature/p8`. Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
+
+## Before the pause (2026-12-01)
 
 **Released: 0.7.0** (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0, no RSA). Its package is in the tomcully.com
 apt repository and installs in a fresh `debian:trixie`. Whether a pushed tag may move is decided each time (the
@@ -56,6 +61,34 @@ or for a fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 P8.5 waits on Dagda's slice 2, P8.6 on the durable AcceptorStore and Dannan's register layer, P8.7 on D9.
 
 ## Open, not scheduled
+
+- **P0, post-quantum crypto behind ports** (the maintainer, 2026-12-06, outranks everything): Lugh's crypto moves onto
+  Dannan 0.15.0's `dannan::crypto` Suite, built in the root, with ML-DSA-65 next to ES256 and EdDSA for tokens. Today's
+  free functions (`dannan::identity` sign, verify, HMAC, AEAD, HKDF, Argon2, `random_bytes`) are injected instead.
+  Inventory and IoC breaches B1 to B6 were sent to the coordinator on 2026-12-07. Lugh waits for the 0.15.0 tag and does
+  not pin Dannan's `feature/crypto-ports`, because Lugh-side copies of the ports would duplicate Dannan's code (the
+  maintainer, 2026-12-07). Meanwhile: Aonbharr's L1, then P8.1 commit 4. Lugh's needs (Signer and Verifier per
+  algorithm for JWS, a SHA-256 Hash for PKCE and DPoP, the TOTP SHA-1 relaxation, the custody v2 re-seal, TLS for external
+  clients) went to Dannan on 2026-12-07. Dannan's answer, the same day:
+  - The root builds `crypto::openssl::EvpSigner` and `EvpVerifier` for es256, ed25519 and ml_dsa_65 beside the Suite.
+    ES256 signatures are raw r||s.
+  - `EvpHash(sha256)` serves PKCE and DPoP.
+  - `Argon2id::verify` reads stored PHC strings; test Lugh's existing strings through it before relying on it.
+  - Custody v1 to v2 by `dannan-custody upgrade`; `kdf_v1` stays through 0.15.x.
+  - The JOSE "alg" map is Lugh's own (ML-DSA-65 per the COSE/JOSE draft).
+  - TOTP: `EvpHmac(sha1)`, wrapped by Lugh in `Relaxation::admit`. There is no RelaxedMac.
+  - TLS for browsers and LDAP clients waits on 0.15.0 step (3): a group list per listener, classical only under a named
+    Relaxation.
+- **Forge mirror**, done 2026-12-07 (the maintainer approved): a second remote, `forge`, set up outside the repository.
+  Push to it after each push to origin, with `--all` and `--tags` only.
+- **IoC fixes after the mission**: B3 (`StaticSite::read` reads files outside `system::Files`) and the check's gaps (file
+  reads, Dannan's `random_bytes`). B1 and B2 go with P0.
+- **Aonbharr's asks** (`../aonbharr/TODO/2026-12-06-requests.md`, L1 and L2), owned by Lugh, accepted in shape on
+  2026-12-07: L1, path scopes `aonbharr:<action>:<tenant>/<prefix>` beside `TopicGrants` in `client/scopes.h`, issued by
+  consent and admin (blocks Aonbharr's phase 3 upload API). The tenant is `[a-z0-9-]{1,63}` with no `-` at either end,
+  owned by Aonbharr. The prefix is compared byte for byte, as written, at segment boundaries, against Aonbharr's normal-form
+  path (dot-segments removed, only unreserved escapes decoded, `%2F` kept) and is never decoded again. L2, the DPoP proof check moved into `lugh_client` for
+  relying parties (blocks nothing).
 
 - **Principal events over Lir**, and the status read `lugh:principals.status` (`2026-11-15-principal-events.md`; asked by
   Mimir and Louhi). Recommended after P8.1, on Lir's `lir::client`.
