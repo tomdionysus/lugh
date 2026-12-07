@@ -56,8 +56,13 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Custody v1 to v2 by `dannan-custody upgrade`; `kdf_v1` stays through 0.15.x.
   - The JOSE "alg" map is Lugh's own (ML-DSA-65 per the COSE/JOSE draft).
   - TOTP: `EvpHmac(sha1)`, wrapped by Lugh in `Relaxation::admit`.
-  - TLS for browsers and LDAP clients waits on 0.15.0 step (3): a group list per listener, classical only under a named
-    Relaxation.
+  - TLS for browsers and LDAP clients: step (3) landed on `feature/crypto-ports` (ba71d8a, 2026-12-07, untagged).
+    `listen::TlsTuning::groups` and `signature_algorithms` are required, set from `suite.tls` (X25519MLKEM768,
+    mldsa65). A classical certificate or group (the browser-facing ECDSA certificate) needs `tuning.classical.logger`
+    and a `crypto::Relaxation` in `.certificate` or `.groups`, which WARNs per connection. The
+    `tls.relaxations.<name>.refuse` setting comes from `supervise::add_relaxation_setting` and `relaxation_setting`. A
+    listener with a bad tuning throws at `start()`; `Stream::group()` names the negotiated group. The root wiring is
+    the `run_node_program` example in `node_program.h`.
   IoC breaches B1 and B2 are fixed with it.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
