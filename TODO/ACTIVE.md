@@ -11,8 +11,9 @@ work, one LDAP fix (`CHANGELOG.md`, Unreleased) and Aonbharr's L1. `feature/p8` 
 at -j2 or less.
 
 Next, in order:
-1. **Link the stack instead of fetching it** (below). Lugh's own work, startable now.
-2. P8.1's health check, when the Dagda release carrying the caught-up signal is tagged.
+1. **Link the stack on `feature/p8`** (below): repin to Dannan 0.14.1, Dagda 0.7.1 and the stack's Boost 1.92, all
+   linked from the debs every build node has.
+2. P8.1's health check on Dagda 0.7.1's caught-up signal (shipped in Dagda 0.6.0).
 3. P0, when Dannan 0.15.0 is tagged.
 4. P8.2 to P8.4 on Dagda's register map (in the pinned 0.5.0), after P8.1.
 5. The next release, with `lugh-dev`, its package built from its tag against the debs it pins.
@@ -22,12 +23,18 @@ Next, in order:
 - **Link dependencies, never copy their sources** (the maintainer, 2026-12-07). Today Dannan, Dagda and Lir are
   FetchContent clones of the sibling checkouts by default (root `CMakeLists.txt`), CI checks the siblings out beside
   Lugh (`.github/workflows/ci.yml`), and `docs/client.md` tells relying parties to FetchContent `lugh_client`. The
-  removal, per the maintainer's answers:
-  - `find_package` only, from the tomcully apt debs (`libdannan-dev`, `libdagda-dev`, `liblir-dev`) or a sibling's
-    install prefix; the FetchContent paths and `LUGH_SYSTEM_DEPENDENCIES` go.
-  - Sanitizer and fuzz builds link instrumented install prefixes of the siblings' pinned refs, built on the build node
-    outside Lugh's tree and found by `CMAKE_PREFIX_PATH`.
-  - `feature/p8` links an install prefix of Dannan at its commit pin until Dannan's tag, then the deb.
+  removal, per the maintainer's answers and the coordinator's cluster-wide rulings (2026-12-07):
+  - `find_package` only, from the tomcully apt debs or a sibling's install prefix; the FetchContent paths and
+    `LUGH_SYSTEM_DEPENDENCIES` go once the linked build passes the suite.
+  - `feature/p8` first: Dannan 0.14.1, Dagda 0.7.1 and Boost 1.92, the versions every build node has installed (other
+    sessions build against them, so Lugh installs no older ones). `develop` keeps fetching its 0.12.4 and 0.5.0 sources,
+    a recorded temporary exception, until P8.1 merges; the next release is cut after that.
+  - Lir: `liblir-dev` 0.2.0 is built on Dannan 0.10.x and cannot link beside Lugh's Dannan, so Lugh links an install
+    prefix of Lir 0.2.0 built against its Dannan on the build node; if that does not compile, a recorded exception
+    until Lir releases on the current Dannan.
+  - Sanitizer and fuzz builds: sanitized -dev debs only, which Dannan and Dagda will ship; until then they keep
+    building the siblings from source (the coordinator's ruling, which supersedes Lugh's earlier answer of instrumented
+    prefixes).
   - Lugh ships `lugh-dev` (`lugh_client`'s headers, library and CMake config, `find_package(lugh)`, asked by Kvasir)
     with the next release; `docs/client.md` moves to it.
   - CI installs the debs from the tomcully apt source instead of checking out the siblings.
@@ -68,7 +75,7 @@ The dependants (Louhi, Kvasir, Mimir, Lir's plugin) are told of each change befo
   answer 503 rather than read a lagging view. In a split an unheard holder holds sign-in at 503 for up to `dead_after`
   (30 s), the maintainer's ruling of 2026-12-01.
 - **Dannan 0.15.0** (P0, above).
-- **Dannan 0.13.0**: PROXY v2 and a static site in its HTTP server; when pinned, `node_config_test`'s loader calls
+- **Dannan 0.13.0** (in the 0.14.1 repin): PROXY v2 and a static site in its HTTP server; when pinned, `node_config_test`'s loader calls
   `supervise::add_program_settings` instead of declaring the log and io-thread settings itself.
 - **Dagda**: the follower-lag fix (slice 2) for P8.5; the switch for its tools (until then a local install carries
   `dagda-migrate`); its own collector provider over register spaces, at the release it names. P8.6 waits on the durable
