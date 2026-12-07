@@ -4,9 +4,8 @@ What is being worked on now and what comes next. When an item ships, move it to 
 
 ## Resume here (2026-12-07)
 
-Resumed after the maintainer's pause (2026-12-07). Aonbharr's L1 path scopes are written on `develop`, uncommitted
-(1082 tests pass, debug build on the cluster); they wait on the maintainer's word to commit, then Aonbharr is told with
-the commit. Next: P8.1 commit 4 on `feature/p8`. Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
+Resumed after the maintainer's pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
+tests pass, debug build on the cluster) and Aonbharr was told. Next: P8.1 commit 4 on `feature/p8`. Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0 tag. The forge mirror is in place.
 
 ## Before the pause (2026-12-01)
 
