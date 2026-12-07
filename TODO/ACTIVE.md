@@ -4,23 +4,18 @@ What is being worked on now and what comes next. When an item ships, move it to 
 
 ## Resume here (2026-12-07)
 
-**Paused** by the maintainer (2026-12-07, "Pause everything except tir ml"); start nothing until told to resume. Stopped
-at: P8.1 commit 4's code and docs written in `build/p8`, uncommitted and not yet built; its first debug build and suite
-on the cluster was stopped at 18 of 410 steps, with every claim released. On resume: sync `build/p8` to a node, run a
-cold debug build and the suite, then commit, push to origin and the forge, record it in `COMPLETED.md`, and delete the
-scratch clones `build/dagda-050` and `build/dannan-50c`.
+Tir ML keeps 2 cores on every build node (the maintainer, 2026-12-07): every Lugh step runs at -j2 or less.
 
-Before that: resumed after the maintainer's earlier pause (2026-12-07). Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
+**P8.1 commit 4 is done** on `feature/p8` (68a9e31, pushed; 1087 of 1087): Dagda's node runs inside `lugh-node`, the
+keyring opened under custody before the node starts. P8.1 now waits only on Dagda's caught-up signal for its health
+check; P0 waits for Dannan's 0.15.0 tag. Lugh has nothing to build until one of them lands, except Aonbharr's L2 (after
+P0) and the IoC fixes (after the mission).
+
+Earlier (2026-12-07): Aonbharr's L1 path scopes landed on `develop` (e6e22d0; 1082
 tests pass, debug build on the cluster) and Aonbharr confirmed the rules match its own. Aonbharr's note: a prefix with
 lower-case hex or a needless escape (`/a%7Eb`) passes `valid_path_prefix()` but is never in Aonbharr's normal form, so
 it grants nothing (Aonbharr logs a WARN); anything in Lugh that helps write these scopes should emit upper-case hex
-and no needless escapes. In progress: P8.1 commit 4 on `feature/p8` (worktree `build/p8`, `develop` merged in at
-7b8a128, not yet pushed): Dagda's `Node` heads only, opened with `OpenLater` and `open_store()`. The code is written
-(the keyring opened in `before_start`, the node given custody's source, Dagda's node made in `prepare` in Lugh's own
-domain `lugh/domain/v1` under a store key derived from the cluster key, `lugh` advertised once serving); next: a debug
-build and the suite on the cluster, then commit, push (origin, then forge), and the docs (CHANGELOG, the P8 plan's
-commit 4, `docs/architecture.md`). Lugh is not a priority session on the build cluster. P0 waits for Dannan's 0.15.0
-tag. The forge mirror is in place.
+and no needless escapes. Lugh is not a priority session on the build cluster. The forge mirror is in place.
 
 ## Before the pause (2026-12-01)
 
@@ -34,9 +29,9 @@ is left and why), and one fix in `CHANGELOG.md`'s Unreleased (an LDAP member tha
 
 **Now: P8.1 on `feature/p8`**, the long-lived P8 branch (`2026-11-13-p8-plan.md`, "P8.1, settled"): `lugh-node` a Dannan
 node, its settings in P8's names, the main on `supervise::run_node_program`, the keyring rooted in custody, `lugh`
-advertised and Dagda's `Node` opened. Commits 1 to 3 are done (the settings' new names, the main on the helper, the
-keyring under custody); 4, Dagda's `Node` heads only, is next, now that Dagda 0.5.0 is pinned. It is pinned to a Dannan
-develop commit (50c413b, 0.12.4's work and canonical decoding) and passes 1073 of 1073. It goes as far as it can without Dagda's caught-up signal, which its health check (the
+advertised and Dagda's `Node` opened. Commits 1 to 4 are done (the settings' new names, the main on the helper, the
+keyring under custody, Dagda's `Node` heads only). It is pinned to a Dannan develop commit (50c413b, 0.12.4's work and
+canonical decoding) and passes 1087 of 1087. It goes as far as it can without Dagda's caught-up signal, which its health check (the
 caught-up spaces) waits for. Founding is Dannan's third minor, so `lugh-node init` stays Lugh's command word until then.
 `develop` is merged into `feature/p8` after each change there, never rebased.
 
