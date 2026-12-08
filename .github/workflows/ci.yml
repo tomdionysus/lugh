@@ -49,7 +49,7 @@ jobs:
           # The pinned releases exactly: apt would otherwise take the newest.
           apt-get install -y --no-install-recommends \
             g++ clang cmake ninja-build git openssl \
-            libdannan-dev=0.14.1 libdagda-dev=0.7.1 liblir-dev=0.2.1 \
+            libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
       - uses: actions/checkout@v4
@@ -112,7 +112,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             clang clang-tidy cmake ninja-build git openssl \
-            libdannan-dev=0.14.1 libdagda-dev=0.7.1 liblir-dev=0.2.1 \
+            libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
       - uses: actions/checkout@v4
@@ -143,7 +143,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             g++ cmake ninja-build git openssl lcov \
-            libdannan-dev=0.14.1 libdagda-dev=0.7.1 liblir-dev=0.2.1 \
+            libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
       - uses: actions/checkout@v4

@@ -42,7 +42,7 @@ jobs:
           apt-get update
           # The pinned releases exactly: apt would otherwise take the newest.
           apt-get install -y --no-install-recommends \
-            g++ cmake ninja-build git libdannan-dev=0.14.1 libdagda-dev=0.7.1 liblir-dev=0.2.1 libssl-dev libyaml-cpp-dev
+            g++ cmake ninja-build git libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 libssl-dev libyaml-cpp-dev
 
       - uses: actions/checkout@v4
         with:

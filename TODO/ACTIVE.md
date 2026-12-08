@@ -3,22 +3,25 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-07)
+## Resume here (2026-12-08)
 
 Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` (0782c70) now holds
-`feature/p8` merged: P8.1 complete, the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.7.1, Lir 0.2.1, Boost
+`feature/p8` merged: P8.1 complete, the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2 since the repin, Lir 0.2.1, Boost
 1.92.0), `lugh-dev` and `lugh-topics-dev` (3b48084), with the coverage work, the LDAP fix and Aonbharr's L1; 1087 of
 1087 pass. `liblir-dev` 0.2.1 is on all four nodes (the coordinator and Lir told). Lugh steps run at -j2 or less.
 
-Waiting on Dagda: 0.8.1's tag and debs; Dagda says when they are staged, with the path.
-
 0.8.0 is the repin release (the maintainer's order, 2026-12-07, restated by the coordinator: every agent's single focus
 is the latest Dannan and Dagda it can take). Next, in order:
-1. Repin Dagda to 0.8.1 (its register-space collector), against its debs unpacked in the build tree until it is on apt
-   (location asked of Dagda); fix by cause whatever the repin breaks.
-2. 0.8.0: cut as soon as Dagda 0.8.1 is on apt; full gate once, tag on green, stage the debs to `incoming`, report to
+1. Done (2026-12-08): Dagda repinned to 0.8.2 (0.8.1 was never packaged); a cold build against its debs passed 1087
+   of 1087, nothing broke.
+2. 0.8.0: Dagda 0.8.2 is on apt, so cut now; full gate once, tag on green, stage the debs to `incoming`, report to
    the coordinator; tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
-3. P0, when Dannan 0.15.0 is tagged.
+3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
+   on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
+4. P0, when Dannan 0.15.0 is tagged.
+
+0.8.0's gate and debs build against the installed `libdagda-dev` 0.8.2 (on apt, on jupiter, saturn and venus), never
+on neptune until Ilmarinen 0.1.0 is staged (the coordinator, 2026-12-08).
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
@@ -35,8 +38,8 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     component, `lugh::client_topics`, on `liblir-dev`); a staged install built a consumer with and without `topics`,
     and `topics` is refused where its targets are absent. Ships in 0.8.0 for Kvasir, Louhi and Lir 0.3.0's
     `lir-plugin-lugh` (which links `lugh-dev` only).
-  - Dagda for 0.8.0: 0.8.1, a minor repin, for its register-space collector, on which Lugh's no-collector rule rests;
-    `develop` stays on 0.7.1 until 0.8.1 is staged (nothing Lugh calls changed).
+  - Done (2026-12-08): Dagda 0.8.2 for 0.8.0, whose collector always runs, which Lugh's no-collector rule rests on;
+    nothing Lugh calls changed.
 - **Move onto Dannan's `http::StaticSite`** (in 0.14.1, since 0.13.0): Lugh's own `StaticSite` duplicates it, and the
   move clears IoC breach B3. Paused until the update is done.
 - **P0, post-quantum crypto behind ports** (the maintainer, 2026-12-06, outranks everything): Lugh's crypto moves onto
@@ -111,8 +114,8 @@ coordinator).
 | Dependency | `develop` (0.7.0) | `feature/p8` | 0.8.0 | Used by |
 |---|---|---|---|---|
 | Dannan | 0.12.4, fetched | 0.14.1, linked | 0.14.1 | everything |
-| Dagda | 0.5.0, fetched | 0.7.1, linked | 0.8.1 | the tests; the node from P8.1 |
-| Lir | 0.2.0, fetched | 0.2.1, linked (uncommitted) | 0.2.1, linked | the tests and `lugh::client_topics` only |
+| Dagda | 0.5.0, fetched | 0.8.2, linked | 0.8.2 | the tests; the node from P8.1 |
+| Lir | 0.2.0, fetched | 0.2.1, linked | 0.2.1, linked | the tests and `lugh::client_topics` only |
 | Boost | 1.83 (Debian) | 1.92.0 (Dannan's) | 1.92.0 | everything |
 
 `LUGH_DANNAN_REF`, `LUGH_DAGDA_REF` and `LUGH_LIR_REF` in `CMakeLists.txt`. A pin moves only at a minor release or for a
@@ -124,6 +127,10 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   Dagda, Manannan. Lugh is not a priority session. Tir ML keeps 1 core per node.
 - A minor or patch release is tagged as soon as its full gate passes, without asking (the maintainer, 2026-12-07); the
   tag is reported to the coordinator and the debs staged to the apt repository's `incoming`.
+- Dagda is pinned to the exact patch (`>= 0.8.2, << 0.8.3~`), the runtime package being `libdagda0.8.2`; 0.8.1, never
+  packaged, is skipped (Dagda, 2026-12-08).
+- A build never prefers a node: wait with `--any` and build cold where granted (the coordinator, 2026-12-08). Take a
+  claim alone and start the job only once it reads taken.
 - arm64 only for now, and no hosted CI (the maintainer, 2026-12-07): every gate runs on the build cluster.
 - Dependencies are linked, never copied in: installed packages or a sibling's install prefix, by `find_package`, pinned
   by version (the maintainer, 2026-12-07). Sanitizer and fuzz builds link only sanitized debs, and clone the siblings

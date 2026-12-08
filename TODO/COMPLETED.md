@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-08: Dagda repinned to 0.8.2 (`develop`)
+
+Dagda 0.7.1 to 0.8.2 (0.8.1 was never packaged): `LUGH_DAGDA_REF`, `debian/control` (`libdagda-dev (>= 0.8.2), (<< 0.8.3~)`), CI,
+CodeQL and `docs/packaging.md`. 0.8.2 runs its collector always, which Lugh's no-collector rule rests on; nothing
+Lugh calls changed (the owed-copies control is unused). A cold debug build against its debs unpacked in the build tree
+(`dagda_DIR` there) passed 1087 of 1087 on the cluster.
+
 ## 2026-12-07: `lugh-dev` and `lugh-topics-dev`; `feature/p8` merged (3b48084, `develop` 0782c70)
 
 `lugh_client` is installed under `LUGH_INSTALL_CLIENT` (on for a top-level, uninstrumented build) as one CMake package,

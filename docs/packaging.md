@@ -29,7 +29,7 @@ The tests run inside it too, as `debian/build/lugh_tests --gtest_brief=1`;
 
 Lugh links Dannan's and Dagda's shared libraries (`${shlibs:Depends}`); nothing is bundled. It
 builds against `libdannan-dev` (>= 0.14.1, << 0.15), with the Boost that package names
-(`dannan-boost1.92-dev`), `libdagda-dev` 0.7.1 and `liblir-dev` (>= 0.2.1, << 0.3), Lir's MQTT codec.
+(`dannan-boost1.92-dev`), `libdagda-dev` 0.8.2 and `liblir-dev` (>= 0.2.1, << 0.3), Lir's MQTT codec.
 The tests also need GoogleTest and GoogleMock, `libldap-dev` and `openssl`. The build fetches nothing.
 
 ## Versions

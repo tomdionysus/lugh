@@ -7,12 +7,17 @@ code. Newest first. The tags are on `main`.
 
 ### Changed: the stack is linked, not copied in
 
-Dannan 0.14.1, Dagda 0.7.1 and Lir 0.2.1 are found with `find_package` from their packages (`libdannan-dev`,
+Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 are found with `find_package` from their packages (`libdannan-dev`,
 `libdagda-dev`, `liblir-dev`) or an install prefix, and Boost is the 1.92.0 Dannan's package names
 (`dannan-boost1.92-dev`), no longer Debian's 1.83. `LUGH_SYSTEM_DEPENDENCIES` is gone: linking is the only normal build,
 and the package fetches nothing. Sanitizer and fuzz builds still clone Dannan, Dagda and Lir from the sibling checkouts
 at the same pins until those projects ship sanitized packages. CI installs the packages from the tomcully.com apt source
 instead of checking out the siblings.
+
+Repin: Dagda 0.7.1 to 0.8.2 (0.8.1 was never packaged). Nothing Lugh calls changed. 0.8.0 adds CONTROL owed copies and
+`Control::copies`, which Lugh does not use. 0.8.1 makes Dagda always run the collector, over its own provider for the
+register spaces open on the node, so an object no register names any more is freed; Lugh runs no collector of its own
+and needs none. Status gains `dagda.gc.register_spaces`.
 
 Repin: Lir 0.2.0 to 0.2.1. From its release notes nothing in Lugh changes: `lir::mqtt`'s API is 0.2.0's; 0.2.1 is
 built on Dannan 0.14.1 and finds it by version, which is what lets Lugh link its package at all.

@@ -62,10 +62,10 @@ find_package(OpenSSL 3.0 REQUIRED)
 # adopted under the keyring's root (KeySource, KeyCustody::adopt), canonical decoding where a value
 # has one spelling, no RSA, and the stack's Boost 1.92.0.
 set(LUGH_DANNAN_REF "0.14.1")
-# Dagda 0.7.1, the store P8 moves Lugh onto, matched exactly (no release promises another's ABI
-# yet): the register map, the heads-only node and the caught-up signal. Only the node needs it;
-# lugh_client never does.
-set(LUGH_DAGDA_REF "0.7.1")
+# Dagda 0.8.2, the store P8 moves Lugh onto, matched exactly (no release promises another's ABI
+# yet): the register map, the heads-only node, the caught-up signal, and the collector Dagda always
+# runs over the register spaces, so Lugh runs none. Only the node needs it; lugh_client never does.
+set(LUGH_DAGDA_REF "0.8.2")
 # Lir 0.2.1 (liblir-dev, on Dannan 0.14.1): its MQTT codec, the stack's one, for
 # lugh::client_topics.
 set(LUGH_LIR_REF "0.2.1")
