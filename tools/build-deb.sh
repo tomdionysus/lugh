@@ -5,7 +5,7 @@
 # Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 # Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 #
-# Builds the Debian package (lugh, and its debug symbols) on Debian trixie from a git checkout,
+# Builds the Debian packages (lugh and its debug symbols, lugh-dev, lugh-topics-dev) on Debian trixie from a git checkout,
 # natively for the machine's architecture, against the installed Dannan (libdannan-dev). The
 # package is written to build-deb/. See docs/packaging.md.
 #
@@ -64,7 +64,8 @@ END
 dpkg-buildpackage -us -uc -b "$@"
 
 mkdir -p build-deb
-for f in ../lugh_"$version"_*.deb ../lugh-dbgsym_"$version"_*.deb ../lugh_"$version"_*.buildinfo ../lugh_"$version"_*.changes; do
+for f in ../lugh_"$version"_*.deb ../lugh-dbgsym_"$version"_*.deb ../lugh-dev_"$version"_*.deb ../lugh-topics-dev_"$version"_*.deb \
+    ../lugh_"$version"_*.buildinfo ../lugh_"$version"_*.changes; do
     if [ -e "$f" ]; then mv "$f" build-deb/; fi
 done
 ls -l build-deb/*"$version"*
