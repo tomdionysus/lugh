@@ -83,6 +83,10 @@ a node's own configuration needs the same edit before the upgrade.
 - An LDAP write naming members (a modify of `member`, or an add of a group) answered `noSuchObject` when a member's
   entry could not be read, as if the member were not there. It answers `unavailable` now, as every other write does
   when the store cannot answer. Found by the coverage tests.
+- A password hash with costs past Lugh's ceiling (the one `read_password_hash` applies) was attempted, not refused.
+  Dannan holds costs its caller chooses only to being well formed, so it went on to allocate what was asked: a
+  terabyte for a crafted value. `hash_password` now refuses such costs before doing any work, so Lugh never writes a
+  hash it would refuse to read. Found by the 0.8.0 gate's sanitizer legs.
 
 ## 0.7.0: onto Dannan 0.12.4 and Dagda 0.5.0 (2026-12-01)
 

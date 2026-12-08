@@ -25,12 +25,17 @@ is the latest Dannan and Dagda it can take). Next, in order:
      only to `well_formed()`. Lugh's `hash_password` passed any costs through, so it spent costs it should refuse,
      and could write a hash its own `read_password_hash` refuses. Fixed on `develop` by checking `valid()` before any
      work. A normal build hid it because the failed malloc throws.
-   - ASan+UBSan on venus and the package (with the fixed container scripts) on saturn were running at the pause;
-     their results are in the coordinator report and `COMPLETED.md` once read.
+   - ASan+UBSan on venus, at e725e9c: built, and the suite aborted at the same test with the same cause (the same
+     2 TiB request), so the same fix covers it; on resume ASan is rechecked too, as it found it independently.
+     Its report counted instrumented symbols in Dannan 94, Dagda 0, Lir 0. Dagda and Lir are linked from source in
+     that build, so the 0 is probably the `nm` glob in `gate.sh` missing their libraries; check it before trusting
+     the leg.
+   - The package (with the fixed container scripts) on saturn was running at the pause; its result goes to the
+     coordinator report and `COMPLETED.md` once read.
    - Not started: release, fuzz, coverage, tidy.
    `main`'s merge e725e9c reached the forge by mistake (`git push forge --all` carries every local branch), though
    not origin, whose `main` is still 63ddb41. It has no tag; it is not reset (no force-push), only built on.
-   On resume: merge `develop` into `main` on top of e725e9c, rerun TSan alone (the configuration that found it) and any leg that failed, then the four
+   On resume: merge `develop` into `main` on top of e725e9c, rerun TSan and ASan (the configurations that found it) and any other leg that failed, then the four
    not started. Then tag `main` 0.8.0, push, stage the debs to `incoming`, report to the coordinator, and tell
    Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
 3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
