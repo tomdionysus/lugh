@@ -63,6 +63,8 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     `tls.relaxations.<name>.refuse` setting comes from `supervise::add_relaxation_setting` and `relaxation_setting`. A
     listener with a bad tuning throws at `start()`; `Stream::group()` names the negotiated group. The root wiring is
     the `run_node_program` example in `node_program.h`.
+  - LDAP and TLS 1.2 (the maintainer, 2026-12-08): off by default. It is allowed only under a named Relaxation with
+    its refuse setting, a WARN on each connection. TLS 1.2 cannot carry the hybrid group.
   IoC breaches B1 and B2 are fixed with it.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
@@ -101,7 +103,8 @@ coordinator).
     configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
     (`libdannan-asan-dev`, `libdannan-tsan-dev`, `libsha1dc-dev`; Dagda's correction, 2026-12-07). Dagda sends the names when on apt.
   - `DAGDA_BUILD_TOOLS` is no longer a Lugh need (told to Dagda): normal builds link the deb.
-- **The maintainer, at P13**: `docs/architecture.md` question 10 (TLS for T.O.M.S sites, or sign-in only at the hub).
+- TLS for T.O.M.S sites, or sign-in only at the hub (`docs/architecture.md`): asked 2026-12-08, and the maintainer
+  said leave it alone. Not to be raised again unless something forces it.
 
 ## Dependencies pinned
 
