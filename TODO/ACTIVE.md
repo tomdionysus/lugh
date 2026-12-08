@@ -30,8 +30,10 @@ is the latest Dannan and Dagda it can take). Next, in order:
      Its report counted instrumented symbols in Dannan 94, Dagda 0, Lir 0. Dagda and Lir are linked from source in
      that build, so the 0 is probably the `nm` glob in `gate.sh` missing their libraries; check it before trusting
      the leg.
-   - The package (with the fixed container scripts) on saturn was running at the pause; its result goes to the
-     coordinator report and `COMPLETED.md` once read.
+   - The package on saturn, at e725e9c: green. The suite inside the build passed 1087 of 1087, lintian had no
+     findings, and the install test passed (lugh-node 0.8.0 on Dannan 0.14.1 and Dagda 0.8.2, the service's files
+     and user, consumers built with and without topics, topics refused without `lugh-topics-dev`, remove and
+     purge). The fix changes the tree, so on resume the package is rebuilt from the tagged `main`.
    - Not started: release, fuzz, coverage, tidy.
    `main`'s merge e725e9c reached the forge by mistake (`git push forge --all` carries every local branch), though
    not origin, whose `main` is still 63ddb41. It has no tag; it is not reset (no force-push), only built on.
