@@ -1,5 +1,7 @@
 # A person's own factors, after enrolment
 
+**Done.** Kept as the design record: the source cites it by path. `COMPLETED.md` has the outcome.
+
 `docs/architecture.md`, "Adding and removing factors": adding or removing a factor requires re-authenticating with an existing
 factor, is audited, and notifies the user. P11's plan named adding a key after enrolment and left it open.
 

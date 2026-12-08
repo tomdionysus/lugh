@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <random>
 
+#include "lugh/keys/custody.h"
+#include "lugh/keys/keyring.h"
 #include "lugh/test/fixtures/node_process.h"
 
 // `lugh-node init`, and the start that needs what it made.
@@ -114,11 +116,63 @@ TEST(NodeProcessInit, WithACredential) {
   }
 }
 
+// P8.1: an install from before custody, its keyring under the credential's own bytes as its master
+// key and no custody, as Lugh 0.6 left it (made here from a new install, turned back). Its first
+// start moves the keyring under custody, which adopts the same credential, so the install keeps its
+// one credential and nothing new is sealed; the next start opens it under custody.
+TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
+  Workspace workspace;
+  const auto state = workspace.path("state");
+  const auto credentials = workspace.path("credentials");
+  std::filesystem::create_directories(credentials);
+  const auto made = init(workspace, state);
+  ASSERT_EQ(made.status, 0) << made.err;
+  write_file(credentials / kCredential, made.out);
+
+  // Back to before custody: the keyring under the credential itself, and no custody.
+  {
+    using lugh::keys::Custody;
+    const auto key = lugh::keys::dannan_custody(state.string())->open(Custody::Source::credential(credentials.string()));
+    const auto file = read_file(state / "keyring");
+    auto keyring = lugh::keys::Keyring::open(lugh::byte_span(file), key);
+    ASSERT_TRUE(keyring.ok) << keyring.error;
+    auto header = keyring.value.header();
+    header.source = lugh::keys::MasterKeySource::credential;
+    ASSERT_TRUE(keyring.value.rekey(header, lugh::byte_span(made.out)).ok);
+    const auto sealed = keyring.value.seal();
+    ASSERT_TRUE(sealed.ok) << sealed.error;
+    write_file(state / "keyring", std::string(sealed.value.begin(), sealed.value.end()));
+    std::filesystem::remove(state / "identity" / "custody");
+  }
+  const auto before = read_file(state / "keyring");
+  ASSERT_EQ(static_cast<unsigned char>(before.at(9)), 1u) << "the keyring's source: the credential";
+
+  {
+    Serving serving(workspace, state, credentials);
+    ASSERT_TRUE(serving.up()) << "the first start moves it and comes up\n" << serving.log();
+    const auto text = serving.stop();
+    EXPECT_NE(text.find("moved under the node's key custody (adopted)"), std::string::npos) << text;
+  }
+  EXPECT_TRUE(std::filesystem::is_regular_file(state / "identity" / "custody")) << "custody adopted the credential";
+  EXPECT_EQ(read_file(state / "keyring.pre-custody"), before) << "the keyring as it was, kept";
+  const auto after = read_file(state / "keyring");
+  EXPECT_EQ(static_cast<unsigned char>(after.at(9)), 3u) << "now custody's, by credential";
+  EXPECT_EQ(after.find(made.out), std::string::npos) << "the credential is not in the keyring";
+
+  {
+    Serving serving(workspace, state, credentials);
+    EXPECT_TRUE(serving.up()) << "the next start opens it under custody, with the same credential\n" << serving.log();
+    const auto text = serving.stop();
+    EXPECT_NE(text.find("Opened keyring"), std::string::npos) << text;
+    EXPECT_EQ(text.find("moved under"), std::string::npos) << "nothing is moved twice\n" << text;
+  }
+}
+
 // A terminal on standard output would show the key: refused, and nothing made.
 TEST(NodeProcessInit, RefusesATerminal) {
   Workspace workspace;
   const auto state = workspace.path("tty-state");
-  const auto ran = run(workspace, {"init", "--state-directory", state.string()}, {.environment = environment(), .input = std::nullopt, .terminal = true});
+  const auto ran = run(workspace, {"init", "--cluster-state", state.string()}, {.environment = environment(), .input = std::nullopt, .terminal = true});
   EXPECT_NE(ran.status, 0);
   EXPECT_NE(ran.out.find("terminal"), std::string::npos) << ran.out;
   EXPECT_FALSE(std::filesystem::exists(state / "keyring"));
@@ -161,4 +215,28 @@ TEST(NodeProcessInit, WithAPassphrase) {
     const auto text = serving.stop();
     EXPECT_NE(text.find("none was given"), std::string::npos) << text;
   }
+}
+
+// A table damaged where records follow (not a torn tail) stops the start, naming it: a node does
+// not serve from part of a table.
+TEST(NodeProcessInit, ADamagedTableStopsTheStart) {
+  Workspace workspace;
+  const auto state = workspace.path("state");
+  const auto credentials = workspace.path("credentials");
+  std::filesystem::create_directories(credentials);
+  const auto made = init(workspace, state);
+  ASSERT_EQ(made.status, 0) << made.err;
+  write_file(credentials / kCredential, made.out);
+
+  // Genesis writes many audit records; one byte early in the log is damage with records after it.
+  const auto log = state / "store" / "audit.log";
+  auto bytes = read_file(log);
+  ASSERT_GT(bytes.size(), 400u);
+  bytes[60] = static_cast<char>(bytes[60] ^ 0xFF);
+  write_file(log, bytes);
+
+  Serving serving(workspace, state, credentials);
+  EXPECT_FALSE(serving.up());
+  const auto text = serving.stop();
+  EXPECT_NE(text.find("audit.log"), std::string::npos) << text;
 }

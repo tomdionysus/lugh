@@ -15,6 +15,7 @@
 #include "lugh/core/status.h"
 #include "lugh/core/task.h"
 #include "lugh/crypto/argon2.h"
+#include "lugh/keys/custody.h"
 #include "lugh/keys/keyring.h"
 #include "lugh/system/console.h"
 #include "lugh/system/environment.h"
@@ -22,38 +23,44 @@
 
 namespace lugh::keys {
 
-// The name of the systemd credential that holds a node's master key, as the unit's
-// LoadCredentialEncrypted= gives it.
-inline constexpr const char* kCredentialName = "lugh-master-key";
-
 // A passphrase is all that stands between a stolen disk and the keys: no shorter than this.
 inline constexpr std::size_t kShortestPassphrase = 16;
 
 // The keyring in the state directory: making it (`lugh-node init`), finding its master key, and
-// opening it at start.
+// opening it at start. The master key is the node's custody's (keys/custody.h, P8.1): one root, the
+// systemd credential or the passphrase, unseals both. A keyring from before custody is moved under it
+// at its first start.
 class KeyringManager {
  public:
   static constexpr const char* kFileName = "keyring";
+  // The keyring as it was before its move under custody, kept until the next release.
+  static constexpr const char* kBeforeCustody = "keyring.pre-custody";
 
-  // `hashing` runs Argon2id over a passphrase, which takes its whole 64 MiB and a while.
+  // `hashing` runs Argon2id over a passphrase, which takes its whole 64 MiB and a while; custody's
+  // calls wait on the disk and Argon2id, so they run there too.
   KeyringManager(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files, std::shared_ptr<system::Console> console,
-                 std::shared_ptr<const system::Environment> environment, std::string state_directory, Executor hashing);
+                 std::shared_ptr<const system::Environment> environment, std::string state_directory, Executor hashing, std::shared_ptr<Custody> custody);
 
   std::string path() const;
 
   struct Created {
     Keyring keyring;
+    // The new custody's root, for systemd-creds: the one secret the operator seals.
     SecureBuffer master_key;
   };
 
-  // `lugh-node init`: a new master key and an empty keyring under it, not yet saved. The caller
-  // hands the key to systemd-creds and then calls save_new(), so a key that never reached
-  // its credential leaves nothing behind. Refused if there is a keyring already.
+  // `lugh-node init`: custody under a new root, and an empty keyring under its key, not yet saved.
+  // The caller hands the root to systemd-creds and then calls save_new(), or discard_new() when the
+  // root never reached its credential, so a failed init leaves nothing behind. Refused if there is a
+  // keyring already, or custody.
   Task<Result<Created>> create_for_credential();
 
-  // `lugh-node init --passphrase`: asks for a passphrase twice, stretches it with Argon2id into
-  // the master key, and saves the new keyring.
-  Task<Result<Keyring>> create_with_passphrase(crypto::Argon2Costs params);
+  // `lugh-node init --passphrase`: asks for a passphrase twice, makes custody under it (stretched at
+  // Dannan's costs), and saves a new keyring under custody's key.
+  Task<Result<Keyring>> create_with_passphrase();
+
+  // Removes the custody create_for_credential() made, after its root could not be handed on.
+  Task<Status> discard_new();
 
   // Saves a keyring where there is none, refusing to replace one.
   Task<Status> save_new(const Keyring& keyring);
@@ -61,14 +68,27 @@ class KeyringManager {
   // Saves a keyring over the one there.
   Task<Status> save(const Keyring& keyring);
 
-  // At start: reads the keyring, finds the master key it was made for (the credential, or
-  // the passphrase, asked for), and opens it.
-  Task<Result<Keyring>> open();
+  // What open() gives: the keyring, and the source custody was opened under, which the Dannan node is
+  // given in turn so that both open the one custody with the one passphrase.
+  struct Opened {
+    Keyring keyring;
+    Custody::Source source;
+  };
+
+  // At start, before the Dannan node is built: reads the keyring, opens custody under its source (the
+  // credential, or the passphrase, asked for) and the keyring under custody's key. A keyring from before
+  // custody is opened under its own master key, then moved: custody adopts that root, the old file is
+  // kept beside it, and the keyring is sealed again under custody's key. A start that stops part way
+  // starts again where it was.
+  Task<Result<Opened>> open();
 
  private:
   Task<Status> _refuse_existing() const;
+  Task<Result<std::string>> _credentials_directory() const;
   Task<Result<SecureBuffer>> _from_credential() const;
-  Task<Result<SecureBuffer>> _from_passphrase(KeyringHeader header);
+  Task<std::optional<Secret>> _ask_passphrase();
+  Task<Result<SecureBuffer>> _from_custody(Custody::Source source);
+  Task<Result<Keyring>> _move_under_custody(Bytes file, Keyring keyring, Custody::Source source);
 
   dannan::status::ScopedLogger _logger;
   std::shared_ptr<system::Files> _files;
@@ -76,6 +96,7 @@ class KeyringManager {
   std::shared_ptr<const system::Environment> _environment;
   std::string _state_directory;
   Executor _hashing;
+  std::shared_ptr<Custody> _custody;
 };
 
 }  // namespace lugh::keys

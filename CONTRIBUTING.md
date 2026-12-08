@@ -14,7 +14,9 @@ Lugh keeps its sealed store and keyring, frozen; they are deleted then.
 
 `docs/architecture.md` says what Lugh is: users, groups, sign-in and the
 second factor, OAuth 2 and OIDC, LDAP, and the API and dashboard that manage
-them.
+them. `docs/principles-and-laws.md` states the stack's scheduling laws and
+self-healing disciplines in Lugh's terms, numbered as everywhere in the stack;
+a change to scheduling, admission, retry or recovery cites them.
 
 ## Branches
 
@@ -55,13 +57,14 @@ of auth"): `debug` (into `build/`), `release`, `asan`, `tsan` and `fuzz`, each i
 `build-<preset>/` except `debug`. They carry MacPorts paths for macOS, which are
 harmless on Debian; CI configures without a preset (`cmake -S . -B build -G Ninja`).
 
-Dannan, Dagda and Lir are fetched from the sibling checkouts (`../dannan`,
-`../dagda`, `../lir`) at `LUGH_DANNAN_REF`, `LUGH_DAGDA_REF` and `LUGH_LIR_REF`
-(a release tag in full `x.y.z`, or a commit while Lugh needs something not yet
-tagged), into the build tree; building Lugh never touches a sibling checkout.
-The node links Dannan; Dagda and Lir's MQTT codec are linked by the tests (and
-`lugh::client_topics`) only. `LUGH_SYSTEM_DEPENDENCIES=ON` builds against the
-installed packages instead, as the Debian package does.
+Dannan, Dagda and Lir are linked, never copied in: `find_package` finds the
+installed `libdannan-dev`, `libdagda-dev` and `liblir-dev` (the tomcully.com apt
+source), or a sibling's install prefix named by `CMAKE_PREFIX_PATH`, at
+`LUGH_DANNAN_REF`, `LUGH_DAGDA_REF` and `LUGH_LIR_REF` (full `x.y.z`); Boost is the
+one Dannan's package names. A sanitizer or fuzz build instruments every library
+in the process, so until they ship sanitized packages it clones them from the
+sibling checkouts (`../dannan`, `../dagda`, `../lir`) at the same pins. Building
+Lugh never touches a sibling checkout.
 
 Run `lugh_tests`: every test is in it, the units, the IoC check, and what only
 a whole process shows, the process tests that drive the real `lugh-node`
@@ -74,15 +77,19 @@ builds the fuzz targets under a clang that has libFuzzer; `lugh/fuzz/campaign.sh
 runs a campaign. Every fuzz target also runs inside `lugh_tests` over its seeds
 and mutations (`fuzz_smoke_test.cpp`).
 
-Every feature or milestone ends, once each, with `lugh_tests` passing in debug,
-under AddressSanitizer with UndefinedBehaviorSanitizer (`--preset asan`) and
-under ThreadSanitizer (`--preset tsan`), before it merges into `develop`. A
-sanitizer build instruments Dannan, Dagda and Lir too (they are built from
-source with the same flags, never linked from a package), checked with `nm` for
-the sanitizer's symbols. A release adds the fuzz campaigns. This is Lugh's one
-stated exception to the stack's rule of sanitizers before a release: Lugh holds
-every credential. Tests run once; a test that fails at random is a bug to find,
-never noise. Under ASan the test binary turns off container-overflow detection
+Each phase ends, once, with `lugh_tests` passing in debug, under
+AddressSanitizer with UndefinedBehaviorSanitizer (`--preset asan`) and under
+ThreadSanitizer (`--preset tsan`): Lugh's one exception to the stack's rule of
+sanitizers only before a release, because Lugh holds every credential. They are
+not rerun after each fix. A sanitizer build instruments Dannan, Dagda and Lir too
+(they are built from source with the same flags, never linked from a package),
+checked with `nm` for the sanitizer's symbols. A minor release (x.y.0) runs the
+whole matrix once (ASan, UBSan, TSan, the fuzz campaigns, coverage, clang-tidy
+and the package), and a finding is checked again by the one configuration that
+found it; a patch release or a branch gets a release build and the suite, with
+the sanitizers on CI. Tests run once; a test that fails at random is a bug to
+find, never noise. What the tests do not reach, and why, is in
+`docs/coverage.md`. Under ASan the test binary turns off container-overflow detection
 (`lugh/test/sanitizer_options.cpp`): the system's GoogleTest is not instrumented,
 and where its container code meets the instrumented copy ASan reports an
 overflow that is not one.
@@ -99,8 +106,7 @@ current behaviour.
 
 Dannan, Boost (Asio, Beast, JSON), OpenSSL 3 (the one Dannan links: one process,
 one OpenSSL) and yaml-cpp; for the tests GoogleTest and GoogleMock, libldap,
-Dagda and Lir's MQTT codec; Node 20 and npm for the dashboard. A build without
-`LUGH_SYSTEM_DEPENDENCIES` fetches and builds Dannan, Dagda and Lir itself. Prefer writing
+Dagda and Lir's MQTT codec; Node 20 and npm for the dashboard. Prefer writing
 something by hand over adding a library, and say so if a dependency really is
 the right call.
 

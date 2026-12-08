@@ -125,7 +125,7 @@ std::optional<TopicScope> decode_topic(std::string_view scope) {
     } else {
       if (raw.find_first_of("{}") != std::string_view::npos) return std::nullopt;
       try {
-        level.text = dannan::encoding::percent_decode(raw, dannan::encoding::Decoding::strict);
+        level.text = dannan::encoding::percent_decode(raw, dannan::encoding::Decoding::strict, dannan::encoding::MalformedEscape::refuse);
       } catch (const std::invalid_argument&) {
         return std::nullopt;
       }
@@ -189,6 +189,115 @@ TopicGrants TopicGrants::parse(std::span<const std::string> scopes, std::string_
     }
   }
   return out;
+}
+
+namespace {
+
+std::string_view path_action_text(PathAction action) {
+  switch (action) {
+    case PathAction::read:
+      return "read";
+    case PathAction::put:
+      return "put";
+    case PathAction::del:
+      return "delete";
+    case PathAction::purge:
+      return "purge";
+  }
+  return "read";
+}
+
+std::optional<PathAction> path_action_of(std::string_view text) {
+  for (const auto action : {PathAction::read, PathAction::put, PathAction::del, PathAction::purge}) {
+    if (path_action_text(action) == text) return action;
+  }
+  return std::nullopt;
+}
+
+bool hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+
+// "." or "..", each dot written or escaped.
+bool dot_segment(std::string_view segment) {
+  std::size_t dots = 0;
+  for (std::size_t i = 0; i < segment.size(); ++dots) {
+    if (segment[i] == '.') {
+      i += 1;
+    } else if (segment.substr(i, 3) == "%2E" || segment.substr(i, 3) == "%2e") {
+      i += 3;
+    } else {
+      return false;
+    }
+  }
+  return dots == 1 || dots == 2;
+}
+
+// The path at or below the prefix, at a segment boundary.
+bool covers(std::string_view prefix, std::string_view path) {
+  if (!path.starts_with(prefix)) return false;
+  return path.size() == prefix.size() || prefix.back() == '/' || path[prefix.size()] == '/';
+}
+
+}  // namespace
+
+bool valid_tenant(std::string_view tenant) {
+  if (tenant.empty() || tenant.size() > 63 || tenant.front() == '-' || tenant.back() == '-') return false;
+  return std::all_of(tenant.begin(), tenant.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
+}
+
+bool valid_path_prefix(std::string_view prefix) {
+  if (prefix.empty() || prefix.front() != '/' || !well_formed(prefix)) return false;
+  for (std::size_t i = 0; i < prefix.size(); ++i) {
+    if (prefix[i] == '%' && (i + 2 >= prefix.size() || !hex(prefix[i + 1]) || !hex(prefix[i + 2]))) return false;
+  }
+  const auto segments = levels_of(prefix.substr(1));
+  for (std::size_t i = 0; i < segments.size(); ++i) {
+    if (segments[i].empty() && i + 1 != segments.size()) return false;
+    if (dot_segment(segments[i])) return false;
+  }
+  return true;
+}
+
+std::optional<std::string> encode_path(const PathScope& scope) {
+  if (!valid_tenant(scope.tenant) || !valid_path_prefix(scope.prefix)) return std::nullopt;
+  auto out = std::string(kPathPrefix) + ":" + std::string(path_action_text(scope.action)) + ":" + scope.tenant + scope.prefix;
+  if (out.size() > kMostScopeBytes) return std::nullopt;
+  return out;
+}
+
+std::optional<PathScope> decode_path(std::string_view scope) {
+  if (!well_formed(scope)) return std::nullopt;
+  const auto first = scope.find(':');
+  if (first == std::string_view::npos || scope.substr(0, first) != kPathPrefix) return std::nullopt;
+  const auto second = scope.find(':', first + 1);
+  if (second == std::string_view::npos) return std::nullopt;
+  const auto action = path_action_of(scope.substr(first + 1, second - first - 1));
+  if (!action) return std::nullopt;
+  const auto rest = scope.substr(second + 1);
+  const auto slash = rest.find('/');
+  if (slash == std::string_view::npos) return std::nullopt;
+  PathScope out{*action, std::string(rest.substr(0, slash)), std::string(rest.substr(slash))};
+  if (!valid_tenant(out.tenant) || !valid_path_prefix(out.prefix)) return std::nullopt;
+  return out;
+}
+
+PathGrants PathGrants::parse(std::span<const std::string> scopes) {
+  PathGrants out;
+  const auto prefix = std::string(kPathPrefix) + ":";
+  for (const auto& scope : scopes) {
+    if (!std::string_view(scope).starts_with(prefix)) continue;
+    auto decoded = decode_path(scope);
+    if (!decoded) {
+      out._refused.push_back({scope, "not a path scope: the action, the tenant or the prefix is malformed"});
+      continue;
+    }
+    out._granted.push_back(std::move(*decoded));
+  }
+  return out;
+}
+
+bool PathGrants::may(PathAction action, std::string_view tenant, std::string_view path) const {
+  return std::any_of(_granted.begin(), _granted.end(),
+                     [&](const PathScope& grant) { return grant.action == action && grant.tenant == tenant && covers(grant.prefix, path); });
 }
 
 }  // namespace lugh::client

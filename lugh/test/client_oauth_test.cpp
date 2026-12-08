@@ -616,3 +616,160 @@ TEST_F(OAuthTest, TheGrantedScopesAreReadWordByWord) {
   ASSERT_TRUE(got.ok()) << got.message;
   EXPECT_EQ(got.value.scopes, (std::vector<std::string>{"lir:sub:a", "openid", "profile"}));
 }
+
+// Discovery's mTLS aliases are taken only as an object of https URLs.
+TEST_F(OAuthTest, MtlsAliasesAreTakenOnlyAsWritten) {
+  auto odd = discovery();
+  odd["mtls_endpoint_aliases"] = "not an object";
+  EXPECT_TRUE(std::get<Endpoints>(Endpoints::from_discovery(odd, kIssuer)).mtls.token.empty());
+  odd["mtls_endpoint_aliases"] = boost::json::object{{"token_endpoint", "http://lugh.example:8443/oauth2/token"}, {"introspection_endpoint", 7}};
+  const auto endpoints = std::get<Endpoints>(Endpoints::from_discovery(odd, kIssuer));
+  EXPECT_TRUE(endpoints.mtls.token.empty()) << "not https";
+  EXPECT_TRUE(endpoints.mtls.introspection.empty());
+
+  // A key and no kid is not enough for private_key_jwt.
+  auto identity = public_client();
+  identity.method = ClientIdentity::Method::private_key_jwt;
+  identity.key = std::make_shared<SigningKey>(SigningKey::generate(SigningAlgorithm::es256));
+  EXPECT_THROW(client(identity), std::invalid_argument);
+}
+
+// A return that is not a query string of one value per name is no return.
+TEST_F(OAuthTest, AReturnThatIsNoQueryString) {
+  auto oauth = client(public_client());
+  const auto request = oauth.authorization(kRedirect, {"openid"});
+  const auto issuer = "iss=" + dannan::encoding::percent_encode(kIssuer);
+  EXPECT_EQ(oauth.callback(issuer + "&state=" + request.state + "&state=again&code=c", request).fault, lugh::Fault::invalid);
+  EXPECT_EQ(oauth.callback(issuer + "&state=" + request.state + "&code=%zz", request).fault, lugh::Fault::invalid);
+  // A name with no value is an empty value: here, a code that is empty.
+  EXPECT_EQ(oauth.callback(issuer + "&state=" + request.state + "&code", request).fault, lugh::Fault::invalid);
+}
+
+// What the issuer's endpoints answer that is not an answer: nothing at all (unavailable), a page
+// that is not JSON, or JSON missing what the answer needs (invalid).
+TEST_F(OAuthTest, AnswersThatAreNotAnswers) {
+  auto oauth = client(public_client());
+  const auto par = std::string(kIssuer) + "/oauth2/par";
+  const auto introspection = std::string(kIssuer) + "/oauth2/introspect";
+  const auto revocation = std::string(kIssuer) + "/oauth2/revoke";
+  const Secret token(lugh::byte_span("t"));
+  HttpsResponse page;
+  page.status = 200;
+  page.content_type = "text/html";
+  page.body = "<p>hello</p>";
+  const auto pushed = [&] {
+    return wait<AuthorizationRequest>([&](auto done) { oauth.pushed_authorization(kRedirect, {"openid"}, std::chrono::seconds(5), io.get_executor(), done); });
+  };
+  const auto device = [&] {
+    return wait<DeviceAuthorization>([&](auto done) { oauth.device_authorization({}, std::chrono::seconds(5), io.get_executor(), done); });
+  };
+  const auto introspected = [&] { return wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }); };
+  const auto tokens = [&] { return wait<TokenSet>([&](auto done) { oauth.client_credentials({}, std::chrono::seconds(5), io.get_executor(), done); }); };
+
+  // Nothing at all.
+  EXPECT_EQ(pushed().fault, lugh::Fault::unavailable);
+  EXPECT_EQ(device().fault, lugh::Fault::unavailable);
+  EXPECT_EQ(introspected().fault, lugh::Fault::unavailable);
+  EXPECT_EQ(tokens().fault, lugh::Fault::unavailable);
+
+  // Not JSON.
+  for (const auto& url : {par, device_url(), introspection, token_url()}) https.answer(url, page);
+  EXPECT_EQ(pushed().fault, lugh::Fault::invalid);
+  EXPECT_EQ(device().fault, lugh::Fault::invalid);
+  EXPECT_EQ(introspected().fault, lugh::Fault::invalid);
+  EXPECT_EQ(tokens().fault, lugh::Fault::invalid);
+  HttpsResponse not_found = page;
+  not_found.status = 404;
+  https.answer(revocation, not_found);
+  EXPECT_EQ(wait<lugh::Nothing>([&](auto done) { oauth.revoke(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::failed);
+
+  // JSON missing what is needed.
+  https.answer(par, 200, {{"expires_in", 60}});
+  EXPECT_EQ(pushed().fault, lugh::Fault::invalid) << "no request_uri";
+  https.answer(par, 200, {{"request_uri", "urn:x"}});
+  EXPECT_TRUE(pushed().ok()) << "200 is as good as 201";
+  const boost::json::object whole{{"device_code", "dc"}, {"user_code", "U"}, {"verification_uri", "https://lugh.example/device"}, {"expires_in", 600}};
+  for (const auto* missing : {"device_code", "user_code", "verification_uri", "expires_in"}) {
+    auto partial = whole;
+    partial.erase(missing);
+    https.answer(device_url(), 200, partial);
+    EXPECT_EQ(device().fault, lugh::Fault::invalid) << missing;
+  }
+  auto empty_code = whole;
+  empty_code["device_code"] = "";
+  https.answer(device_url(), 200, empty_code);
+  EXPECT_EQ(device().fault, lugh::Fault::invalid);
+  auto zero = whole;
+  zero["interval"] = 0;
+  https.answer(device_url(), 200, zero);
+  EXPECT_EQ(device().value.interval, 5u) << "an interval of none is the default";
+  https.answer(token_url(), 200, {{"token_type", "Bearer"}});
+  EXPECT_EQ(tokens().fault, lugh::Fault::invalid) << "no access_token";
+  https.answer(token_url(), 200, {{"access_token", ""}, {"token_type", "Bearer"}});
+  EXPECT_EQ(tokens().fault, lugh::Fault::invalid);
+  https.answer(token_url(), 200, {{"access_token", "at"}});
+  EXPECT_EQ(tokens().fault, lugh::Fault::invalid) << "no token_type";
+
+  // An ID token that does not verify refuses the whole answer.
+  https.answer(token_url(), 200, {{"access_token", "at"}, {"token_type", "Bearer"}, {"id_token", "not.a.jwt"}});
+  const auto refused = tokens();
+  EXPECT_EQ(refused.fault, lugh::Fault::refused);
+  EXPECT_EQ(refused.message.rfind("the ID token: ", 0), 0u);
+}
+
+// A client presenting its certificate calls the introspection and revocation aliases, where the
+// issuer names them.
+TEST_F(OAuthTest, IntrospectionAndRevocationByTheMtlsAliases) {
+  auto aliased = discovery();
+  aliased["mtls_endpoint_aliases"] = boost::json::object{{"token_endpoint", "https://lugh.example:8443/oauth2/token"},
+                                                         {"introspection_endpoint", "https://lugh.example:8443/oauth2/introspect"},
+                                                         {"revocation_endpoint", "https://lugh.example:8443/oauth2/revoke"}};
+  auto identity = public_client();
+  identity.method = ClientIdentity::Method::tls_client_auth;
+  OAuthClient oauth(std::get<Endpoints>(Endpoints::from_discovery(aliased, kIssuer)), identity, https, verifier, wall);
+  https.answer("https://lugh.example:8443/oauth2/introspect", 200, {{"active", false}});
+  https.answer("https://lugh.example:8443/oauth2/revoke", 200, {});
+  const Secret token(lugh::byte_span("t"));
+  EXPECT_TRUE(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).ok());
+  EXPECT_TRUE(wait<lugh::Nothing>([&](auto done) { oauth.revoke(token, std::chrono::seconds(5), io.get_executor(), done); }).ok());
+  ASSERT_EQ(https.sent().size(), 2u);
+  EXPECT_EQ(https.sent()[0].url, "https://lugh.example:8443/oauth2/introspect");
+  EXPECT_EQ(https.sent()[1].url, "https://lugh.example:8443/oauth2/revoke");
+}
+
+// JSON that is no object is no answer at each endpoint; introspection's active must be a
+// boolean; a granted scope may end in a space; and an authorization endpoint must be https.
+TEST_F(OAuthTest, JsonThatIsNoObject) {
+  auto oauth = client(public_client());
+  const Secret token(lugh::byte_span("t"));
+  HttpsResponse array;
+  array.status = 200;
+  array.content_type = "application/json";
+  array.body = "[1]";
+  for (const auto& url : {std::string(kIssuer) + "/oauth2/par", device_url(), std::string(kIssuer) + "/oauth2/introspect", token_url()}) {
+    https.answer(url, array);
+  }
+  EXPECT_EQ(
+      wait<AuthorizationRequest>([&](auto done) { oauth.pushed_authorization(kRedirect, {"openid"}, std::chrono::seconds(5), io.get_executor(), done); }).fault,
+      lugh::Fault::invalid);
+  EXPECT_EQ(wait<DeviceAuthorization>([&](auto done) { oauth.device_authorization({}, std::chrono::seconds(5), io.get_executor(), done); }).fault,
+            lugh::Fault::invalid);
+  EXPECT_EQ(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::invalid);
+  EXPECT_EQ(wait<TokenSet>([&](auto done) { oauth.client_credentials({}, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::invalid);
+  array.status = 400;
+  https.answer(std::string(kIssuer) + "/oauth2/revoke", array);
+  EXPECT_EQ(wait<lugh::Nothing>([&](auto done) { oauth.revoke(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::failed);
+
+  https.answer(std::string(kIssuer) + "/oauth2/introspect", 200, {{"active", "yes"}});
+  EXPECT_EQ(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).fault, lugh::Fault::invalid);
+  https.answer(std::string(kIssuer) + "/oauth2/introspect", 200, {{"active", true}, {"scope", "a  b "}});
+  EXPECT_EQ(wait<Introspection>([&](auto done) { oauth.introspect(token, std::chrono::seconds(5), io.get_executor(), done); }).value.scopes,
+            (std::vector<std::string>{"a", "b"}));
+  https.answer(token_url(), 200, {{"access_token", "at"}, {"token_type", "Bearer"}, {"scope", "a "}});
+  EXPECT_EQ(wait<TokenSet>([&](auto done) { oauth.client_credentials({}, std::chrono::seconds(5), io.get_executor(), done); }).value.scopes,
+            (std::vector<std::string>{"a"}));
+
+  auto plain = discovery();
+  plain["authorization_endpoint"] = "http://lugh.example/oauth2/authorize";
+  EXPECT_TRUE(std::holds_alternative<std::string>(Endpoints::from_discovery(plain, kIssuer)));
+}

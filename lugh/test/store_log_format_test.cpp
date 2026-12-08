@@ -210,3 +210,24 @@ TEST(LogFormat, SealRefusesWhatCannotBeRead) {
   removal.operation = Operation::remove;
   EXPECT_FALSE(seal_change(removal, "users", 1, kKey, previous).ok);
 }
+
+// What a header and a frame are never made from: a header with no table, a name too long, or no
+// epoch; a frame with no key or one too long, a value too large, a remove carrying a value, no
+// version, no epoch, or no chain to the frame before.
+TEST(LogFormat, WhatIsNeverSealed) {
+  EXPECT_FALSE(make_file_header("", 1, kKey).ok);
+  EXPECT_FALSE(make_file_header(std::string(300, 't'), 1, kKey).ok);
+  EXPECT_FALSE(make_file_header("users", 0, kKey).ok);
+
+  const auto previous = make_file_header("users", 1, kKey).value.tag();
+  EXPECT_FALSE(seal_change(put("", 1, "v"), "users", 1, kKey, previous).ok);
+  EXPECT_FALSE(seal_change(put(std::string(256, 'k'), 1, "v"), "users", 1, kKey, previous).ok);
+  EXPECT_FALSE(seal_change(put("k", 1, std::string(256 * 1024 + 1, 'v')), "users", 1, kKey, previous).ok);
+  auto remove_with_value = put("k", 1, "v");
+  remove_with_value.operation = Operation::remove;
+  EXPECT_FALSE(seal_change(remove_with_value, "users", 1, kKey, previous).ok);
+  EXPECT_FALSE(seal_change(put("k", 0, "v"), "users", 1, kKey, previous).ok);
+  EXPECT_FALSE(seal_change(put("k", 1, "v"), "users", 0, kKey, previous).ok);
+  EXPECT_FALSE(seal_change(put("k", 1, "v"), "users", 1, kKey, lugh::Bytes{1, 2, 3}).ok);
+  EXPECT_TRUE(seal_change(put("k", 1, "v"), "users", 1, kKey, previous).ok);
+}

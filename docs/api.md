@@ -2,7 +2,7 @@
 
 `/api/v1` manages the directory, authentication, applications, sessions, signing keys and the
 audit log. It is served on the main HTTPS listener, and on the mTLS listener when
-`oauth.mtls_port` is set. Bodies are JSON, and every response with a body carries
+`mtls.listen.port` is set. Bodies are JSON, and every response with a body carries
 `Cache-Control: no-store`. OAuth itself is in [oauth.md](oauth.md).
 
 ## Credentials and scopes

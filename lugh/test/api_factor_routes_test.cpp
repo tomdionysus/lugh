@@ -403,3 +403,29 @@ TEST_F(FactorRoutesTest, WhatTheStoreCannotAnswerFails) {
   EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/factors/recovery"), 500u);
   EXPECT_EQ(factors().size(), 2u) << "nothing changed";
 }
+
+// An application holding a token is no one's session: every route of your own factors refuses it.
+TEST_F(FactorRoutesTest, NoRouteTakesAnApplicationsToken) {
+  lugh::apps::App app;
+  app.client_id = "app_hub";
+  app.client_scopes = {"lugh:directory.read"};
+  app.audiences = {"lugh"};
+  const auto issued = rig.issuer->for_client(app, {"lugh:directory.read"}, std::nullopt);
+  ASSERT_TRUE(issued.ok()) << issued.message;
+  const std::vector<std::pair<verb, std::string>> routes{
+      {verb::get, "/api/v1/me/factors"},
+      {verb::post, "/api/v1/me/webauthn/options"},
+      {verb::post, "/api/v1/me/reauthenticate"},
+      {verb::post, "/api/v1/me/factors/totp"},
+      {verb::post, "/api/v1/me/factors/totp/totp-1/confirm"},
+      {verb::post, "/api/v1/me/factors/webauthn"},
+      {verb::post, "/api/v1/me/factors/recovery"},
+      {verb::patch, "/api/v1/me/factors/totp-1"},
+      {verb::delete_, "/api/v1/me/factors/totp-1"},
+  };
+  for (const auto& [method, target] : routes) {
+    const auto answer =
+        rig.send(method, target, R"({"code":"000000"})", {{"Content-Type", "application/json"}, {"Authorization", "Bearer " + issued.value.access_token}});
+    EXPECT_EQ(answer.status, 403u) << target << " " << answer.body;
+  }
+}

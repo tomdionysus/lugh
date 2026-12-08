@@ -81,6 +81,24 @@ TEST(KeyringFormat, APassphraseHeader) {
   EXPECT_EQ(parsed->header.salt, repeated(0x33, kPassphraseSaltBytes));
 }
 
+// Custody's (P8.1): the source byte and the id, and no passphrase fields, under either root; the
+// key is custody's to derive.
+TEST(KeyringFormat, ACustodyHeader) {
+  for (const auto source : {MasterKeySource::custody_credential, MasterKeySource::custody_passphrase}) {
+    auto header = credential_header();
+    header.source = source;
+    const auto bytes = encode_header(header);
+    EXPECT_EQ(to_hex(bytes), to_hex(lugh::byte_span("LUGHKEYS")) + "01" + (source == MasterKeySource::custody_credential ? "03" : "04") + std::string(32, '1'));
+    const auto parsed = decode_header(bytes);
+    ASSERT_TRUE(parsed);
+    EXPECT_EQ(parsed->length, bytes.size());
+    EXPECT_EQ(parsed->header.source, source);
+    EXPECT_TRUE(from_custody(parsed->header.source));
+  }
+  EXPECT_FALSE(from_custody(MasterKeySource::credential));
+  EXPECT_FALSE(from_custody(MasterKeySource::passphrase));
+}
+
 TEST(KeyringFormat, RefusesHeadersThatAreNot) {
   const auto good = encode_header(passphrase_header());
 
@@ -95,7 +113,8 @@ TEST(KeyringFormat, RefusesHeadersThatAreNot) {
   version[8] = 2;
   EXPECT_FALSE(decode_header(version));
 
-  for (const int source : {0, 3, 255}) {
+  // 3 and 4 are custody's (P8.1); 5 is the first that is nothing.
+  for (const int source : {0, 5, 255}) {
     auto other = good;
     other[9] = static_cast<unsigned char>(source);
     EXPECT_FALSE(decode_header(other)) << source;

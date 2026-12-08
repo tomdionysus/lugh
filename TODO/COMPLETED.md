@@ -2,6 +2,98 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-08: Dagda repinned to 0.8.2 (`develop`)
+
+Dagda 0.7.1 to 0.8.2 (0.8.1 was never packaged): `LUGH_DAGDA_REF`, `debian/control` (`libdagda-dev (>= 0.8.2), (<< 0.8.3~)`), CI,
+CodeQL and `docs/packaging.md`. 0.8.2 runs its collector always, which Lugh's no-collector rule rests on; nothing
+Lugh calls changed (the owed-copies control is unused). A cold debug build against its debs unpacked in the build tree
+(`dagda_DIR` there) passed 1087 of 1087 on the cluster.
+
+## 2026-12-07: `lugh-dev` and `lugh-topics-dev`; `feature/p8` merged (3b48084, `develop` 0782c70)
+
+`lugh_client` is installed under `LUGH_INSTALL_CLIENT` (on for a top-level, uninstrumented build) as one CMake package,
+`lugh`, with an optional `topics` component, and packaged as `lugh-dev` and `lugh-topics-dev`; the service's files
+move to `debian/lugh.install`. A consumer built against a staged install links `lugh::client`, and with `COMPONENTS
+topics` `lugh::client_topics`; asking for `topics` where its targets are absent fails at configure. `feature/p8` then
+merged into `develop` cleanly (the trees differ only in `TODO/`): 1087 of 1087 pass (debug build on the cluster).
+
+## 2026-12-07: Lir linked, P8.1 complete (`feature/p8`, d6a8bf5)
+
+Lir 0.2.1 is found by `find_package(lir 0.2.1)` from `liblir-dev` (`lir::mqtt`, API unchanged from 0.2.0); its codec
+is no longer fetched, so a normal build and the package fetch nothing. Instrumented builds still clone Lir with Dannan
+and Dagda. The caught-up health check moved to P8.3, where the first replicated space gives it something to check, so
+P8.1 is complete. 1087 of 1087 pass (incremental debug build on the cluster).
+
+## 2026-12-07: The stack linked, not copied in (`feature/p8`, 6fc86fe)
+
+Dannan 0.14.1 and Dagda 0.7.1 are found by `find_package` from their debs (or a sibling's install prefix), with the
+Boost 1.92.0 Dannan's package names; `LUGH_SYSTEM_DEPENDENCIES` is gone, and `debian/`, CI, CodeQL and the documents
+follow. Sanitizer and fuzz builds clone the siblings from source at the same pins until sanitized debs exist; Lir 0.2.0's
+codec stays fetched as a stopgap until `liblir-dev` 0.2.1. `node_config_test` takes Dannan's `add_program_settings`.
+1087 of 1087 pass (debug build on the cluster). The dependency audit that followed went to the coordinator the same day.
+
+## 2026-12-07: P8.1 commit 4, Dagda's node inside lugh-node (`feature/p8`, 68a9e31)
+
+The keyring is opened before the Dannan node is built and the node is given custody's source (Dagda refuses a node
+without custody); Dagda's `Node` runs heads only in Lugh's own domain (`lugh/domain/v1`) under a store key the cluster
+key derives (`lugh/storage/v1`); `lugh` is advertised once the node serves. 1087 of 1087 pass (debug build on the
+cluster): the new `StoreDomainTest` (2) and `OpenGivesTheSourceCustodyWasOpenedUnder` among them.
+
+## 2026-12-07: Aonbharr's L1, path scopes (`develop`, e6e22d0)
+
+`aonbharr:<action>:<tenant>/<prefix>` beside `TopicGrants` in `client/scopes.h`, issued by consent and admin. The tenant
+is `[a-z0-9-]{1,63}` with no `-` at either end; the prefix is compared byte for byte at segment boundaries against
+Aonbharr's normal-form path and never decoded again. 1082 of 1082 pass (debug build on the cluster); Aonbharr confirmed
+the rules match its own. Its note: a prefix with lower-case hex or a needless escape (`/a%7Eb`) passes
+`valid_path_prefix()` but grants nothing, so anything that helps write these scopes emits upper-case hex and no needless
+escapes.
+
+## 2026-12-07: The forge mirror
+
+A second remote, `forge`, set up outside the repository (the maintainer approved). Pushed after each push to origin,
+`--all` and `--tags` only.
+
+## 2026-12-01: Coverage to 93.92% of branches, and the rest recorded
+
+The maintainer asked for branches "near 100%", then chose to stop near 94% and record the rest, with no seams added to
+production code. Measured source-based under clang over `lugh/` and `tools/`, once per batch of several files:
+
+| After | Tests | Regions | Branches (missed) |
+|---|---|---|---|
+| 0.7.0 | | 92.68% | 83.98% (1447) |
+| batch 1 (the prompt=login fix) | 926 | 93.10% | 84.85% (1369) |
+| 2 (applications, the authenticator, the factors) | 955 | 94.13% | 86.87% (1186) |
+| 3 (client authentication, the OAuth endpoints' refusals) | 962 | 94.55% | 87.61% (1119) |
+| 4 (the sign-in pages) | 967 | | 87.90% (1093) |
+| 5 (LDAP writes, the sealed store, sessions) | 982 | 95.24% | 88.86% (1008) |
+| 6 (app passwords, refresh families, the OAuth client) | 1000 | 95.73% | 89.95% (910) |
+| 7 (the issuer, LDAP searches, WebAuthn, signing keys) | 1013 | 96.16% | 90.91% (823) |
+| 8 (grant failures, device and consent, DPoP) | 1028 | 96.53% | 91.78% (744) |
+| 9 (enrolment links, POSIX, TOTP, the store log) | 1037 | 96.72% | 92.20% (706) |
+| 10 (the static site, LDAP binds, key discovery) | 1047 | 96.99% | 92.71% (660) |
+| 11 (genesis, policies, the audit log, passwords) | 1056 | 97.23% | 93.21% (615) |
+| 12 to 15 (OAuth flows, user and factor routes, sessions, sign-in stages, logout, secret reads) | 1071 | 97.36% | 93.92% (550) |
+
+Lines ended at 99.08%. `docs/coverage.md` records what is left and why: failures below Lugh (the node's start-up, a
+sealed log Lugh never writes, system calls, sockets, a random source), a directory changing mid-read, and a long tail of
+second halves of conditions. The tests found three faults, all fixed: prompt=login within the same second, an ended
+session the store failed to remove (now removed again at each refresh), and an LDAP member that could not be read taken
+for one not there (unavailable now, not "no such member"; `CHANGELOG.md`, Unreleased). `feature/p8` took each batch by
+merge, 1073 of 1073.
+
+## 2026-12-01: 0.7.0 recut again, with two fixes the coverage tests found
+
+The maintainer chose to fold them into 0.7.0, which nobody had installed, rather than cut a 0.7.1. The tag moved to
+`main` at 63ddb41; Ilmarinen, Dagda and Dannan were told, and Ilmarinen's pin moved.
+
+- prompt=login asked for no new sign-in when the session was signed in during the same second as the request.
+- An ended session whose record the store failed to remove came back at the next restart; its record is now removed
+  again at each refresh, until gone or past its absolute lifetime (the maintainer chose the retry).
+- The coverage work, four batches: 914 tests to 968, branches from 83.98% to 87.90% (source-based, clang).
+- Gate at 0319620 (`develop`, merged as 63ddb41): debug 968 of 968 (venus), ASan 968 of 968 (venus), TSan 968 of 968
+  (jupiter), no sanitizer report. The package: 968 tests, lintian clean, the install test in `debian:trixie` ok with
+  libdannan0.12 0.12.4; staged as `lugh_0.7.0_arm64.deb` (SHA-256 9ef5007e...f767), its dbgsym and `.changes`.
+
 ## 2026-12-01: 0.7.0 recut, with the production configuration, offline_access and the corrected documents
 
 The first cut could not install from the apt repository (no `libdannan0.12` >= 0.12.3 there) and installed the
@@ -44,6 +136,44 @@ each now tested from what it should do:
 Still not run, and why: the `/me` of a session whose user is gone before the session is (the minute's refresh ends it),
 and what the 2026-11-20 entry lists. Tests 907 to 911. Debug, ASan and TSan on node-b at d72c7e9: 911 of 911 each, no
 sanitizer report.
+
+## 2026-11-29, on `feature/p8`: P8.1's third commit, the keyring under the node's key custody
+
+On Dannan's develop (31488d5, a commit pin until 0.13.0), for `KeyCustody::adopt` (asked of Dannan, on the maintainer's
+word). Custody is a port, `keys::Custody` (`lugh/keys/custody.h`), its adapter Dannan's `KeyCustody` (among the IoC
+check's adapters), its tests' fake in memory (`MemoryCustody`), since the keyring manager's tests run over files in
+memory. The keyring's master key is custody's `derive("lugh/keyring/1")`; the header's source gains 3 (custody by
+credential) and 4 (custody by passphrase). `init` makes custody, its new root to standard output for systemd-creds
+under the same credential name, and removes it again if that or the keyring's save fails. A keyring of source 1 or 2
+is moved at its first start: opened under its own key, custody adopted over the same credential or passphrase (or only
+opened, after a start that stopped part way), the old file kept as `keyring.pre-custody`, and the keyring re-keyed and
+saved; one log line says so.
+Tests 903 to 909: the format's custody headers (1; and 3 is no longer an unknown source, 5 is), the manager's move by
+credential, its resumption part way, the move by passphrase and an init that could not seal its root (4), and the
+process test on the real binary (1): an install turned back to before custody moves at its first start, keeps its one
+credential, and opens under custody at the next. Found on the way, both the tests' own: the IoC check rightly refused
+the adapter until listed, and the test custody did not say a wrong credential's length. Debug on node-a at 10ba5e4:
+909 of 909. ASan and TSan at P8.1's end.
+
+## 2026-11-24, on `feature/p8`: P8.1's first two commits
+
+1. **The settings take the node program's names** (`CHANGELOG.md`, "P8"): `https.listen.*`, `https.tls.*`, `cluster.state`,
+   `mtls.listen.port`, `mtls.tls.ca`, `ldap.listen.port`, `ldap.starttls.listen.port`, `node.io_threads`; no aliases (the
+   maintainer). `https.tls.ca` is refused. The installed `config.yaml`, the unit and the docs with them. Its first run
+   aborted the binary: the POSIX process test still named `ldap: { port }`, so no LDAPS listener started, and the test
+   read the absent answer unchecked; both fixed. 907 of 907.
+2. **`lugh-node` on Dannan's node-program helper**: the reader, `--help`, `--version`, the signals and the drain are
+   Dannan's; `init` its command word, `--passphrase` a setting of Lugh's; a cluster of one when no cluster is named (its
+   key made in the state directory at the first start, the node on loopback); the serving parts one shared object, drained
+   by `on_drain`, stopped by `on_stop`, reloaded by `on_reload`; `lugh.serving` on the node's readiness. A setting that
+   cannot be used exits 2, the stack's code (was 1). Debug on node-b at 6a7c4f9: 903 of 903.
+
+   **907 to 903, four tests gone with what is Dannan's now**: `node_cli_test.cpp`'s three (`Cli.TheSwitches`,
+   `Cli.EverythingElseGoesToTheReaderInOrder`, `Cli.UsageNamesEverySetting`) tested Lugh's own argument parser,
+   `lugh/node/cli.h`, deleted (the helper parses the command line; `NodeProcessCli`'s `--help` test now checks every
+   setting is described, as the usage test did); `Config.TheCommandWord` tested Lugh's command-word parsing, now the
+   helper's (tested in Dannan). The log level and format and the threads went from the other config tests for the same
+   reason, as Lir's log test went at its own move.
 
 ## 2026-11-24: Dannan 0.12.1
 

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/authn/policy.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
 using namespace lugh::authn;
@@ -83,4 +84,44 @@ TEST(Policy, TheStrictestWins) {
             }).fault,
             lugh::Fault::not_found);
   EXPECT_TRUE(rig.audited("policy.set"));
+}
+
+// A store that cannot answer fails each policy call; a policy record that is not one Lugh wrote
+// reads as no policy.
+TEST(PolicyFaults, WhenTheStoreCannotAnswer) {
+  AuthnRig rig;
+  const auto alice = rig.person("alice");
+  const auto staff = wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
+                       rig.directory->create_group(rig.admin, "staff", "", kTestDeadline, executor, done);
+                     }).value;
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.directory->add_member(rig.admin, staff.id, alice.id, kTestDeadline, executor, done);
+              }).ok());
+  const auto required = [&] {
+    return wait_for<lugh::Outcome<lugh::authn::Assurance>>(
+        [&](lugh::Executor executor, auto done) { rig.policies->required(alice.id, kTestDeadline, executor, done); });
+  };
+  const auto set_group = [&](std::optional<lugh::authn::Assurance> level) {
+    return wait_for<lugh::Outcome<>>(
+        [&](lugh::Executor executor, auto done) { rig.policies->group_set(rig.admin, staff.id, level, kTestDeadline, executor, done); });
+  };
+
+  rig.store->fail_reads(lugh::authn::Policies::kTable);
+  EXPECT_EQ(
+      wait_for<lugh::Outcome<lugh::authn::Assurance>>([&](lugh::Executor executor, auto done) { rig.policies->global(kTestDeadline, executor, done); }).fault,
+      lugh::Fault::failed);
+  rig.store->fail_reads(lugh::directory::kMemberships);
+  EXPECT_EQ(required().fault, lugh::Fault::failed);
+  rig.store->fail_reads(lugh::authn::Policies::kTable);
+  EXPECT_EQ(required().fault, lugh::Fault::failed) << "the global policy unread";
+  rig.store->fail_reads(lugh::directory::kGroups);
+  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
+  rig.store->fail_writes(lugh::authn::Policies::kTable, lugh::store::StoreError::failed);
+  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
+
+  // Records Lugh never writes: the wrong length, the wrong format, a level out of range.
+  for (const auto& value : {std::vector<unsigned char>{1}, std::vector<unsigned char>{9, 2}, std::vector<unsigned char>{1, 9}}) {
+    ASSERT_TRUE(rig.store->put_now(lugh::authn::Policies::kTable, "group/" + staff.id, value).ok());
+    EXPECT_EQ(required().value, lugh::authn::Assurance::mfa) << "the default, as if none were set";
+  }
 }

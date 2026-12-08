@@ -137,3 +137,28 @@ TEST_F(PasswordsTest, ForgottenWithTheUser) {
   EXPECT_FALSE(read_value<bool>([&](lugh::Executor executor, auto done) { passwords->has_password(alice.id, kTestDeadline, executor, done); }));
   EXPECT_TRUE(rig.audited("password.remove"));
 }
+
+// The password store when the store cannot answer: whether there is one, and forgetting it.
+TEST(PasswordFaults, WhenTheStoreCannotAnswer) {
+  AuthnRig rig;
+  const auto alice = rig.person("alice");
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+                rig.passwords->set(rig.admin, alice, lugh::text_secret("correct horse battery"), kTestDeadline, executor, done);
+              }).ok());
+  rig.store->fail_reads(lugh::authn::Passwords::kTable);
+  EXPECT_EQ(
+      wait_for<lugh::Outcome<bool>>([&](lugh::Executor executor, auto done) { rig.passwords->has_password(alice.id, kTestDeadline, executor, done); }).fault,
+      lugh::Fault::failed);
+  const auto forget = [&] {
+    return wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { rig.passwords->forget(rig.admin, alice.id, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_reads(lugh::authn::Passwords::kTable);
+  EXPECT_FALSE(forget().ok);
+  rig.store->fail_writes(lugh::authn::Passwords::kTable, lugh::store::StoreError::failed);
+  EXPECT_FALSE(forget().ok);
+  EXPECT_TRUE(forget().ok);
+  EXPECT_TRUE(forget().ok) << "none to forget";
+
+  // A password too long, and a service's.
+  EXPECT_EQ(rig.passwords->acceptable(lugh::text_secret(std::string(4096, 'p')), alice).fault, lugh::Fault::invalid);
+}

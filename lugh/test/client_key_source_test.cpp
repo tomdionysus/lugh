@@ -259,3 +259,13 @@ TEST_F(KeySourceTest, StopEndsTheSchedule) {
   settle();
   EXPECT_EQ(https.asked[a.jwks_url()], 1);
 }
+
+// The discovery document's issuer and jwks_uri must be strings: anything else is refused alike.
+TEST_F(KeySourceTest, AnIssuerOrJwksUriThatIsNoString) {
+  https.answer(a.discovery_url(), 200, boost::json::object{{"issuer", 7}, {"jwks_uri", a.jwks_url()}});
+  https.answer(b.discovery_url(), 200, boost::json::object{{"issuer", kSiteB}, {"jwks_uri", 7}});
+  start();
+  ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures > 0 && status_of(kSiteB).failures > 0; }));
+  EXPECT_EQ(status_of(kSiteA).last_error, "the discovery document names another issuer");
+  EXPECT_EQ(status_of(kSiteB).last_error, "the discovery document has no https jwks_uri");
+}

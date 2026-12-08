@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/authn/app_passwords.h"
+#include "lugh/directory/records.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
 using lugh::Fault;
@@ -148,4 +149,129 @@ TEST(AppPasswordRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   auto longer = bytes;
   longer.push_back(0);
   EXPECT_FALSE(AppPasswords::decode(longer));
+}
+
+// What making one refuses, before anything is stored: a name, scopes and networks as written,
+// and a user who is there, not disabled, and holding fewer than 32.
+TEST_F(AppPasswordsTest, WhatMakingOneRefuses) {
+  const auto alice = rig.enrolled("alice");
+  EXPECT_EQ(create(alice.id, "").fault, Fault::invalid);
+  EXPECT_EQ(create(alice.id, std::string(65, 'n')).fault, Fault::invalid);
+  Strings many_scopes;
+  for (int i = 0; i < 33; ++i) many_scopes.push_back("lugh:directory.read");
+  EXPECT_EQ(create(alice.id, "x", many_scopes).fault, Fault::invalid);
+  EXPECT_EQ(create(alice.id, "x", {"two words"}).fault, Fault::invalid);
+  Strings many_networks(17, "192.0.2.0/24");
+  EXPECT_EQ(create(alice.id, "x", {}, many_networks).fault, Fault::invalid);
+  EXPECT_EQ(create(alice.id, "x", {}, {"not a network"}).fault, Fault::invalid);
+  EXPECT_EQ(create("no-such-user", "x").fault, Fault::not_found);
+
+  const auto bob = rig.enrolled("bob");
+  ASSERT_TRUE(wait_for<Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+                rig.directory->disable_user(rig.admin, bob.id, true, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  EXPECT_EQ(create(bob.id, "x").fault, Fault::refused);
+
+  for (int i = 0; i < 32; ++i) ASSERT_TRUE(create(alice.id, "n" + std::to_string(i)).ok()) << i;
+  EXPECT_EQ(create(alice.id, "one more").fault, Fault::refused);
+  EXPECT_EQ(list(alice.id).size(), 32u);
+}
+
+// A store that cannot answer fails each call, and is never taken for a wrong password.
+TEST_F(AppPasswordsTest, WhenTheStoreCannotAnswer) {
+  using lugh::store::StoreError;
+  const auto alice = rig.enrolled("alice");
+  const auto made = create(alice.id, "phone");
+  ASSERT_TRUE(made.ok());
+  const std::string password(lugh::secret_text(made.value.password));
+
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(create(alice.id, "x").fault, Fault::failed);
+  rig.store->fail_reads(AppPasswords::kTable);
+  EXPECT_EQ(create(alice.id, "x").fault, Fault::failed);
+  rig.store->fail_writes(AppPasswords::kTable, StoreError::failed);
+  EXPECT_EQ(create(alice.id, "x").fault, Fault::failed);
+  rig.store->fail_reads(AppPasswords::kTable);
+  EXPECT_EQ(wait_for<Outcome<std::vector<lugh::authn::AppPasswordInfo>>>([&](lugh::Executor executor, auto done) {
+              rig.app_passwords->list(alice.id, kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(verify(alice.id, password).fault, Fault::failed);
+  rig.store->fail_reads(AppPasswords::kTable);
+  EXPECT_EQ(verify(alice.id, password).fault, Fault::failed);
+  EXPECT_TRUE(verify(alice.id, password).ok());
+
+  const auto revoke = [&](const std::string& id) {
+    return wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { rig.app_passwords->revoke(rig.admin, alice.id, id, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_writes(AppPasswords::kTable, StoreError::failed);
+  EXPECT_EQ(revoke(made.value.info.id).fault, Fault::failed);
+  EXPECT_TRUE(verify(alice.id, password).ok()) << "still there";
+
+  const auto forget = [&](const std::string& user_id) {
+    return wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { rig.app_passwords->forget(rig.admin, user_id, kTestDeadline, executor, done); });
+  };
+  rig.store->fail_reads(AppPasswords::kTable);
+  EXPECT_FALSE(forget(alice.id).ok);
+  rig.store->fail_writes(AppPasswords::kTable, StoreError::failed);
+  EXPECT_FALSE(forget(alice.id).ok);
+  EXPECT_EQ(list(alice.id).size(), 1u);
+  EXPECT_TRUE(forget(alice.id).ok);
+  EXPECT_TRUE(list(alice.id).empty());
+  EXPECT_TRUE(forget(alice.id).ok) << "none to forget";
+
+  // A record that does not decode is a failure, never left out.
+  ASSERT_TRUE(rig.store->put_now(AppPasswords::kTable, alice.id + "/garbled", std::vector<unsigned char>{9}).ok());
+  EXPECT_EQ(verify(alice.id, password).fault, Fault::failed);
+}
+
+// Revoking names one of the user's own, once; a password from a source that is not an address
+// cannot come from a network the password is held to.
+TEST_F(AppPasswordsTest, RevokingAndWhereItIsUsedFrom) {
+  const auto alice = rig.enrolled("alice");
+  const auto revoke = [&](const std::string& id) {
+    return wait_for<Outcome<>>([&](lugh::Executor executor, auto done) { rig.app_passwords->revoke(rig.admin, alice.id, id, kTestDeadline, executor, done); });
+  };
+  EXPECT_EQ(revoke("").fault, Fault::not_found);
+  EXPECT_EQ(revoke("bob/one").fault, Fault::not_found);
+  const auto made = create(alice.id, "phone", {}, {"192.0.2.0/24"});
+  ASSERT_TRUE(made.ok());
+  ASSERT_TRUE(revoke(made.value.info.id).ok());
+  EXPECT_EQ(revoke(made.value.info.id).fault, Fault::not_found) << "revoked already";
+
+  const auto held = create(alice.id, "office", {}, {"192.0.2.0/24"});
+  const std::string password(lugh::secret_text(held.value.password));
+  EXPECT_TRUE(verify(alice.id, password, "192.0.2.50").ok());
+  EXPECT_EQ(verify(alice.id, password, "not an address").fault, Fault::refused);
+  EXPECT_EQ(verify(alice.id, std::string(65, 'a')).fault, Fault::refused) << "longer than any password";
+  EXPECT_EQ(verify("no-such-user", password).fault, Fault::refused);
+}
+
+// The stored record: each closed field refuses what encoding never writes.
+TEST(AppPasswordRecord, AFieldOutOfRangeIsRefused) {
+  const auto hash = lugh::authn::hash_password(std::vector<unsigned char>{'p'}, {64, 1, 1});
+  ASSERT_TRUE(hash.ok);
+  AppPasswords::Record record;
+  record.name = "n";
+  record.selector = std::string(AppPasswords::kSelectorCharacters, 'A');
+  record.hash = hash.value;
+  const auto bytes = AppPasswords::encode(record);
+  ASSERT_TRUE(AppPasswords::decode(bytes));
+
+  auto format = bytes;
+  format[0] = 9;
+  EXPECT_FALSE(AppPasswords::decode(format));
+  auto short_selector = record;
+  short_selector.selector = "A";
+  EXPECT_FALSE(AppPasswords::decode(AppPasswords::encode(short_selector)));
+  // The hash's memory_kib, after the format, the name and the selector (each a u32 length and
+  // its bytes).
+  auto costly = bytes;
+  costly[1 + (4 + 1) + (4 + AppPasswords::kSelectorCharacters)] = 0x7f;
+  EXPECT_FALSE(AppPasswords::decode(costly));
+  // The scope count: the last 16 bytes are the two counts and the u64 created.
+  auto scopes = bytes;
+  scopes[scopes.size() - 14] = 0x01;
+  EXPECT_FALSE(AppPasswords::decode(scopes)) << "more scopes than an app password carries";
 }

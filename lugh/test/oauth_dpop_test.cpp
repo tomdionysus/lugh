@@ -87,3 +87,46 @@ TEST(Dpop, TheCheckerHoldsAProofToItsRequest) {
   EXPECT_EQ(checking.checker.check(client.proof("GET", kUrl, kNow, "another.token.here"), "GET", kUrl, "the.token.itself").fault, Fault::invalid);
   EXPECT_EQ(checking.checker.check(client.proof("GET", kUrl, kNow), "GET", kUrl, "the.token.itself").fault, Fault::invalid);
 }
+
+// RFC 9449 section 4.2: a proof is three base64url parts, a JSON header and claims, and a 64-byte
+// signature; anything else is no proof.
+TEST(Dpop, WhatIsNoProofAtAll) {
+  DpopClient client;
+  const auto good = client.proof("POST", kUrl, kNow);
+  ASSERT_TRUE(parse_proof(good));
+  EXPECT_FALSE(parse_proof(std::string(64 * 1024, 'a'))) << "too long";
+  EXPECT_FALSE(parse_proof("nodots"));
+  EXPECT_FALSE(parse_proof("one.dot"));
+  EXPECT_FALSE(parse_proof(good + ".more"));
+  const auto first = good.find('.');
+  const auto second = good.find('.', first + 1);
+  EXPECT_FALSE(parse_proof("W10" + good.substr(first))) << "a header that is an array";
+  EXPECT_FALSE(parse_proof(good.substr(0, first) + ".!!" + good.substr(second))) << "claims that are not base64url";
+  EXPECT_FALSE(parse_proof(good.substr(0, second) + ".AAAA")) << "a signature of the wrong size";
+  for (const auto& claims : {boost::json::object{{"iat", -1}}, boost::json::object{{"jti", std::string(257, 'j')}}}) {
+    EXPECT_FALSE(parse_proof(client.proof("POST", kUrl, kNow, std::nullopt, {}, claims))) << boost::json::serialize(claims);
+  }
+}
+
+// The checker: a proof for another method is not this request's.
+TEST(Dpop, AProofForAnotherMethod) {
+  Checking checking;
+  DpopClient client;
+  EXPECT_EQ(checking.checker.check(client.proof("GET", kUrl, kNow), "POST", kUrl, std::nullopt).fault, Fault::invalid);
+}
+
+// A header that is not JSON, a signature that is not base64url, an htu or a jti that is no
+// string: each is no proof, and the checker says so.
+TEST(Dpop, PartsThatAreNotWhatTheyClaim) {
+  DpopClient client;
+  const auto good = client.proof("POST", kUrl, kNow);
+  const auto first = good.find('.');
+  const auto second = good.find('.', first + 1);
+  EXPECT_FALSE(parse_proof("ew" + good.substr(first))) << "a header that is not JSON";
+  EXPECT_FALSE(parse_proof(good.substr(0, second) + ".!!")) << "a signature that is not base64url";
+  for (const auto& claims : {boost::json::object{{"htu", 7}}, boost::json::object{{"jti", 7}}}) {
+    EXPECT_FALSE(parse_proof(client.proof("POST", kUrl, kNow, std::nullopt, {}, claims))) << boost::json::serialize(claims);
+  }
+  Checking checking;
+  EXPECT_EQ(checking.checker.check("not.a.proof", "POST", kUrl).fault, Fault::invalid);
+}

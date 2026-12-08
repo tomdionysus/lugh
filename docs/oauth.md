@@ -14,8 +14,8 @@ offers no passkeys, since their domain is the issuer's host; so nobody can reach
 |---|---|
 | `oauth.issuer` (`--oauth-issuer`, `LUGH_OAUTH_ISSUER`) | The issuer, an https URL with no query, fragment or trailing `/` |
 | `oauth.allow_client_secrets` | Whether an application may use `client_secret_basic`. Off by default |
-| `oauth.mtls_port` (`--oauth-mtls-port`, `LUGH_OAUTH_MTLS_PORT`) | A second listener that asks for client certificates, for `tls_client_auth` and tokens bound to a certificate. 0 for none. The metadata names its endpoints in `mtls_endpoint_aliases` |
-| `tls.client_ca` | The CA a client certificate must chain to for its subject DN to name an application; without it only a certificate's thumbprint does. The node does not start if it holds an RSA key or signature |
+| `mtls.listen.port` (`--mtls-listen-port`, `LUGH_MTLS_LISTEN_PORT`) | A second listener that asks for client certificates, for `tls_client_auth` and tokens bound to a certificate. 0 for none. The metadata names its endpoints in `mtls_endpoint_aliases` |
+| `mtls.tls.ca` | The CA a client certificate must chain to for its subject DN to name an application; without it only a certificate's thumbprint does. The node does not start if it holds an RSA key or signature |
 | `oauth.outbound_ca` | The roots an application's certificate must chain to when Lugh posts to it; the system's when not set. It changes the roots, never whether they are checked. A server with RSA anywhere in its chain is refused |
 
 ## The endpoints
@@ -64,7 +64,7 @@ Codes live 60 seconds, are redeemed once, and only on the node that made them.
 |---|---|
 | `none` | `spa` and `native`: public, with PKCE |
 | `private_key_jwt` | Any confidential client. The assertion's `aud` is the issuer or the endpoint it is sent to; it has a `jti` and expires within ten minutes. One replayed to the node that saw it is refused |
-| `tls_client_auth` | Through `oauth.mtls_port`, by subject DN (under `tls.client_ca`) or by thumbprint. RSA certificates are never taken: a client that can sign only with RSA presents none, and one that sends an RSA certificate anyway fails the handshake |
+| `tls_client_auth` | Through `mtls.listen.port`, by subject DN (under `mtls.tls.ca`) or by thumbprint. RSA certificates are never taken: a client that can sign only with RSA presents none, and one that sends an RSA certificate anyway fails the handshake |
 | `client_secret_basic` | Only where `oauth.allow_client_secrets` is on, and only in the `Authorization` header; `client_secret` in the body is refused. A rotated secret works until it expires |
 
 ## Tokens

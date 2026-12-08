@@ -24,9 +24,11 @@ std::optional<std::map<std::string, std::string>> parse_form(std::string_view bo
       start = end + 1;
       if (part.empty()) continue;
       const auto equals = part.find('=');
-      auto name = dannan::encoding::percent_decode(part.substr(0, equals), dannan::encoding::Decoding::form);
+      using dannan::encoding::Decoding;
+      using dannan::encoding::MalformedEscape;
+      auto name = dannan::encoding::percent_decode(part.substr(0, equals), Decoding::form, MalformedEscape::refuse);
       auto value =
-          equals == std::string_view::npos ? std::string() : dannan::encoding::percent_decode(part.substr(equals + 1), dannan::encoding::Decoding::form);
+          equals == std::string_view::npos ? std::string() : dannan::encoding::percent_decode(part.substr(equals + 1), Decoding::form, MalformedEscape::refuse);
       if (name.empty() || out.count(name)) return std::nullopt;
       out.emplace(std::move(name), std::move(value));
     }

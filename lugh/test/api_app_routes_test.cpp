@@ -197,3 +197,64 @@ TEST_F(AppRoutesTest, AChangeThatIsNotAnApplicationIsRefused) {
   EXPECT_EQ(rig.request(verb::put, "/api/v1/apps/" + id + "/roles/" + group, "{}").status, 400u) << "roles is required, empty to clear";
   EXPECT_EQ(rig.get(path).header(field::etag), "\"1\"") << "nothing changed";
 }
+
+// docs/api.md, applications: each field's form is checked before anything is stored, and a field
+// of the wrong form is a 400 naming it.
+TEST_F(AppRoutesTest, EachFieldsForm) {
+  const auto with = [](const std::string& member, const std::string& value) {
+    auto body = boost::json::parse(kWeb).as_object();
+    body[member] = boost::json::parse(value);
+    return boost::json::serialize(body);
+  };
+  for (const auto& [member, value] : std::vector<std::pair<std::string, std::string>>{{"scopes", R"(["openid",7])"},
+                                                                                      {"scopes", R"("openid")"},
+                                                                                      {"max_age", R"("an hour")"},
+                                                                                      {"max_age", "-1"},
+                                                                                      {"max_age", "4294967296"},
+                                                                                      {"sender_constraint", "7"},
+                                                                                      {"sender_constraint", R"("carrier pigeon")"},
+                                                                                      {"grant_types", R"(["implicit"])"},
+                                                                                      {"lifetimes", "600"},
+                                                                                      {"lifetimes", R"({"forever":1})"},
+                                                                                      {"lifetimes", R"({"id_token":"long"})"},
+                                                                                      {"first_party", R"("yes")"},
+                                                                                      {"enabled", "1"}}) {
+    const auto refused = rig.post("/api/v1/apps", with(member, value));
+    EXPECT_EQ(refused.status, 400u) << member << " " << value << ": " << refused.response->body();
+  }
+  EXPECT_EQ(rig.post("/api/v1/apps", "[]").status, 400u);
+  const auto no_acr = rig.post("/api/v1/apps", with("acr", "null"));
+  ASSERT_EQ(no_acr.status, 201u) << no_acr.response->body();
+  const auto enabled = rig.post("/api/v1/apps", with("enabled", "true"));
+  EXPECT_EQ(enabled.status, 201u) << enabled.response->body();
+
+  // A change is checked as a creation is, against what is there.
+  const auto id = std::string(no_acr.body.at("client_id").as_string());
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/apps/" + id, "[]", {{field::if_match, "*"}}).status, 400u);
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/apps/" + id, R"({"max_age":"x"})", {{field::if_match, "*"}}).status, 400u);
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/apps/app_nobody", R"({"name":"x"})", {{field::if_match, "*"}}).status, 404u);
+  EXPECT_EQ(rig.request(verb::put, "/api/v1/apps/" + id + "/roles/g1", "[]").status, 400u);
+  EXPECT_EQ(rig.request(verb::put, "/api/v1/apps/" + id + "/roles/g1", R"({"roles":"admin"})").status, 400u);
+  EXPECT_EQ(rig.post("/api/v1/apps/" + id + "/secret", "[]").status, 400u);
+}
+
+// A store that cannot answer is a server's failure (5xx) at each application route.
+TEST_F(AppRoutesTest, WhenTheStoreCannotAnswer) {
+  const auto made = rig.post("/api/v1/apps", kWeb);
+  ASSERT_EQ(made.status, 201u);
+  const auto id = std::string(made.body.at("client_id").as_string());
+  const auto failing = [&](verb method, const std::string& target, const std::string& body, bool write) {
+    if (write) {
+      rig.store->fail_writes(lugh::apps::kTable, lugh::store::StoreError::failed);
+    } else {
+      rig.store->fail_reads(lugh::apps::kTable);
+    }
+    return rig.request(method, target, body, {{field::if_match, "*"}}).status;
+  };
+  EXPECT_GE(failing(verb::get, "/api/v1/apps", "", false), 500u);
+  EXPECT_GE(failing(verb::get, "/api/v1/apps/" + id, "", false), 500u);
+  EXPECT_GE(failing(verb::patch, "/api/v1/apps/" + id, R"({"name":"x"})", false), 500u);
+  EXPECT_GE(failing(verb::delete_, "/api/v1/apps/" + id, "", true), 500u);
+  EXPECT_GE(failing(verb::post, "/api/v1/apps/" + id + "/secret", "{}", false), 500u);
+  EXPECT_EQ(rig.get("/api/v1/apps/" + id).status, 200u);
+}

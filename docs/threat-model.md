@@ -1,6 +1,6 @@
 # Threat model
 
-What Lugh defends, from whom, and with what; and where it does not, said plainly. It describes Lugh 0.7.0: one node with its
+What Lugh defends, from whom, and with what; and where it does not, said plainly. It describes Lugh 0.8.0: one node with its
 own sealed store. Where a defence is planned rather than built, it says so.
 
 ## What is worth taking

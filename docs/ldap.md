@@ -9,8 +9,8 @@ operator schema, no LDAP ACL and no replication over LDAP.
 
 | Setting | Is |
 |---|---|
-| `ldap.port` | LDAPS, usually 636. Left out, that listener is not there |
-| `ldap.starttls_port` | A plaintext port that does nothing but StartTLS and the rootDSE, usually 389. Left out, that listener is not there |
+| `ldap.listen.port` | LDAPS, usually 636. Left out, that listener is not there |
+| `ldap.starttls.listen.port` | A plaintext port that does nothing but StartTLS and the rootDSE, usually 389. Left out, that listener is not there |
 | `ldap.base_dn` | The top of the tree, such as `dc=example,dc=com`. Required for either |
 | `ldap.most_pending` | Operations a connection may have queued before Lugh stops reading it, 1 to 256. 8 by default |
 | `ldap.idle` | Seconds a connection may do nothing before it is closed, 1 to 86400. 600 by default |

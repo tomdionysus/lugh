@@ -9,6 +9,7 @@
 
 #include <algorithm>
 
+#include "lugh/directory/records.h"
 #include "lugh/ldap/writes.h"
 #include "lugh/scopes/scope.h"
 #include "lugh/session/sessions.h"
@@ -467,4 +468,127 @@ TEST_F(LdapWritesTest, PasswordModifyHasTheBackOff) {
   EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::invalid_credentials) << "right, and still waiting";
   rig.advance(std::chrono::hours(2));
   EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::success);
+}
+
+// TODO/2026-11-04-ldap.md, "Results": a store that cannot answer is unavailable (52), never
+// taken for an entry that is not there or a request refused, at every step of every write.
+TEST_F(LdapWritesTest, AStoreThatCannotAnswerIsUnavailable) {
+  using lugh::directory::kGroups;
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  using lugh::store::StoreError;
+  rig.person("bob");
+
+  // Finding the entry.
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("cn", "x")}), ResultCode::unavailable);
+  rig.store->fail_reads(kGroups);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), ResultCode::unavailable);
+
+  // Writing it.
+  rig.store->fail_writes(kUsers, StoreError::failed);
+  EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("cn", "x")}), ResultCode::unavailable);
+  rig.store->fail_writes(kGroups, StoreError::failed);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), ResultCode::unavailable);
+  rig.store->fail_writes(kUsers, StoreError::failed);
+  EXPECT_EQ(rename(writer(), person_dn("bob"), "uid=robert"), ResultCode::unavailable);
+  rig.store->fail_writes(kGroups, StoreError::failed);
+  EXPECT_EQ(rename(writer(), group_dn("staff"), "cn=team"), ResultCode::unavailable);
+  rig.store->fail_writes(kUsers, StoreError::failed);
+  EXPECT_EQ(remove(writer(), person_dn("bob")), ResultCode::unavailable);
+  EXPECT_TRUE(has_user("bob"));
+  rig.store->fail_writes(kUsers, StoreError::failed);
+  EXPECT_EQ(add(writer(), person_dn("new"), person_attributes("new")), ResultCode::unavailable);
+  rig.store->fail_writes(kGroups, StoreError::failed);
+  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}}), ResultCode::unavailable);
+
+  // Members: naming them, reading the group's, and adding each.
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("bob")})}), ResultCode::unavailable)
+      << "a member that cannot be read is not taken for nobody";
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"member", {person_dn("bob")}}}), ResultCode::unavailable);
+  EXPECT_FALSE(group_named("ops"));
+  rig.store->fail_reads(kMemberships);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("bob")})}), ResultCode::unavailable);
+  rig.store->fail_writes(kMemberships, StoreError::failed);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("alice"), person_dn("bob")})}), ResultCode::unavailable);
+  EXPECT_TRUE(members("staff").empty()) << "the first failure is reported and the rest not tried";
+  rig.store->fail_writes(kMemberships, StoreError::failed);
+  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"member", {person_dn("alice"), person_dn("bob")}}}), ResultCode::unavailable);
+  EXPECT_TRUE(members("ops").empty());
+
+  // Password Modify: the user, then the password, cannot be read.
+  password_policy();
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::unavailable);
+  rig.store->fail_reads(lugh::authn::Passwords::kTable);
+  EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::unavailable);
+  rig.store->fail_writes(lugh::authn::Passwords::kTable, StoreError::failed);
+  EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::unavailable);
+}
+
+// A write another request beat to the entry is an assertion that failed (122).
+TEST_F(LdapWritesTest, AWriteThatLostARaceFailsItsAssertion) {
+  using lugh::store::StoreError;
+  rig.store->fail_writes(lugh::directory::kUsers, StoreError::conflict);
+  EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("cn", "x")}), ResultCode::assertion_failed);
+  rig.store->fail_writes(lugh::directory::kGroups, StoreError::conflict);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), ResultCode::assertion_failed);
+  rig.store->fail_writes(lugh::directory::kGroups, StoreError::conflict);
+  EXPECT_EQ(remove(writer(), group_dn("staff")), ResultCode::assertion_failed);
+  rig.store->fail_writes(lugh::directory::kMemberships, StoreError::duplicate);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("alice")})}), ResultCode::entry_already_exists);
+}
+
+// What a modify of a group, a rename or a removal refuses, past the cases above.
+TEST_F(LdapWritesTest, MoreThatWritesRefuse) {
+  const auto bob = rig.person("bob");
+  // Outside the tree, and the entry another kind of thing or not there.
+  EXPECT_EQ(modify(writer(), "uid=alice,ou=people,dc=other", {replace("cn", "x")}), ResultCode::no_such_object);
+  EXPECT_EQ(modify(writer(), service_dn("alice"), {replace("cn", "x")}), ResultCode::no_such_object) << "a person, not a service";
+  EXPECT_EQ(modify(writer(), group_dn("nobody"), {replace("description", "x")}), ResultCode::no_such_object);
+  EXPECT_EQ(remove(writer(), group_dn("nobody")), ResultCode::no_such_object);
+
+  // A replace with no values removes the value, where the entry may lose it.
+  EXPECT_EQ(modify(writer(), person_dn("alice"), {change(ModifyOperation::replace, "givenName")}), ResultCode::success);
+  EXPECT_EQ(user_named("alice").given_name, "");
+
+  // A group's description holds one value.
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "description", {"x"})}), ResultCode::unwilling_to_perform);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::replace, "description", {"a", "b"})}), ResultCode::constraint_violation);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::replace, "description")}), ResultCode::success);
+  EXPECT_EQ(group_named("staff")->description, "");
+  // And one cn and one description when it is made.
+  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"cn", {"ops", "ops2"}}}), ResultCode::constraint_violation);
+  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"description", {"a", "b"}}}), ResultCode::constraint_violation);
+
+  // Two members that name nobody: the first is enough.
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("nobody"), person_dn("nobody2")})}),
+            ResultCode::no_such_object);
+  // A replace that keeps a member and names one twice.
+  ASSERT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("alice")})}), ResultCode::success);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::replace, "member", {person_dn("alice"), person_dn("bob"), person_dn("bob")})}),
+            ResultCode::success);
+  auto now = members("staff");
+  std::sort(now.begin(), now.end());
+  auto expected = std::vector<std::string>{alice.id, bob.id};
+  std::sort(expected.begin(), expected.end());
+  EXPECT_EQ(now, expected);
+
+  // An assertion of a version that is not a number matches nothing.
+  Filter garbled = version_is(1);
+  garbled.value = "1x";
+  EXPECT_EQ(modify(writer(garbled), person_dn("alice"), {replace("cn", "x")}), ResultCode::assertion_failed);
+  garbled.value = "many";
+  EXPECT_EQ(modify(writer(garbled), person_dn("alice"), {replace("cn", "x")}), ResultCode::assertion_failed);
+
+  // Password Modify for a bound name that does not parse, or a user no longer there.
+  password_policy();
+  auto garbled_bind = as({});
+  garbled_bind.bound.dn = "not a dn";
+  EXPECT_EQ(change_password(garbled_bind, person_dn("alice"), kPassword, "a much better passphrase"), ResultCode::unwilling_to_perform);
+  auto gone = as({});
+  gone.bound.caller.id = "no-such-user";
+  EXPECT_EQ(change_password(gone, std::nullopt, kPassword, "a much better passphrase"), ResultCode::no_such_object);
 }

@@ -616,3 +616,110 @@ TEST_F(LdapTest, WhoAmI) {
   EXPECT_EQ(Operations::who_am_i(reader()), "dn:" + dn("uid=alice,ou=people"));
   EXPECT_EQ(Operations::who_am_i(std::nullopt), "");
 }
+
+// TODO/2026-11-04-ldap.md, "Results": a search whose reads fail is unavailable (52), at each of
+// the ways the tree finds what a search covers; never an empty answer or noSuchObject.
+TEST_F(LdapTest, ASearchTheStoreCannotAnswerIsUnavailable) {
+  using lugh::directory::kGroups;
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  const auto code = [&](const std::string& base, Scope scope, Filter filter) { return search(reader(), request(base, scope, std::move(filter))).result.code; };
+  const auto failing = [&](const char* table, int count, const std::string& base, Scope scope, Filter filter) {
+    rig.store->fail_reads(table, count);
+    return code(base, scope, std::move(filter));
+  };
+  const auto alice_dn = dn("uid=alice,ou=people");
+  const auto staff_dn = dn("cn=staff,ou=groups");
+
+  // A leaf base.
+  EXPECT_EQ(failing(kUsers, 1, alice_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, staff_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(code(dn("cn=nobody,ou=groups"), Scope::base, present("objectclass")), ResultCode::no_such_object);
+  // A pinned lookup: by uid, by entryUUID (a user's, then a group's), by a group's cn.
+  EXPECT_EQ(failing(kUsers, 1, kBase, Scope::subtree, equal("uid", "alice")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kUsers, 1, kBase, Scope::subtree, equal("entryuuid", staff.id)), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, kBase, Scope::subtree, equal("entryuuid", staff.id)), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, dn("ou=groups"), Scope::one, equal("cn", "staff")), ResultCode::unavailable);
+  // Everything: the users, the groups, the memberships.
+  EXPECT_EQ(failing(kUsers, 1, kBase, Scope::subtree, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 1, kBase, Scope::subtree, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kMemberships, 1, kBase, Scope::subtree, present("objectclass")), ResultCode::unavailable);
+  // A user's groups, and the primary group after them.
+  EXPECT_EQ(failing(kMemberships, 1, alice_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(failing(kGroups, 2, alice_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  // A group's members.
+  EXPECT_EQ(failing(kMemberships, 1, staff_dn, Scope::base, present("objectclass")), ResultCode::unavailable);
+  EXPECT_EQ(code(staff_dn, Scope::base, present("objectclass")), ResultCode::success);
+}
+
+// A base that is an organisation, not a domain: no dcObject, and its o is its own name.
+TEST_F(LdapTest, ABaseThatIsAnOrganisation) {
+  auto org_tree = std::make_shared<Tree>(rig.directory, Tree::Settings{"o=Example", "/home/{name}", "/bin/bash", ""});
+  Operations::Settings settings;
+  settings.most_results = 5;
+  auto org = std::make_shared<Operations>(org_tree, settings);
+  const auto answer =
+      wait_for<SearchAnswer>([&](Executor executor, auto done) { org->search(reader(), request("o=Example", Scope::base), std::nullopt, executor, done); });
+  ASSERT_EQ(answer.result.code, ResultCode::success);
+  ASSERT_EQ(answer.entries.size(), 1u);
+  const auto classes = values_of(answer.entries[0], "objectClass");
+  EXPECT_EQ(std::find(classes.begin(), classes.end(), "dcObject"), classes.end());
+  EXPECT_EQ(values_of(answer.entries[0], "o"), (std::vector<std::string>{"Example"}));
+}
+
+// A bind the store cannot answer is unavailable (52), never invalidCredentials: the person's
+// entry, the app password, the scopes. And a bound identity that cannot be read again is a
+// failure, not an anonymous caller.
+TEST_F(LdapTest, ABindTheStoreCannotAnswerIsUnavailable) {
+  using lugh::directory::kMemberships;
+  using lugh::directory::kUsers;
+  password_policy();
+  const auto alice_dn = dn("uid=alice,ou=people");
+  const auto device = app_password(alice);
+
+  rig.store->fail_reads(kUsers);
+  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::authn::AppPasswords::kTable);
+  EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::authn::Passwords::kTable);
+  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+
+  const auto by_password = bind(alice_dn, kPassword);
+  ASSERT_EQ(by_password.result.code, ResultCode::success);
+  const auto by_device = bind(alice_dn, device);
+  ASSERT_EQ(by_device.result.code, ResultCode::success);
+  const auto reading = [&](const char* table, const Bound& bound) {
+    rig.store->fail_reads(table);
+    return wait_for<Outcome<std::optional<Bound>>>([&](Executor executor, auto done) { binder->current(bound, kTestDeadline, executor, done); }).fault;
+  };
+  EXPECT_EQ(reading(kUsers, *by_password.bound), lugh::Fault::failed);
+  EXPECT_EQ(reading(kMemberships, *by_password.bound), lugh::Fault::failed);
+  EXPECT_EQ(reading(lugh::authn::AppPasswords::kTable, *by_device.bound), lugh::Fault::failed);
+}
+
+// RFC 2696: a page size of zero with no cookie asks for no page size, so the server's limit
+// stands. A compare the store cannot answer is unavailable. One without directory.read sees
+// the tree's own entries, which say nothing, but no one else's; and a bound name that is no
+// DN is no one's.
+TEST_F(LdapTest, TheEdgesOfPagingCompareAndVisibility) {
+  for (const auto* name : {"bob", "carol", "dave", "erin", "fred"}) rig.person(name);
+  const auto unpaged = search(reader(), request(dn("ou=people"), Scope::one), PagedResults{0, ""});
+  EXPECT_EQ(unpaged.result.code, ResultCode::success);
+  EXPECT_EQ(unpaged.entries.size(), 5u);
+  ASSERT_TRUE(unpaged.paged);
+  EXPECT_FALSE(unpaged.paged->cookie.empty());
+
+  rig.store->fail_reads(lugh::directory::kUsers);
+  EXPECT_EQ(compare(reader(), dn("uid=alice,ou=people"), "uid", "alice").code, ResultCode::unavailable);
+
+  const auto own = as(alice, {});
+  EXPECT_EQ(dns_of(search(own, request(dn("ou=people"), Scope::base))), (std::vector<std::string>{dn("ou=people")}));
+  auto nobody = own;
+  nobody.dn = "not a dn";
+  EXPECT_TRUE(search(nobody, request(dn("uid=alice,ou=people"), Scope::base)).entries.empty());
+  EXPECT_EQ(dns_of(search(nobody, request(dn("ou=people"), Scope::base))), (std::vector<std::string>{dn("ou=people")}));
+}

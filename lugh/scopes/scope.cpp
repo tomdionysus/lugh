@@ -47,6 +47,10 @@ Outcome<Kind> grantable(std::string_view scope) {
     if (!decode_topic(scope)) return Answer::failure(Fault::invalid, "the scope " + text + " is not a topic scope (lir:pub|sub|retain:<filter>)");
     return Answer::success(Kind::topic);
   }
+  // Aonbharr's are an application's scopes, granted only when the api is registered, and
+  // only in its grammar.
+  if (*prefix == client::kPathPrefix && !client::decode_path(scope))
+    return Answer::failure(Fault::invalid, "the scope " + text + " is not a path scope (aonbharr:read|put|delete|purge:<tenant>/<prefix>)");
   if (!valid_prefix(*prefix) || scope.size() == prefix->size() + 1)
     return Answer::failure(Fault::invalid, "an application's scope is <prefix>:<name>, the prefix lower-case letters, digits and '-'");
   return Answer::success(Kind::application);

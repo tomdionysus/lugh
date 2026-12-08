@@ -57,9 +57,11 @@ std::optional<std::map<std::string, std::string>> parsed_query(std::string_view 
       const auto amp = query.find('&');
       const auto pair = query.substr(0, amp);
       const auto equals = pair.find('=');
-      const auto name = dannan::encoding::percent_decode(pair.substr(0, equals), dannan::encoding::Decoding::form);
+      using dannan::encoding::Decoding;
+      using dannan::encoding::MalformedEscape;
+      const auto name = dannan::encoding::percent_decode(pair.substr(0, equals), Decoding::form, MalformedEscape::refuse);
       const auto value =
-          equals == std::string_view::npos ? std::string() : dannan::encoding::percent_decode(pair.substr(equals + 1), dannan::encoding::Decoding::form);
+          equals == std::string_view::npos ? std::string() : dannan::encoding::percent_decode(pair.substr(equals + 1), Decoding::form, MalformedEscape::refuse);
       if (!out.emplace(name, value).second) return std::nullopt;
       if (amp == std::string_view::npos) break;
       query.remove_prefix(amp + 1);

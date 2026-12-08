@@ -1498,3 +1498,233 @@ TEST_F(OAuthEndpointsTest, UserinfoRefusesOrFails) {
   EXPECT_EQ(refused.status, 401u);
   EXPECT_TRUE(refused.says("invalid_token")) << refused.body;
 }
+
+namespace {
+
+class OAuthGrantFailureTest : public OAuthRefreshTest {
+ protected:
+  // Another family for the same application, signed in already: the code comes straight back.
+  std::string another_family(const Refreshing& with) {
+    const auto back = rig.get(authorize_target(with.app.client_id, "", kOfflineScope)).location();
+    const auto tokens = redeem(with.app.client_id, with.secret, query_value(back, "code"));
+    EXPECT_EQ(tokens.status, 200u) << tokens.body;
+    return std::string(boost::json::parse(tokens.body).at("refresh_token").as_string());
+  }
+  std::string code_for(const Refreshing& with, const std::string& scope = kScope) {
+    return query_value(rig.get(authorize_target(with.app.client_id, "", scope)).location(), "code");
+  }
+  static std::string error_of(const SigninRig::Page& page) { return std::string(boost::json::parse(page.body).at("error").as_string()); }
+  void disable_alice() {
+    ASSERT_TRUE(wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+                  rig.directory->disable_user(rig.admin, alice.id, true, std::nullopt, kTestDeadline, executor, done);
+                }).ok());
+  }
+};
+
+}  // namespace
+
+// RFC 6749 section 5.2: each grant's tokens are made only for a person who may still have them,
+// and a store that cannot answer at the token endpoint is a server error, never a bad grant.
+TEST_F(OAuthGrantFailureTest, TheTokensOfEachGrantWhenTheyCannotBeMade) {
+  const auto with = start();
+
+  // The code: the person's scopes cannot be read, then the refresh family cannot be written.
+  const auto first_code = code_for(with);
+  rig.store->fail_reads(lugh::directory::kMemberships);
+  const auto unread = redeem(with.app.client_id, with.secret, first_code);
+  EXPECT_EQ(unread.status, 500u) << unread.body;
+  EXPECT_EQ(error_of(unread), "server_error");
+  const auto offline_code = code_for(with, kOfflineScope);
+  rig.store->fail_writes(lugh::oauth::RefreshTokens::kTable, lugh::store::StoreError::failed);
+  const auto unwritten = redeem(with.app.client_id, with.secret, offline_code);
+  EXPECT_EQ(unwritten.status, 500u) << unwritten.body;
+
+  // A refresh whose tokens cannot be made: the scopes unread.
+  const auto family = another_family(with);
+  rig.store->fail_reads(lugh::directory::kMemberships);
+  EXPECT_EQ(error_of(refresh(with, family)), "server_error");
+
+  // The person disabled: a code and a refresh are each a grant no longer good.
+  const auto code = code_for(with);
+  const auto other = another_family(with);
+  disable_alice();
+  EXPECT_EQ(error_of(redeem(with.app.client_id, with.secret, code)), "invalid_grant");
+  EXPECT_EQ(error_of(refresh(with, other)), "invalid_grant");
+}
+
+// RFC 7009 and RFC 7662: a request that names no token is answered as one naming a token that
+// is not good: revoked nothing, and inactive.
+TEST_F(OAuthGrantFailureTest, NoTokenNamed) {
+  const auto with = start();
+  EXPECT_EQ(rig.request(verb::post, "/oauth2/revoke", {}, {{"Authorization", basic(with.app.client_id, with.secret)}}).status, 200u);
+  const auto inspected = rig.request(verb::post, "/oauth2/introspect", {}, {{"Authorization", basic(with.app.client_id, with.secret)}});
+  ASSERT_EQ(inspected.status, 200u) << inspected.body;
+  EXPECT_EQ(boost::json::parse(inspected.body).at("active"), false);
+}
+
+// Lugh's profile requires state (docs/oauth.md): a request without it is
+// sent back to the client as invalid_request, with no state, since it gave none.
+TEST_F(OAuthGrantFailureTest, NoStateIsRefusedBackToTheClient) {
+  const auto [app, secret] = register_web();
+  const auto target = "/oauth2/authorize?response_type=code&client_id=" + app.client_id + "&redirect_uri=" + dannan::encoding::percent_encode(kRedirect) +
+                      "&scope=openid&nonce=n0nce&code_challenge=" + kChallenge + "&code_challenge_method=S256";
+  const auto refused = rig.get(target).location();
+  EXPECT_EQ(query_value(refused, "error"), "invalid_request") << refused;
+  EXPECT_EQ(refused.find("state="), std::string::npos);
+  EXPECT_FALSE(query_value(refused, "iss").empty()) << "RFC 9207: the issuer is named";
+}
+
+// OIDC Core 5.3: userinfo is a person's; a service's token opens it to no one.
+TEST_F(OAuthGrantFailureTest, UserinfoIsNoServicesToOpen) {
+  lugh::apps::App hub;
+  hub.name = "hub";
+  hub.kind = lugh::apps::Kind::service;
+  hub.auth = lugh::apps::ClientAuth::client_secret_basic;
+  hub.grants = lugh::apps::kClientCredentials;
+  hub.client_scopes = {"lugh:directory.read"};
+  hub.audiences = {"lugh"};
+  const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, hub, kTestDeadline, executor, done); });
+  ASSERT_TRUE(made.ok()) << made.message;
+  const auto tokens = rig.request(verb::post, "/oauth2/token", {{"grant_type", "client_credentials"}},
+                                  {{"Authorization", basic(made.value.app.client_id, std::string(lugh::secret_text(*made.value.secret)))}});
+  ASSERT_EQ(tokens.status, 200u) << tokens.body;
+  const auto access = std::string(boost::json::parse(tokens.body).at("access_token").as_string());
+  EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, {{"Authorization", "Bearer " + access}}).status, 401u);
+}
+
+// RFC 7662 section 2.1: an api may introspect a token issued to another client when the token is
+// for that api: its audiences hold the api's prefix.
+TEST_F(OAuthGrantFailureTest, AnApiIntrospectsTokensForIt) {
+  lugh::apps::App api;
+  api.name = "toms";
+  api.kind = lugh::apps::Kind::api;
+  api.prefix = "toms";
+  api.auth = lugh::apps::ClientAuth::client_secret_basic;
+  const auto made_api = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, api, kTestDeadline, executor, done); });
+  ASSERT_TRUE(made_api.ok()) << made_api.message;
+  const std::vector<std::pair<std::string, std::string>> as_api{
+      {"Authorization", basic(made_api.value.app.client_id, std::string(lugh::secret_text(*made_api.value.secret)))}};
+
+  lugh::apps::App hub;
+  hub.name = "hub";
+  hub.kind = lugh::apps::Kind::service;
+  hub.auth = lugh::apps::ClientAuth::client_secret_basic;
+  hub.grants = lugh::apps::kClientCredentials;
+  hub.client_scopes = {"lugh:directory.read"};
+  hub.audiences = {"lugh", "toms"};
+  const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, hub, kTestDeadline, executor, done); });
+  ASSERT_TRUE(made.ok()) << made.message;
+  const auto for_toms = [&](const lugh::apps::Apps::Made& client) {
+    const auto tokens = rig.request(verb::post, "/oauth2/token", {{"grant_type", "client_credentials"}},
+                                    {{"Authorization", basic(client.app.client_id, std::string(lugh::secret_text(*client.secret)))}});
+    EXPECT_EQ(tokens.status, 200u) << tokens.body;
+    return std::string(boost::json::parse(tokens.body).at("access_token").as_string());
+  };
+  const auto inspected = rig.request(verb::post, "/oauth2/introspect", {{"token", for_toms(made.value)}}, as_api);
+  ASSERT_EQ(inspected.status, 200u) << inspected.body;
+  EXPECT_EQ(boost::json::parse(inspected.body).at("active"), true);
+
+  // A token whose audiences do not hold the api's prefix is not the api's to see.
+  auto elsewhere = hub;
+  elsewhere.name = "elsewhere";
+  elsewhere.audiences = {"lugh"};
+  const auto other = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, elsewhere, kTestDeadline, executor, done); });
+  ASSERT_TRUE(other.ok());
+  EXPECT_EQ(boost::json::parse(rig.request(verb::post, "/oauth2/introspect", {{"token", for_toms(other.value)}}, as_api).body).at("active"), false);
+}
+
+// The device and consent answers: a body that is not a form, no decision (a denial), and the
+// application that cannot be read.
+TEST_F(OAuthEndpointsTest, AnswersThatAreNotFormsOrDecisions) {
+  const auto tv = make_tv();
+  sign_in_alice();
+  const auto code = user_code_for(tv);
+  const auto page = rig.get("/signin/device?user_code=" + code);
+  EXPECT_TRUE(rig.send(verb::post, "/signin/device", "csrf=a&csrf=b", {{"Content-Type", kForm}}).says("did not come from Lugh"));
+  rig.store->fail_reads(lugh::apps::kTable);
+  EXPECT_TRUE(rig.get("/signin/device?user_code=" + code).says("The application could not be read."));
+  rig.store->fail_reads(lugh::apps::kTable);
+  EXPECT_TRUE(rig.post("/signin/device", {{"csrf", page.csrf()}, {"user_code", code}, {"decision", "allow"}}).says("The application could not be read."));
+  EXPECT_TRUE(rig.post("/signin/device", {{"csrf", page.csrf()}, {"user_code", code}}).says("The device was not allowed.")) << "no decision is a denial";
+
+  const auto [app, secret] = register_web(false);
+  const auto at_consent = rig.get(authorize_target(app.client_id)).location();
+  ASSERT_EQ(at_consent.rfind("/oauth2/consent?id=", 0), 0u) << at_consent;
+  rig.store->fail_reads(lugh::apps::kTable);
+  EXPECT_TRUE(rig.get(at_consent).says("The application could not be read."));
+  const auto consent = rig.get(at_consent);
+  const auto id = consent.between("name=\"id\" value=\"", "\"");
+  EXPECT_TRUE(rig.send(verb::post, "/oauth2/consent", "csrf=a&csrf=b", {{"Content-Type", kForm}}).says("did not come from Lugh"));
+  const auto denied = rig.post("/oauth2/consent", {{"csrf", consent.csrf()}, {"id", id}});
+  EXPECT_EQ(query_value(denied.location(), "error"), "access_denied") << "no decision is a denial";
+  rig.jar.clear();
+  EXPECT_TRUE(rig.post("/oauth2/consent", {{"csrf", consent.csrf()}, {"id", id}, {"decision", "allow"}}).says("did not come from Lugh")) << "no session";
+}
+
+// A rotated secret works beside the new one for the overlap, then not at all; and a public or a
+// certificate-bound client that signs an assertion presents what it never registered.
+TEST_F(OAuthFlowTest, ARotatedSecretAndAssertionsFromClientsThatSignNothing) {
+  const auto [app, old_secret] = register_web();
+  const auto rotated = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+      [&](lugh::Executor executor, auto done) { rig.apps->secret_rotate(rig.admin, app.client_id, kTestDeadline, executor, done); });
+  ASSERT_TRUE(rotated.ok() && rotated.value.secret) << rotated.message;
+  const std::string fresh(lugh::secret_text(*rotated.value.secret));
+  const auto revoking = [&](const std::string& secret) {
+    return rig.request(verb::post, "/oauth2/revoke", {{"token", "nothing"}}, {{"Authorization", basic(app.client_id, secret)}}).status;
+  };
+  EXPECT_EQ(revoking(fresh), 200u);
+  EXPECT_EQ(revoking(old_secret), 200u) << "within the overlap";
+  rig.advance(std::chrono::hours(25));
+  EXPECT_EQ(revoking(fresh), 200u);
+  EXPECT_EQ(revoking(old_secret), 401u) << "past the overlap";
+
+  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  lugh::apps::App spa;
+  spa.name = "spa";
+  spa.kind = lugh::apps::Kind::spa;
+  spa.auth = lugh::apps::ClientAuth::none;
+  spa.grants = lugh::apps::kAuthorizationCode;
+  spa.redirect_uris = {kRedirect};
+  spa.scopes = {"openid"};
+  lugh::apps::App hub;
+  hub.name = "hub";
+  hub.kind = lugh::apps::Kind::service;
+  hub.auth = lugh::apps::ClientAuth::tls_client_auth;
+  hub.tls_thumbprint = std::string(43, 'A');
+  hub.grants = lugh::apps::kClientCredentials;
+  hub.client_scopes = {"lugh:directory.read"};
+  const auto now = rig.wall.unix_ms() / 1000;
+  for (const auto& draft : {spa, hub}) {
+    const auto made = wait_for<lugh::Outcome<lugh::apps::Apps::Made>>(
+        [&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+    ASSERT_TRUE(made.ok()) << made.message;
+    const auto id = made.value.app.client_id;
+    const auto assertion = lugh::client::jws_sign(
+        key, "k1", "JWT",
+        boost::json::object{{"iss", id}, {"sub", id}, {"aud", std::string(SigninRig::kIssuer)}, {"exp", now + 60}, {"jti", "j-" + draft.name}});
+    const auto answer = rig.request(
+        verb::post, "/oauth2/revoke",
+        {{"token", "nothing"}, {"client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}, {"client_assertion", assertion}}, {});
+    EXPECT_EQ(answer.status, 401u) << draft.name;
+  }
+}
+
+// The consent and resume pages with what they need missing: no id, no csrf, no decision (which
+// is no consent).
+TEST_F(OAuthFlowTest, ConsentAndResumeWithPartsMissing) {
+  const auto [app, secret] = register_web(false);
+  const auto at_consent = sign_in_through(rig.get(authorize_target(app.client_id)).location());
+  ASSERT_EQ(at_consent.rfind("/oauth2/consent?id=", 0), 0u) << at_consent;
+  const auto page = rig.get(at_consent);
+  const auto id = page.between("name=\"id\" value=\"", "\"");
+  EXPECT_EQ(rig.get("/oauth2/consent").status, 400u);
+  EXPECT_EQ(rig.get("/oauth2/authorize/resume").status, 400u);
+  EXPECT_EQ(rig.post("/oauth2/consent", {{"id", id}, {"decision", "allow"}}).status, 400u) << "no csrf";
+  EXPECT_EQ(rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"decision", "allow"}}).status, 400u) << "no id";
+  const auto undecided = rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"id", id}});
+  EXPECT_EQ(query_value(undecided.location(), "error"), "access_denied");
+}
