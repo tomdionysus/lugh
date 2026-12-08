@@ -3,7 +3,10 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
-## P8, on `feature/p8` (released when v2 is frozen)
+## 0.8.0: the stack linked, on Dannan 0.14.1 and Dagda 0.8.2, and `lugh-dev` (unreleased)
+
+The update release: the latest Dannan and Dagda Lugh can take, linked from their packages, with P8.1 (the node program
+and Dagda's node inside `lugh-node`) and `lugh-dev` for the relying parties waiting on it. Nothing else goes in.
 
 ### Changed: the stack is linked, not copied in
 
@@ -68,9 +71,7 @@ a node's own configuration needs the same edit before the upgrade.
 - The node advertises `lugh` once it serves.
 - The package builds against `libdagda-dev` always, not only for its tests.
 
-## Unreleased
-
-### Added
+### Added: Aonbharr's path scopes
 
 - Aonbharr's path scopes, `aonbharr:read|put|delete|purge:<tenant>/<prefix>`, in `lugh_client` beside Lir's topic
   scopes (`client/scopes.h`): `encode_path`, `decode_path` and `PathGrants`, whose `may()` compares the prefix byte for

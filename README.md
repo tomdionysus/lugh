@@ -15,7 +15,7 @@ Developed with substantial use of AI-assisted implementation. If this troubles y
 there are [many alternatives](https://en.wikipedia.org/wiki/List_of_single_sign-on_implementations).
 GPL-3.0-or-later; see [`LICENSE`](LICENSE).
 
-**Status:** version 0.7.0. Each node is its own directory; nodes sharing one directory as a
+**Status:** version 0.8.0. Each node is its own directory; nodes sharing one directory as a
 cluster is the work in progress. What each release changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
