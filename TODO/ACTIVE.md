@@ -14,8 +14,24 @@ Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `dev
 is the latest Dannan and Dagda it can take). Next, in order:
 1. Done (2026-12-08): Dagda repinned to 0.8.2 (0.8.1 was never packaged); a cold build against its debs passed 1087
    of 1087, nothing broke.
-2. 0.8.0: Dagda 0.8.2 is on apt, so cut now; full gate once, tag on green, stage the debs to `incoming`, report to
-   the coordinator; tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
+2. 0.8.0: PAUSED mid-gate (the maintainer, through the coordinator, 2026-12-08: finish what runs, start nothing,
+   wait to be told to resume). Cut on `develop` (2ce3563; 224b7ff: `build-deb.sh` now collects `lugh-dev` and
+   `lugh-topics-dev`). The gate is seven 2-core legs, one claim each, on jupiter, saturn or venus, each run by
+   `sh build/gate-080/run.sh <address> <leg>` once its claim is taken (it syncs, runs detached, releases the
+   claim `gate-<leg>`, prints `/home/tom/lugh/gate-080-<leg>.result`). The legs are release, asan, tsan, fuzz,
+   coverage, tidy and package; package runs on saturn only (docker).
+   - TSan, at the merge e725e9c: built, and the suite aborted at `StoredPassword.RefusesWhatLughNeverWrote`
+     (allocation-size-too-big, 2 TiB). Cause: since Dannan 0.13.0, `make_password` holds the costs a caller chooses
+     only to `well_formed()`. Lugh's `hash_password` passed any costs through, so it spent costs it should refuse,
+     and could write a hash its own `read_password_hash` refuses. Fixed on `develop` by checking `valid()` before any
+     work. A normal build hid it because the failed malloc throws.
+   - ASan+UBSan on venus and the package (with the fixed container scripts) on saturn were running at the pause;
+     their results are in the coordinator report and `COMPLETED.md` once read.
+   - Not started: release, fuzz, coverage, tidy.
+   On resume: merge `develop` into `main` again (`main`'s local merge e725e9c was never pushed: reset it to
+   `origin/main` first), rerun TSan alone (the configuration that found it) and any leg that failed, then the four
+   not started. Then tag `main` 0.8.0, push, stage the debs to `incoming`, report to the coordinator, and tell
+   Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
 3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
 4. P0, when Dannan 0.15.0 is tagged.
