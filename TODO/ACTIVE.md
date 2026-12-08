@@ -28,8 +28,9 @@ is the latest Dannan and Dagda it can take). Next, in order:
    - ASan+UBSan on venus and the package (with the fixed container scripts) on saturn were running at the pause;
      their results are in the coordinator report and `COMPLETED.md` once read.
    - Not started: release, fuzz, coverage, tidy.
-   On resume: merge `develop` into `main` again (`main`'s local merge e725e9c was never pushed: reset it to
-   `origin/main` first), rerun TSan alone (the configuration that found it) and any leg that failed, then the four
+   `main`'s merge e725e9c reached the forge by mistake (`git push forge --all` carries every local branch), though
+   not origin, whose `main` is still 63ddb41. It has no tag; it is not reset (no force-push), only built on.
+   On resume: merge `develop` into `main` on top of e725e9c, rerun TSan alone (the configuration that found it) and any leg that failed, then the four
    not started. Then tag `main` 0.8.0, push, stage the debs to `incoming`, report to the coordinator, and tell
    Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
 3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
