@@ -22,9 +22,11 @@ Next, in order:
       Copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/<version>/`; send the coordinator the run and the sha256s.
       0.8.0 follows once Dagda 0.8.2 and Lir 0.2.1 are published for amd64; then the x86-64 gcc job goes back into
       `ci.yml` (it is in a comment there).
-2. The admin console's plugin, its UI part first ("Open, owned by Lugh", below). Then build and test it once together with
-   `feature/neutral-names` (f086585: a private project is described, not named, by the maintainer's choice of 2026-12-10;
-   `main` follows at the next release, no history is rewritten), and merge both to `develop`.
+2. The admin console's plugin: its UI part is committed on `feature/console-plugin` (c9477d9, on the forge; worktree
+   `build/wt-console`) and its npm check passed (below). Left: merge `feature/neutral-names` (f086585: a private project is
+   described, not named, by the maintainer's choice of 2026-12-10; `main` follows at the next release, no history is
+   rewritten) into it, build and run the suite once on any free node (a release build), merge to `develop`, push to the forge
+   only, and delete both branches by the branches order. The rest of the console waits on Dannan 0.16.0.
 3. Upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
    Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
@@ -51,12 +53,14 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.
   4. Step-up for tokens by RFC 9470's challenge, agreed and described below; written with the bearer part of step 3.
 
-  Where it stands (2026-12-10): steps 1 and 2 are written on `feature/console-plugin` (worktree `build/wt-console`, docs and
-  changelog with them), UNCOMMITTED and NOT RUN YET. `build/console/check.sh`, in a clean trixie container on saturn (the
-  only node with docker) under a claim, makes the lockfile, then runs `npm ci` with no ssh key, the typecheck, the tests
-  and both builds. Its first two runs stopped before testing anything, on the container's own permissions; it now works on
-  a copy inside the container and prints the lockfile. If it passes, put `package-lock.json` in the tree, check that it
-  names the library over https and not ssh, and commit. Decisions:
+  Where it stands (2026-12-10): steps 1 and 2 are committed on `feature/console-plugin` (c9477d9). `build/console/run.sh` and
+  `check.sh`, in a clean trixie container on saturn (the only node with docker) under a claim, passed: `npm ci` with no ssh
+  key, the typecheck, 24 of 24 tests in `lugh/ui`, 25 of 25 in the dashboard, both builds. The C++ suite has not run on the
+  branch yet. Decisions:
+  - `package-lock.json` names the library as `git+ssh://git@github.com/...#<commit>`, which is how npm writes a GitHub
+    dependency. It stays: `npm ci` installs it with no ssh key (seen twice in that container).
+  - `tir-admin-ui` ships its sources, and Vite 7 reads no tsconfig under `node_modules`, so `dashboard/vite.jsx.ts` sets the
+    automatic JSX runtime for the three configurations. Without it every screen fails with "React is not defined".
   - One table of routes (`app/screens.tsx`) for the page, the plugin and the tests. Each root gives the screens their API
     client and a `Place`: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that origin, since
     `window.location` would be the console's. The output path is unchanged.
@@ -234,6 +238,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   2026-12-10): read it whole against the code, documents and packages; cut what repeats a document; every path and link
   resolves; validate; say in the release report that it was done. It names another project only if that project is public.
   `../lir-develop-cluster/build/llms-yaml-order.md`, "Before every release". From the release after 0.8.0.
+  That release also takes up the format's 0.7.0 (the coordinator, 2026-12-10): links between projects, `identifier` on
+  standards, `project.checked_against` and the checker; the seven points at the end of the same file, and
+  `../LLMS.yaml/docs/specification.md`, section 5.6.
 - The forge holds every commit GitHub has, and a branch completely merged on both servers is deleted from both (the
   maintainer, 2026-12-10), its name and tip recorded in `COMPLETED.md` first. Part of every merge from now on
   (`../lir-develop-cluster/build/branches-order.md`). A squash-merged branch is reported, not deleted.
