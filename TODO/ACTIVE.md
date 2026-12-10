@@ -41,7 +41,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
-  1. The dashboard onto `tir-admin-ui` 0.1.0 (`github:tomdionysus/tir-admin-ui#0.1.0`; its
+  1. The dashboard onto `tir-admin-ui` 0.1.1 (`github:tomdionysus/tir-admin-ui#0.1.1`; its
      `docs/moving-from-lugh-admin-ui.md`), with one table of route objects for the standalone page and the plugin.
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
@@ -63,16 +63,16 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - `lugh/ui` (`@lugh/admin-ui`) stays until Ilmarinen's admin, its one other user, has moved to `tir-admin-ui`; then it goes,
     with its tests (say so in `COMPLETED.md`).
 
-  Open question for the maintainer: a token is never refused for its `acr` on a scoped route (`router.cpp` asks only a
-  session), so a console signed on below `phr` would administer Lugh where the dashboard may not.
+  Decided by the maintainer (2026-12-10):
+  - Every person's token needs `phr` to administer, as a session does; a service client acting for itself is unaffected.
+    Today `router.cpp` asks it of a session only. To write with the bearer part: the refusal is `phr_required`.
+  - Factors and password stay on Lugh's own page, and the console links to it: no token may ever change how a person signs in.
 
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
     preflight and the `Authorization` header), and on the manifest and the module; never credentials. Which origins is
     a setting, and an empty one keeps today's behaviour.
   - A route for `/.well-known/tir-admin.json`.
-  - Routes that take only a signed-in session refuse a token (`docs/api.md`, "a session"), so a person's own factors
-    and password cannot be managed from the console as it is: a question for the maintainer, not to be loosened here.
 - **Link dependencies, never copy their sources** (the maintainer, 2026-12-07):
   - Done (6fc86fe, merged to `develop` in 0782c70): Dannan and Dagda by `find_package` from the debs or an install
     prefix; `LUGH_SYSTEM_DEPENDENCIES` gone; packaging, CI and docs follow.
@@ -196,6 +196,13 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   It refers and does not contain, at most 1 MB (the maintainer, 2026-12-10); ours is 28 kB and need not shrink.
   Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. One document it needs does
   not exist: a reference for the sign-in pages (`/health` and `/ready` are in `docs/api.md` since 2026-12-10).
+- Before every release, patches included, `LLMS.yaml` is updated and rationalised, and no tag is cut until it is (the maintainer,
+  2026-12-10): read it whole against the code, documents and packages; cut what repeats a document; every path and link
+  resolves; validate; say in the release report that it was done. It names another project only if that project is public.
+  `../lir-develop-cluster/build/llms-yaml-order.md`, "Before every release". From the release after 0.8.0.
+- The forge holds every commit GitHub has, and a branch completely merged on both servers is deleted from both (the
+  maintainer, 2026-12-10), its name and tip recorded in `COMPLETED.md` first. Part of every merge from now on
+  (`../lir-develop-cluster/build/branches-order.md`). A squash-merged branch is reported, not deleted.
 - 0.8.0's coverage and tidy results stand at 8af733f as long as only documents and the plan differ from there to the
   tag (the coordinator, 2026-12-10): neither reads them.
 - The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
