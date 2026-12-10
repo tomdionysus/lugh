@@ -86,6 +86,17 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Narrowing the scope does not narrow `aud`: each token names all the application's audiences. Refresh tokens are single
     use, so two refreshes at once with one token end the family: the console must refresh one at a time.
 
+  So each service must refuse a token without its own scope (Tir Admin, 2026-12-10, going into its `docs/plugins.md`). Read
+  in the code, not run: every scoped route does (`router.cpp`, 403). The `add_authenticated` routes under `/api/v1/me` ask for
+  none, in 0.8.0 too, so a person's token with Lugh's audience and no `lugh:` scope can:
+  - read `/me`, and list and end that person's sessions;
+  - list and revoke their app passwords. Making one needs the scopes it is given, `lugh:directory.read` at least.
+  Factors and password are safe: both need the person's own session.
+  - OPEN, for the maintainer, before the bearer part is written: what a token must hold there. Recommended: a person's token
+    needs at least one `lugh:` scope to read, and `phr` as well to end a session or to make or revoke an app password; a
+    cookie session is unchanged. The `phr` check in `app_password_routes.cpp` asks `through_session` only, so the decided
+    rule on tokens must be written there as well as in `router.cpp`.
+
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
     preflight and the `Authorization` header), and on the manifest and the module; never credentials. Which origins is
