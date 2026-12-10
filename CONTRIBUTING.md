@@ -5,7 +5,7 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Read first
 
 `TODO/ACTIVE.md` is the plan and `TODO/COMPLETED.md` is the record. Lugh is the
-directory of a stack of three projects with one set of conventions: Dannan the
+directory of the Tir stack, which has one set of conventions: Dannan the
 network layer (`../dannan`), Dagda the store (`../dagda`) and Lugh the directory
 (`../lugh`). `../dagda/TODO/2026-11-03-stack.md` says what each owns. Dagda and
 Lugh use Dannan as their network layer, Lugh uses Dagda as its datastore, and
@@ -70,7 +70,7 @@ Run `lugh_tests`: every test is in it, the units, the IoC check, and what only
 a whole process shows, the process tests that drive the real `lugh-node`
 (`node_process_*`, through Dannan's `ChildProcess`). `ctest` runs the same
 binary, as the install's gate. There is no Python in Lugh, as in the rest of the
-stack. Builds and tests run on Linux, and on GitHub CI (GCC on x86-64 and arm64,
+stack. Builds and tests run on Linux, and on GitHub CI (on arm64: GCC,
 clang, coverage to Codecov, clang-tidy's use-after-move check, CodeQL, and the
 npm workspace: typecheck, Vitest in Chromium, build). `-DLUGH_BUILD_FUZZING=ON`
 builds the fuzz targets under a clang that has libFuzzer; `lugh/fuzz/campaign.sh`

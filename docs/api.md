@@ -159,6 +159,21 @@ Times are RFC 3339 in UTC. A factor's `id` is its kind and an instance (`totp-1a
 never its secret. Lists other than the audit log are not paged: each returns every record in one
 response.
 
+## Health
+
+Two routes outside `/api/v1`, for a load balancer or a monitor. They need no credential, and they are on the HTTPS
+listener and the mTLS one.
+
+| Method and path | Answers |
+|---|---|
+| `GET /health` | `200 {"status": "ok"}`: the process answers requests |
+| `GET /ready` | `200 {"ready": true}`: the node may be sent traffic |
+
+Each body has that one member: no version, no uptime, no counts. Another method gets `405`. Neither route ever answers
+"no": Lugh opens its listeners only after the store has opened and the directory has loaded whole, so a node that is
+starting, or that could not start, refuses the connection. Treat a refused connection or a timeout as not ready.
+Neither route checks the store again once the node is serving.
+
 ## Applications
 
 An application is an OAuth client an administrator registered. Its fields, as `POST` takes them

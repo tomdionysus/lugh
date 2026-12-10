@@ -49,7 +49,7 @@ project:
       - Developers of C++ services that verify tokens
   context:
     background: >-
-      Lugh is the directory of a stack of C++ projects that share one set of
+      Lugh is the directory of the Tir stack, C++ projects that share one set of
       conventions. Dannan is the network layer and the shared primitives,
       Dagda is the replicated store, and Lugh is built on both.
     environment:
@@ -87,7 +87,7 @@ project:
         120, and an address without a credential 30 a minute after a burst of 30.
 
 stack:
-  name: The Dannan stack
+  name: The Tir stack
   description: >-
     Separate projects with one set of conventions, each owning one concern, with
     no code duplicated between them.
@@ -275,7 +275,7 @@ interfaces:
     description: The /health and /ready routes, which answer liveness and readiness and reveal nothing else.
     transports: [https]
     specification:
-      path: docs/architecture.md
+      path: docs/api.md
       authority: normative
   - name: Back-channel logout receiver
     kind: protocol

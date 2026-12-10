@@ -2,7 +2,7 @@
 
 Lugh is an authentication and directory server, and the single sign-on for the systems around it. It holds the identities of people and services, authenticates people with two factors (a password and a second factor, or a passkey), and issues tokens that the applications it has been told to allow can trust. It speaks OAuth 2 (with OpenID Connect on top) to applications, a management API to administrators and automation, and a bounded LDAP to software that only knows how to bind and search. It also ships a C++20 library, `lugh_client`, so a C++ project can verify Lugh's tokens and run the OAuth flows in process. Lugh is a security product first: everything is encrypted in flight and at rest, every parser of untrusted bytes is fuzzed, and the process runs with the least privilege the host can give it.
 
-Lugh is the top of a stack of three: **Dannan** is the network layer and the primitives every project shares (crypto, secure memory, the byte codec, durable files, time sources, the thread-safety contract, logging, TLS listeners and connectors); **Dagda** is the replicated store; **Lugh** is the directory and its sign-in. No code is duplicated between the three. Since 0.8.0, `lugh-node` is a Dannan node (Dannan's node-program helper) that also runs Dagda's node, heads only so far, in Lugh's own domain under a key derived from the cluster key; its keyring is opened under the node's key custody before the node is built, so the two share one custody and one passphrase. Lugh's tables are still its own sealed store and keyring (`lugh/store`, `lugh/keys`) until they move into Dagda's spaces (P8.2 on; see "Planned").
+Lugh is the directory of the Tir stack: **Dannan** is the network layer and the primitives every project shares (crypto, secure memory, the byte codec, durable files, time sources, the thread-safety contract, logging, TLS listeners and connectors); **Dagda** is the replicated store; **Lugh** is the directory and its sign-in. No code is duplicated between the three. Since 0.8.0, `lugh-node` is a Dannan node (Dannan's node-program helper) that also runs Dagda's node, heads only so far, in Lugh's own domain under a key derived from the cluster key; its keyring is opened under the node's key custody before the node is built, so the two share one custody and one passphrase. Lugh's tables are still its own sealed store and keyring (`lugh/store`, `lugh/keys`) until they move into Dagda's spaces (P8.2 on; see "Planned").
 
 This document describes Lugh 0.8.0. What is not built yet is marked **Planned**.
 
@@ -247,7 +247,7 @@ The profile follows the OAuth 2.1 draft and the OAuth 2.0 Security BCP (RFC 9700
 | `/signin/...` | The server-rendered sign-in, second factor, enrolment and device-approval (`/signin/device`) pages. They are not part of the SPA, and need no JavaScript beyond one first-party WebAuthn script (`/signin/webauthn.js`) |
 | `/signout` | Ends the Lugh session |
 | `/api/v1/...` | The management API ([api.md](api.md)) |
-| `/health`, `/ready` | Liveness and readiness, revealing nothing |
+| `/health`, `/ready` | Liveness and readiness, revealing nothing ([api.md](api.md), "Health") |
 | `/` | The dashboard, from `static.directory` |
 
 ## Configuration
