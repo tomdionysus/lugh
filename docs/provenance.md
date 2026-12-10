@@ -13,7 +13,7 @@ sign-in back-off and keyed rate limits are Dannan's, and Lugh's copies are
 deleted. The sealed store and keyring stay Lugh's until its state moves onto
 Dagda.
 
-## From blackraven-admin
+## From a private project by the same author
 
 | Source | Here | Change |
 |---|---|---|
@@ -65,5 +65,5 @@ Replication is Dagda's; nothing more is taken from Macha.
 in P2, `core/secure_memory`, `core/secure_bytes.h`, `core/byte_io.h`, `crypto/`, `keys/`,
 and the `Files` and `Console` ports; in P3, the `Store` interface, the table indexes and
 `MemoryStore`; in P4, `audit/`, `directory/`, `authn/`, `crypto/hmac`, `core/encoding.h`
-and `core/outcome.h`; in P5, `api/` (the routes in the shape of blackraven-admin's
+and `core/outcome.h`; in P5, `api/` (the routes in the shape of that private project's
 `user_routes`), `authn/genesis`, `core/task.h` and `core/async_mutex.h`.

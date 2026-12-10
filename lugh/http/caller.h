@@ -16,8 +16,7 @@
 namespace lugh::http {
 
 // Who is calling, and what they may do, resolved from a request before any protected route
-// runs. After blackraven-admin's, with scopes in place of roles: a session or an OAuth
-// token carries scopes (P6).
+// runs. It carries scopes, not roles: a session or an OAuth token has them (P6).
 struct Caller {
   enum class Kind {
     // Nothing presented, or nothing that resolved: 401.

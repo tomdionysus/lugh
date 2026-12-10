@@ -22,8 +22,8 @@
 
 // Inversion of control, enforced. Outside the composition root and the adapters, nothing
 // names a clock, the environment, a thread, a process or a file write, a concrete adapter
-// or sink, or a lock that is not Dannan's. Adapted from blackraven-admin's ioc-check,
-// itself from T.O.M.S's ioc-acceptance; a rule from the first commit, so any hit fails.
+// or sink, or a lock that is not Dannan's. Adapted from T.O.M.S's
+// ioc-acceptance (docs/provenance.md); a rule from the first commit, so any hit fails.
 // The library and the node are checked; the tests and fuzz targets are not the service.
 // Comments are not searched: a comment naming getenv is not a call.
 

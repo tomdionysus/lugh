@@ -291,4 +291,4 @@ finished phases, cited by source comments. `docs/` holds the design (`architectu
 ## Phases
 
 P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 done (ships in
-0.8.0), P8.2 to P8.4 after P0, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
+0.8.0), P8.2 to P8.4 after P0, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: the maintainer's own services, T.O.M.S, AthenaSIP admin, Macha) not started.

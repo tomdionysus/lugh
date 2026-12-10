@@ -218,7 +218,7 @@ TEST(Config, BadValuesAreRefusedSayingWhereTheyCameFrom) {
   EXPECT_FALSE(env_result.ok);
   EXPECT_NE(env_result.error.find("LUGH_HTTPS_LISTEN_PORT"), std::string::npos);
 
-  const auto cli_result = Loader().load(with_tls({"--https-listen-address", "id.blackraven.co.nz"}));
+  const auto cli_result = Loader().load(with_tls({"--https-listen-address", "id.example.com"}));
   EXPECT_FALSE(cli_result.ok);
   EXPECT_NE(cli_result.error.find("--https-listen-address"), std::string::npos);
   EXPECT_NE(cli_result.error.find("an IP address"), std::string::npos);

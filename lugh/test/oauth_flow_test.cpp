@@ -969,9 +969,9 @@ TEST_F(OAuthFlowTest, TlsClientAuthAndCertificateBoundTokens) {
   EXPECT_EQ(ask(by_print, {}).status, 401u);
 
   // By subject: only a certificate that chains to the client CA.
-  const auto by_subject = make("", "CN=hub,O=Blackraven", lugh::apps::SenderConstraint::none);
-  EXPECT_EQ(ask(by_subject, with_certificate(std::string(43, 'S'), "CN=hub,O=Blackraven", true)).status, 200u);
-  EXPECT_EQ(ask(by_subject, with_certificate(std::string(43, 'S'), "CN=hub,O=Blackraven", false)).status, 401u);
+  const auto by_subject = make("", "CN=hub,O=Example", lugh::apps::SenderConstraint::none);
+  EXPECT_EQ(ask(by_subject, with_certificate(std::string(43, 'S'), "CN=hub,O=Example", true)).status, 200u);
+  EXPECT_EQ(ask(by_subject, with_certificate(std::string(43, 'S'), "CN=hub,O=Example", false)).status, 401u);
   EXPECT_EQ(ask(by_subject, with_certificate(std::string(43, 'S'), "CN=other", true)).status, 401u);
 
   // Bound to the certificate: cnf.x5t#S256, and good only where that certificate is presented.

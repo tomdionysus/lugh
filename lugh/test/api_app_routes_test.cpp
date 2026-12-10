@@ -15,7 +15,7 @@ using lugh::http::verb;
 namespace {
 
 const std::string kWeb = R"({
-  "name": "blackraven-admin",
+  "name": "example-admin",
   "kind": "web",
   "client_authentication": "private_key_jwt",
   "jwks": {"keys": [{"kty": "EC", "crv": "P-256", "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"}]},
@@ -50,7 +50,7 @@ TEST_F(AppRoutesTest, RegisterThenRead) {
 
   const auto read = rig.get("/api/v1/apps/" + id);
   ASSERT_EQ(read.status, 200u);
-  EXPECT_EQ(read.body.at("name"), "blackraven-admin");
+  EXPECT_EQ(read.body.at("name"), "example-admin");
   EXPECT_EQ(read.body.at("acr"), "urn:lugh:acr:mfa");
   EXPECT_EQ(rig.get("/api/v1/apps").body.at("apps").as_array().size(), 1u);
   EXPECT_EQ(rig.get("/api/v1/apps/app_nobody").status, 404u);
