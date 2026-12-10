@@ -36,7 +36,11 @@ is the latest Dannan and Dagda it can take). Next, in order:
    - ASan+UBSan at a8244df: green, 1087 of 1087, no report; Dannan 145, Dagda 50, Lir 44.
    - `main` is 8af733f locally: a8244df, the test fix and this plan. Release, coverage and tidy run there while fuzz
      runs at a8244df; only the changelog's date and the fuzz figures follow, so the tag commit differs from it in
-     notes alone, and the package is built at the tag commit.
+     notes alone, and the package is built at the tag commit. Running since 2026-12-10, 17:00Z: release on node-a,
+     coverage and tidy on node-b, fuzz on venus.
+   - If the session closes, the legs go on (detached), but nothing releases their claims or reports them: for each,
+     read `/home/tom/lugh/gate-080-<leg>.result` on its node, and once it ends `done` run `claim-board release <host>
+     gate-<leg>`. Do not start `run.sh` again for a leg that is running: it would begin the leg anew.
    - Reruns (the gate rule in `CLAUDE.md`, the coordinator agreeing, 2026-12-10): release alone reruns for it; TSan,
      ASan+UBSan and fuzz stand at a8244df; coverage, tidy and package run at the final commit. Before the tag,
      confirm that a8244df to the tag commit changes only tests and notes, and record that with each leg's commit; if
