@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: The old Lugh 0.1.0 removed from two build nodes
+
+The maintainer chose removal over an upgrade: both were unused test installs of 2026-11-16 on Dannan 0.8.5, older than P0. On
+node-a and node-b the service is stopped and gone, with its program, dashboard, unit, configuration, keyring, sealed key and
+data; port 443 is free. All of it is in `/root/lugh-0.1.0-removed-2026-12-10.tar.gz` on each, root only, compared with the files
+before they were removed. Left there: the `lugh` account, root's first password, and Dannan 0.8.5 in `/usr/local/lib`, which
+the archived program needs to run again.
+
 ## 2026-12-10: `tir-admin-ui` 0.1.3
 
 Its files name the automatic JSX runtime themselves, so `dashboard/vite.jsx.ts` went. The npm check in a clean trixie container,

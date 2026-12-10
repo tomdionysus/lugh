@@ -7,6 +7,8 @@ and test counts.
 
 Released: 0.8.0, tagged at d32e055 and staged for apt (arm64; `COMPLETED.md`). The maintainer signs and publishes it.
 `main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
+Until it is published, apt's newest is 0.7.0 while the public README, with its setting names, and `LLMS.yaml` describe 0.8.0
+and its two development packages (the LLMS.yaml session's testers noticed, 2026-12-10). Publishing closes it; no file changes.
 
 DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf16f and what follows describe the
 `/api/v1/me` gap, which is in 0.8.0, and that repository is public (the forge is not). GitHub's `develop` is the branch
@@ -21,11 +23,7 @@ Next, in order:
    goes back into `ci.yml` (it is in a comment there).
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). The manifest, CORS and
    bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
-3. The old `lugh-node` on jupiter and saturn (the coordinator found it, 2026-12-08). Looked at on 2026-12-10, read only: both
-   are Lugh 0.1.0 from `/usr/local`, listening on 443, issuer `https://localhost:8443`, one user and one group, every store
-   file unchanged since 2026-11-16, no connection open. OPEN, the maintainer's: remove them (recommended: nothing uses them) or
-   upgrade them. Nothing on either has been changed. Tell the coordinator before either.
-   Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
+3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
    asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
    the library's own package name (`libdagda0.8.2`), and `lugh-dev` does not depend on Dagda.
 4. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
