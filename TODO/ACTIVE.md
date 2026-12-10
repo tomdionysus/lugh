@@ -22,18 +22,18 @@ is the latest Dannan and Dagda it can take). Next, in order:
    | Release | 8af733f | Green, 1087 of 1087 |
    | Coverage | 8af733f | 1087 of 1087; 99.2% of lines, 97.2% of functions, 81.0% of branches (lcov, GCC) |
    | Tidy | 8af733f | Green |
-   | Fuzz | a8244df | Built; its campaign is RUNNING on venus, detached, under the claim `gate-fuzz` |
+   | Fuzz | a8244df | Green: 13 targets, 300 s each, 27.9 million runs, nothing found |
    | Package | the tag commit | Not started; saturn only (docker) |
 
-   - To pick fuzz up in a new session: read `/home/tom/lugh/gate-080-fuzz.result` on venus, and once it ends `done`
-     run `claim-board release corvus-venus gate-fuzz`. Never start `run.sh` for a leg that is running: it begins anew.
+   - Never start `run.sh` for a leg that is running: it begins anew. A leg's result is in
+     `/home/tom/lugh/gate-080-<leg>.result` on its node, ending `done`.
    - `LLMS.yaml` is cleared for the tag by the coordinator (read to f7be1cf).
    - The key exchange, checked on `lugh-node` itself (the release build at a8244df, 2026-12-10) by
      `build/gate-080/tls-check.sh`: HTTPS, LDAPS and StartTLS each negotiate X25519MLKEM768 with OpenSSL's default
      client groups and accept X25519 alone, and no warning is logged, as `docs/architecture.md` says. The package leg runs the same
      check on the installed node (the coordinator asked); a different answer there corrects the documents before the tag.
-   - Then, in order: date the changelog entry and put the fuzz figures in `docs/threat-model.md`; merge to `main`;
-     confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
+   - Done: the changelog entry dated, the fuzz figures in `docs/threat-model.md`, `develop` merged to local `main`.
+   - Then, in order: confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
      plan (if anything compiled or built from changed, ask the coordinator before tagging); check saturn still has `libdagda-dev` 0.8.2; take a
      2-core claim `gate-package` there and run `sh build/gate-080/run.sh <address> package`, which syncs the main
      checkout (it stays on `main`, unedited; `develop` is edited in the worktree `build/wt-develop`).
