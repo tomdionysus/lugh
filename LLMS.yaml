@@ -28,6 +28,8 @@ project:
   status: beta
   license: GPL-3.0-or-later
   repository: https://github.com/tomdionysus/lugh
+  manifest: https://raw.githubusercontent.com/tomdionysus/lugh/HEAD/LLMS.yaml
+  checked_against: "0.8.0"
   intent:
     goals:
       - One identity, one sign-in and one audit record for every system around it.
@@ -562,13 +564,13 @@ distribution:
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
       architectures: [arm64]
-      description: The C++ client library, its headers and its CMake package.
+      description: The C++ client library, its headers and its CMake package. First packaged in 0.8.0.
     - name: lugh-topics-dev
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
       architectures: [arm64]
-      description: The MQTT topic-scope library, apart so that other programs link no MQTT.
+      description: The MQTT topic-scope library, apart so that other programs link no MQTT. First packaged in 0.8.0.
 
 dependencies:
   - name: Dannan
