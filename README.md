@@ -163,3 +163,9 @@ The dashboard: `npm ci && npm run build` at the top of the repository. The Debia
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions and tests for contributors |
 
 Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Project map
+
+[`LLMS.yaml`](LLMS.yaml) describes this project for people and for AI agents:
+what it is, how to integrate with it, the standards it follows and where the
+documentation is.

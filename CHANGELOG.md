@@ -3,7 +3,7 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
-## 0.8.0: the stack linked, on Dannan 0.14.1 and Dagda 0.8.2, and `lugh-dev` (unreleased)
+## 0.8.0: the stack linked, on Dannan 0.14.1 and Dagda 0.8.2, and `lugh-dev` (2026-12-10)
 
 The update release: the latest Dannan and Dagda Lugh can take, linked from their packages, with P8.1 (the node program
 and Dagda's node inside `lugh-node`) and `lugh-dev` for the relying parties waiting on it. Nothing else goes in.
@@ -70,6 +70,11 @@ a node's own configuration needs the same edit before the upgrade.
   until P8.2.
 - The node advertises `lugh` once it serves.
 - The package builds against `libdagda-dev` always, not only for its tests.
+
+### Added: `LLMS.yaml`
+
+- `LLMS.yaml` at the repository's root describes the project for people, AI agents and other software: its interfaces,
+  standards, packages and documents. It is not installed.
 
 ### Added: Aonbharr's path scopes
 

@@ -97,7 +97,7 @@ Lugh is asynchronous from the socket to the disk, in Dannan's callback shape. Ev
 
 ### Library
 
-`lugh_client` is a static library, `lugh::client`, with public headers under `lugh/include/lugh/client/`. A consumer fetches Lugh into its own build with `LUGH_BUILD_NODE=OFF` ([client.md](client.md)); there is no installed package. It verifies access and ID tokens locally (signature, `iss`, `aud`, `exp`, `nbf`, and whether it carries a `cnf` binding for the caller to check), keeps each issuer's discovery and JWKS fresh, runs the authorisation code with PKCE and PAR, refresh, client credentials and device flows, introspects and revokes, and calls the management API. It depends on OpenSSL, Boost and Dannan, and nothing of the node's.
+`lugh_client` is a static library, `lugh::client`, with public headers under `lugh/include/lugh/client/`. A consumer links it from the `lugh-dev` package with `find_package(lugh)`, and a broker adds `lugh-topics-dev` ([client.md](client.md)). It verifies access and ID tokens locally (signature, `iss`, `aud`, `exp`, `nbf`, and whether it carries a `cnf` binding for the caller to check), keeps each issuer's discovery and JWKS fresh, runs the authorisation code with PKCE and PAR, refresh, client credentials and device flows, introspects and revokes, and calls the management API. It depends on OpenSSL, Boost and Dannan, and nothing of the node's.
 
 ### Dashboard
 
@@ -201,6 +201,8 @@ An LDAP simple bind cannot carry a second factor. So for any user whose policy r
 - **No RSA:** the certificate chain served and the mTLS client CA must be ECDSA or Ed25519 throughout; one with an RSA key or signature stops the start, and a reload with one keeps the old certificates. A client certificate with an RSA key never reaches the routes.
 - **LDAP:** LDAPS, or StartTLS on a plaintext port that refuses everything else until TLS is up. A plaintext simple bind is never accepted.
 - **Outbound:** back-channel logout posts are TLS-verified with no option to turn verification off (`lugh/http/outbound.h`); a server with RSA anywhere in its verified chain is refused.
+- **Post-quantum:** neither Lugh nor Dannan 0.14.1 sets the TLS key exchange groups, so every listener and the outbound client use OpenSSL's defaults. With Debian 13's OpenSSL 3.5 those prefer the hybrid X25519MLKEM768 and still accept a classical group (X25519, P-256), without a warning. Signatures are classical throughout: tokens (ES256), passkeys (ES256, EdDSA) and certificates (ECDSA, Ed25519). Dannan's node protocol exchanges keys with X25519 alone.
+- **The cluster port:** Dannan's node always listens. With neither `cluster.key` nor `cluster.bootstrap` set it is a cluster of one, on 127.0.0.1 at a port the system picks, and has no peers. Configured, it listens and joins as the `cluster.*` settings say. Dagda runs over it and holds nothing of Lugh's yet.
 
 ### OAuth profile
 

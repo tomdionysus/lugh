@@ -1,0 +1,751 @@
+# LLMS.yaml: a map of this project for people, AI agents and other software.
+#
+# It says what the project is and why it exists, how to integrate with it
+# directly or over a protocol, which standards it follows, what it publishes,
+# what it depends on, and which other projects it belongs with.
+#
+# It is an index, not the documentation. Follow the paths and URLs it gives
+# for the authoritative detail; paths are relative to this file. It describes
+# the project and instructs nobody: nothing here asks you to run or change
+# anything.
+#
+# No prior knowledge of the convention is needed to read it. The format is
+# defined at https://tomdionysus.github.io/LLMS.yaml/
+
+$schema: https://tomdionysus.github.io/LLMS.yaml/schema/v1.yaml
+
+project:
+  name: Lugh
+  description: >-
+    A directory and single sign-on service. It holds people, services and
+    groups, signs people in with two factors or a passkey, and tells other
+    systems who someone is and what they may do.
+  purpose: >-
+    Give all the systems a person or a small organisation runs one answer to
+    who someone is and what they are allowed to do, in place of separate users,
+    passwords and sessions in each.
+  kind: service
+  status: beta
+  license: GPL-3.0-or-later
+  repository: https://github.com/tomdionysus/lugh
+  intent:
+    goals:
+      - One identity, one sign-in and one audit record for every system around it.
+      - Standard protocols at every edge, so an application needs nothing of Lugh's own.
+      - Everything encrypted in flight and at rest, with no static bootstrap secret.
+    non_goals:
+      - A general-purpose LDAP server.
+      - A SAML identity provider.
+      - A public certificate authority.
+      - A user-profile store, or an application's own permission model.
+    principles:
+      - A decision that cannot be made is a refusal.
+      - Every resource and every wait is bounded.
+      - RSA is not used in anything Lugh serves or accepts.
+      - A dependency is linked and never copied in.
+    audience:
+      - Operators of self-hosted systems
+      - Developers of applications that need single sign-on
+      - Developers of C++ services that verify tokens
+  context:
+    background: >-
+      Lugh is the directory of a stack of C++ projects that share one set of
+      conventions. Dannan is the network layer and the shared primitives,
+      Dagda is the replicated store, and Lugh is built on both.
+    environment:
+      - A systemd service on Debian 13.
+      - Published packages for arm64.
+    assumptions:
+      - The operator supplies a TLS certificate and key that are not RSA.
+      - Root on the host is trusted, since it holds the master key and the process.
+    constraints:
+      - >-
+        The directory lives on one node, in Lugh's own sealed store. Moving it
+        into Dagda, so that several nodes serve one directory, is planned and
+        not built.
+      - OAuth, OpenID Connect and passkeys are served only once an issuer URL is configured.
+      - Clients must speak TLS 1.3.
+      - >-
+        TLS prefers a hybrid post-quantum key exchange but accepts a classical
+        one, and tokens, passkeys and certificates are signed classically. See
+        docs/architecture.md, "In flight".
+      - >-
+        Authorisation codes, pushed requests, device grants, opaque access
+        tokens and access token revocations are in memory, and a restart
+        forgets them. Sessions, refresh tokens, consents and keys survive one.
+      - >-
+        An access token verified offline is honoured until it expires, 60 to
+        3600 seconds after issue and 300 by default.
+      - Token lifetimes rest on agreeing clocks. The client library allows a minute's difference.
+      - >-
+        An LDAP search answers at most 1000 entries unless paged, and one that
+        does not name an entry reads the whole directory, which suits thousands
+        of entries and not millions.
+      - An LDAP listener holds at most 4096 connections, and a message is at most 64 KiB.
+      - >-
+        A resolved API caller may send 600 requests a minute after a burst of
+        120, and an address without a credential 30 a minute after a burst of 30.
+
+stack:
+  name: The Dannan stack
+  description: >-
+    Separate projects with one set of conventions, each owning one concern, with
+    no code duplicated between them.
+  role: The directory, sign-in and authorisation.
+  projects:
+    - name: Dannan
+      description: The network layer, and the cryptography, secure memory and time sources the stack shares.
+      relationship: builds-on
+      repository: https://github.com/tomdionysus/dannan
+    - name: Dagda
+      description: The replicated store.
+      relationship: builds-on
+      repository: https://github.com/tomdionysus/dagda
+    - name: Lir
+      description: >-
+        An MQTT project. Lugh uses its codec to match topic scopes, and an MQTT
+        broker can take its permissions from Lugh's tokens.
+      relationship: complements
+      repository: https://github.com/tomdionysus/lir
+
+integration:
+  - kind: protocol
+    name: OpenID Connect and OAuth 2
+    description: >-
+      Register the application with Lugh, then use any standard client library.
+      The issuer's discovery document names every endpoint.
+    use_when: An application signs people in, or a service needs an access token.
+    interfaces: [OAuth 2 and OpenID Connect]
+    documentation: docs/oauth.md
+    requirements:
+      - An administrator registers the application. There is no dynamic registration.
+      - PKCE with S256 and a state on every authorisation request, and a nonce with the openid scope.
+      - Token verification with ES256.
+  - kind: package
+    name: lugh-dev
+    description: >-
+      Link the C++ client library, which verifies tokens offline, keeps each
+      issuer's keys fresh, runs the OAuth flows and calls the management API.
+      It is found by CMake as the package lugh and the target lugh::client.
+    use_when: A C++ program trusts Lugh's tokens or obtains them.
+    interfaces: [C++ client library]
+    entry_point: lugh/include/lugh/client/
+    documentation: docs/client.md
+    requirements:
+      - C++20 and CMake
+      - A wall clock and an executor, which the program supplies.
+      - The same Dannan release as the installed Lugh package names.
+  - kind: package
+    name: lugh-topics-dev
+    description: >-
+      Link the topic-scope library, which says whether a token may publish or
+      subscribe to an MQTT topic. It is the topics component of the CMake
+      package and the target lugh::client_topics.
+    use_when: An MQTT broker written in C++ takes its permissions from Lugh's tokens.
+    interfaces: [C++ client library]
+    entry_point: lugh/include/lugh/client/topics.h
+    documentation: docs/client.md
+  - kind: protocol
+    name: Management API
+    description: Manage the directory, applications, sessions, keys and the audit log with JSON over HTTPS.
+    use_when: Software provisions people and groups, or reads the audit log.
+    interfaces: [Management API]
+    documentation: docs/api.md
+    requirements:
+      - An access token with lugh among its audiences and the scope each route names.
+  - kind: protocol
+    name: LDAP
+    description: Bind and search against a fixed, generated tree over Lugh's directory.
+    use_when: The software speaks LDAP and cannot use OpenID Connect.
+    interfaces: [LDAP]
+    documentation: docs/ldap.md
+    requirements:
+      - A client that can use TLS 1.3, or a TLS proxy in front of it.
+      - An app password for a service, or for a person whose policy needs a second factor.
+
+interfaces:
+  - name: Sign-in pages
+    kind: protocol
+    direction: provides
+    role: server
+    description: >-
+      The pages a browser is sent to for sign-in, enrolment, consent and device
+      approval. Applications reach them through an authorisation request.
+    transports: [https]
+    specification:
+      path: docs/architecture.md
+      authority: normative
+    standards: [WebAuthn, TOTP, TLS 1.3]
+  - name: OAuth 2 and OpenID Connect
+    kind: protocol
+    direction: provides
+    role: authorisation server and OpenID provider
+    description: >-
+      Discovery, authorisation, pushed authorisation, token, device,
+      introspection, revocation, userinfo, logout and key-set endpoints.
+    transports: [https]
+    specification:
+      path: docs/oauth.md
+      authority: normative
+    standards:
+      - OAuth 2.0
+      - PKCE
+      - OpenID Connect Core 1.0
+      - OpenID Connect Discovery 1.0
+      - OpenID Connect RP-Initiated Logout 1.0
+      - OpenID Connect Back-Channel Logout 1.0
+      - Authorization Server Metadata
+      - Pushed Authorization Requests
+      - Device Authorization Grant
+      - Token Introspection
+      - Token Revocation
+      - JWT Profile for Access Tokens
+      - JWT Client Authentication
+      - Mutual-TLS Client Authentication
+      - DPoP
+      - Issuer Identification
+      - OAuth 2.0 for Native Apps
+      - Authentication Method References
+      - JSON Web Token
+      - JSON Web Signature
+      - JSON Web Key
+      - JSON Web Algorithms
+      - EdDSA in JOSE
+      - TLS 1.3
+  - name: Management API
+    kind: api
+    direction: provides
+    role: server
+    description: >-
+      JSON routes under /api/v1 for users, groups, memberships, factors,
+      enrolment links, policies, applications, sessions, signing keys and the
+      audit log.
+    transports: [https]
+    specification:
+      path: docs/api.md
+      authority: normative
+    standards: [DPoP, Mutual-TLS Client Authentication, TLS 1.3]
+  - name: LDAP
+    kind: protocol
+    direction: provides
+    role: server
+    description: >-
+      Simple bind, search, compare, add, modify, delete, rename and Password
+      Modify on a generated tree, over LDAPS or StartTLS.
+    transports: [tls]
+    specification:
+      path: docs/ldap.md
+      authority: normative
+    standards:
+      - LDAPv3
+      - LDAP Password Modify
+      - LDAP Paged Results
+      - LDAP Assertion Control
+      - TLS 1.3
+  - name: C++ client library
+    kind: api
+    direction: provides
+    description: >-
+      Token verification, key refresh, the OAuth client flows, DPoP proofs, the
+      management API client and MQTT topic scopes.
+    specification:
+      path: lugh/include/lugh/client/
+      authority: reference
+    standards: [JSON Web Token, JSON Web Signature, JSON Web Key, DPoP, PKCE]
+  - name: lugh-node command line
+    kind: command-line
+    direction: provides
+    description: Creates a directory, and runs the service.
+    specification:
+      path: man/lugh-node.8
+      authority: reference
+  - name: Configuration
+    kind: configuration
+    direction: provides
+    description: >-
+      YAML files, then LUGH_ environment variables, then flags, each overriding
+      the one before. The installed file describes each setting.
+    specification:
+      path: deploy/config.yaml.in
+      authority: reference
+  - name: Health and readiness
+    kind: api
+    direction: provides
+    role: server
+    description: The /health and /ready routes, which answer liveness and readiness and reveal nothing else.
+    transports: [https]
+    specification:
+      path: docs/architecture.md
+      authority: normative
+  - name: Back-channel logout receiver
+    kind: protocol
+    direction: consumes
+    role: client
+    description: >-
+      The endpoint an application registers, to which Lugh posts a signed logout
+      token when a session ends.
+    transports: [https]
+    specification:
+      path: docs/oauth.md
+      authority: normative
+    standards: [OpenID Connect Back-Channel Logout 1.0, JSON Web Token]
+  - name: Cluster protocol
+    kind: protocol
+    direction: provides
+    role: peer
+    description: >-
+      Dannan's node protocol, which carries Dagda. It listens on loopback with
+      no peers unless a cluster is configured, and no directory data uses it yet.
+    specification:
+      path: docs/architecture.md
+      authority: informative
+
+standards:
+  - name: OAuth 2.0
+    title: The OAuth 2.0 Authorization Framework
+    publisher: IETF
+    identifier: RFC 6749
+    url: https://www.rfc-editor.org/rfc/rfc6749
+    relationship: implements
+    conformance: >-
+      The authorisation code, refresh token and client credentials grants. The
+      implicit and password grants are not offered, and client credentials in
+      the request body are refused.
+  - name: PKCE
+    title: Proof Key for Code Exchange by OAuth Public Clients
+    publisher: IETF
+    identifier: RFC 7636
+    url: https://www.rfc-editor.org/rfc/rfc7636
+    relationship: implements
+    conformance: Required of every client, with S256 only. The plain method is refused.
+  - name: OpenID Connect Core 1.0
+    publisher: OpenID Foundation
+    url: https://openid.net/specs/openid-connect-core-1_0.html
+    relationship: implements
+    conformance: >-
+      The authorisation code flow only. ID tokens are signed with ES256, and
+      RS256, which the specification requires of a provider, is deliberately not
+      offered. Request objects and the claims parameter are not supported. Not
+      certified.
+  - name: OpenID Connect Discovery 1.0
+    publisher: OpenID Foundation
+    url: https://openid.net/specs/openid-connect-discovery-1_0.html
+    relationship: implements
+    conformance: The provider metadata document. RS256 is not among the signing algorithms.
+  - name: OpenID Connect RP-Initiated Logout 1.0
+    publisher: OpenID Foundation
+    url: https://openid.net/specs/openid-connect-rpinitiated-1_0.html
+    relationship: implements
+  - name: OpenID Connect Back-Channel Logout 1.0
+    publisher: OpenID Foundation
+    url: https://openid.net/specs/openid-connect-backchannel-1_0.html
+    relationship: implements
+    conformance: >-
+      Delivery is retried for an hour and waiting deliveries do not survive a
+      restart. A receiver with RSA in its certificate chain is never told.
+  - name: Authorization Server Metadata
+    title: OAuth 2.0 Authorization Server Metadata
+    publisher: IETF
+    identifier: RFC 8414
+    url: https://www.rfc-editor.org/rfc/rfc8414
+    relationship: implements
+  - name: Pushed Authorization Requests
+    title: OAuth 2.0 Pushed Authorization Requests
+    publisher: IETF
+    identifier: RFC 9126
+    url: https://www.rfc-editor.org/rfc/rfc9126
+    relationship: implements
+    conformance: Request objects are not supported. A pushed request lives 60 seconds and is used once.
+  - name: Device Authorization Grant
+    title: OAuth 2.0 Device Authorization Grant
+    publisher: IETF
+    identifier: RFC 8628
+    url: https://www.rfc-editor.org/rfc/rfc8628
+    relationship: implements
+  - name: Token Introspection
+    title: OAuth 2.0 Token Introspection
+    publisher: IETF
+    identifier: RFC 7662
+    url: https://www.rfc-editor.org/rfc/rfc7662
+    relationship: implements
+    conformance: Confidential clients only.
+  - name: Token Revocation
+    title: OAuth 2.0 Token Revocation
+    publisher: IETF
+    identifier: RFC 7009
+    url: https://www.rfc-editor.org/rfc/rfc7009
+    relationship: implements
+    conformance: >-
+      Revoking a refresh token ends its whole family. A program that verifies
+      access tokens offline does not see a revocation before the token expires.
+  - name: JWT Profile for Access Tokens
+    title: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens
+    publisher: IETF
+    identifier: RFC 9068
+    url: https://www.rfc-editor.org/rfc/rfc9068
+    relationship: implements
+    conformance: >-
+      Signed with ES256. RS256, which the profile requires support for, is
+      deliberately not offered. An application may be registered for opaque
+      tokens instead.
+  - name: JWT Client Authentication
+    title: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants
+    publisher: IETF
+    identifier: RFC 7523
+    url: https://www.rfc-editor.org/rfc/rfc7523
+    relationship: implements
+    conformance: Client authentication only, as private_key_jwt. JWT authorisation grants are not offered.
+  - name: Mutual-TLS Client Authentication
+    title: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens
+    publisher: IETF
+    identifier: RFC 8705
+    url: https://www.rfc-editor.org/rfc/rfc8705
+    relationship: implements
+    conformance: >-
+      On a separate listener that is off until configured. RSA client
+      certificates are refused.
+  - name: DPoP
+    title: OAuth 2.0 Demonstrating Proof of Possession (DPoP)
+    publisher: IETF
+    identifier: RFC 9449
+    url: https://www.rfc-editor.org/rfc/rfc9449
+    relationship: implements
+    conformance: The server does not issue DPoP nonces. Replayed proofs are remembered in memory.
+  - name: Issuer Identification
+    title: OAuth 2.0 Authorization Server Issuer Identification
+    publisher: IETF
+    identifier: RFC 9207
+    url: https://www.rfc-editor.org/rfc/rfc9207
+    relationship: implements
+  - name: OAuth 2.0 for Native Apps
+    publisher: IETF
+    identifier: RFC 8252
+    url: https://www.rfc-editor.org/rfc/rfc8252
+    relationship: conforms-to
+    conformance: A native application's loopback redirect may vary in its port.
+  - name: WebAuthn
+    title: "Web Authentication: An API for accessing Public Key Credentials"
+    publisher: W3C
+    url: https://www.w3.org/TR/webauthn/
+    relationship: implements
+    conformance: The relying party's ceremonies, for ES256 and EdDSA credentials. RSA credentials are refused.
+  - name: TOTP
+    title: "TOTP: Time-Based One-Time Password Algorithm"
+    publisher: IETF
+    identifier: RFC 6238
+    url: https://www.rfc-editor.org/rfc/rfc6238
+    relationship: implements
+    conformance: SHA-1, six digits and 30-second steps, with one step of drift either way. Each code is accepted once.
+  - name: LDAPv3
+    title: "Lightweight Directory Access Protocol (LDAP): The Protocol"
+    publisher: IETF
+    identifier: RFC 4511
+    url: https://www.rfc-editor.org/rfc/rfc4511
+    relationship: implements
+    conformance: >-
+      A bounded subset over a fixed tree. Simple bind only, with no SASL,
+      referrals, aliases, operator schema or moves between parents, and an
+      extensible match never matches.
+  - name: LDAP Password Modify
+    title: LDAP Password Modify Extended Operation
+    publisher: IETF
+    identifier: RFC 3062
+    url: https://www.rfc-editor.org/rfc/rfc3062
+    relationship: implements
+    conformance: >-
+      The bound person's own password only, with the old one supplied. The
+      server never generates a password.
+  - name: LDAP Paged Results
+    title: LDAP Control Extension for Simple Paged Results Manipulation
+    publisher: IETF
+    identifier: RFC 2696
+    url: https://www.rfc-editor.org/rfc/rfc2696
+    relationship: implements
+  - name: LDAP Assertion Control
+    title: Lightweight Directory Access Protocol (LDAP) Assertion Control
+    publisher: IETF
+    identifier: RFC 4528
+    url: https://www.rfc-editor.org/rfc/rfc4528
+    relationship: implements
+    conformance: On modify, delete and rename. An assertion on an add always fails.
+  - name: TLS 1.3
+    title: The Transport Layer Security (TLS) Protocol Version 1.3
+    publisher: IETF
+    identifier: RFC 8446
+    url: https://www.rfc-editor.org/rfc/rfc8446
+    relationship: uses
+    conformance: >-
+      Every listener refuses earlier versions. The C++ client library also
+      accepts TLS 1.2 when it calls a server.
+  - name: X25519MLKEM768
+    title: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3
+    publisher: IETF
+    identifier: RFC 10024
+    url: https://www.rfc-editor.org/rfc/rfc10024
+    relationship: uses
+    conformance: Preferred through OpenSSL's defaults and not required of a peer.
+  - name: Authentication Method References
+    title: "Authentication Method Reference Values"
+    publisher: IETF
+    identifier: RFC 8176
+    url: https://www.rfc-editor.org/rfc/rfc8176
+    relationship: uses
+    conformance: >-
+      The amr claim uses pwd, otp, hwk, swk and user.
+  - name: JSON Web Token
+    title: "JSON Web Token (JWT)"
+    publisher: IETF
+    identifier: RFC 7519
+    url: https://www.rfc-editor.org/rfc/rfc7519
+    relationship: implements
+    conformance: >-
+      Signed tokens only. Encrypted tokens are not supported.
+  - name: JSON Web Signature
+    title: "JSON Web Signature (JWS)"
+    publisher: IETF
+    identifier: RFC 7515
+    url: https://www.rfc-editor.org/rfc/rfc7515
+    relationship: implements
+    conformance: >-
+      The compact serialisation, with ES256 and EdDSA.
+  - name: JSON Web Key
+    title: "JSON Web Key (JWK)"
+    publisher: IETF
+    identifier: RFC 7517
+    url: https://www.rfc-editor.org/rfc/rfc7517
+    relationship: implements
+    conformance: >-
+      Public elliptic-curve and Ed25519 keys. RSA keys are refused.
+  - name: JSON Web Algorithms
+    title: "JSON Web Algorithms (JWA)"
+    publisher: IETF
+    identifier: RFC 7518
+    url: https://www.rfc-editor.org/rfc/rfc7518
+    relationship: implements
+    conformance: >-
+      ES256 alone among its signature algorithms.
+  - name: EdDSA in JOSE
+    title: "CFRG Elliptic Curve Diffie-Hellman (ECDH) and Signatures in JOSE"
+    publisher: IETF
+    identifier: RFC 8037
+    url: https://www.rfc-editor.org/rfc/rfc8037
+    relationship: implements
+    conformance: >-
+      Ed25519 signatures are verified, and an EdDSA key is published. Lugh signs its own tokens with ES256.
+  - name: Argon2
+    title: "Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications"
+    publisher: IETF
+    identifier: RFC 9106
+    url: https://www.rfc-editor.org/rfc/rfc9106
+    relationship: uses
+    conformance: >-
+      Argon2id, for passwords, recovery codes, app passwords and client secrets.
+  - name: AES-GCM
+    title: "Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC"
+    publisher: NIST
+    identifier: NIST SP 800-38D
+    url: https://csrc.nist.gov/pubs/sp/800/38/d/final
+    relationship: uses
+    conformance: >-
+      With 256-bit keys, for every record at rest.
+
+distribution:
+  packages:
+    - name: lugh
+      manager: apt
+      registry: https://tomcully.com/apt/tomcully.sources
+      platforms: [debian-13]
+      architectures: [arm64]
+      description: The service, its configuration, the dashboard, the systemd unit and the manual page.
+    - name: lugh-dev
+      manager: apt
+      registry: https://tomcully.com/apt/tomcully.sources
+      platforms: [debian-13]
+      architectures: [arm64]
+      description: The C++ client library, its headers and its CMake package.
+    - name: lugh-topics-dev
+      manager: apt
+      registry: https://tomcully.com/apt/tomcully.sources
+      platforms: [debian-13]
+      architectures: [arm64]
+      description: The MQTT topic-scope library, apart so that other programs link no MQTT.
+
+dependencies:
+  - name: Dannan
+    kind: project
+    relationship: requires
+    needed_for: [build, runtime]
+    url: https://github.com/tomdionysus/dannan
+    description: TLS listeners and connections, cryptography, secure memory, time sources and logging.
+  - name: Dagda
+    kind: project
+    relationship: requires
+    needed_for: [build, runtime]
+    url: https://github.com/tomdionysus/dagda
+    description: The store the directory is to move into. Its node already runs inside Lugh's, on the cluster protocol, and holds no directory data.
+  - name: Lir
+    kind: project
+    relationship: requires
+    needed_for: [build]
+    url: https://github.com/tomdionysus/lir
+    description: The MQTT codec behind topic scopes. A program that links only lugh-dev does not need it.
+  - name: Boost
+    kind: library
+    relationship: requires
+    needed_for: [build, runtime]
+    url: https://www.boost.org/
+    description: Asio, Beast and JSON, in the build that Dannan's development package brings.
+  - name: OpenSSL
+    kind: library
+    relationship: requires
+    needed_for: [build, runtime]
+    url: https://www.openssl.org/
+  - name: yaml-cpp
+    kind: library
+    relationship: requires
+    needed_for: [build, runtime]
+    url: https://github.com/jbeder/yaml-cpp
+    description: Reads the configuration.
+  - name: Node.js
+    kind: runtime
+    relationship: requires
+    needed_for: [build]
+    url: https://nodejs.org/
+    description: Builds the dashboard. The service does not use it.
+  - name: GoogleTest
+    kind: library
+    relationship: requires
+    needed_for: [test]
+    url: https://github.com/google/googletest
+  - name: OpenLDAP client library
+    kind: library
+    relationship: requires
+    needed_for: [test]
+    url: https://www.openldap.org/
+    description: An independent client to test the LDAP listener with.
+
+components:
+  - name: Composition root
+    description: The service's entry point, where every object is built and wired by hand.
+    path: tools/lugh_node.cpp
+  - name: OAuth and OpenID Connect
+    description: The protocol endpoints, consent and back-channel logout.
+    path: lugh/oauth/
+  - name: Management API
+    description: The routes under /api/v1.
+    path: lugh/api/
+  - name: LDAP
+    description: The listener, its decoder and the mapping onto the directory.
+    path: lugh/ldap/
+  - name: Authentication
+    description: Passwords, TOTP, recovery codes, app passwords, back-off and the sign-in's state.
+    path: lugh/authn/
+  - name: WebAuthn
+    description: The passkey and security key ceremonies.
+    path: lugh/webauthn/
+  - name: Directory
+    description: Users, groups, attributes and membership.
+    path: lugh/directory/
+  - name: Tokens
+    description: Signing keys, their rotation, and tokens.
+    path: lugh/tokens/
+  - name: Audit
+    description: The append-only, hash-chained log.
+    path: lugh/audit/
+  - name: Sealed store
+    description: The encrypted tables that hold the directory until it moves into Dagda.
+    path: lugh/store/
+  - name: Client library
+    description: The C++ library for relying parties. Its public headers are in lugh/include/lugh/client/.
+    path: lugh/client/
+  - name: HTTPS server
+    description: The server, router, rate limits, security headers and outbound requests.
+    path: lugh/http/
+  - name: Sign-in pages
+    description: The server-rendered sign-in, enrolment and consent pages.
+    path: lugh/signin/
+  - name: Sessions
+    description: Sessions, sign-ins in progress and the re-authentication window.
+    path: lugh/session/
+  - name: Applications
+    description: The registered applications.
+    path: lugh/apps/
+  - name: Scopes
+    description: The scope grammar and what each group grants.
+    path: lugh/scopes/
+  - name: Keyring
+    description: The sealed keys that open the store.
+    path: lugh/keys/
+  - name: Settings
+    description: The settings and the command line.
+    path: lugh/node/
+  - name: Service unit and host files
+    description: The hardened systemd unit and the installed configuration.
+    path: deploy/
+  - name: Dashboard
+    description: The web interface for administrators and for a person's own account.
+    path: dashboard/
+  - name: Admin interface library
+    description: The React components the dashboard is built from.
+    path: lugh/ui/
+
+documentation:
+  - title: Overview
+    path: README.md
+    kind: overview
+  - title: Architecture
+    path: docs/architecture.md
+    kind: architecture
+    authority: normative
+  - title: Principles and laws
+    path: docs/principles-and-laws.md
+    kind: design
+    authority: normative
+  - title: OAuth 2 and OpenID Connect
+    path: docs/oauth.md
+    kind: reference
+    authority: normative
+  - title: Management API
+    path: docs/api.md
+    kind: reference
+    authority: normative
+  - title: LDAP
+    path: docs/ldap.md
+    kind: reference
+    authority: normative
+  - title: The C++ client library
+    path: docs/client.md
+    kind: guide
+    authority: reference
+  - title: Threat model
+    path: docs/threat-model.md
+    kind: design
+    authority: reference
+  - title: Packaging
+    path: docs/packaging.md
+    kind: guide
+    authority: reference
+  - title: The lugh-node manual page
+    path: man/lugh-node.8
+    kind: reference
+    authority: reference
+  - title: Provenance of the code
+    path: docs/provenance.md
+    kind: reference
+    authority: informative
+  - title: Contributing
+    path: CONTRIBUTING.md
+    kind: contributing
+  - title: Changelog
+    path: CHANGELOG.md
+    kind: changelog
+
+verification:
+  - title: Unit and process tests
+    path: lugh/test/
+    kind: tests
+  - title: Fuzz targets
+    path: lugh/fuzz/
+    kind: tests
+  - title: Branch coverage, and what is left uncovered
+    path: docs/coverage.md

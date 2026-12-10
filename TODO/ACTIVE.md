@@ -5,44 +5,49 @@ and test counts.
 
 ## Resume here (2026-12-10)
 
-Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` (0782c70) now holds
-`feature/p8` merged: P8.1 complete, the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2 since the repin, Lir 0.2.1, Boost
-1.92.0), `lugh-dev` and `lugh-topics-dev` (3b48084), with the coverage work, the LDAP fix and Aonbharr's L1; 1087 of
-1087 pass. `liblir-dev` 0.2.1 is on all four nodes (the coordinator and Lir told). Lugh steps run at -j2 or less.
+Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` holds 0.8.0: P8.1 complete, the
+stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2, Lir 0.2.1, Boost 1.92.0), `lugh-dev` and
+`lugh-topics-dev`, the coverage work, the LDAP fix and Aonbharr's L1. Lugh steps run at -j2 or less.
 
 0.8.0 is the repin release (the maintainer's order, 2026-12-07, restated by the coordinator: every agent's single focus
 is the latest Dannan and Dagda it can take). Next, in order:
 1. Done (2026-12-08): Dagda repinned to 0.8.2 (0.8.1 was never packaged); a cold build against its debs passed 1087
    of 1087, nothing broke.
-2. 0.8.0: the gate is RUNNING again (the maintainer, 2026-12-10), all seven legs at `main`'s a8244df, which is
-   local until they are green. Seven 2-core legs, one claim each, on jupiter, saturn or venus, each run by
-   `sh build/gate-080/run.sh <address> <leg>` once its claim is taken (it syncs, runs detached, releases the
-   claim `gate-<leg>`, prints `/home/tom/lugh/gate-080-<leg>.result`): release, asan, tsan, fuzz, coverage, tidy
-   and package (saturn only: docker). It syncs the main checkout, which stays on `main`, unedited, until the gate
-   ends; `develop` is edited in the worktree `build/wt-develop`.
-   - The first run, at e725e9c (2026-12-08): TSan and ASan+UBSan aborted on one finding, a 2 TiB Argon2 request in
-     `StoredPassword.RefusesWhatLughNeverWrote`. Since 0.13.0 Dannan's `make_password` holds the costs a caller
-     chooses only to `well_formed()`, and `hash_password` passed any through. Fixed (20ee847); the coordinator
-     sent Dannan the missing bound as a defect. The package was green, 1087 of 1087, but the fix changes the tag
-     commit, so no result carries over.
-   - `gate.sh` counted instrumented symbols in static libraries only, so it printed 0 for Dagda and Lir; it counts
-     shared ones too now. Read those counts in the new results before trusting the sanitizer legs.
-   - e725e9c reached the forge's `main` by mistake, not origin's (63ddb41); a8244df is built on it.
-   - The release leg at a8244df failed to compile: `client_oauth_test.cpp`'s `device_url()`, a GCC 14 `-O2` false
-     positive (`-Warray-bounds` inside a joined `std::string`), the one `token_url()` already avoided with a single
-     literal. Same fix, no warning switched off. It was the build's only error (`-k 0`), and the fixed file compiles and
-     links there; line 128 joins the same way and compiles clean, so it stays.
-   - TSan at a8244df: green, 1087 of 1087, no report; instrumented symbols in Dannan 103, Dagda 40, Lir 17.
-   - Reruns (the gate rule in `CLAUDE.md`, the coordinator agreeing, 2026-12-10): release alone reruns for it; TSan,
-     ASan+UBSan and fuzz stand at a8244df; coverage, tidy and package run at the final commit. Before the tag,
-     confirm that a8244df to the tag commit changes only tests and notes, and record that with each leg's commit; if
-     anything shipped, or that a sanitizer or fuzz target relies on, changed, ask the coordinator first.
-   Once fuzz has ended: date the changelog entry and put the fuzz figures in `docs/threat-model.md`, so that the
-   final commit has them, merge to `main` and run the legs left. On green: tag `main` 0.8.0, push,
-   stage the debs to `incoming`, send the coordinator the counts and sha256s (for the sign alert), and tell Kvasir,
-   Louhi and Lir that `lugh-dev` landed (they are blocked on it).
-   0.8.0 does not wait for Dagda 0.8.3 (convergence after a split heals): taken at the next repin (the coordinator,
-   2026-12-10).
+2. 0.8.0: the gate is nearly done (2026-12-10). `main` is 8af733f, local until every leg is green:
+
+   | Leg | Commit | Result |
+   |---|---|---|
+   | TSan | a8244df | Green, 1087 of 1087, no report; instrumented symbols in Dannan 103, Dagda 40, Lir 17 |
+   | ASan+UBSan | a8244df | Green, 1087 of 1087, no report; Dannan 145, Dagda 50, Lir 44 |
+   | Release | 8af733f | Green, 1087 of 1087 |
+   | Coverage | 8af733f | 1087 of 1087; 99.2% of lines, 97.2% of functions, 81.0% of branches (lcov, GCC) |
+   | Tidy | 8af733f | Green |
+   | Fuzz | a8244df | Green: 13 targets, 300 s each, 27.9 million runs, nothing found |
+   | Package | the tag commit | Not started; saturn only (docker) |
+
+   - Never start `run.sh` for a leg that is running: it begins anew. A leg's result is in
+     `/home/tom/lugh/gate-080-<leg>.result` on its node, ending `done`.
+   - `LLMS.yaml` is cleared for the tag by the coordinator (read to f7be1cf).
+   - The key exchange, checked on `lugh-node` itself (the release build at a8244df, 2026-12-10) by
+     `build/gate-080/tls-check.sh`: HTTPS, LDAPS and StartTLS each negotiate X25519MLKEM768 with OpenSSL's default
+     client groups and accept X25519 alone, and no warning is logged, as `docs/architecture.md` says. The package leg runs the same
+     check on the installed node (the coordinator asked); a different answer there corrects the documents before the tag.
+   - Done: the changelog entry dated, the fuzz figures in `docs/threat-model.md`, `develop` merged to local `main`.
+   - Then, in order: confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
+     plan (if anything compiled or built from changed, ask the coordinator before tagging); check saturn still has `libdagda-dev` 0.8.2; take a
+     2-core claim `gate-package` there and run `sh build/gate-080/run.sh <address> package`, which syncs the main
+     checkout (it stays on `main`, unedited; `develop` is edited in the worktree `build/wt-develop`).
+   - On green: tag `main` 0.8.0, push, stage the debs to `incoming`, send the coordinator the counts and sha256s (for
+     the sign alert), tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it), and move this item to
+     `COMPLETED.md`, with what the gate found:
+     - The first run, at e725e9c (2026-12-08): both sanitizer legs aborted on a 2 TiB Argon2 request. Dannan's
+       `make_password` holds a caller's costs only to `well_formed()`, and `hash_password` passed any through. Fixed
+       (20ee847); the coordinator sent Dannan the missing bound as a defect.
+     - The release leg at a8244df did not compile: a GCC 14 `-O2` false positive in `client_oauth_test.cpp`'s
+       `device_url()`. Fixed with one literal (cdff156), no warning switched off.
+   - e725e9c reached the forge's `main` by mistake, not origin's (63ddb41); what followed is built on it.
+   - 0.8.0 does not wait for Dagda 0.8.3 (convergence after a split heals): taken at the next repin (the coordinator,
+     2026-12-10).
 3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
    Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
@@ -171,8 +176,16 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   by version (the maintainer, 2026-12-07). Sanitizer and fuzz builds link only sanitized debs, and clone the siblings
   from source at the same pins until those exist (the coordinator's ruling). Copied sources duplicate the owner's code
   and drift from its releases.
-- Lugh 0.8.0 links Dagda 0.8.1, a minor repin, because Lugh's no-collector rule rests on 0.8.1's register-space
-  collector (2026-12-07, in the dependency audit sent to the coordinator).
+- Every project carries an `LLMS.yaml` at its root, committed with its next release; Lugh's is 0.8.0 (the maintainer,
+  2026-12-10, relayed by the coordinator). It is a document: not installed, and not in CMake, the suite or a script.
+  Keep it true when an interface, a standard, a package or a document it names changes.
+  Anything the schema could usefully carry goes to the LLMS.yaml session by message, with an example and who would use
+  it, for the maintainer to review; until then a field of our own begins with `x-`, and no work waits on an answer.
+  It refers and does not contain, at most 1 MB (the maintainer, 2026-12-10); ours is 28 kB and need not shrink.
+  Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. Two documents it needs do
+  not exist: a reference for the sign-in pages, and one for `/health` and `/ready`.
+- 0.8.0's coverage and tidy results stand at 8af733f as long as only documents and the plan differ from there to the
+  tag (the coordinator, 2026-12-10): neither reads them.
 - The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
   (2026-12-07): P8.1 opens no space and P8.2's is node-local, so there is nothing replicated to watch until
   `lugh/scope`; there the watch drives readiness, and a fresh query gates genesis, POSIX numbers and unique names.
@@ -217,5 +230,5 @@ finished phases, cited by source comments. `docs/` holds the design (`architectu
 
 ## Phases
 
-P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 on `feature/p8`, complete once the Lir link is
-green, P8.2 to P8.4 after it, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
+P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 done (ships in
+0.8.0), P8.2 to P8.4 after P0, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
