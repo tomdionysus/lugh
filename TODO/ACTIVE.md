@@ -27,8 +27,11 @@ is the latest Dannan and Dagda it can take). Next, in order:
 
    - To pick fuzz up in a new session: read `/home/tom/lugh/gate-080-fuzz.result` on venus, and once it ends `done`
      run `claim-board release corvus-venus gate-fuzz`. Never start `run.sh` for a leg that is running: it begins anew.
-   - `LLMS.yaml` is written, valid and linked from `README.md`, and both its readers' corrections are in (the
-     key exchange, the cluster port, the apt address). Nothing more in it holds the tag.
+   - `LLMS.yaml` is cleared for the tag by the coordinator (read to f7be1cf).
+   - The key exchange, checked on `lugh-node` itself (the release build at a8244df, 2026-12-10) by
+     `build/gate-080/tls-check.sh`: HTTPS, LDAPS and StartTLS each negotiate X25519MLKEM768 with OpenSSL's default
+     client groups and accept X25519 alone, and no warning is logged, as `docs/architecture.md` says. The package leg runs the same
+     check on the installed node (the coordinator asked); a different answer there corrects the documents before the tag.
    - Then, in order: date the changelog entry and put the fuzz figures in `docs/threat-model.md`; merge to `main`;
      confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
      plan (if anything compiled or built from changed, ask the coordinator before tagging); check saturn still has `libdagda-dev` 0.8.2; take a
