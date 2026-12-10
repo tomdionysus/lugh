@@ -2,6 +2,34 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: 0.8.0, the repin release
+
+Tagged at d32e055. P8.1 complete; the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2, Lir 0.2.1, Boost 1.92.0);
+`lugh-dev` and `lugh-topics-dev`; the coverage work, the LDAP fix and Aonbharr's L1. The gate, each leg once; the later
+commits change only a test and documents, and the coordinator confirmed that the earlier legs stand:
+
+| Leg | Commit | Result |
+|---|---|---|
+| TSan | a8244df | Green, 1087 of 1087, no report; instrumented symbols in Dannan 103, Dagda 40, Lir 17 |
+| ASan+UBSan | a8244df | Green, 1087 of 1087, no report; Dannan 145, Dagda 50, Lir 44 |
+| Release | 8af733f | Green, 1087 of 1087 |
+| Coverage | 8af733f | 1087 of 1087; 99.2% of lines, 97.2% of functions, 81.0% of branches (lcov, GCC) |
+| Tidy | 8af733f | Green |
+| Fuzz | a8244df | Green: 13 targets, 300 s each, 27.9 million runs, nothing found |
+| Package | d32e055 | Green: 1087 of 1087 in the build, lintian with no error or warning, install, two consumers, remove and purge |
+
+- The installed node negotiates X25519MLKEM768 on HTTPS, LDAPS and StartTLS, and X25519 with a client that offers only that.
+- Staged: `lugh`, its dbgsym, `lugh-dev`, `lugh-topics-dev` and `.changes`, arm64 (`lugh_0.8.0_arm64.deb`, SHA-256
+  256002e7...4cff). Kvasir, Louhi and Lir were told that `lugh-dev` is there.
+- What the gate found:
+  - The first run, at e725e9c (2026-12-08): both sanitizer legs aborted on a 2 TiB Argon2 request. Dannan's
+    `make_password` holds a caller's costs only to `well_formed()`, and `hash_password` passed any through. Fixed
+    (20ee847); the coordinator sent Dannan the missing bound as a defect.
+  - The release leg at a8244df did not compile: a GCC 14 `-O2` false positive in `client_oauth_test.cpp`'s
+    `device_url()`. Fixed with one literal (cdff156), no warning switched off.
+- e725e9c reached the forge's `main` by mistake before its gate; what followed is built on it.
+- It did not wait for Dagda 0.8.3 (convergence after a split heals): taken at the next repin.
+
 ## 2026-12-08: Dagda repinned to 0.8.2 (`develop`)
 
 Dagda 0.7.1 to 0.8.2 (0.8.1 was never packaged): `LUGH_DAGDA_REF`, `debian/control` (`libdagda-dev (>= 0.8.2), (<< 0.8.3~)`), CI,
