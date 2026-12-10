@@ -70,7 +70,7 @@ Run `lugh_tests`: every test is in it, the units, the IoC check, and what only
 a whole process shows, the process tests that drive the real `lugh-node`
 (`node_process_*`, through Dannan's `ChildProcess`). `ctest` runs the same
 binary, as the install's gate. There is no Python in Lugh, as in the rest of the
-stack. Builds and tests run on Linux, and on GitHub CI (GCC on x86-64 and arm64,
+stack. Builds and tests run on Linux, and on GitHub CI (on arm64: GCC,
 clang, coverage to Codecov, clang-tidy's use-after-move check, CodeQL, and the
 npm workspace: typecheck, Vitest in Chromium, build). `-DLUGH_BUILD_FUZZING=ON`
 builds the fuzz targets under a clang that has libFuzzer; `lugh/fuzz/campaign.sh`
