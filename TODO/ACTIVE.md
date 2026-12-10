@@ -35,7 +35,10 @@ Next, in order:
 4. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
    `steady_time_source()` and `system_wall_clock()` and their defaults, so the composition root builds
    `SteadyTimeSource` and `SystemWallClock` and hands them in, and an options clock left `nullptr` throws; 237b3f2
-   makes a cleanly stopped peer read whole, not minority. The same release carries the rule for tokens on
+   makes a cleanly stopped peer read whole, not minority. `LLMS.yaml` follows format 0.7.0 and was rationalised on
+   2026-12-10 (GoogleTest, internal algorithms and self-evident components out; `deviations`, `manifest`, RFC 9470 in). Before the
+   tag: read it once more against the release, set `checked_against`, add amd64 and Dannan's and Dagda's `manifest` if they are
+   there by then, and run the format's checker. The same release carries the rule for tokens on
    `/api/v1/me` and `phr` for every person's token (below).
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
