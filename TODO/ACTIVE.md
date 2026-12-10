@@ -56,8 +56,15 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     (`plugin.tsx`, basename `host.basePath`) and by `dashboard.test.tsx`, which repeats the table today. Keep the output path.
   - The root makes `api` and passes it down: `AdminLayout` makes its own today, and goes to `window.location` by itself.
     Both become what the root gives it (sign in, step up), the plugin's being `host.reauthenticate(acr)`.
-  - With a token `/api/v1/me` has no `session`: no CSRF token, no `acr` to show, and the Account screen's own calls are
-    refused, so the plugin leaves that section out until the maintainer answers the question below.
+  - With a token `/api/v1/me` has no `session`: no CSRF token and no `acr` to show. In the console the Account screen keeps
+    sessions and app passwords, which take any caller, and sends the person to Lugh's own page for factors and password.
+  - A screen gets a `Place` from its root: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that
+    origin: `window.location` would be the console's. A `phr_required` refusal shows the step-up notice and its button in
+    both, rather than leaving at once, which would lose what was typed.
+  - Plain Vite, two builds into `dashboard/build/client`: the page, then `assets/plugin-<hash>.js` with `tir-admin.json`. The
+    node leaves dot-files out and reserves `/.well-known`, so serving that file there is C++ still to write, with CORS.
+  - Found: a token is never refused for its `acr` on a scoped route (`docs/api.md`, `phr_required`), so a console signed on
+    below `phr` would administer Lugh where the dashboard may not. To settle before the bearer part: ask the maintainer.
   - The dependency is a GitHub one: check that `npm ci` takes it in a clean container with no ssh key, since the package
     build runs it, and that the lockfile keeps the tag's commit.
   - `lugh/ui` (`@lugh/admin-ui`) stays until Ilmarinen's admin, its one other user, has moved to `tir-admin-ui`; then it goes,
