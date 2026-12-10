@@ -97,7 +97,7 @@ Lugh is asynchronous from the socket to the disk, in Dannan's callback shape. Ev
 
 ### Library
 
-`lugh_client` is a static library, `lugh::client`, with public headers under `lugh/include/lugh/client/`. A consumer fetches Lugh into its own build with `LUGH_BUILD_NODE=OFF` ([client.md](client.md)); there is no installed package. It verifies access and ID tokens locally (signature, `iss`, `aud`, `exp`, `nbf`, and whether it carries a `cnf` binding for the caller to check), keeps each issuer's discovery and JWKS fresh, runs the authorisation code with PKCE and PAR, refresh, client credentials and device flows, introspects and revokes, and calls the management API. It depends on OpenSSL, Boost and Dannan, and nothing of the node's.
+`lugh_client` is a static library, `lugh::client`, with public headers under `lugh/include/lugh/client/`. A consumer links it from the `lugh-dev` package with `find_package(lugh)`, and a broker adds `lugh-topics-dev` ([client.md](client.md)). It verifies access and ID tokens locally (signature, `iss`, `aud`, `exp`, `nbf`, and whether it carries a `cnf` binding for the caller to check), keeps each issuer's discovery and JWKS fresh, runs the authorisation code with PKCE and PAR, refresh, client credentials and device flows, introspects and revokes, and calls the management API. It depends on OpenSSL, Boost and Dannan, and nothing of the node's.
 
 ### Dashboard
 
