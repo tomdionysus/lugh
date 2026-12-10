@@ -22,6 +22,9 @@ Next, in order:
       then 0.8.0 once Dagda 0.8.2 and Lir 0.2.1 are published for amd64. Copy only `*_amd64.deb` to
       `../tomcully-apt/incoming/lugh/<version>/`; send the coordinator the run and the sha256s. With those two packages
       published, the x86-64 gcc job goes back into `ci.yml` (it is in a comment there).
+   5. Then `feature/neutral-names` (f086585: a private project is described, not named, by the maintainer's choice of
+      2026-12-10; `main` follows at the next release, no history is rewritten). Build and test it once together with
+      `feature/console-plugin`, then merge both to `develop`. It is not in `main`'s CI merge.
 2. The admin console's plugin, its UI part first ("Open, owned by Lugh", below). It may go on while a step above waits.
 3. Upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
@@ -65,7 +68,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
   Decided by the maintainer (2026-12-10):
   - Every person's token needs `phr` to administer, as a session does; a service client acting for itself is unaffected.
-    Today `router.cpp` asks it of a session only. To write with the bearer part: the refusal is `phr_required`.
+    Today `router.cpp` asks it of a session only. To write with the bearer part. A session keeps `403 phr_required`; a token
+    gets RFC 9470's `401` with `WWW-Authenticate: Bearer error="insufficient_user_authentication"` and
+    `acr_values="urn:lugh:acr:phr"`, and the same code in the body (agreed with the coordinator, who is asking Tir Admin).
+    Then the plugin hands that `acr_values` string to the host's `reauthenticate` unchanged; nothing maps the name.
   - Factors and password stay on Lugh's own page, and the console links to it: no token may ever change how a person signs in.
 
   What Lugh lacks, read against the code on 2026-12-10:
