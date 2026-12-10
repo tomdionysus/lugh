@@ -28,7 +28,17 @@ is the latest Dannan and Dagda it can take). Next, in order:
    - `gate.sh` counted instrumented symbols in static libraries only, so it printed 0 for Dagda and Lir; it counts
      shared ones too now. Read those counts in the new results before trusting the sanitizer legs.
    - e725e9c reached the forge's `main` by mistake, not origin's (63ddb41); a8244df is built on it.
-   On green: date the changelog entry and put the fuzz figures in `docs/threat-model.md`, tag `main` 0.8.0, push,
+   - The release leg at a8244df failed to compile: `client_oauth_test.cpp`'s `device_url()`, a GCC 14 `-O2` false
+     positive (`-Warray-bounds` inside a joined `std::string`), the one `token_url()` already avoided with a single
+     literal. Same fix, no warning switched off. It was the build's only error (`-k 0`), and the fixed file compiles and
+     links there; line 128 joins the same way and compiles clean, so it stays.
+   - TSan at a8244df: green, 1087 of 1087, no report; instrumented symbols in Dannan 103, Dagda 40, Lir 17.
+   - Reruns (the gate rule in `CLAUDE.md`, the coordinator agreeing, 2026-12-10): release alone reruns for it; TSan,
+     ASan+UBSan and fuzz stand at a8244df; coverage, tidy and package run at the final commit. Before the tag,
+     confirm that a8244df to the tag commit changes only tests and notes, and record that with each leg's commit; if
+     anything shipped, or that a sanitizer or fuzz target relies on, changed, ask the coordinator first.
+   Once fuzz has ended: date the changelog entry and put the fuzz figures in `docs/threat-model.md`, so that the
+   final commit has them, merge to `main` and run the legs left. On green: tag `main` 0.8.0, push,
    stage the debs to `incoming`, send the coordinator the counts and sha256s (for the sign alert), and tell Kvasir,
    Louhi and Lir that `lugh-dev` landed (they are blocked on it).
    0.8.0 does not wait for Dagda 0.8.3 (convergence after a split heals): taken at the next repin (the coordinator,
