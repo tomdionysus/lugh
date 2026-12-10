@@ -5,7 +5,7 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Read first
 
 `TODO/ACTIVE.md` is the plan and `TODO/COMPLETED.md` is the record. Lugh is the
-directory of a stack of three projects with one set of conventions: Dannan the
+directory of the Tir stack, which has one set of conventions: Dannan the
 network layer (`../dannan`), Dagda the store (`../dagda`) and Lugh the directory
 (`../lugh`). `../dagda/TODO/2026-11-03-stack.md` says what each owns. Dagda and
 Lugh use Dannan as their network layer, Lugh uses Dagda as its datastore, and

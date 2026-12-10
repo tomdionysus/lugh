@@ -176,6 +176,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   by version (the maintainer, 2026-12-07). Sanitizer and fuzz builds link only sanitized debs, and clone the siblings
   from source at the same pins until those exist (the coordinator's ruling). Copied sources duplicate the owner's code
   and drift from its releases.
+- The stack built on Dannan and Dagda is named the Tir stack (the maintainer, 2026-12-10, relayed by Dannan's session).
+  The name changes no package, namespace, repository or version. The documents use it on `develop`, after 0.8.0's commit.
 - Every project carries an `LLMS.yaml` at its root, committed with its next release; Lugh's is 0.8.0 (the maintainer,
   2026-12-10, relayed by the coordinator). It is a document: not installed, and not in CMake, the suite or a script.
   Keep it true when an interface, a standard, a package or a document it names changes.
