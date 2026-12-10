@@ -12,9 +12,13 @@ Next, in order:
 1. Hosted CI, then GitHub (the maintainer's order; `../lir-develop-cluster/build/github-ci-order.md`):
    1. The hosted clang job's commands in a trixie container on saturn (`build/gate-080/ci-clang.sh`, claim `ci-clang`), and
       the `deb` workflow's dependency steps for 0.7.0 (`build/gate-080/deb-deps.sh`).
-   2. Commit the CI change, which waits UNCOMMITTED in `build/wt-develop` (`ci.yml`, `codeql.yml`, `CONTRIBUTING.md`, and
-      the new `deb.yml` with `docs/packaging.md`); merge `develop` to `main`; push `develop`, `main` and the tag to GitHub.
-      `main` must have that commit in it, or GitHub runs the old failing jobs. Until then push to the forge only.
+   2. DO NOT PUSH local `develop` to GitHub: 4ecf16f and what follows describe the `/api/v1/me` gap, which is in 0.8.0, and
+      that repository is public (the forge is not). They go there once a release closes it. So commit the CI change, which
+      waits UNCOMMITTED in `build/wt-develop` (`ci.yml`, `codeql.yml`, `CONTRIBUTING.md`, and the new `deb.yml` with
+      `docs/packaging.md`), on a branch `feature/hosted-ci` cut from dcbdc15, the commit before. Merge that branch to
+      `main` and to `develop`. Push to GitHub `main`, the tag, and the branch as its develop
+      (`git push origin feature/hosted-ci:develop`); push all of it to the forge, `develop` included. No force is needed,
+      then or later. `main` must have the CI commit in it, or GitHub runs the old failing jobs.
    3. Read the first runs of CI (`develop`, `main`) and CodeQL (`main`) when they end, and tell the coordinator when they
       pass: other projects copy the file. One that fails is fixed the same day; switching one off needs the maintainer's
       yes (asked 2026-12-10; the answer was to alert the coordinator, not to disable).
