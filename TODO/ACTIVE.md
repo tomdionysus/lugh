@@ -48,6 +48,22 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.
   4. Step-up works with today's `403 phr_required` body; the coordinator wants Lugh's view of RFC 9470's `acr`.
 
+  Where it stands (2026-12-10): branch `feature/console-plugin`, worktree `build/wt-console`, nothing written yet; both
+  sides are read. The shape of step 1 and 2:
+  - The dashboard is React Router in framework mode (`routes.ts`, `root.tsx`, `react-router build` to
+    `dashboard/build/client`, which the install, `debian/rules` and the node's static site take). One table of route
+    objects (`screens`) replaces `routes.ts`, used by a plain Vite page (`index.html`, `main.tsx`), by the plugin
+    (`plugin.tsx`, basename `host.basePath`) and by `dashboard.test.tsx`, which repeats the table today. Keep the output path.
+  - The root makes `api` and passes it down: `AdminLayout` makes its own today, and goes to `window.location` by itself.
+    Both become what the root gives it (sign in, step up), the plugin's being `host.reauthenticate(acr)`.
+  - With a token `/api/v1/me` has no `session`: no CSRF token, no `acr` to show, and the Account screen's own calls are
+    refused, so the plugin leaves that section out until the maintainer answers the question below.
+  - The dependency is a GitHub one: check that `npm ci` takes it in a clean container with no ssh key, since the package
+    build runs it, and that the lockfile keeps the tag's commit.
+  - `lugh/ui` (`@lugh/admin-ui`) stays until Ilmarinen's admin, its one other user, has moved to `tir-admin-ui`; then it goes,
+    with its tests (say so in `COMPLETED.md`).
+  - No npm build or test on the workstation: they run on a node (Playwright's Chromium is in `admin-tools` on neptune only).
+
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
     preflight and the `Authorization` header), and on the manifest and the module; never credentials. Which origins is
