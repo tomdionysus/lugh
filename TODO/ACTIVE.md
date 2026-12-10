@@ -3,7 +3,7 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-08)
+## Resume here (2026-12-10)
 
 Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` (0782c70) now holds
 `feature/p8` merged: P8.1 complete, the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2 since the repin, Lir 0.2.1, Boost
@@ -14,37 +14,46 @@ Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `dev
 is the latest Dannan and Dagda it can take). Next, in order:
 1. Done (2026-12-08): Dagda repinned to 0.8.2 (0.8.1 was never packaged); a cold build against its debs passed 1087
    of 1087, nothing broke.
-2. 0.8.0: PAUSED mid-gate (the maintainer, through the coordinator, 2026-12-08: finish what runs, start nothing,
-   wait to be told to resume). Cut on `develop` (2ce3563; 224b7ff: `build-deb.sh` now collects `lugh-dev` and
-   `lugh-topics-dev`). The gate is seven 2-core legs, one claim each, on jupiter, saturn or venus, each run by
+2. 0.8.0: the gate is RUNNING again (the maintainer, 2026-12-10), all seven legs at `main`'s a8244df, which is
+   local until they are green. Seven 2-core legs, one claim each, on jupiter, saturn or venus, each run by
    `sh build/gate-080/run.sh <address> <leg>` once its claim is taken (it syncs, runs detached, releases the
-   claim `gate-<leg>`, prints `/home/tom/lugh/gate-080-<leg>.result`). The legs are release, asan, tsan, fuzz,
-   coverage, tidy and package; package runs on saturn only (docker).
-   - TSan, at the merge e725e9c: built, and the suite aborted at `StoredPassword.RefusesWhatLughNeverWrote`
-     (allocation-size-too-big, 2 TiB). Cause: since Dannan 0.13.0, `make_password` holds the costs a caller chooses
-     only to `well_formed()`. Lugh's `hash_password` passed any costs through, so it spent costs it should refuse,
-     and could write a hash its own `read_password_hash` refuses. Fixed on `develop` by checking `valid()` before any
-     work. A normal build hid it because the failed malloc throws.
-   - ASan+UBSan on venus, at e725e9c: built, and the suite aborted at the same test with the same cause (the same
-     2 TiB request), so the same fix covers it; on resume ASan is rechecked too, as it found it independently.
-     Its report counted instrumented symbols in Dannan 94, Dagda 0, Lir 0. Dagda and Lir are linked from source in
-     that build, so the 0 is probably the `nm` glob in `gate.sh` missing their libraries; check it before trusting
-     the leg.
-   - The package on saturn, at e725e9c: green. The suite inside the build passed 1087 of 1087, lintian had no
-     findings, and the install test passed (lugh-node 0.8.0 on Dannan 0.14.1 and Dagda 0.8.2, the service's files
-     and user, consumers built with and without topics, topics refused without `lugh-topics-dev`, remove and
-     purge). The fix changes the tree, so on resume the package is rebuilt from the tagged `main`.
-   - Not started: release, fuzz, coverage, tidy.
-   `main`'s merge e725e9c reached the forge by mistake (`git push forge --all` carries every local branch), though
-   not origin, whose `main` is still 63ddb41. It has no tag; it is not reset (no force-push), only built on.
-   On resume: merge `develop` into `main` on top of e725e9c, and run all seven legs again at that new
-   `main` commit, the package included (the coordinator, 2026-12-08: the fix changes the tag commit, so the earlier
-   results do not carry over). The coordinator accepted the fix as a cause fix and sent Dannan the `make_password`
-   bound as a defect. Then tag `main` 0.8.0, push, stage the debs to `incoming`, report to the coordinator, and tell
-   Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
+   claim `gate-<leg>`, prints `/home/tom/lugh/gate-080-<leg>.result`): release, asan, tsan, fuzz, coverage, tidy
+   and package (saturn only: docker). It syncs the main checkout, which stays on `main`, unedited, until the gate
+   ends; `develop` is edited in the worktree `build/wt-develop`.
+   - The first run, at e725e9c (2026-12-08): TSan and ASan+UBSan aborted on one finding, a 2 TiB Argon2 request in
+     `StoredPassword.RefusesWhatLughNeverWrote`. Since 0.13.0 Dannan's `make_password` holds the costs a caller
+     chooses only to `well_formed()`, and `hash_password` passed any through. Fixed (20ee847); the coordinator
+     sent Dannan the missing bound as a defect. The package was green, 1087 of 1087, but the fix changes the tag
+     commit, so no result carries over.
+   - `gate.sh` counted instrumented symbols in static libraries only, so it printed 0 for Dagda and Lir; it counts
+     shared ones too now. Read those counts in the new results before trusting the sanitizer legs.
+   - e725e9c reached the forge's `main` by mistake, not origin's (63ddb41); a8244df is built on it.
+   - The release leg at a8244df failed to compile: `client_oauth_test.cpp`'s `device_url()`, a GCC 14 `-O2` false
+     positive (`-Warray-bounds` inside a joined `std::string`), the one `token_url()` already avoided with a single
+     literal. Same fix, no warning switched off. It was the build's only error (`-k 0`), and the fixed file compiles and
+     links there; line 128 joins the same way and compiles clean, so it stays.
+   - TSan at a8244df: green, 1087 of 1087, no report; instrumented symbols in Dannan 103, Dagda 40, Lir 17.
+   - Reruns (the gate rule in `CLAUDE.md`, the coordinator agreeing, 2026-12-10): release alone reruns for it; TSan,
+     ASan+UBSan and fuzz stand at a8244df; coverage, tidy and package run at the final commit. Before the tag,
+     confirm that a8244df to the tag commit changes only tests and notes, and record that with each leg's commit; if
+     anything shipped, or that a sanitizer or fuzz target relies on, changed, ask the coordinator first.
+   Once fuzz has ended: date the changelog entry and put the fuzz figures in `docs/threat-model.md`, so that the
+   final commit has them, merge to `main` and run the legs left. On green: tag `main` 0.8.0, push,
+   stage the debs to `incoming`, send the coordinator the counts and sha256s (for the sign alert), and tell Kvasir,
+   Louhi and Lir that `lugh-dev` landed (they are blocked on it).
+   0.8.0 does not wait for Dagda 0.8.3 (convergence after a split heals): taken at the next repin (the coordinator,
+   2026-12-10).
 3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
-4. P0, when Dannan 0.15.0 is tagged.
+   Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
+   asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
+   the library's own package name (`libdagda0.8.2`), and `lugh-dev` does not depend on Dagda. Until 0.8.0's debs are
+   staged the build nodes stay on `libdagda-dev` 0.8.2: check it before the release, coverage, tidy and package legs, and
+   tell the coordinator if it moved. The package leg's container takes 0.8.2 from apt by a preference.
+4. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
+   `steady_time_source()` and `system_wall_clock()` and their defaults, so the composition root builds
+   `SteadyTimeSource` and `SystemWallClock` and hands them in, and an options clock left `nullptr` throws; 237b3f2
+   makes a cleanly stopped peer read whole, not minority.
 
 0.8.0's gate and debs build against the installed `libdagda-dev` 0.8.2 (on apt, on jupiter, saturn and venus), never
 on neptune until Ilmarinen 0.1.0 is staged (the coordinator, 2026-12-08).
