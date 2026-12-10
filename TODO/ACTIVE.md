@@ -181,9 +181,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   Keep it true when an interface, a standard, a package or a document it names changes.
   Anything the schema could usefully carry goes to the LLMS.yaml session by message, with an example and who would use
   it, for the maintainer to review; until then a field of our own begins with `x-`, and no work waits on an answer.
-  It refers and does not contain (the maintainer, 2026-12-10): a size limit is coming. After 0.8.0, shorten it: only
-  the major components, and the standards' conformance table moved to `docs/oauth.md` and pointed to. Two documents it
-  needs do not exist: a reference for the sign-in pages, and one for `/health` and `/ready`.
+  It refers and does not contain, at most 1 MB (the maintainer, 2026-12-10); ours is 28 kB and need not shrink.
+  Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. Two documents it needs do
+  not exist: a reference for the sign-in pages, and one for `/health` and `/ready`.
 - 0.8.0's coverage and tidy results stand at 8af733f as long as only documents and the plan differ from there to the
   tag (the coordinator, 2026-12-10): neither reads them.
 - The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
