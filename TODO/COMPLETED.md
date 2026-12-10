@@ -2,6 +2,12 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: Merged branches removed
+
+The maintainer's order: the forge holds all that GitHub has, and completely merged branches go from both servers.
+Compared: 3 branches and 7 tags on GitHub, all on the forge, none missing. Deleted on both servers and here:
+`feature/p8`, tip 3b4808432738abd0c3b18cc5817218df5ef98de2, an ancestor of `develop` on both (merged in 0782c70).
+
 ## 2026-12-10: 0.8.0, the repin release
 
 Tagged at d32e055. P8.1 complete; the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2, Lir 0.2.1, Boost 1.92.0);
