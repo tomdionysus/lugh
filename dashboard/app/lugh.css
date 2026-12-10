@@ -1,4 +1,4 @@
-/* What only Lugh's dashboard shows, in @lugh/admin-ui's tokens: a TOTP secret's QR symbol and a
+/* What only Lugh's dashboard shows, in tir-admin-ui's tokens: a TOTP secret's QR symbol and a
    set of recovery codes. */
 
 .qr {

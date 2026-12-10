@@ -300,10 +300,9 @@ install(DIRECTORY docs/ DESTINATION "${LUGH_DOCDIR}")
 # The unit, its paths the layout's.
 configure_file(deploy/lugh.service.in "${PROJECT_BINARY_DIR}/lugh.service" @ONLY)
 
-# The dashboard (P7), built first with `npm ci && npm run build` at the top (the npm workspace of
-# dashboard/ and @lugh/admin-ui in lugh/ui). Vite fingerprints
-# its assets, so the installed copy is removed before the new one goes in; root's, read-only to
-# the service. Turn LUGH_INSTALL_DASHBOARD off to install without one.
+# The dashboard (P7), built first with `npm ci && npm run build` at the top. Vite fingerprints its
+# assets, so the installed copy is removed before the new one goes in; root's, read-only to the
+# service. Turn LUGH_INSTALL_DASHBOARD off to install without one.
 option(LUGH_INSTALL_DASHBOARD "Install the dashboard's build" ON)
 set(LUGH_DASHBOARD_BUILD "${CMAKE_CURRENT_SOURCE_DIR}/dashboard/build/client")
 if (LUGH_INSTALL_DASHBOARD)

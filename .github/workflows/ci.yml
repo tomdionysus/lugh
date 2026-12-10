@@ -66,8 +66,7 @@ jobs:
         working-directory: lugh
         run: build/lugh_tests --gtest_brief=1
 
-  # The npm workspace: @lugh/admin-ui (lugh/ui), the stack's admin UI shell, and the dashboard on
-  # it. Node 20, as Debian 13 and the build nodes have it.
+  # The npm workspace: the dashboard, and @lugh/admin-ui (lugh/ui). Node 20, as Debian 13 and the build nodes have it.
   admin-ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

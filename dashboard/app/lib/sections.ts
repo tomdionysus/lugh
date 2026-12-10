@@ -1,4 +1,4 @@
-import { visible as visibleOf, type Section } from "@lugh/admin-ui";
+import { visible as visibleOf, type Section } from "tir-admin-ui";
 
 // The dashboard's sections, in the order the bar shows them. `scope` is what a section's screen
 // reads with; a section the person cannot read is not shown. "Account" is everyone's.

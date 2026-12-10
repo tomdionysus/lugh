@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { Timer } from "tir-admin-ui";
+
 import { API, ApiError, PHR, signInUrl } from "./API";
+
+// No request here is late.
+const timer: Timer = { after: () => () => {} };
 
 // What Lugh would answer, and what was asked of it.
 function lugh(answers: Record<string, () => Response>) {
@@ -13,7 +18,7 @@ function lugh(answers: Record<string, () => Response>) {
 		if (!answer) return new Response(JSON.stringify({ error: { code: "not_found", message: "no such endpoint" } }), { status: 404, headers: { "content-type": "application/json" } });
 		return answer();
 	});
-	return { api: new API(fetcher as unknown as typeof fetch), asked };
+	return { api: new API(fetcher as unknown as typeof fetch, timer), asked };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => () =>
@@ -107,6 +112,6 @@ describe("API", () => {
 describe("signInUrl", () => {
 	it("comes back to the dashboard, and asks for phr to step up", () => {
 		expect(signInUrl()).toBe("/signin?continue=dashboard");
-		expect(signInUrl(true)).toBe("/signin?continue=dashboard&acr=" + encodeURIComponent(PHR));
+		expect(signInUrl(PHR)).toBe("/signin?continue=dashboard&acr=" + encodeURIComponent(PHR));
 	});
 });

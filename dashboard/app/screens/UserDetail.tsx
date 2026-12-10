@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { Messages, useAct, useConfirm, useLoad, when } from "@lugh/admin-ui";
+import { Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
+import { useSigned } from "../layouts/AdminLayout";
 import type { User, UserChange } from "../lib/API";
 import { assurance } from "../lib/format";
 
@@ -12,6 +13,7 @@ import { assurance } from "../lib/format";
 export default function UserDetail() {
 	const { id = "" } = useParams();
 	const api = useAPI();
+	const { place } = useSigned();
 	const navigate = useNavigate();
 	const { value: read, error: loadError, reload } = useLoad(() => api.user(id), [id]);
 	const { value: groups, reload: reloadGroups } = useLoad(() => api.userGroups(id), [id]);
@@ -163,7 +165,7 @@ export default function UserDetail() {
 								Give them this, once; it works until {when(link.expires_at)}:
 							</span>
 							<span className="secret-once">
-								{window.location.origin}/signin/enrol/{link.token}
+								{place.origin}/signin/enrol/{link.token}
 							</span>
 						</div>
 					)}

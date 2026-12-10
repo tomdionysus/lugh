@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
-import { Messages, useAct, useLoad } from "@lugh/admin-ui";
+import { Messages, useAct, useLoad } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
 import type { NewUser } from "../lib/API";

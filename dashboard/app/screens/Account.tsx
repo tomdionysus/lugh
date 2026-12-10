@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ApiError, Messages, useAct, useConfirm, useLoad, when } from "@lugh/admin-ui";
+import { ApiError, Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
 import QrCode from "../components/QrCode";
 import useAPI from "../hooks/useAPI";
@@ -12,9 +12,11 @@ import { assert, available, register } from "../lib/webauthn";
 const MINIMUM_PASSWORD = 12;
 
 // A person's own account, whatever they may administer: their factors (behind the
-// re-authentication window), where they are signed in, their password and their app passwords.
+// re-authentication window), where they are signed in, their password and their app passwords. Lugh
+// changes factors and a password for the person's own session only, never for a token, so the
+// console sends them to Lugh's own page for those.
 export default function Account() {
-	const { me } = useSigned();
+	const { me, place } = useSigned();
 	return (
 		<div className="page">
 			<div className="page-header">
@@ -23,9 +25,21 @@ export default function Account() {
 					<code>{me.user.name}</code> {me.user.email && <>&middot; {me.user.email}</>}
 				</span>
 			</div>
-			<Factors />
+			{place.embedded ? (
+				<section className="panel">
+					<h3>Sign-in factors and password</h3>
+					<p className="muted">
+						These are changed at Lugh itself:{" "}
+						<a href={`${place.origin}/`} target="_blank" rel="noreferrer">
+							your account at Lugh
+						</a>
+					</p>
+				</section>
+			) : (
+				<Factors />
+			)}
 			<Sessions />
-			<Password />
+			{!place.embedded && <Password />}
 			<AppPasswords scopes={me.scopes} />
 		</div>
 	);

@@ -21,7 +21,7 @@ tools/build-deb.sh
 ```
 
 The package is written to `build-deb/`. The dashboard is built inside the build (`npm ci` at the
-top, the npm workspace of the dashboard and `@lugh/admin-ui`, which fetches their dependencies).
+top, which fetches its dependencies, `tir-admin-ui` from its tag on GitHub among them).
 The tests run inside it too, as `debian/build/lugh_tests --gtest_brief=1`;
 `DEB_BUILD_OPTIONS=nocheck` skips them.
 

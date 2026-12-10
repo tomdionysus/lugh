@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import QrCode from "./QrCode";
 
-// Lugh's own components; the shared ones are tested in @lugh/admin-ui (lugh/ui).
+// Lugh's own components; the shared ones are tested in tir-admin-ui.
 afterEach(cleanup);
 
 describe("QrCode", () => {
