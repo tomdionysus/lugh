@@ -5,10 +5,9 @@ and test counts.
 
 ## Resume here (2026-12-10)
 
-Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` (0782c70) now holds
-`feature/p8` merged: P8.1 complete, the stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2 since the repin, Lir 0.2.1, Boost
-1.92.0), `lugh-dev` and `lugh-topics-dev` (3b48084), with the coverage work, the LDAP fix and Aonbharr's L1; 1087 of
-1087 pass. `liblir-dev` 0.2.1 is on all four nodes (the coordinator and Lir told). Lugh steps run at -j2 or less.
+Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `develop` holds 0.8.0: P8.1 complete, the
+stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2, Lir 0.2.1, Boost 1.92.0), `lugh-dev` and
+`lugh-topics-dev`, the coverage work, the LDAP fix and Aonbharr's L1. Lugh steps run at -j2 or less.
 
 0.8.0 is the repin release (the maintainer's order, 2026-12-07, restated by the coordinator: every agent's single focus
 is the latest Dannan and Dagda it can take). Next, in order:
@@ -28,9 +27,11 @@ is the latest Dannan and Dagda it can take). Next, in order:
 
    - To pick fuzz up in a new session: read `/home/tom/lugh/gate-080-fuzz.result` on venus, and once it ends `done`
      run `claim-board release corvus-venus gate-fuzz`. Never start `run.sh` for a leg that is running: it begins anew.
+   - `LLMS.yaml` is written, valid against the schema and linked from `README.md`. The coordinator reads it before the
+     tag; the LLMS.yaml session has it too, and the release does not wait for that reply.
    - Then, in order: date the changelog entry and put the fuzz figures in `docs/threat-model.md`; merge to `main`;
-     confirm that a8244df to that commit changes only tests and notes (if anything shipped, or that a sanitizer or
-     fuzz target relies on, changed, ask the coordinator first); check saturn still has `libdagda-dev` 0.8.2; take a
+     confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
+     plan (if anything compiled or built from changed, ask the coordinator before tagging); check saturn still has `libdagda-dev` 0.8.2; take a
      2-core claim `gate-package` there and run `sh build/gate-080/run.sh <address> package`, which syncs the main
      checkout (it stays on `main`, unedited; `develop` is edited in the worktree `build/wt-develop`).
    - On green: tag `main` 0.8.0, push, stage the debs to `incoming`, send the coordinator the counts and sha256s (for
@@ -172,8 +173,13 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   by version (the maintainer, 2026-12-07). Sanitizer and fuzz builds link only sanitized debs, and clone the siblings
   from source at the same pins until those exist (the coordinator's ruling). Copied sources duplicate the owner's code
   and drift from its releases.
-- Lugh 0.8.0 links Dagda 0.8.1, a minor repin, because Lugh's no-collector rule rests on 0.8.1's register-space
-  collector (2026-12-07, in the dependency audit sent to the coordinator).
+- Every project carries an `LLMS.yaml` at its root, committed with its next release; Lugh's is 0.8.0 (the maintainer,
+  2026-12-10, relayed by the coordinator). It is a document: not installed, and not in CMake, the suite or a script.
+  Keep it true when an interface, a standard, a package or a document it names changes.
+  Anything the schema could usefully carry goes to the LLMS.yaml session by message, with an example and who would use
+  it, for the maintainer to review; until then a field of our own begins with `x-`, and no work waits on an answer.
+- 0.8.0's coverage and tidy results stand at 8af733f as long as only documents and the plan differ from there to the
+  tag (the coordinator, 2026-12-10): neither reads them.
 - The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
   (2026-12-07): P8.1 opens no space and P8.2's is node-local, so there is nothing replicated to watch until
   `lugh/scope`; there the watch drives readiness, and a fresh query gates genesis, POSIX numbers and unique names.
@@ -218,5 +224,5 @@ finished phases, cited by source comments. `docs/` holds the design (`architectu
 
 ## Phases
 
-P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 on `feature/p8`, complete once the Lir link is
-green, P8.2 to P8.4 after it, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
+P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 done (ships in
+0.8.0), P8.2 to P8.4 after P0, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: blackraven-admin, T.O.M.S, AthenaSIP admin, Macha) not started.
