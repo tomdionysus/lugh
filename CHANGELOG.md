@@ -5,6 +5,14 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
+### Changed: what a person's token may do
+
+- A person's token administers only from a `phr` sign-in, as a session already did. Below it the answer is `401` with the code
+  `phr_required` and RFC 9470's challenge, so an application can send the person to step up. A factor reset answered `403
+  forbidden` before. Clients acting for themselves are not affected.
+- Under `/api/v1/me` a person's token needs at least one `lugh:` scope, and a `phr` sign-in to end a session or to make or revoke
+  an app password. Until now any token with Lugh's audience opened these.
+
 ### Changed: the dashboard is on `tir-admin-ui`, and builds as the Tir Admin console's plugin
 
 - The dashboard's library is `tir-admin-ui` 0.1.3, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`

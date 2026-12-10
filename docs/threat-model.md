@@ -71,8 +71,11 @@ own sealed store. Where a defence is planned rather than built, it says so.
 
 ### The management API (`lugh/api`)
 
-- **Every route declares its scope** in the router, which checks it before the handler runs; a session administering must be at
-  `phr`. A field a route does not know is refused, so a misspelling is never a silent no-op.
+- **Every route declares its scope** in the router, which checks it before the handler runs; a person administering, by session
+  or by token, must have signed in at `phr`. A field a route does not know is refused, so a misspelling is never a silent no-op.
+- **An application holding a person's token** opens their own routes only with one of Lugh's scopes, so a token meant for another
+  service opens nothing here; it ends a session or changes an app password only from a `phr` sign-in, and never touches how they
+  sign in.
 - **Writes carry `If-Match`**, so no administrator overwrites a change they have not seen.
 - **Secrets leave once**: a client secret, an enrolment link, an app password, a TOTP secret, recovery codes. `Cache-Control:
   no-store` on every answer.

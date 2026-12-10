@@ -54,6 +54,16 @@ bool strings_member(const http::RouteContext& context, const boost::json::object
 
 using Handler = std::function<void(http::RouteContext, std::string user_id)>;
 
+// Whether a person's token is below phr, having answered it: an application changes a person's
+// own app passwords only after a phishing-resistant sign-in.
+bool token_refused(const http::RouteContext& context) {
+  if (!context.caller.by_persons_token() || context.caller.may_administer()) return false;
+  http::Router::write_phr_required(*context.request, context.caller, context.response,
+                                   "changing app passwords with a token needs a sign-in with a passkey or security key");
+  context.done();
+  return true;
+}
+
 void list(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteContext context, std::string user_id) {
   passwords->list(std::move(user_id), kRouteDeadline, context.executor, [context](Outcome<std::vector<authn::AppPasswordInfo>> found) {
     if (!found.ok()) return answer_fault(context, found);
@@ -84,9 +94,9 @@ void create(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteCo
     // does not reach, so a session must be at phr to make one (the maintainer, 2026-11-16). One that only reads
     // stays open at mfa, for mail and the like.
     const bool administers = std::any_of(effective.begin(), effective.end(), [](const std::string& scope) { return scope != scopes::kDirectoryRead; });
-    if (administers && context.caller.through_session && context.caller.acr != http::Caller::kAdministerAcr) {
-      http::write_error(context.response, http::status::forbidden, "phr_required",
-                        "an app password that may change anything needs a sign-in with a passkey or security key");
+    if (administers && !context.caller.may_administer()) {
+      http::Router::write_phr_required(*context.request, context.caller, context.response,
+                                       "an app password that may change anything needs a sign-in with a passkey or security key");
       return context.done();
     }
   }
@@ -123,10 +133,12 @@ void AppPasswordRoutes::register_routes(http::Router& router) {
              [passwords](http::RouteContext context) { revoke(passwords, context, context.parameter("id")); });
 
   router.add_authenticated(verb::get, "/api/v1/me/app-passwords", [passwords](http::RouteContext context) { list(passwords, context, context.caller.id); });
-  router.add_authenticated(verb::post, "/api/v1/me/app-passwords",
-                           [passwords](http::RouteContext context) { create(passwords, context, context.caller.id, true); });
-  router.add_authenticated(verb::delete_, "/api/v1/me/app-passwords/{app_password}",
-                           [passwords](http::RouteContext context) { revoke(passwords, context, context.caller.id); });
+  router.add_authenticated(verb::post, "/api/v1/me/app-passwords", [passwords](http::RouteContext context) {
+    if (!token_refused(context)) create(passwords, context, context.caller.id, true);
+  });
+  router.add_authenticated(verb::delete_, "/api/v1/me/app-passwords/{app_password}", [passwords](http::RouteContext context) {
+    if (!token_refused(context)) revoke(passwords, context, context.caller.id);
+  });
 }
 
 }  // namespace lugh::api

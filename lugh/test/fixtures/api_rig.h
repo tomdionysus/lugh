@@ -70,10 +70,11 @@ class ApiRig : public AuthnRig {
 
   static std::shared_ptr<FixedCallers> make_callers() {
     auto made = std::make_shared<FixedCallers>();
-    // The administrator signed in with a passkey; another with a code, for what needs phr.
+    // The administrator and the reader signed in with a passkey; another administrator with a
+    // code, for what needs phr.
     made->add(kToken, lugh::http::Caller{lugh::http::Caller::Kind::user, kAdministrator, lugh::api::all_scopes(), "urn:lugh:acr:phr"});
     made->add("mfa-admin", lugh::http::Caller{lugh::http::Caller::Kind::user, kAdministrator, lugh::api::all_scopes(), "urn:lugh:acr:mfa"});
-    made->add("reader", lugh::http::Caller{lugh::http::Caller::Kind::user, "u-reader", {lugh::api::kDirectoryRead}, "urn:lugh:acr:mfa"});
+    made->add("reader", lugh::http::Caller{lugh::http::Caller::Kind::user, "u-reader", {lugh::api::kDirectoryRead}, "urn:lugh:acr:phr"});
     return made;
   }
 

@@ -58,6 +58,11 @@ void SessionRoutes::register_routes(http::Router& router) {
   });
 
   router.add_authenticated(verb::delete_, "/api/v1/me/sessions/{sid}", [sessions](http::RouteContext context) {
+    if (context.caller.by_persons_token() && !context.caller.may_administer()) {
+      http::Router::write_phr_required(*context.request, context.caller, context.response,
+                                       "ending a session with a token needs a sign-in with a passkey or security key");
+      return context.done();
+    }
     sessions->end_sid(actor_of(context), context.caller.id, context.parameter("sid"), kRouteDeadline, context.executor, [context](Outcome<> ended) {
       if (!ended.ok()) return answer_fault(context, ended);
       http::write_no_content(context.response);

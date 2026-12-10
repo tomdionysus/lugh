@@ -158,7 +158,7 @@ class FixedResolver : public http::CallerResolver {
   http::Caller resolve(const http::HttpRequest& request) const override {
     const auto header = request.find(http::field::authorization);
     if (header == request.end() || header->value() != "Bearer good") return {};
-    return http::Caller{http::Caller::Kind::user, "tester", {"read"}, "urn:lugh:acr:mfa"};
+    return http::Caller{http::Caller::Kind::user, "tester", {"read"}, "urn:lugh:acr:phr"};
   }
 };
 
@@ -284,24 +284,27 @@ TEST(Router, AHandlerThatThrowsIsAnsweredOnce) {
   EXPECT_EQ(response->body().find("a handler that fails"), std::string::npos);
 }
 
-// Administering through a session needs phr (the maintainer, 2026-11-16): a scoped route refuses a session
-// below it with phr_required; a person's own unscoped routes and a bearer token at mfa are not
+// Administering needs phr of every person, by session (the maintainer, 2026-11-16) or by token
+// (2026-12-10): a scoped route refuses one below it with phr_required, a token with RFC 9470's
+// challenge. A service, which signs in with its key, and a person's own unscoped routes are not
 // affected.
-TEST(Router, AdministeringThroughASessionNeedsPhr) {
+TEST(Router, AdministeringNeedsPhrOfEveryPerson) {
   boost::asio::io_context io;
   dannan::test::SteppedTime time;
   using lugh::http::Caller;
   auto callers = std::make_shared<FixedCallers>();
-  callers->add("mfa-session", Caller{Caller::Kind::user, "u1", {"read"}, "urn:lugh:acr:mfa", true});
-  callers->add("phr-session", Caller{Caller::Kind::user, "u1", {"read"}, "urn:lugh:acr:phr", true});
-  callers->add("mfa-token", Caller{Caller::Kind::user, "u1", {"read"}, "urn:lugh:acr:mfa", false});
-  callers->add("service", Caller{Caller::Kind::service, "app", {"read"}, "", false});
+  callers->add("mfa-session", Caller{Caller::Kind::user, "u1", {"lugh:read"}, "urn:lugh:acr:mfa", true});
+  callers->add("phr-session", Caller{Caller::Kind::user, "u1", {"lugh:read"}, "urn:lugh:acr:phr", true});
+  callers->add("mfa-token", Caller{Caller::Kind::user, "u1", {"lugh:read"}, "urn:lugh:acr:mfa", false});
+  callers->add("phr-token", Caller{Caller::Kind::user, "u1", {"lugh:read"}, "urn:lugh:acr:phr", false});
+  callers->add("no-level-token", Caller{Caller::Kind::user, "u1", {"lugh:read"}, "", false});
+  callers->add("service", Caller{Caller::Kind::service, "app", {"lugh:read"}, "", false});
   const auto router = std::make_shared<Router>(io.get_executor(), std::make_shared<Throttle>(time, RateLimits{{1000, 1000}, {1000, 1000}}), callers);
   const auto ok = [](RouteContext context) {
     context.response->result(http::status::ok);
     context.done();
   };
-  router->add(http::verb::get, "/api/v1/things", "read", ok);
+  router->add(http::verb::get, "/api/v1/things", "lugh:read", ok);
   router->add_authenticated(http::verb::get, "/api/v1/me/things", ok);
   const auto as = [&](const std::string& token, const std::string& target) {
     return call(io, router->middleware("/api/"), http::verb::get, target, "192.0.2.1", "",
@@ -311,8 +314,58 @@ TEST(Router, AdministeringThroughASessionNeedsPhr) {
   const auto refused = as("mfa-session", "/api/v1/things");
   EXPECT_EQ(refused.response->result(), http::status::forbidden);
   EXPECT_EQ(error_code(refused), "phr_required");
+  EXPECT_EQ(refused.response->count(http::field::www_authenticate), 0u) << "a browser's session is not challenged";
+  for (const auto* token : {"mfa-token", "no-level-token"}) {
+    const auto challenged = as(token, "/api/v1/things");
+    EXPECT_EQ(challenged.response->result(), http::status::unauthorized) << token;
+    EXPECT_EQ(error_code(challenged), "phr_required") << token;
+    EXPECT_EQ(challenged.response->base()[http::field::www_authenticate], "Bearer error=\"insufficient_user_authentication\", acr_values=\"urn:lugh:acr:phr\"")
+        << token;
+  }
   EXPECT_EQ(as("phr-session", "/api/v1/things").response->result(), http::status::ok);
-  EXPECT_EQ(as("mfa-token", "/api/v1/things").response->result(), http::status::ok);
+  EXPECT_EQ(as("phr-token", "/api/v1/things").response->result(), http::status::ok);
   EXPECT_EQ(as("service", "/api/v1/things").response->result(), http::status::ok);
   EXPECT_EQ(as("mfa-session", "/api/v1/me/things").response->result(), http::status::ok) << "a person's own routes stay open at mfa";
+  EXPECT_EQ(as("mfa-token", "/api/v1/me/things").response->result(), http::status::ok);
+}
+
+// An unscoped route is a person's own: a token of theirs opens it only with a scope of Lugh's,
+// since it may have been meant for another of its application's audiences. A session and a service
+// need none (the maintainer, 2026-12-10).
+TEST(Router, APersonsTokenNeedsOneOfLughsScopes) {
+  boost::asio::io_context io;
+  dannan::test::SteppedTime time;
+  using lugh::http::Caller;
+  auto callers = std::make_shared<FixedCallers>();
+  callers->add("none", Caller{Caller::Kind::user, "u1", {}, "urn:lugh:acr:phr", false});
+  callers->add("others", Caller{Caller::Kind::user, "u1", {"openid", "other:lugh:read", "lugh"}, "urn:lugh:acr:phr", false});
+  callers->add("ours", Caller{Caller::Kind::user, "u1", {"openid", "lugh:read"}, "urn:lugh:acr:mfa", false});
+  callers->add("session", Caller{Caller::Kind::user, "u1", {}, "urn:lugh:acr:mfa", true});
+  callers->add("service", Caller{Caller::Kind::service, "app", {}, "", false});
+  const auto router = std::make_shared<Router>(io.get_executor(), std::make_shared<Throttle>(time, RateLimits{{1000, 1000}, {1000, 1000}}), callers);
+  router->add_authenticated(http::verb::get, "/api/v1/me", [](RouteContext context) {
+    context.response->result(http::status::ok);
+    context.done();
+  });
+  const auto as = [&](const std::string& token) {
+    return call(io, router->middleware("/api/"), http::verb::get, "/api/v1/me", "192.0.2.1", "", {{http::field::authorization, "Bearer " + token}});
+  };
+  for (const auto* token : {"none", "others"}) {
+    const auto refused = as(token);
+    EXPECT_EQ(refused.response->result(), http::status::forbidden) << token;
+    EXPECT_EQ(error_code(refused), "forbidden") << token;
+  }
+  for (const auto* token : {"ours", "session", "service"}) EXPECT_EQ(as(token).response->result(), http::status::ok) << token;
+}
+
+// The challenge names the scheme the token came in (RFC 9449 section 7.1).
+TEST(Router, TheStepUpChallengeIsInTheTokensScheme) {
+  using lugh::http::Caller;
+  const Caller caller{Caller::Kind::user, "u1", {"lugh:read"}, "urn:lugh:acr:mfa", false};
+  http::HttpRequest request{http::verb::get, "/api/v1/things", 11};
+  request.set(http::field::authorization, "DPoP abc");
+  const auto response = std::make_shared<http::HttpResponse>();
+  Router::write_phr_required(request, caller, response, "sign in again");
+  EXPECT_EQ(response->result(), http::status::unauthorized);
+  EXPECT_EQ(response->base()[http::field::www_authenticate], "DPoP error=\"insufficient_user_authentication\", acr_values=\"urn:lugh:acr:phr\"");
 }
