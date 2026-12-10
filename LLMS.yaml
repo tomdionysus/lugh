@@ -66,6 +66,10 @@ project:
       - OAuth, OpenID Connect and passkeys are served only once an issuer URL is configured.
       - Clients must speak TLS 1.3.
       - >-
+        TLS prefers a hybrid post-quantum key exchange but accepts a classical
+        one, and tokens, passkeys and certificates are signed classically. See
+        docs/architecture.md, "In flight".
+      - >-
         Authorisation codes, pushed requests, device grants, opaque access
         tokens and access token revocations are in memory, and a restart
         forgets them. Sessions, refresh tokens, consents and keys survive one.
@@ -285,6 +289,16 @@ interfaces:
       path: docs/oauth.md
       authority: normative
     standards: [OpenID Connect Back-Channel Logout 1.0, JSON Web Token]
+  - name: Cluster protocol
+    kind: protocol
+    direction: provides
+    role: peer
+    description: >-
+      Dannan's node protocol, which carries Dagda. It listens on loopback with
+      no peers unless a cluster is configured, and no directory data uses it yet.
+    specification:
+      path: docs/architecture.md
+      authority: informative
 
 standards:
   - name: OAuth 2.0
@@ -463,6 +477,13 @@ standards:
     conformance: >-
       Every listener refuses earlier versions. The C++ client library also
       accepts TLS 1.2 when it calls a server.
+  - name: X25519MLKEM768
+    title: Post-quantum hybrid ECDHE-MLKEM Key Agreement for TLSv1.3
+    publisher: IETF
+    identifier: draft-ietf-tls-ecdhe-mlkem
+    url: https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/
+    relationship: uses
+    conformance: Preferred through OpenSSL's defaults and not required of a peer.
   - name: Authentication Method References
     title: "Authentication Method Reference Values"
     publisher: IETF
@@ -532,19 +553,19 @@ distribution:
   packages:
     - name: lugh
       manager: apt
-      registry: https://tomcully.com/apt
+      registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
       architectures: [arm64]
       description: The service, its configuration, the dashboard, the systemd unit and the manual page.
     - name: lugh-dev
       manager: apt
-      registry: https://tomcully.com/apt
+      registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
       architectures: [arm64]
       description: The C++ client library, its headers and its CMake package.
     - name: lugh-topics-dev
       manager: apt
-      registry: https://tomcully.com/apt
+      registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
       architectures: [arm64]
       description: The MQTT topic-scope library, apart so that other programs link no MQTT.
@@ -561,7 +582,7 @@ dependencies:
     relationship: requires
     needed_for: [build, runtime]
     url: https://github.com/tomdionysus/dagda
-    description: The store the directory is to move into. Its node already runs inside Lugh's.
+    description: The store the directory is to move into. Its node already runs inside Lugh's, on the cluster protocol, and holds no directory data.
   - name: Lir
     kind: project
     relationship: requires

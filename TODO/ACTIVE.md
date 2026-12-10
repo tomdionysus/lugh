@@ -27,8 +27,8 @@ is the latest Dannan and Dagda it can take). Next, in order:
 
    - To pick fuzz up in a new session: read `/home/tom/lugh/gate-080-fuzz.result` on venus, and once it ends `done`
      run `claim-board release corvus-venus gate-fuzz`. Never start `run.sh` for a leg that is running: it begins anew.
-   - `LLMS.yaml` is written, valid against the schema and linked from `README.md`. The coordinator reads it before the
-     tag; the LLMS.yaml session has it too, and the release does not wait for that reply.
+   - `LLMS.yaml` is written, valid and linked from `README.md`, and both its readers' corrections are in (the
+     key exchange, the cluster port, the apt address). Nothing more in it holds the tag.
    - Then, in order: date the changelog entry and put the fuzz figures in `docs/threat-model.md`; merge to `main`;
      confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
      plan (if anything compiled or built from changed, ask the coordinator before tagging); check saturn still has `libdagda-dev` 0.8.2; take a
@@ -178,6 +178,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   Keep it true when an interface, a standard, a package or a document it names changes.
   Anything the schema could usefully carry goes to the LLMS.yaml session by message, with an example and who would use
   it, for the maintainer to review; until then a field of our own begins with `x-`, and no work waits on an answer.
+  It refers and does not contain (the maintainer, 2026-12-10): a size limit is coming. After 0.8.0, shorten it: only
+  the major components, and the standards' conformance table moved to `docs/oauth.md` and pointed to. Two documents it
+  needs do not exist: a reference for the sign-in pages, and one for `/health` and `/ready`.
 - 0.8.0's coverage and tidy results stand at 8af733f as long as only documents and the plan differ from there to the
   tag (the coordinator, 2026-12-10): neither reads them.
 - The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
