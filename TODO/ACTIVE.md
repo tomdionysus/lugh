@@ -49,7 +49,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.
-  4. Step-up works with today's `403 phr_required` body; the coordinator wants Lugh's view of RFC 9470's `acr`.
+  4. Step-up for tokens by RFC 9470's challenge, agreed and described below; written with the bearer part of step 3.
 
   Where it stands (2026-12-10): steps 1 and 2 are written on `feature/console-plugin` (worktree `build/wt-console`, docs and
   changelog with them), UNCOMMITTED and NOT RUN YET. `build/console/check.sh`, in a clean trixie container on saturn under the
@@ -70,9 +70,21 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Every person's token needs `phr` to administer, as a session does; a service client acting for itself is unaffected.
     Today `router.cpp` asks it of a session only. To write with the bearer part. A session keeps `403 phr_required`; a token
     gets RFC 9470's `401` with `WWW-Authenticate: Bearer error="insufficient_user_authentication"` and
-    `acr_values="urn:lugh:acr:phr"`, and the same code in the body (agreed with the coordinator, who is asking Tir Admin).
-    Then the plugin hands that `acr_values` string to the host's `reauthenticate` unchanged; nothing maps the name.
+    `acr_values="urn:lugh:acr:phr"`, and `phr_required` in the body. Agreed with Tir Admin: the library's `ApiClient` (a
+    version after 0.1.1) reads the challenge, so the plugin parses nothing; the console sends the string unchanged as
+    `acr_values` to `/oauth2/authorize`, and shows an error rather than loop. `WWW-Authenticate` must be in
+    `Access-Control-Expose-Headers`.
   - Factors and password stay on Lugh's own page, and the console links to it: no token may ever change how a person signs in.
+
+  Tir Admin's two questions, answered from the code (2026-12-10):
+  - A refresh with a narrower `scope` keeps the level: the family stores the `acr`, `amr` and `auth_time` of the sign-in it
+    came from and every refresh issues with them (`refresh_tokens.cpp`, `flow_routes.cpp`). NOT TESTED at `phr`: add to
+    `oauth_flow_test.cpp` a narrowed refresh after a `phr` sign-in that checks `acr`, `amr` and `auth_time`, with the bearer part.
+    An older family never rises: after a step-up the console must use the new code's refresh token.
+  - `acr_values=urn:lugh:acr:phr` with a session below it goes to sign in, never back with a code; with `prompt=none` it
+    is `login_required`. Tested (`PhrIsNotMetByAnMfaSession`, `PhrIsMetByAPasswordAndASecurityKey`).
+  - Narrowing the scope does not narrow `aud`: each token names all the application's audiences. Refresh tokens are single
+    use, so two refreshes at once with one token end the family: the console must refresh one at a time.
 
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
