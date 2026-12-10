@@ -2,6 +2,12 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: 0.7.0's amd64 packages
+
+Built by `deb.yml`, run 48644098132, from the tag (63ddb41): 968 of 968 in the package build, as on arm64, and lintian with no
+error or warning. Not installed anywhere. Staged for apt beside the arm64 files: `lugh_0.7.0_amd64.deb` (SHA-256
+8897ba58...b189) and its dbgsym (0a0db3c9...8331). The maintainer signs and publishes them.
+
 ## 2026-12-10: The dashboard as the console's plugin, and a private project's neutral name
 
 The dashboard moved onto `tir-admin-ui` 0.1.2 and builds twice, as the standalone page and as the admin console's plugin

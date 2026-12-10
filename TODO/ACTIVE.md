@@ -15,13 +15,13 @@ DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf1
 
 Next, in order:
 1. Hosted CI (the maintainer's order; `../lir-develop-cluster/build/github-ci-order.md`), pushed 2026-12-10:
-   1. Read the first runs when they end: CI `main` 48644046077, CI `develop` 48644033217, CodeQL `main` 48644046180. One
+   1. Read the first runs when they end: CI `main` 48644046077, CI `develop` 48644033217, CodeQL `main` 48644046180 (passed). One
       that fails is fixed the same day; switching one off needs the maintainer's yes (asked 2026-12-10; the answer was to
       alert the coordinator, not to disable). When they pass, tell the coordinator: other projects copy the file.
-   2. amd64 packages (`../lir-develop-cluster/build/intel-packages-order.md`): 0.7.0 is run 48644098132 of `deb.yml`.
-      Copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/<version>/`; send the coordinator the run and the sha256s.
-      0.8.0 follows once Dagda 0.8.2 and Lir 0.2.1 are published for amd64; then the x86-64 gcc job goes back into
-      `ci.yml` (it is in a comment there).
+   2. amd64 packages (`../lir-develop-cluster/build/intel-packages-order.md`): 0.7.0 is staged (`COMPLETED.md`). 0.8.0
+      follows once Dagda 0.8.2 and Lir 0.2.1 are published for amd64 (the coordinator will say): start `deb.yml` for it,
+      copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/0.8.0/`, send the coordinator the run and the sha256s; then
+      the x86-64 gcc job goes back into `ci.yml` (it is in a comment there).
 2. The admin console's plugin: the UI part is merged to `develop` (`COMPLETED.md`). Left there: take `tir-admin-ui` 0.1.3,
    whose files name the automatic JSX runtime themselves, so `dashboard/vite.jsx.ts` can go if the dashboard's tests pass
    without it (its session did not try Vitest 4.1.12 and asks to be told of a failure; `build/console/run.sh` on saturn is
