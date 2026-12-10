@@ -7,7 +7,7 @@ code. Newest first. The tags are on `main`.
 
 ### Changed: the dashboard is on `tir-admin-ui`, and builds as the Tir Admin console's plugin
 
-- The dashboard's library is `tir-admin-ui` 0.1.2, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`
+- The dashboard's library is `tir-admin-ui` 0.1.3, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`
   until Ilmarinen's admin has moved. React Router's framework build is gone: the page is plain Vite, with one table of
   routes, and has no inline script.
 - The same build writes the console's plugin, one module with its manifest. The node does not serve the manifest or
