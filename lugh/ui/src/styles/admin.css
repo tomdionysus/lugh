@@ -1,5 +1,5 @@
-/* The T.O.M.S palette and idioms (Lugh's docs/architecture.md, "Frontend"), as blackraven-admin
-   has them, so every service's admin UI reads as one system: plain CSS on custom properties,
+/* The T.O.M.S palette and idioms (Lugh's docs/architecture.md, "Frontend"), shared
+   so that every service's admin UI reads as one system: plain CSS on custom properties,
    Roboto, dark only. What an admin tool needs beyond them (dialogs, notices, pills) is at the end,
    in the same tokens. */
 

@@ -16,6 +16,10 @@ export class FakeLugh {
 	audit: AuditEntry[] = [];
 	// Every request, "METHOD /path", in order.
 	asked: string[] = [];
+	// Every Authorization header sent, in order.
+	bearers: string[] = [];
+	// Refuse every change for want of a passkey sign-in, as Lugh does below phr.
+	wantsPhr = false;
 	private _next = 1;
 
 	constructor(acr: string = PHR) {
@@ -32,8 +36,10 @@ export class FakeLugh {
 		const url = new URL(String(input), "https://lugh.test");
 		const method = init?.method ?? "GET";
 		this.asked.push(`${method} ${url.pathname}`);
+		const bearer = new Headers(init?.headers).get("authorization");
+		if (bearer) this.bearers.push(bearer);
 		const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-		const answer = this._answer(method, url.pathname.split("/").map(decodeURIComponent), body);
+		const answer = this.wantsPhr && method !== "GET" ? phrRequired() : this._answer(method, url.pathname.split("/").map(decodeURIComponent), body);
 		if (answer.status === 204) return new Response(null, { status: 204 });
 		const headers: Record<string, string> = { "content-type": "application/json" };
 		if (answer.etag) headers.etag = answer.etag;
@@ -55,7 +61,7 @@ export class FakeLugh {
 			case "GET me/factors":
 				return ok({ factors: [{ id: "f1", kind: "webauthn", confirmed: true, created_at: NOW, name: "", aaguid: "", backed_up: true, last_used_at: NOW }] });
 			case "GET me/sessions":
-				return ok({ sessions: [{ sid: "s1", acr: this.me.session!.acr, amr: ["hwk"], signed_in_at: NOW, last_seen_at: NOW, current: true }] });
+				return ok({ sessions: [{ sid: "s1", acr: this.me.session?.acr ?? PHR, amr: ["hwk"], signed_in_at: NOW, last_seen_at: NOW, current: true }] });
 			case "GET me/app-passwords":
 				return ok({ app_passwords: [] });
 			case "GET users":
@@ -135,4 +141,5 @@ export class FakeLugh {
 }
 
 const ok = (body: unknown): Answer => ({ status: 200, body });
+const phrRequired = (): Answer => ({ status: 403, body: { error: { code: "phr_required", message: "administering needs a passkey" } } });
 const missing = (): Answer => ({ status: 404, body: { error: { code: "not_found", message: "no such endpoint" } } });

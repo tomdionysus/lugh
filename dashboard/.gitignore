@@ -2,9 +2,6 @@
 .env
 /node_modules/
 
-# React Router
-/.react-router/
-
 # Build output: produced at install time, never committed
 /build/
 

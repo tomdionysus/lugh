@@ -19,7 +19,7 @@ const std::string kJwks =
 
 App web() {
   App app;
-  app.name = "blackraven-admin";
+  app.name = "example-admin";
   app.kind = Kind::web;
   app.auth = ClientAuth::private_key_jwt;
   app.jwks = kJwks;
@@ -62,7 +62,7 @@ TEST(App, AWellFormedApplicationOfEachKind) {
   hub.name = "hub";
   hub.kind = Kind::service;
   hub.auth = ClientAuth::tls_client_auth;
-  hub.tls_subject = "CN=hub,O=Blackraven";
+  hub.tls_subject = "CN=hub,O=Example";
   hub.grants = kClientCredentials;
   hub.client_scopes = {"toms:dns"};
   hub.audiences = {"toms"};

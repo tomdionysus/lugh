@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Messages, useAct, useConfirm, useLoad, when } from "@lugh/admin-ui";
+import { Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
 import type { App } from "../lib/API";

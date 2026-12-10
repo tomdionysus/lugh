@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { Messages, useAct, useConfirm, useLoad } from "@lugh/admin-ui";
+import { Messages, useAct, useConfirm, useLoad } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
 

@@ -1,12 +1,12 @@
-import { ApiClient } from "@lugh/admin-ui";
+import { ApiClient } from "tir-admin-ui";
 
-export { ApiError, errorOf, type Versioned } from "@lugh/admin-ui";
+export { ApiError, errorOf, type Versioned } from "tir-admin-ui";
 
-// The one way the dashboard talks to Lugh (docs/api.md), on @lugh/admin-ui's ApiClient. Same origin
-// always: lugh-node serves the dashboard, and under `npm run dev` Vite forwards Lugh's paths to it,
-// so the session cookie is simply sent and no token is ever held here. A change carries the
-// session's CSRF token, which /api/v1/me gives; a change to something versioned carries the ETag
-// it was read with.
+// The one way the dashboard talks to Lugh (docs/api.md), on tir-admin-ui's ApiClient. On its own
+// page it is same origin: lugh-node serves it, and under `npm run dev` Vite forwards Lugh's paths to
+// it, so the session cookie is simply sent, no token is held, and a change carries the session's
+// CSRF token, which /api/v1/me gives. In the console it is given Lugh's origin and the console's
+// tokens instead. A change to something versioned carries the ETag it was read with.
 
 export const PWD = "urn:lugh:acr:pwd";
 export const MFA = "urn:lugh:acr:mfa";
@@ -59,7 +59,7 @@ export type Session = {
 export type Me = {
 	user: User;
 	scopes: string[];
-	// Present when the caller is a session, as the dashboard always is.
+	// Present when the caller is a session, as it is on Lugh's own page; absent with a token.
 	session?: { acr: string; auth_time: string; csrf_token: string };
 };
 
@@ -131,9 +131,9 @@ export type AuditEntry = {
 	previous: string;
 };
 
-// Where the browser goes to sign in, or to step up to a passkey, and comes back to the dashboard.
-export function signInUrl(stepUp = false): string {
-	return "/signin?continue=dashboard" + (stepUp ? "&acr=" + encodeURIComponent(PHR) : "");
+// Where the browser goes to sign in, or to step up to `acr`, and comes back to the dashboard.
+export function signInUrl(acr?: string): string {
+	return "/signin?continue=dashboard" + (acr ? "&acr=" + encodeURIComponent(acr) : "");
 }
 
 const segment = encodeURIComponent;
@@ -142,8 +142,8 @@ export class API extends ApiClient {
 	// Told when Lugh answers 403 phr_required: administering needs a passkey sign-in.
 	onStepUp: () => void = () => {};
 
-	constructor(fetcher?: typeof fetch) {
-		super("", fetcher);
+	constructor(...given: ConstructorParameters<typeof ApiClient>) {
+		super(...given);
 		this.onForbidden = code => {
 			if (code === "phr_required") this.onStepUp();
 		};

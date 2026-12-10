@@ -106,8 +106,7 @@ own sealed store. Where a defence is planned rather than built, it says so.
 
 - **No token in the browser**: same-origin, the session cookie and its CSRF token.
 - **Its files** are read once at start into memory; no request reaches the disk, and no path a request names is opened.
-- **Its pages** run under `default-src 'self'`, scripts from this origin and the page's own inline script by its hash,
-  `frame-ancestors 'none'`.
+- **Its page** runs under `default-src 'self'`, with no inline script, and `frame-ancestors 'none'`.
 - **Administering** needs `phr`, enforced on the server, not the page.
 
 ### The store and the keyring

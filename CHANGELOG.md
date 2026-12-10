@@ -3,6 +3,18 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
+## Unreleased
+
+### Changed: the dashboard is on `tir-admin-ui`, and builds as the Tir Admin console's plugin
+
+- The dashboard's library is `tir-admin-ui` 0.1.2, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`
+  until Ilmarinen's admin has moved. React Router's framework build is gone: the page is plain Vite, with one table of
+  routes, and has no inline script.
+- The same build writes the console's plugin, one module with its manifest. The node does not serve the manifest or
+  answer the console's origin yet, so the console cannot load it.
+- Below `phr`, a refused change shows the passkey step-up above the screen instead of leaving at once, so what was typed
+  is kept.
+
 ## 0.8.0: the stack linked, on Dannan 0.14.1 and Dagda 0.8.2, and `lugh-dev` (2026-12-10)
 
 The update release: the latest Dannan and Dagda Lugh can take, linked from their packages, with P8.1 (the node program

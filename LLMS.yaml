@@ -686,7 +686,7 @@ components:
     description: The web interface for administrators and for a person's own account.
     path: dashboard/
   - name: Admin interface library
-    description: The React components the dashboard is built from.
+    description: The admin React components from before tir-admin-ui, which the dashboard is now built from.
     path: lugh/ui/
 
 documentation:

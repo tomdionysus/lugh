@@ -1,7 +1,7 @@
 {
   "name": "lugh-workspace",
   "private": true,
-  "description": "Lugh's npm workspace: @lugh/admin-ui (lugh/ui), the stack's admin UI shell, and the dashboard that consumes it",
+  "description": "Lugh's npm workspace: the dashboard, and @lugh/admin-ui (lugh/ui)",
   "workspaces": [
     "lugh/ui",
     "dashboard"

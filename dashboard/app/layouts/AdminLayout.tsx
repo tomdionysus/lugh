@@ -1,32 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
-import { Outlet, useOutletContext } from "react-router";
+import { useEffect, useState } from "react";
+import { Outlet, ScrollRestoration, useOutletContext } from "react-router";
 
-import { AdminShell, ApiContext, errorOf } from "@lugh/admin-ui";
+import { AdminShell, errorOf } from "tir-admin-ui";
 
-import { API, PHR, signInUrl, type Me } from "../lib/API";
+import useAPI from "../hooks/useAPI";
+import { PHR, type Me } from "../lib/API";
 import { assurance } from "../lib/format";
+import type { Place } from "../lib/place";
 import { SECTIONS, visible } from "../lib/sections";
 
-export type Signed = { me: Me; reload: () => Promise<void> };
+export type Signed = { me: Me; reload: () => Promise<void>; place: Place };
 
-// What every screen is given: the person signed in, and a way to read them again.
+// What every screen is given: the person signed in, a way to read them again, and where it is drawn.
 export function useSigned() {
 	return useOutletContext<Signed>();
 }
 
-// Where the browser goes when it must sign in: Lugh's own pages, which come back here.
-function signIn(stepUp = false) {
-	window.location.assign(signInUrl(stepUp));
-}
-
-// @lugh/admin-ui's shell around every screen, with what is Lugh's: nobody signed in is sent to
-// Lugh's sign-in, which comes back here, and administering needs a passkey sign-in (phr): below it,
-// the screens that would administer say so and offer the step-up.
-export default function AdminLayout() {
-	const api = useMemo(() => new API(), []);
+// tir-admin-ui's shell around every screen, with what is Lugh's: nobody signed in is sent to sign
+// in, and administering needs a passkey sign-in (phr). Below it, the screens that would administer
+// say so and offer the step-up. A token does not say how its person signed in, so in the console the
+// offer comes when Lugh first refuses for it.
+export default function AdminLayout({ place }: { place: Place }) {
+	const api = useAPI();
 	const [me, setMe] = useState<Me | undefined>(undefined);
 	const [error, setError] = useState("");
-	const [refused, setRefused] = useState(false);
+	// The level Lugh last refused for, as it named it.
+	const [refused, setRefused] = useState<string | undefined>(undefined);
 
 	const reload = async () => {
 		try {
@@ -38,10 +37,11 @@ export default function AdminLayout() {
 	};
 
 	useEffect(() => {
-		api.onUnauthorised = () => signIn();
-		api.onStepUp = () => setRefused(true);
+		// A refusal for want of assurance is offered, not followed at once: leaving would lose what was typed.
+		api.onUnauthorised = acr => (acr ? setRefused(acr) : place.signIn());
+		api.onStepUp = () => setRefused(PHR);
 		reload();
-	}, [api]);
+	}, [api, place]);
 
 	if (me === undefined) {
 		return (
@@ -51,32 +51,33 @@ export default function AdminLayout() {
 		);
 	}
 
-	const acr = me.session?.acr ?? "";
+	const acr = me.session?.acr;
 	const administers = visible(me.scopes).length > 1;
-	const belowPhr = acr !== PHR;
+	const belowPhr = acr !== undefined && acr !== PHR;
 	const notice =
-		administers && belowPhr ? (
+		refused || (administers && belowPhr) ? (
 			<div className={`notice ${refused ? "warn" : ""}`} role={refused ? "alert" : undefined}>
 				<span>Administering needs a sign-in with a passkey or security key. Your own account is open to you as you are.</span>
-				<button type="button" className="btn primary" onClick={() => signIn(true)}>
+				<button type="button" className="btn primary" onClick={() => place.signIn(refused ?? PHR)}>
 					Sign in with a passkey
 				</button>
 			</div>
 		) : null;
 
 	return (
-		<ApiContext.Provider value={api}>
-			<AdminShell
-				brand="Lugh"
-				sections={SECTIONS}
-				scopes={me.scopes}
-				account={{ name: me.user.display_name || me.user.name, title: me.user.name }}
-				status={{ label: assurance(acr), live: !belowPhr }}
-				signOut={{ action: "/signout", fields: { csrf: me.session?.csrf_token ?? "" } }}
-				notice={notice}
-			>
-				<Outlet context={{ me, reload } satisfies Signed} />
-			</AdminShell>
-		</ApiContext.Provider>
+		<AdminShell
+			brand="Lugh"
+			embedded={place.embedded}
+			sections={SECTIONS}
+			scopes={me.scopes}
+			account={{ name: me.user.display_name || me.user.name, title: me.user.name }}
+			status={acr === undefined ? undefined : { label: assurance(acr), live: !belowPhr }}
+			signOut={{ action: "/signout", fields: { csrf: me.session?.csrf_token ?? "" } }}
+			notice={notice}
+			host={new URL(place.origin).host}
+		>
+			<Outlet context={{ me, reload, place } satisfies Signed} />
+			{!place.embedded && <ScrollRestoration />}
+		</AdminShell>
 	);
 }

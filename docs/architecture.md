@@ -89,7 +89,7 @@ One C++20 binary, `lugh-node`, built from the static library `lugh` and the comp
 | `lugh/network/` | Network prefixes, for trusted proxies and app passwords |
 | `lugh/core/` | Completions, multi-step operations, encodings, secrets |
 | `lugh/client/`, `lugh/include/lugh/client/` | `lugh_client` |
-| `lugh/ui/` | `@lugh/admin-ui`, the stack's shared admin interface, which the dashboard uses |
+| `lugh/ui/` | `@lugh/admin-ui`, the shared admin interface before `tir-admin-ui`, kept for Ilmarinen's admin until it moves |
 
 ### Concurrency
 
@@ -101,19 +101,24 @@ Lugh is asynchronous from the socket to the disk, in Dannan's callback shape. Ev
 
 ### Dashboard
 
-React 19, React Router 7 in SPA mode, Vite 7 and TypeScript 5.9, in `dashboard/`, on `@lugh/admin-ui` (`lugh/ui`): plain CSS on custom properties, no component library, dark only.
+React 19, React Router 7, Vite 7 and TypeScript 5.9, in `dashboard/`, on `tir-admin-ui`, the stack's admin library: plain CSS on custom properties, dark only.
 
-The dashboard is same-origin with Lugh, so it holds no token in the browser. It signs in through `/signin?continue=dashboard`, which sets the Lugh session cookie and comes back to `/`, and steps up with `&acr=urn:lugh:acr:phr`. It calls `/api/v1` with that cookie and a CSRF token. A session below `phr` gets `403 phr_required` on every scoped route, so administering needs a passkey or security key sign-in; a person's own `/api/v1/me` routes stay open at `mfa`, so they can add their first passkey there. `continue=dashboard` is a fixed word: the sign-in names no other place.
+One table of routes (`app/screens.tsx`) is drawn by two roots, each of which gives the screens their API client and their `Place` (whether they are in the console, Lugh's origin, and how to leave to sign in):
+
+- `app/main.tsx`, Lugh's own page, described below.
+- `app/plugin.tsx`, the plugin the Tir Admin console loads (the contract is `tir-admin-ui/contract`). It draws in the console's shadow root with its own styles, and signs each request with the console's token. Factors and a password are changed by the person's own session only, so there the account screen links to Lugh's own page for them. Not usable yet: the node does not serve the manifest at `/.well-known/tir-admin.json`, and answers no cross-origin request.
+
+Lugh's own page is same-origin with Lugh, so it holds no token in the browser. It signs in through `/signin?continue=dashboard`, which sets the Lugh session cookie and comes back to `/`, and steps up with `&acr=urn:lugh:acr:phr`. It calls `/api/v1` with that cookie and a CSRF token. A session below `phr` gets `403 phr_required` on every scoped route, so administering needs a passkey or security key sign-in; a person's own `/api/v1/me` routes stay open at `mfa`, so they can add their first passkey there. `continue=dashboard` is a fixed word: the sign-in names no other place.
 
 Screens: the person's own account (factors behind the re-authentication window, sessions, password, app passwords), users, groups (members, and scopes with a diff before saving), policies, applications, signing keys and the audit log.
 
 How it is served:
 
-- `npm ci && npm run build` at the top (the npm workspace of the dashboard and `@lugh/admin-ui`) writes `dashboard/build/client/`, and the install copies it to the layout's share directory (`/usr/share/lugh/dashboard` for the package, `/usr/local/share/lugh/dashboard` for a local install), deleting the old copy first, because Vite fingerprints its assets. The install fails with an explanation if the build is missing.
+- `npm ci && npm run build` at the top writes `dashboard/build/client/`: the page, then the plugin as one module, `assets/plugin-<hash>.js`, with its manifest, `tir-admin.json`. The install copies it to the layout's share directory (`/usr/share/lugh/dashboard` for the package, `/usr/local/share/lugh/dashboard` for a local install), deleting the old copy first, because Vite fingerprints its assets. The install fails with an explanation if the build is missing.
 - `static.directory` names it; the installed configuration points at the installed copy, owned by root and read-only to the service.
 - The files are read once at start into memory (at most 4096 files, 64 MiB), so no request touches the disk and no path a request names is ever opened. Symbolic links and dot-files are left out when it is read. A directory that cannot be read, or has no `index.html`, stops the start.
 - `/api`, `/oauth2`, `/signin`, `/signout`, `/.well-known`, `/health` and `/ready` are reserved, so a wrong path there gets a JSON 404, never `index.html`. A path that is no file and has no extension is a route of the SPA and gets `index.html`; one with an extension is a JSON 404. `assets/` is cached for a year (`immutable`), everything else revalidated by its ETag.
-- Every response carries a strict CSP (`default-src 'self'`, `frame-ancestors 'none'`), and `X-Content-Type-Options: nosniff`. React Router's SPA page carries its context in an inline `<script>`, so a page's CSP allows each inline script it holds by its SHA-256, computed when the page is read; there is no `unsafe-inline`.
+- Every response carries a strict CSP (`default-src 'self'`, `frame-ancestors 'none'`), and `X-Content-Type-Options: nosniff`. The dashboard's page has no inline script; a page that has one is served with it allowed by its SHA-256, computed when the page is read. There is no `unsafe-inline`.
 
 In development, Lugh runs with the static handler off, and Vite runs on its own and proxies the reserved paths to it.
 

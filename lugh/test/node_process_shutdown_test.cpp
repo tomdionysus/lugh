@@ -15,8 +15,8 @@
 // would stall every deploy for systemd's stop timeout. A keyring is made with init, the
 // master key put where systemd would load the credential, and the real binary started on a
 // configuration file of its own; once /health answers over TLS it is sent the signal, and
-// must exit with status 0 within 5 seconds, saying so in its log. Adapted from
-// blackraven-admin.
+// must exit with status 0 within 5 seconds, saying so in its log. Where it
+// came from is in docs/provenance.md.
 
 namespace {
 
