@@ -171,6 +171,9 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - More coverage, if wanted: the LDAP connection's controls over the wire first (`docs/coverage.md`).
 
 The dependants (Louhi, Kvasir, Mimir, Lir's plugin) are told of each change before it lands and at each tag.
+Louhi's suite passes on the staged `lugh-dev` 0.8.0 (2026-12-10, its report: 446 tests, 432 passed, 14 skipped for want of
+Docker or XFS; the package's sha256, cddbaac1..., is the staged one). It uses fakes, so signing in against a running node is
+not covered. Kvasir and Lir have still to report.
 
 ## Waiting on others
 
