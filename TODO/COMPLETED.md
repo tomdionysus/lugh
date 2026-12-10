@@ -2,13 +2,24 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: What a person's token may do (on `develop`, not released)
+
+The maintainer's two decisions: every person's token administers only from a `phr` sign-in, and under `/api/v1/me` it needs a
+`lugh:` scope, with `phr` as well to end a session or to make or revoke an app password. Below `phr` a token gets `401
+phr_required` with RFC 9470's challenge. Sessions and clients acting for themselves are unchanged.
+
+One release build and the suite once: 1089 of 1089. Not built: the fuzz harness, whose caller is now at `phr`;
+the crypto update's full gate builds it. Expectations reversed by the decision: an `mfa` token read `/api/v1/users` (200, now
+401), and a factor reset by one was `403 forbidden` (now `401 phr_required`).
+
 ## 2026-12-10: The old Lugh 0.1.0 removed from two build nodes
 
 The maintainer chose removal over an upgrade: both were unused test installs of 2026-11-16 on Dannan 0.8.5, older than P0. On
 node-a and node-b the service is stopped and gone, with its program, dashboard, unit, configuration, keyring, sealed key and
 data; port 443 is free. All of it is in `/root/lugh-0.1.0-removed-2026-12-10.tar.gz` on each, root only, compared with the files
-before they were removed. Left there: the `lugh` account, root's first password, and Dannan 0.8.5 in `/usr/local/lib`, which
-the archived program needs to run again.
+before they were removed. Left there: the `lugh` account and root's first password. The coordinator then removed
+Dannan 0.8.5 from `/usr/local/lib` on both, at the maintainer's word; the archived program needs it to run again, and it is in
+`/root/libdannan-0.8.5-removed-2026-12-10.tar.gz` beside the other.
 
 ## 2026-12-10: `tir-admin-ui` 0.1.3
 

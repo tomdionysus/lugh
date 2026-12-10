@@ -5,7 +5,8 @@ and test counts.
 
 ## Resume here (2026-12-10)
 
-Released: 0.8.0, tagged at d32e055 and staged for apt (arm64; `COMPLETED.md`). The maintainer signs and publishes it.
+Released: 0.8.0, tagged at d32e055 and staged for apt (arm64; `COMPLETED.md`). It and 0.7.0's amd64 packages are
+signed; at 22:32Z on 2026-12-10 the site did not serve them yet (the coordinator says when it does).
 `main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
 Until it is published, apt's newest is 0.7.0 while the public README, with its setting names, and `LLMS.yaml` describe 0.8.0
 and its two development packages (the LLMS.yaml session's testers noticed, 2026-12-10). Publishing closes it; no file changes.
@@ -15,13 +16,18 @@ DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf1
 `feature/hosted-ci` (39ef6a6, cut from the commit before). What GitHub needs sooner, a CI fix say, goes on that branch
 (`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
+The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
+
 Next, in order:
 1. Hosted CI passes on both branches (`COMPLETED.md`); a run that fails later is fixed the same day, and switching one off
    needs the maintainer's yes. Left: 0.8.0's amd64 packages, once Dagda 0.8.2 and Lir 0.2.1 are published for amd64 (the
    coordinator will say). Start `deb.yml` for 0.8.0, copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/0.8.0/`, send
    the coordinator the run and the sha256s (`../lir-develop-cluster/build/intel-packages-order.md`); then the x86-64 gcc job
    goes back into `ci.yml` (it is in a comment there).
-2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). The manifest, CORS and
+2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
+   a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
+   `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
+   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. The manifest, CORS and
    bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
    asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
@@ -67,7 +73,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
   Decided by the maintainer (2026-12-10):
   - Every person's token needs `phr` to administer, as a session does; a service client acting for itself is unaffected.
-    Today `router.cpp` asks it of a session only. To write with the bearer part. A session keeps `403 phr_required`; a token
+    Written in `router.cpp` (`write_phr_required`, which handlers use too). A session keeps `403 phr_required`; a token
     gets RFC 9470's `401` with `WWW-Authenticate: Bearer error="insufficient_user_authentication"` and
     `acr_values="urn:lugh:acr:phr"`, and `phr_required` in the body. Agreed with Tir Admin: the library's `ApiClient`
     (0.1.2) reads the challenge, so the plugin parses nothing; the console sends the string unchanged as
@@ -77,24 +83,24 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
   Tir Admin's two questions, answered from the code (2026-12-10):
   - A refresh with a narrower `scope` keeps the level: the family stores the `acr`, `amr` and `auth_time` of the sign-in it
-    came from and every refresh issues with them (`refresh_tokens.cpp`, `flow_routes.cpp`). NOT TESTED at `phr`: add to
-    `oauth_flow_test.cpp` a narrowed refresh after a `phr` sign-in that checks `acr`, `amr` and `auth_time`, with the bearer part.
+    came from and every refresh issues with them (`refresh_tokens.cpp`, `flow_routes.cpp`); the test is in
+    `PhrIsMetByAPasswordAndASecurityKey`.
     An older family never rises: after a step-up the console must use the new code's refresh token.
   - `acr_values=urn:lugh:acr:phr` with a session below it goes to sign in, never back with a code; with `prompt=none` it
     is `login_required`. Tested (`PhrIsNotMetByAnMfaSession`, `PhrIsMetByAPasswordAndASecurityKey`).
   - Narrowing the scope does not narrow `aud`: each token names all the application's audiences. Refresh tokens are single
     use, so two refreshes at once with one token end the family: the console must refresh one at a time.
 
-  So each service must refuse a token without its own scope (Tir Admin, 2026-12-10, going into its `docs/plugins.md`). Read
-  in the code, not run: every scoped route does (`router.cpp`, 403). The `add_authenticated` routes under `/api/v1/me` ask for
-  none, in 0.8.0 too, so a person's token with Lugh's audience and no `lugh:` scope can:
+  So each service must refuse a token without its own scope (Tir Admin, 2026-12-10, going into its `docs/plugins.md`). Every
+  scoped route does (`router.cpp`, 403). In 0.8.0 the `add_authenticated` routes under `/api/v1/me` ask for none (read in the
+  code, not run; `develop` asks), so there a person's token with Lugh's audience and no `lugh:` scope can:
   - read `/me`, and list and end that person's sessions;
   - list and revoke their app passwords. Making one needs the scopes it is given, `lugh:directory.read` at least.
   Factors and password are safe: both need the person's own session.
   - Decided by the maintainer (2026-12-10): a person's token needs at least one `lugh:` scope to read there, and must come
     from a `phr` sign-in as well to end a session or to make or revoke an app password. A browser session is unchanged.
-    The `phr` check in `app_password_routes.cpp` asks `through_session` only, so the rule on tokens is written there as
-    well as in `router.cpp`, with tests, `docs/api.md` and `docs/threat-model.md`.
+    The handlers ask it, not the router by method: the factor and password routes must go on answering a token
+    `403 forbidden`, or a console would step up and be refused again.
   - It is released with the crypto update (Dannan 0.15.0), the maintainer's choice over a 0.8.1 patch: 0.8.0 keeps the gap
     until then. Tir Admin does not register the console with Lugh's audience before that release; tell it when it is out.
 
