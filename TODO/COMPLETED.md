@@ -2,6 +2,20 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: The dashboard as the console's plugin, and a private project's neutral name
+
+The dashboard moved onto `tir-admin-ui` 0.1.2 and builds twice, as the standalone page and as the admin console's plugin
+(c9477d9). The console cannot load it yet: the manifest route, CORS and bearer tokens wait on Dannan 0.16.0. A private project
+is described, not named, in the files (f086585; the maintainer's choice, with no history rewritten).
+
+- The npm check, in a clean trixie container with no ssh key, on c9477d9: both typechecks, 24 of 24 in `lugh/ui`, 25 of 25 in
+  the dashboard, both builds. The later merge changes only a comment in one stylesheet, so it was not run again.
+- The release build and the suite on fa84cec, both branches together, over 0.8.0's release tree: 1087 of 1087, no warning.
+- The check's first run failed 11 of the dashboard's 25 tests ("React is not defined"): the library's sources were compiled
+  for the classic JSX runtime. Fixed in `dashboard/vite.jsx.ts`.
+- Merged branches removed, here and on the forge (neither was on GitHub): `feature/console-plugin`, tip
+  fa84cec8d4e315b2116f59932f5cca378156f2bd, and `feature/neutral-names`, tip f0865855bd85c6981a861150d5c34c9fd159f934.
+
 ## 2026-12-10: Hosted CI on `develop` and `main` only, and the amd64 package workflow
 
 CI and CodeQL run on pushes to those two branches with the packages that exist for the arm64 runner, and `deb.yml` builds a
