@@ -247,7 +247,7 @@ The profile follows the OAuth 2.1 draft and the OAuth 2.0 Security BCP (RFC 9700
 | `/signin/...` | The server-rendered sign-in, second factor, enrolment and device-approval (`/signin/device`) pages. They are not part of the SPA, and need no JavaScript beyond one first-party WebAuthn script (`/signin/webauthn.js`) |
 | `/signout` | Ends the Lugh session |
 | `/api/v1/...` | The management API ([api.md](api.md)) |
-| `/health`, `/ready` | Liveness and readiness, revealing nothing |
+| `/health`, `/ready` | Liveness and readiness, revealing nothing ([api.md](api.md), "Health") |
 | `/` | The dashboard, from `static.directory` |
 
 ## Configuration

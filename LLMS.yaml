@@ -275,7 +275,7 @@ interfaces:
     description: The /health and /ready routes, which answer liveness and readiness and reveal nothing else.
     transports: [https]
     specification:
-      path: docs/architecture.md
+      path: docs/api.md
       authority: normative
   - name: Back-channel logout receiver
     kind: protocol
