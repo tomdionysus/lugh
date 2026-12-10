@@ -4,8 +4,8 @@
 # Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 # Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 #
-# CodeQL security analysis of the node, its library and lugh_client, built as in CI. Dannan and
-# Dagda are checked out beside Lugh, as CI does.
+# CodeQL security analysis of the node, its library and lugh_client, built as in CI: on arm64, which
+# CodeQL supports on Linux in beta, with Dannan, Dagda and Lir from their packages.
 name: CodeQL
 
 on:
@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   analyze:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     permissions:
       contents: read
