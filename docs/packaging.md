@@ -25,6 +25,10 @@ top, the npm workspace of the dashboard and `@lugh/admin-ui`, which fetches thei
 The tests run inside it too, as `debian/build/lugh_tests --gtest_brief=1`;
 `DEB_BUILD_OPTIONS=nocheck` skips them.
 
+The arm64 packages are built on the maintainer's build machines. The amd64 ones come from the `deb` workflow on
+GitHub (`.github/workflows/deb.yml`), started by hand with a release's version: it builds that tag with the same
+script, tests included, and keeps the packages as the run's artifact. It signs and publishes nothing.
+
 ## Dependencies
 
 Lugh links Dannan's and Dagda's shared libraries (`${shlibs:Depends}`); nothing is bundled. It

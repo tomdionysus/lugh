@@ -1,0 +1,91 @@
+#
+# Lugh - The Directory
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
+# A release's Debian packages for amd64, built from its tag. Started by hand with the version, and never by a
+# push: the arm64 packages come from the build cluster. The tests run inside the build, and lintian fails it on
+# an error or a warning. The packages are the run's artifact; nothing is signed or published here.
+name: deb
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to build, as its tag (x.y.z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    name: deb ${{ inputs.version }} (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: debian:trixie
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        run: echo "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'
+
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends dpkg-dev debhelper git ca-certificates lintian curl
+          curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
+          apt-get update
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0  # tags, for the package's version
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory '*'
+
+      # apt would take the newest of the stack's packages, past the release's ranges: install the newest that
+      # debian/control admits first, together, since Dagda's package names Dannan's.
+      - name: Install build dependencies
+        run: |
+          set --
+          for package in libdannan-dev libdagda-dev liblir-dev; do
+            low=$(sed -nE "s/^ $package \(>= ([^)]+)\).*/\1/p" debian/control | head -n 1)
+            high=$(sed -nE "s/^ $package \(<< ([^)]+)\).*/\1/p" debian/control | head -n 1)
+            if [ -z "$low" ] || [ -z "$high" ]; then continue; fi
+            version=$(apt-cache madison "$package" | awk '{print $3}' | while read -r v; do
+              if dpkg --compare-versions "$v" ge "$low" && dpkg --compare-versions "$v" lt "$high"; then echo "$v"; fi
+            done | sort -V | tail -n 1)
+            echo "$package: ${version:-none published}, for >= $low and << $high"
+            test -n "$version"
+            set -- "$@" "$package=$version"
+          done
+          apt-get install -y --no-install-recommends "$@"
+          apt-get build-dep -y --no-install-recommends ./
+
+      # Before 0.8.0 the tests took Lir's MQTT codec from a checkout beside Lugh's, at the release's pin.
+      - name: Check out Lir for an older release
+        run: |
+          if ! grep -q '^ liblir-dev' debian/control; then
+            ref=$(sed -nE 's/^set\(LUGH_LIR_REF "([^"]+)"\)$/\1/p' CMakeLists.txt)
+            git clone -q --branch "$ref" https://github.com/tomdionysus/lir.git ../lir
+          fi
+
+      - name: Build
+        run: tools/build-deb.sh
+
+      - name: Lint
+        run: lintian --fail-on error,warning build-deb/*.changes
+
+      - name: Checksums
+        run: sha256sum build-deb/*_amd64.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lugh-${{ inputs.version }}-amd64
+          path: build-deb/*_amd64.deb
+          if-no-files-found: error
