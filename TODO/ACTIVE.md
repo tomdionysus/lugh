@@ -48,34 +48,29 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.
   4. Step-up works with today's `403 phr_required` body; the coordinator wants Lugh's view of RFC 9470's `acr`.
 
-  Where it stands (2026-12-10): branch `feature/console-plugin`, worktree `build/wt-console`, nothing written yet; both
-  sides are read. The shape of step 1 and 2:
-  - The dashboard is React Router in framework mode (`routes.ts`, `root.tsx`, `react-router build` to
-    `dashboard/build/client`, which the install, `debian/rules` and the node's static site take). One table of route
-    objects (`screens`) replaces `routes.ts`, used by a plain Vite page (`index.html`, `main.tsx`), by the plugin
-    (`plugin.tsx`, basename `host.basePath`) and by `dashboard.test.tsx`, which repeats the table today. Keep the output path.
-  - The root makes `api` and passes it down: `AdminLayout` makes its own today, and goes to `window.location` by itself.
-    Both become what the root gives it (sign in, step up), the plugin's being `host.reauthenticate(acr)`.
-  - With a token `/api/v1/me` has no `session`: no CSRF token and no `acr` to show. In the console the Account screen keeps
-    sessions and app passwords, which take any caller, and sends the person to Lugh's own page for factors and password.
-  - A screen gets a `Place` from its root: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that
-    origin: `window.location` would be the console's. A `phr_required` refusal shows the step-up notice and its button in
-    both, rather than leaving at once, which would lose what was typed.
-  - Plain Vite, two builds into `dashboard/build/client`: the page, then `assets/plugin-<hash>.js` with `tir-admin.json`. The
-    node leaves dot-files out and reserves `/.well-known`, so serving that file there is C++ still to write, with CORS.
-  - Found: a token is never refused for its `acr` on a scoped route (`docs/api.md`, `phr_required`), so a console signed on
-    below `phr` would administer Lugh where the dashboard may not. To settle before the bearer part: ask the maintainer.
-  - The dependency is a GitHub one: check that `npm ci` takes it in a clean container with no ssh key, since the package
-    build runs it, and that the lockfile keeps the tag's commit.
+  Where it stands (2026-12-10): steps 1 and 2 are written on `feature/console-plugin` (worktree `build/wt-console`, docs and
+  changelog with them), UNCOMMITTED and NOT RUN YET. `build/console/check.sh`, in a clean trixie container on saturn under the
+  `ci-clang` claim, makes the lockfile, then runs `npm ci` with no ssh key, the typecheck, the tests and both builds. If it
+  passes, copy `package-lock.json` back, check that it names the library over https and not ssh, and commit. Decisions:
+  - One table of routes (`app/screens.tsx`) for the page, the plugin and the tests. Each root gives the screens their API
+    client and a `Place`: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that origin, since
+    `window.location` would be the console's. The output path is unchanged.
+  - A `phr_required` refusal shows the step-up notice in both, rather than leaving at once, which would lose what was typed.
+  - With a token `/api/v1/me` has no `session`. The Account screen keeps sessions and app passwords, which take any caller,
+    and sends the person to Lugh's own page for factors and password.
+  - The plugin's manifest is written as `tir-admin.json`. The node leaves dot-files out and reserves `/.well-known`, so
+    serving it there is C++ still to write, with CORS.
   - `lugh/ui` (`@lugh/admin-ui`) stays until Ilmarinen's admin, its one other user, has moved to `tir-admin-ui`; then it goes,
     with its tests (say so in `COMPLETED.md`).
-  - No npm build or test on the workstation: they run on a node (Playwright's Chromium is in `admin-tools` on neptune only).
+
+  Open question for the maintainer: a token is never refused for its `acr` on a scoped route (`router.cpp` asks only a
+  session), so a console signed on below `phr` would administer Lugh where the dashboard may not.
 
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
     preflight and the `Authorization` header), and on the manifest and the module; never credentials. Which origins is
     a setting, and an empty one keeps today's behaviour.
-  - `/.well-known/tir-admin.json`, and a second, library build of the dashboard with its styles for a shadow root.
+  - A route for `/.well-known/tir-admin.json`.
   - Routes that take only a signed-in session refuse a token (`docs/api.md`, "a session"), so a person's own factors
     and password cannot be managed from the console as it is: a question for the maintainer, not to be loosened here.
 - **Link dependencies, never copy their sources** (the maintainer, 2026-12-07):
