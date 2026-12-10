@@ -14,18 +14,17 @@ DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf1
 (`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
 Next, in order:
-1. Hosted CI (the maintainer's order; `../lir-develop-cluster/build/github-ci-order.md`), pushed 2026-12-10:
-   1. Read the first runs when they end: CI `main` 48644046077, CI `develop` 48644033217, CodeQL `main` 48644046180 (passed). One
-      that fails is fixed the same day; switching one off needs the maintainer's yes (asked 2026-12-10; the answer was to
-      alert the coordinator, not to disable). When they pass, tell the coordinator: other projects copy the file.
-   2. amd64 packages (`../lir-develop-cluster/build/intel-packages-order.md`): 0.7.0 is staged (`COMPLETED.md`). 0.8.0
-      follows once Dagda 0.8.2 and Lir 0.2.1 are published for amd64 (the coordinator will say): start `deb.yml` for it,
-      copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/0.8.0/`, send the coordinator the run and the sha256s; then
-      the x86-64 gcc job goes back into `ci.yml` (it is in a comment there).
+1. Hosted CI passes on both branches (`COMPLETED.md`); a run that fails later is fixed the same day, and switching one off
+   needs the maintainer's yes. Left: 0.8.0's amd64 packages, once Dagda 0.8.2 and Lir 0.2.1 are published for amd64 (the
+   coordinator will say). Start `deb.yml` for 0.8.0, copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/0.8.0/`, send
+   the coordinator the run and the sha256s (`../lir-develop-cluster/build/intel-packages-order.md`); then the x86-64 gcc job
+   goes back into `ci.yml` (it is in a comment there).
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). The manifest, CORS and
    bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
-3. Upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
-   on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
+3. The old `lugh-node` on jupiter and saturn (the coordinator found it, 2026-12-08). Looked at on 2026-12-10, read only: both
+   are Lugh 0.1.0 from `/usr/local`, listening on 443, issuer `https://localhost:8443`, one user and one group, every store
+   file unchanged since 2026-11-16, no connection open. OPEN, the maintainer's: remove them (recommended: nothing uses them) or
+   upgrade them. Nothing on either has been changed. Tell the coordinator before either.
    Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
    asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
    the library's own package name (`libdagda0.8.2`), and `lugh-dev` does not depend on Dagda.

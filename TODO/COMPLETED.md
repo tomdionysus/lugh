@@ -36,6 +36,8 @@ CI and CodeQL run on pushes to those two branches with the packages that exist f
 release's amd64 packages when started by hand (6e352c7, 39ef6a6). Before the push, the clang job's own commands ran in a
 trixie container on d32e055: 1087 of 1087; and `deb.yml`'s dependency steps for 0.7.0 were satisfied there (the package
 build itself was not run). Pushed to GitHub with `main` and the tag 0.8.0.
+The first hosted runs passed: CI on `main` 48644046077 (96b43d6) and on `develop` 48644033217 (39ef6a6), clang, gcc and
+coverage each 1087 of 1087, with the npm and use-after-move jobs; CodeQL on `main` 48644046180. The coordinator has them.
 
 ## 2026-12-10: Merged branches removed
 
