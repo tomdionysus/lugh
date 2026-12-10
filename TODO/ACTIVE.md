@@ -11,9 +11,8 @@ stack linked by `find_package` (Dannan 0.14.1, Dagda 0.8.2, Lir 0.2.1, Boost 1.9
 
 0.8.0 is the repin release (the maintainer's order, 2026-12-07, restated by the coordinator: every agent's single focus
 is the latest Dannan and Dagda it can take). Next, in order:
-1. Done (2026-12-08): Dagda repinned to 0.8.2 (0.8.1 was never packaged); a cold build against its debs passed 1087
-   of 1087, nothing broke.
-2. 0.8.0: the gate is nearly done (2026-12-10). `main` is 8af733f, local until every leg is green:
+1. 0.8.0: every leg of the gate but the package is green. The release commit is d32e055 on local `main`, not pushed; the
+   coordinator read its diffs from the gated commits and the finished legs stand for it (2026-12-10):
 
    | Leg | Commit | Result |
    |---|---|---|
@@ -23,23 +22,31 @@ is the latest Dannan and Dagda it can take). Next, in order:
    | Coverage | 8af733f | 1087 of 1087; 99.2% of lines, 97.2% of functions, 81.0% of branches (lcov, GCC) |
    | Tidy | 8af733f | Green |
    | Fuzz | a8244df | Green: 13 targets, 300 s each, 27.9 million runs, nothing found |
-   | Package | the tag commit | Not started; saturn only (docker) |
+   | Package | d32e055 | RUNNING on saturn since 18:27Z, claim `gate-package` |
 
    - Never start `run.sh` for a leg that is running: it begins anew. A leg's result is in
      `/home/tom/lugh/gate-080-<leg>.result` on its node, ending `done`.
-   - `LLMS.yaml` is cleared for the tag by the coordinator (read to f7be1cf).
-   - The key exchange, checked on `lugh-node` itself (the release build at a8244df, 2026-12-10) by
-     `build/gate-080/tls-check.sh`: HTTPS, LDAPS and StartTLS each negotiate X25519MLKEM768 with OpenSSL's default
-     client groups and accept X25519 alone, and no warning is logged, as `docs/architecture.md` says. The package leg runs the same
-     check on the installed node (the coordinator asked); a different answer there corrects the documents before the tag.
-   - Done: the changelog entry dated, the fuzz figures in `docs/threat-model.md`, `develop` merged to local `main`.
-   - Then, in order: confirm that a8244df to that commit changes only tests and documents, and 8af733f to it only documents and the
-     plan (if anything compiled or built from changed, ask the coordinator before tagging); check saturn still has `libdagda-dev` 0.8.2; take a
-     2-core claim `gate-package` there and run `sh build/gate-080/run.sh <address> package`, which syncs the main
-     checkout (it stays on `main`, unedited; `develop` is edited in the worktree `build/wt-develop`).
-   - On green: tag `main` 0.8.0, push, stage the debs to `incoming`, send the coordinator the counts and sha256s (for
-     the sign alert), tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it), and move this item to
-     `COMPLETED.md`, with what the gate found:
+   - `run.sh` releases the claim and prints the result when the leg ends. If the session is lost: read the result file,
+     then `claim-board release corvus-saturn gate-package`.
+   - The package leg also checks the key exchange on the installed node (`build/gate-080/tls-check.sh`). The release build
+     answered as `docs/architecture.md` says: HTTPS, LDAPS and StartTLS each negotiate X25519MLKEM768 by default and
+     accept X25519 alone, with no warning. A different answer there corrects the documents before the tag; a change to
+     anything compiled or packaged goes to the coordinator first.
+   - On green, in order:
+     1. Tag d32e055 as 0.8.0 (annotated). Push `main` and the tag to the forge. Stage the debs from saturn's
+        `/home/tom/lugh/pkg-080/out` to `../tomcully-apt/incoming/lugh/0.8.0/`. None of that waits for CI.
+     2. Send the coordinator the counts, the packaged node's TLS groups and the sha256s (for the sign alert); tell
+        Kvasir, Louhi and Lir that `lugh-dev` is staged (they are blocked on it).
+     3. Run the hosted clang job's commands in a container on a claimed Pi (`build/gate-080/ci-clang.sh`, its usage at its top).
+     4. Commit the CI change, which waits UNCOMMITTED in `build/wt-develop` (`ci.yml`, `codeql.yml`,
+        `CONTRIBUTING.md`, this file); merge `develop` to `main`; push `develop`, `main` and the tag to GitHub. `main`
+        must have the CI commit as its head, or GitHub runs the old failing jobs. No workflow at d32e055 runs on tags.
+        Until then push to the forge only: `LLMS.yaml` and code start CI.
+     5. Read the first runs of CI (`develop`, `main`) and CodeQL (`main`) when they end; tell the coordinator when they
+        pass, since other projects will copy the file. One that fails is fixed the same day; switching one off needs the
+        maintainer's yes (asked 2026-12-10; the answer was to alert the coordinator, not to disable).
+     6. An amd64 build of the same tag follows; the coordinator is working out where it runs.
+   - Then move this item to `COMPLETED.md`, with what the gate found:
      - The first run, at e725e9c (2026-12-08): both sanitizer legs aborted on a 2 TiB Argon2 request. Dannan's
        `make_password` holds a caller's costs only to `well_formed()`, and `hash_password` passed any through. Fixed
        (20ee847); the coordinator sent Dannan the missing bound as a defect.
@@ -48,14 +55,14 @@ is the latest Dannan and Dagda it can take). Next, in order:
    - e725e9c reached the forge's `main` by mistake, not origin's (63ddb41); what followed is built on it.
    - 0.8.0 does not wait for Dagda 0.8.3 (convergence after a split heals): taken at the next repin (the coordinator,
      2026-12-10).
-3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
+2. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
    Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
    asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
    the library's own package name (`libdagda0.8.2`), and `lugh-dev` does not depend on Dagda. Until 0.8.0's debs are
    staged the build nodes stay on `libdagda-dev` 0.8.2: check it before the release, coverage, tidy and package legs, and
    tell the coordinator if it moved. The package leg's container takes 0.8.2 from apt by a preference.
-4. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
+3. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
    `steady_time_source()` and `system_wall_clock()` and their defaults, so the composition root builds
    `SteadyTimeSource` and `SystemWallClock` and hands them in, and an options clock left `nullptr` throws; 237b3f2
    makes a cleanly stopped peer read whole, not minority.
@@ -68,6 +75,14 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
 ## Open, owned by Lugh
 
+- **The admin console's first plugin is Lugh's admin UI**, after the 0.8.0 tag (the coordinator, 2026-12-10). Its contract
+  is `../tir-admin/docs/plugins.md`. What Lugh lacks for it, read against the code on 2026-12-10:
+  - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
+    preflight and the `Authorization` header), and on the manifest and the module; never credentials. Which origins is
+    a setting, and an empty one keeps today's behaviour.
+  - `/.well-known/tir-admin.json`, and a second, library build of the dashboard with its styles for a shadow root.
+  - Routes that take only a signed-in session refuse a token (`docs/api.md`, "a session"), so a person's own factors
+    and password cannot be managed from the console as it is: a question for the maintainer, not to be loosened here.
 - **Link dependencies, never copy their sources** (the maintainer, 2026-12-07):
   - Done (6fc86fe, merged to `develop` in 0782c70): Dannan and Dagda by `find_package` from the debs or an install
     prefix; `LUGH_SYSTEM_DEPENDENCIES` gone; packaging, CI and docs follow.
@@ -171,11 +186,16 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   packaged, is skipped (Dagda, 2026-12-08).
 - A build never prefers a node: wait with `--any` and build cold where granted (the coordinator, 2026-12-08). Take a
   claim alone and start the job only once it reads taken.
-- arm64 only for now, and no hosted CI (the maintainer, 2026-12-07): every gate runs on the build cluster.
+- Every gate runs on the build cluster, on arm64; hosted CI is never a gate. The maintainer asked for amd64 builds of
+  every package (2026-12-10), which ends "arm64 only for now".
 - Dependencies are linked, never copied in: installed packages or a sibling's install prefix, by `find_package`, pinned
   by version (the maintainer, 2026-12-07). Sanitizer and fuzz builds link only sanitized debs, and clone the siblings
   from source at the same pins until those exist (the coordinator's ruling). Copied sources duplicate the owner's code
   and drift from its releases.
+- GitHub CI runs on pushes to `develop` and `main` only, and passes (the maintainer, 2026-12-10). Its jobs use the arm64
+  runner, because Dagda 0.8.2 and Lir 0.2.1 are on apt for arm64 only. The x86-64 GCC job is out of `ci.yml` until
+  the coordinator says their amd64 packages are published (the maintainer has asked for amd64 builds of every package);
+  its line is in a comment there. A repin reaches GitHub's `develop` only once its packages are on apt.
 - The stack built on Dannan and Dagda is named the Tir stack (the maintainer, 2026-12-10, relayed by Dannan's session).
   The name changes no package, namespace, repository or version. The documents use it on `develop`, after 0.8.0's commit.
 - Every project carries an `LLMS.yaml` at its root, committed with its next release; Lugh's is 0.8.0 (the maintainer,
@@ -184,8 +204,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   Anything the schema could usefully carry goes to the LLMS.yaml session by message, with an example and who would use
   it, for the maintainer to review; until then a field of our own begins with `x-`, and no work waits on an answer.
   It refers and does not contain, at most 1 MB (the maintainer, 2026-12-10); ours is 28 kB and need not shrink.
-  Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. Two documents it needs do
-  not exist: a reference for the sign-in pages, and one for `/health` and `/ready`.
+  Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. One document it needs does
+  not exist: a reference for the sign-in pages (`/health` and `/ready` are in `docs/api.md` since 2026-12-10).
 - 0.8.0's coverage and tidy results stand at 8af733f as long as only documents and the plan differ from there to the
   tag (the coordinator, 2026-12-10): neither reads them.
 - The caught-up health check on Dagda's `CaughtUpTracker` (`dagda/heads/caught_up.h`) moves from P8.1 to P8.3
