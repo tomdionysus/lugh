@@ -37,7 +37,9 @@ namespace {
 constexpr std::uint64_t kNow = 1'800'000'000;
 constexpr const char* kIssuer = "https://lugh.example";
 constexpr const char* kRedirect = "https://app.example/back";
+// One literal each: GCC 14 at -O2 misreads the concatenation of two as writing past the string.
 constexpr const char* kTokenUrl = "https://lugh.example/oauth2/token";
+constexpr const char* kDeviceUrl = "https://lugh.example/oauth2/device";
 
 boost::json::object discovery() {
   return {{"issuer", kIssuer},
@@ -72,7 +74,6 @@ class OAuthTest : public ::testing::Test {
     return identity;
   }
 
-  // One literal: GCC 14 at -O2 misreads the concatenation of two as writing past the string.
   std::string token_url() const { return kTokenUrl; }
 
   std::string id_token(const std::string& nonce) const {
@@ -111,7 +112,7 @@ class OAuthTest : public ::testing::Test {
     }
   }
 
-  std::string device_url() const { return std::string(kIssuer) + "/oauth2/device"; }
+  std::string device_url() const { return kDeviceUrl; }
 
   // Until the `n`th poll is sent and its answer taken, before time moves on: the next wait is
   // measured from the answer.
