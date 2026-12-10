@@ -478,10 +478,10 @@ standards:
       Every listener refuses earlier versions. The C++ client library also
       accepts TLS 1.2 when it calls a server.
   - name: X25519MLKEM768
-    title: Post-quantum hybrid ECDHE-MLKEM Key Agreement for TLSv1.3
+    title: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3
     publisher: IETF
-    identifier: draft-ietf-tls-ecdhe-mlkem
-    url: https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/
+    identifier: RFC 10024
+    url: https://www.rfc-editor.org/rfc/rfc10024
     relationship: uses
     conformance: Preferred through OpenSSL's defaults and not required of a peer.
   - name: Authentication Method References
