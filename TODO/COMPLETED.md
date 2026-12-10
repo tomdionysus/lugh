@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: Hosted CI on `develop` and `main` only, and the amd64 package workflow
+
+CI and CodeQL run on pushes to those two branches with the packages that exist for the arm64 runner, and `deb.yml` builds a
+release's amd64 packages when started by hand (6e352c7, 39ef6a6). Before the push, the clang job's own commands ran in a
+trixie container on d32e055: 1087 of 1087; and `deb.yml`'s dependency steps for 0.7.0 were satisfied there (the package
+build itself was not run). Pushed to GitHub with `main` and the tag 0.8.0.
+
 ## 2026-12-10: Merged branches removed
 
 The maintainer's order: the forge holds all that GitHub has, and completely merged branches go from both servers.

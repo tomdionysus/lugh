@@ -6,30 +6,25 @@ and test counts.
 ## Resume here (2026-12-10)
 
 Released: 0.8.0, tagged at d32e055 and staged for apt (arm64; `COMPLETED.md`). The maintainer signs and publishes it.
-`main` and the tag are on the forge and NOT on GitHub yet. Lugh steps run at -j2 or less.
+`main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
+
+DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf16f and what follows describe the
+`/api/v1/me` gap, which is in 0.8.0, and that repository is public (the forge is not). GitHub's `develop` is the branch
+`feature/hosted-ci` (39ef6a6, cut from the commit before). What GitHub needs sooner, a CI fix say, goes on that branch
+(`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
 Next, in order:
-1. Hosted CI, then GitHub (the maintainer's order; `../lir-develop-cluster/build/github-ci-order.md`):
-   1. The hosted clang job's commands in a trixie container on saturn (`build/gate-080/ci-clang.sh`, claim `ci-clang`), and
-      the `deb` workflow's dependency steps for 0.7.0 (`build/gate-080/deb-deps.sh`).
-   2. DO NOT PUSH local `develop` to GitHub: 4ecf16f and what follows describe the `/api/v1/me` gap, which is in 0.8.0, and
-      that repository is public (the forge is not). They go there once a release closes it. So commit the CI change, which
-      waits UNCOMMITTED in `build/wt-develop` (`ci.yml`, `codeql.yml`, `CONTRIBUTING.md`, and the new `deb.yml` with
-      `docs/packaging.md`), on a branch `feature/hosted-ci` cut from dcbdc15, the commit before. Merge that branch to
-      `main` and to `develop`. Push to GitHub `main`, the tag, and the branch as its develop
-      (`git push origin feature/hosted-ci:develop`); push all of it to the forge, `develop` included. No force is needed,
-      then or later. `main` must have the CI commit in it, or GitHub runs the old failing jobs.
-   3. Read the first runs of CI (`develop`, `main`) and CodeQL (`main`) when they end, and tell the coordinator when they
-      pass: other projects copy the file. One that fails is fixed the same day; switching one off needs the maintainer's
-      yes (asked 2026-12-10; the answer was to alert the coordinator, not to disable).
-   4. amd64 packages (`../lir-develop-cluster/build/intel-packages-order.md`): `gh workflow run deb.yml -f version=0.7.0`,
-      then 0.8.0 once Dagda 0.8.2 and Lir 0.2.1 are published for amd64. Copy only `*_amd64.deb` to
-      `../tomcully-apt/incoming/lugh/<version>/`; send the coordinator the run and the sha256s. With those two packages
-      published, the x86-64 gcc job goes back into `ci.yml` (it is in a comment there).
-   5. Then `feature/neutral-names` (f086585: a private project is described, not named, by the maintainer's choice of
-      2026-12-10; `main` follows at the next release, no history is rewritten). Build and test it once together with
-      `feature/console-plugin`, then merge both to `develop`. It is not in `main`'s CI merge.
-2. The admin console's plugin, its UI part first ("Open, owned by Lugh", below). It may go on while a step above waits.
+1. Hosted CI (the maintainer's order; `../lir-develop-cluster/build/github-ci-order.md`), pushed 2026-12-10:
+   1. Read the first runs when they end: CI `main` 48644046077, CI `develop` 48644033217, CodeQL `main` 48644046180. One
+      that fails is fixed the same day; switching one off needs the maintainer's yes (asked 2026-12-10; the answer was to
+      alert the coordinator, not to disable). When they pass, tell the coordinator: other projects copy the file.
+   2. amd64 packages (`../lir-develop-cluster/build/intel-packages-order.md`): 0.7.0 is run 48644098132 of `deb.yml`.
+      Copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/<version>/`; send the coordinator the run and the sha256s.
+      0.8.0 follows once Dagda 0.8.2 and Lir 0.2.1 are published for amd64; then the x86-64 gcc job goes back into
+      `ci.yml` (it is in a comment there).
+2. The admin console's plugin, its UI part first ("Open, owned by Lugh", below). Then build and test it once together with
+   `feature/neutral-names` (f086585: a private project is described, not named, by the maintainer's choice of 2026-12-10;
+   `main` follows at the next release, no history is rewritten), and merge both to `develop`.
 3. Upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
    Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
@@ -38,7 +33,8 @@ Next, in order:
 4. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
    `steady_time_source()` and `system_wall_clock()` and their defaults, so the composition root builds
    `SteadyTimeSource` and `SystemWallClock` and hands them in, and an options clock left `nullptr` throws; 237b3f2
-   makes a cleanly stopped peer read whole, not minority.
+   makes a cleanly stopped peer read whole, not minority. The same release carries the rule for tokens on
+   `/api/v1/me` and `phr` for every person's token (below).
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
@@ -48,7 +44,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
-  1. The dashboard onto `tir-admin-ui` 0.1.1 (`github:tomdionysus/tir-admin-ui#0.1.1`; its
+  1. The dashboard onto `tir-admin-ui` 0.1.2 (`github:tomdionysus/tir-admin-ui#0.1.2`; its
      `docs/moving-from-lugh-admin-ui.md`), with one table of route objects for the standalone page and the plugin.
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
@@ -56,13 +52,16 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   4. Step-up for tokens by RFC 9470's challenge, agreed and described below; written with the bearer part of step 3.
 
   Where it stands (2026-12-10): steps 1 and 2 are written on `feature/console-plugin` (worktree `build/wt-console`, docs and
-  changelog with them), UNCOMMITTED and NOT RUN YET. `build/console/check.sh`, in a clean trixie container on saturn under the
-  `ci-clang` claim, makes the lockfile, then runs `npm ci` with no ssh key, the typecheck, the tests and both builds. If it
-  passes, copy `package-lock.json` back, check that it names the library over https and not ssh, and commit. Decisions:
+  changelog with them), UNCOMMITTED and NOT RUN YET. `build/console/check.sh`, in a clean trixie container on saturn (the
+  only node with docker) under a claim, makes the lockfile, then runs `npm ci` with no ssh key, the typecheck, the tests
+  and both builds. Its first two runs stopped before testing anything, on the container's own permissions; it now works on
+  a copy inside the container and prints the lockfile. If it passes, put `package-lock.json` in the tree, check that it
+  names the library over https and not ssh, and commit. Decisions:
   - One table of routes (`app/screens.tsx`) for the page, the plugin and the tests. Each root gives the screens their API
     client and a `Place`: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that origin, since
     `window.location` would be the console's. The output path is unchanged.
-  - A `phr_required` refusal shows the step-up notice in both, rather than leaving at once, which would lose what was typed.
+  - A refusal for want of assurance (403 `phr_required`, or a 401 that names a level) shows the step-up notice in both,
+    rather than leaving at once, which would lose what was typed. The level goes to the console as Lugh named it.
   - With a token `/api/v1/me` has no `session`. The Account screen keeps sessions and app passwords, which take any caller,
     and sends the person to Lugh's own page for factors and password.
   - The plugin's manifest is written as `tir-admin.json`. The node leaves dot-files out and reserves `/.well-known`, so
@@ -74,8 +73,8 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Every person's token needs `phr` to administer, as a session does; a service client acting for itself is unaffected.
     Today `router.cpp` asks it of a session only. To write with the bearer part. A session keeps `403 phr_required`; a token
     gets RFC 9470's `401` with `WWW-Authenticate: Bearer error="insufficient_user_authentication"` and
-    `acr_values="urn:lugh:acr:phr"`, and `phr_required` in the body. Agreed with Tir Admin: the library's `ApiClient` (a
-    version after 0.1.1) reads the challenge, so the plugin parses nothing; the console sends the string unchanged as
+    `acr_values="urn:lugh:acr:phr"`, and `phr_required` in the body. Agreed with Tir Admin: the library's `ApiClient`
+    (0.1.2) reads the challenge, so the plugin parses nothing; the console sends the string unchanged as
     `acr_values` to `/oauth2/authorize`, and shows an error rather than loop. `WWW-Authenticate` must be in
     `Access-Control-Expose-Headers`.
   - Factors and password stay on Lugh's own page, and the console links to it: no token may ever change how a person signs in.
@@ -96,10 +95,12 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - read `/me`, and list and end that person's sessions;
   - list and revoke their app passwords. Making one needs the scopes it is given, `lugh:directory.read` at least.
   Factors and password are safe: both need the person's own session.
-  - OPEN, for the maintainer, before the bearer part is written: what a token must hold there. Recommended: a person's token
-    needs at least one `lugh:` scope to read, and `phr` as well to end a session or to make or revoke an app password; a
-    cookie session is unchanged. The `phr` check in `app_password_routes.cpp` asks `through_session` only, so the decided
-    rule on tokens must be written there as well as in `router.cpp`.
+  - Decided by the maintainer (2026-12-10): a person's token needs at least one `lugh:` scope to read there, and must come
+    from a `phr` sign-in as well to end a session or to make or revoke an app password. A browser session is unchanged.
+    The `phr` check in `app_password_routes.cpp` asks `through_session` only, so the rule on tokens is written there as
+    well as in `router.cpp`, with tests, `docs/api.md` and `docs/threat-model.md`.
+  - It is released with the crypto update (Dannan 0.15.0), the maintainer's choice over a 0.8.1 patch: 0.8.0 keeps the gap
+    until then. Tir Admin does not register the console with Lugh's audience before that release; tell it when it is out.
 
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
