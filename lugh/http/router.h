@@ -76,12 +76,18 @@ class Router : public std::enable_shared_from_this<Router> {
   // 429 with the wait in Retry-After (RFC 6585, RFC 9110 10.2.3) and in the message.
   static void write_too_many(const std::shared_ptr<HttpResponse>& response, std::chrono::seconds wait);
 
-  // A route for a caller holding `scope`. Limited by caller once resolved, and by client
-  // address while not.
+  // Refuses a person whose sign-in was not phishing-resistant, with the code phr_required: a
+  // session 403, for the dashboard to step up; a token 401 with RFC 9470's challenge, for its
+  // application to send the person back to sign in.
+  static void write_phr_required(const HttpRequest& request, const Caller& caller, const std::shared_ptr<HttpResponse>& response, const std::string& message);
+
+  // A route for a caller holding `scope`, and for a person one signed in at phr. Limited by
+  // caller once resolved, and by client address while not.
   void add(verb method, const std::string& pattern, std::string scope, Handler handler);
 
-  // A route for any caller with a credential, whatever it holds: what the caller may know
-  // about itself (/api/v1/me). Limited by caller.
+  // A route for any session or service, whatever it holds, and for a person's token holding
+  // any of Lugh's own scopes: what the caller may know about itself (/api/v1/me). A token
+  // meant for another service is refused. Limited by caller.
   void add_authenticated(verb method, const std::string& pattern, Handler handler);
 
   // A route that needs no credential: the health check, discovery, and the sign-in that

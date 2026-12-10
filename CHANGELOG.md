@@ -3,6 +3,16 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
+## Unreleased
+
+### Changed: what a person's token may do
+
+- A person's token administers only from a `phr` sign-in, as a session already did. Below it the answer is `401` with the code
+  `phr_required` and RFC 9470's challenge, so an application can send the person to step up. A factor reset answered `403
+  forbidden` before. Clients acting for themselves are not affected.
+- Under `/api/v1/me` a person's token needs at least one `lugh:` scope, and a `phr` sign-in to end a session or to make or revoke
+  an app password. Until now any token with Lugh's audience opened these.
+
 ## 0.8.0: the stack linked, on Dannan 0.14.1 and Dagda 0.8.2, and `lugh-dev` (2026-12-10)
 
 The update release: the latest Dannan and Dagda Lugh can take, linked from their packages, with P8.1 (the node program
