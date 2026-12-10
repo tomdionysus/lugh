@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-10: `tir-admin-ui` 0.1.3
+
+Its files name the automatic JSX runtime themselves, so `dashboard/vite.jsx.ts` went. The npm check in a clean trixie container,
+with the lockfile on the tag's commit (e22101e): both typechecks, 24 of 24 in `lugh/ui`, 25 of 25 in the dashboard on Vitest
+4.1.12, both builds. No C++ changed, so the suite was not run. An earlier run failed 11 of 25 because npm had kept 0.1.2's
+commit under the new tag. Merged branch removed (it was never pushed): `feature/tir-admin-ui-0.1.3`, tip
+e1874863521c6614cd475dc353e0ba8a4541310c.
+
 ## 2026-12-10: 0.7.0's amd64 packages
 
 Built by `deb.yml`, run 48644098132, from the tag (63ddb41): 968 of 968 in the package build, as on arm64, and lintian with no

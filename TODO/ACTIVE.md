@@ -22,11 +22,8 @@ Next, in order:
       follows once Dagda 0.8.2 and Lir 0.2.1 are published for amd64 (the coordinator will say): start `deb.yml` for it,
       copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/0.8.0/`, send the coordinator the run and the sha256s; then
       the x86-64 gcc job goes back into `ci.yml` (it is in a comment there).
-2. The admin console's plugin: the UI part is merged to `develop` (`COMPLETED.md`). Left there: take `tir-admin-ui` 0.1.3,
-   whose files name the automatic JSX runtime themselves, so `dashboard/vite.jsx.ts` can go if the dashboard's tests pass
-   without it (its session did not try Vitest 4.1.12 and asks to be told of a failure; `build/console/run.sh` on saturn is
-   the check). The manifest, CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the
-   next release.
+2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). The manifest, CORS and
+   bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
    Then loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
@@ -46,7 +43,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
-  1. The dashboard onto `tir-admin-ui` 0.1.2 (`github:tomdionysus/tir-admin-ui#0.1.2`; its
+  1. The dashboard onto `tir-admin-ui` (`github:tomdionysus/tir-admin-ui#0.1.3`; its
      `docs/moving-from-lugh-admin-ui.md`), with one table of route objects for the standalone page and the plugin.
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
@@ -56,8 +53,9 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   Where it stands (2026-12-10): steps 1 and 2 are merged to `develop`. Decisions:
   - `package-lock.json` names the library as `git+ssh://git@github.com/...#<commit>`, which is how npm writes a GitHub
     dependency. It stays: `npm ci` installs it with no ssh key (seen twice in that container).
-  - `tir-admin-ui` ships its sources, and Vite 7 reads no tsconfig under `node_modules`, so `dashboard/vite.jsx.ts` sets the
-    automatic JSX runtime for the three configurations. Without it every screen fails with "React is not defined".
+  - Moving `tir-admin-ui` to a new tag: change `dashboard/package.json`, and remove `node_modules/tir-admin-ui` from
+    `package-lock.json` before `npm install --package-lock-only`. npm otherwise keeps the old tag's commit and says nothing
+    (seen 2026-12-10); `build/console/check.sh` now compares the two.
   - One table of routes (`app/screens.tsx`) for the page, the plugin and the tests. Each root gives the screens their API
     client and a `Place`: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that origin, since
     `window.location` would be the console's. The output path is unchanged.
