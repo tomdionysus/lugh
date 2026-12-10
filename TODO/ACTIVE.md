@@ -14,8 +14,34 @@ Released: 0.7.0 (`main` at 63ddb41; Dannan 0.12.4, Dagda 0.5.0, Lir 0.2.0). `dev
 is the latest Dannan and Dagda it can take). Next, in order:
 1. Done (2026-12-08): Dagda repinned to 0.8.2 (0.8.1 was never packaged); a cold build against its debs passed 1087
    of 1087, nothing broke.
-2. 0.8.0: Dagda 0.8.2 is on apt, so cut now; full gate once, tag on green, stage the debs to `incoming`, report to
-   the coordinator; tell Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
+2. 0.8.0: PAUSED mid-gate (the maintainer, through the coordinator, 2026-12-08: finish what runs, start nothing,
+   wait to be told to resume). Cut on `develop` (2ce3563; 224b7ff: `build-deb.sh` now collects `lugh-dev` and
+   `lugh-topics-dev`). The gate is seven 2-core legs, one claim each, on jupiter, saturn or venus, each run by
+   `sh build/gate-080/run.sh <address> <leg>` once its claim is taken (it syncs, runs detached, releases the
+   claim `gate-<leg>`, prints `/home/tom/lugh/gate-080-<leg>.result`). The legs are release, asan, tsan, fuzz,
+   coverage, tidy and package; package runs on saturn only (docker).
+   - TSan, at the merge e725e9c: built, and the suite aborted at `StoredPassword.RefusesWhatLughNeverWrote`
+     (allocation-size-too-big, 2 TiB). Cause: since Dannan 0.13.0, `make_password` holds the costs a caller chooses
+     only to `well_formed()`. Lugh's `hash_password` passed any costs through, so it spent costs it should refuse,
+     and could write a hash its own `read_password_hash` refuses. Fixed on `develop` by checking `valid()` before any
+     work. A normal build hid it because the failed malloc throws.
+   - ASan+UBSan on venus, at e725e9c: built, and the suite aborted at the same test with the same cause (the same
+     2 TiB request), so the same fix covers it; on resume ASan is rechecked too, as it found it independently.
+     Its report counted instrumented symbols in Dannan 94, Dagda 0, Lir 0. Dagda and Lir are linked from source in
+     that build, so the 0 is probably the `nm` glob in `gate.sh` missing their libraries; check it before trusting
+     the leg.
+   - The package on saturn, at e725e9c: green. The suite inside the build passed 1087 of 1087, lintian had no
+     findings, and the install test passed (lugh-node 0.8.0 on Dannan 0.14.1 and Dagda 0.8.2, the service's files
+     and user, consumers built with and without topics, topics refused without `lugh-topics-dev`, remove and
+     purge). The fix changes the tree, so on resume the package is rebuilt from the tagged `main`.
+   - Not started: release, fuzz, coverage, tidy.
+   `main`'s merge e725e9c reached the forge by mistake (`git push forge --all` carries every local branch), though
+   not origin, whose `main` is still 63ddb41. It has no tag; it is not reset (no force-push), only built on.
+   On resume: merge `develop` into `main` on top of e725e9c, and run all seven legs again at that new
+   `main` commit, the package included (the coordinator, 2026-12-08: the fix changes the tag commit, so the earlier
+   results do not carry over). The coordinator accepted the fix as a cause fix and sent Dannan the `make_password`
+   bound as a defect. Then tag `main` 0.8.0, push, stage the debs to `incoming`, report to the coordinator, and tell
+   Kvasir, Louhi and Lir that `lugh-dev` landed (they are blocked on it).
 3. After 0.8.0 is out: upgrade the old `lugh-node` still running on jupiter and saturn. It runs from `/usr/local`
    on Dannan 0.8.5, older than P0 (the coordinator found it, 2026-12-08).
 4. P0, when Dannan 0.15.0 is tagged.

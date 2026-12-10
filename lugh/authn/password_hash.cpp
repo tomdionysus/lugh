@@ -12,7 +12,10 @@
 
 namespace lugh::authn {
 
+// Dannan holds costs its caller chooses only to well_formed() (0.13.0); Lugh holds them to the
+// ceiling read_password_hash applies, before any work, so it never writes a hash it would refuse.
 Result<PasswordHash> hash_password(std::span<const unsigned char> secret, const crypto::Argon2Costs& params) {
+  if (!params.valid()) return Result<PasswordHash>::failure("no password hash: the costs are out of bounds");
   try {
     return Result<PasswordHash>::success(dannan::identity::make_password(secret, params));
   } catch (const std::exception& e) {
