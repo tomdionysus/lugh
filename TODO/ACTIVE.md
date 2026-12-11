@@ -11,25 +11,18 @@ packages are staged and wait for the maintainer's signature (the coordinator say
 
 DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf16f and what follows describe the
 `/api/v1/me` gap, which is in 0.8.0, and that repository is public (the forge is not). GitHub's `develop` is the branch
-`feature/hosted-ci` (1e9f12e: `main` and the x86-64 CI job). What GitHub needs sooner, a CI fix say, goes on that branch
+`feature/hosted-ci` (`main`, the x86-64 CI job and the install test). What GitHub needs sooner, a CI fix say, goes on that branch
 (`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
 The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
 
 Next, in order:
-1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. The x86-64 GCC job
-   is back on GitHub's `develop` (1e9f12e, run 48685755151); once it passes, merge `feature/hosted-ci` to `main`.
-   In hand (the coordinator, 2026-12-11): an install test of the published packages, the `install-test` workflow, started by
-   hand with a version, on x86-64 and arm64. In a clean trixie container with systemd it installs `lugh`, `lugh-dev` and
-   `lugh-topics-dev` from the live site, follows the README's first use, starts the service, and builds and runs a small
-   program on both libraries. Its files: `.github/workflows/install-test.yml` and `tools/install_test/`. Written and
-   committed on `feature/hosted-ci` (0dc1d3d). Tried on arm64's 0.8.0 in an ordinary container on node-b: the packages
-   install, the node serves `/health`, `/ready`, discovery and the dashboard, and both programs pass. Not yet proven: the
-   systemd unit, the sealed master key, reload, restart and the purge, because node-b's docker refuses a privileged
-   container; the hosted arm64 job proves them. It is on GitHub's `develop`
-   (CI run 48689058384; the run before it, 48685755151, passed all six jobs, the restored x86-64 GCC one included). Next:
-   when that passes, merge it to `main`, since GitHub starts by hand only what the default branch has;
-   run it for 0.8.0 (arm64 is live; x86-64 once the coordinator says so). No code differs, so it needs no gate.
+1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. The x86-64 GCC job is
+   back and passes. The `install-test` workflow (`COMPLETED.md`, 2026-12-11) passes for arm64's 0.8.0. Left: merge
+   `feature/hosted-ci` (6ce7b14, the container's shared root) to `main` when `develop`'s run 48694392323 passes; then, when the
+   coordinator says 0.8.0's amd64 packages are served, start it again from `main` for x86-64
+   (`gh workflow run install-test.yml --ref main -f version=0.8.0`) and report. Run it for every release once its packages
+   are served.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
    `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's

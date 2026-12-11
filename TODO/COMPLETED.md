@@ -2,6 +2,22 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-11: An install test of the published packages, and GCC on x86-64 in hosted CI
+
+The x86-64 GCC job is back in `ci.yml` (1e9f12e); all six jobs passed on it (run 48685755151) and on the install test's commit
+(run 48689058384).
+
+`install-test` is a workflow started by hand with a version, on x86-64 and arm64. In a clean trixie container with systemd it
+installs `lugh`, `lugh-dev` and `lugh-topics-dev` from the live site, follows the README's first use with a sealed master key,
+starts, reloads, restarts and stops the service, builds and runs a program on each library, and purges the package, which must
+leave the keyring. arm64's 0.8.0 passes all of it (run 48694237250). Not yet shown for x86-64: 0.8.0 is not served there.
+
+Its first run failed on arm64: the unit found no master key. The fault was the test's container, not the package: a container's
+root is a private mount, so the credentials systemd mounts for a unit did not reach it. Sharing the root first, as a host does,
+fixed it. Anyone who runs Lugh under systemd in a container meets the same.
+
+Branch removed from both servers, merged whole into `feature/hosted-ci`: `feature/install-test` (tip 6ce7b14).
+
 ## 2026-12-11: 0.8.0's amd64 packages, and `LLMS.yaml` corrected on `main`
 
 The `deb` workflow built tag 0.8.0 for amd64 (run 48683540463) against Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 from apt:
