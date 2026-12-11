@@ -19,11 +19,10 @@ Next, in order:
 1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
    once its packages are served for both architectures and not before (a failed hosted run sends the maintainer an email):
    `gh workflow run install-test.yml --ref main -f version=x.y.z`.
-2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
-   a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
-   `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
-   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. Still to
-   do without Dannan: the screen tests in both forms, and what to offer the library (steps 1 and 5 below). The manifest,
+2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.4 and every screen tested in both
+   forms (`COMPLETED.md`). Tell the library's
+   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. It was
+   offered two parts (2026-12-11, step 1 below): drop Lugh's copy of any it takes. The manifest,
    CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin, and only together with
    `>= 0.8.5`: 0.8.4 is on apt for amd64 by accident, has the collector's fault and must not be used, and `deb.yml` takes the
@@ -47,26 +46,27 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
-  1. The dashboard onto `tir-admin-ui` (`github:tomdionysus/tir-admin-ui#0.1.3`; its
+  1. The dashboard onto `tir-admin-ui` (`github:tomdionysus/tir-admin-ui#0.1.4`; its
      `docs/moving-from-lugh-admin-ui.md`), with one table of route objects for the standalone page and the plugin.
      Only what is Lugh's own stays in `dashboard/`; what another service would use is offered to the library's session
-     (to look at first: `components/QrCode.tsx`).
+     (offered 2026-12-11: the notice that shows a secret once, written by hand in `Account.tsx` and `Apps.tsx`, and
+     `components/QrCode.tsx`).
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.
   4. Step-up for tokens by RFC 9470's challenge, agreed and described below; written with the bearer part of step 3.
-  5. The same screen tests in both forms, standalone and mounted as the plugin. Today `plugin.test.tsx` opens only Users
-     (mount, token, styles, unmount, step-up). Needs nothing from Dannan.
+  5. The same screen tests in both forms, standalone and mounted as the plugin: done (`app/screens.test.tsx`). A new screen
+     gets its line in that file's table.
 
   The coordinator's six points for every plugin (2026-12-11) are these steps. Done: the route table, both entries, the API client
-  handed in at the root. The dashboard uses no event stream; if it comes to, its source is handed in at the root as well.
+  handed in at the root, the tests in both forms. The dashboard uses no event stream; if it comes to, its source is handed in at the root as well.
 
   Where it stands (2026-12-10): steps 1 and 2 are merged to `develop`. Decisions:
   - `package-lock.json` names the library as `git+ssh://git@github.com/...#<commit>`, which is how npm writes a GitHub
     dependency. It stays: `npm ci` installs it with no ssh key (seen twice in that container).
-  - Moving `tir-admin-ui` to a new tag: change `dashboard/package.json`, and remove `node_modules/tir-admin-ui` from
-    `package-lock.json` before `npm install --package-lock-only`. npm otherwise keeps the old tag's commit and says nothing
-    (seen 2026-12-10); `build/console/check.sh` now compares the two.
+  - Moving `tir-admin-ui` to a new tag: change `dashboard/package.json`, then name it to npm as well: `npm install
+    --package-lock-only --save-exact -w dashboard tir-admin-ui@github:tomdionysus/tir-admin-ui#<tag>`. A plain `npm install`
+    keeps the old tag's commit and says nothing (seen 2026-12-10 and 11); `build/console/check.sh` does this and compares the two.
   - One table of routes (`app/screens.tsx`) for the page, the plugin and the tests. Each root gives the screens their API
     client and a `Place`: `embedded`, Lugh's `origin` and `signIn(acr)`. The enrolment link is made from that origin, since
     `window.location` would be the console's. The output path is unchanged.

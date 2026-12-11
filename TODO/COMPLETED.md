@@ -2,6 +2,17 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-11: Every dashboard screen tested in both forms, and `tir-admin-ui` 0.1.4
+
+`dashboard/app/screens.test.tsx` runs the same twelve tests on Lugh's own page and mounted as the console's plugin: each of the
+nine screens and the unknown address opened by its path, with what Lugh answers on it; the sections reached by their links, under
+the page's own path; and a change that asks first inside its own root and is made once confirmed. Until now the plugin's tests
+opened only Users. The fake Lugh answers policies, applications and keys as well.
+
+The library moves from 0.1.3 to 0.1.4: a slow old answer no longer replaces a newer one, and a table row opens by Enter. Lugh
+had no `stopPropagation` in its rows to drop. In a clean trixie container: both typechecks, 24 of 24 in `lugh/ui`, 49 of 49 in the
+dashboard (25 before), both builds, and the lockfile on the tag's commit (e88e387).
+
 ## 2026-12-11: An install test of the published packages, and GCC on x86-64 in hosted CI
 
 The x86-64 GCC job is back in `ci.yml` (1e9f12e); all six jobs passed on it (run 48685755151) and on the install test's commit

@@ -1,4 +1,4 @@
-import { PHR, type AuditEntry, type Group, type Me, type User } from "../lib/API";
+import { MFA, PHR, type App, type AuditEntry, type Group, type Me, type SigningKey, type User } from "../lib/API";
 
 // Lugh's API as the dashboard calls it, in memory, for the component tests: the person signed in,
 // users and groups made and joined, and what the audit log records of it. Each answer has the shape
@@ -8,12 +8,33 @@ type Answer = { status: number; body?: unknown; etag?: string };
 
 const NOW = "2026-11-22T12:00:00Z";
 
+const WIKI: App = {
+	client_id: "wiki",
+	name: "Wiki",
+	kind: "spa",
+	client_authentication: "none",
+	redirect_uris: ["https://wiki.example.test/callback"],
+	grant_types: ["authorization_code", "refresh_token"],
+	scopes: ["openid"],
+	audiences: [],
+	client_scopes: [],
+	access: [],
+	roles: {},
+	acr: null,
+	enabled: true,
+	first_party: false,
+	created_at: NOW,
+	updated_at: NOW,
+};
+
 export class FakeLugh {
 	me: Me;
 	users: User[] = [];
 	groups: Group[] = [];
 	members = new Map<string, string[]>();
 	audit: AuditEntry[] = [];
+	apps: App[] = [WIKI];
+	keys: SigningKey[] = [{ kid: "k-es256", algorithm: "ES256", created_at: NOW, signing_from: NOW, retired_at: null }];
 	// Every request, "METHOD /path", in order.
 	asked: string[] = [];
 	// Every Authorization header sent, in order.
@@ -106,6 +127,18 @@ export class FakeLugh {
 				return { status: 200, body: { scopes: [] }, etag: '"1"' };
 			case "GET scopes":
 				return ok({ lugh: ["lugh:directory.read", "lugh:audit.read"], oidc: ["openid"] });
+			case "GET policies":
+				return ok({ global: MFA, groups: [] });
+			case "GET apps":
+				return ok({ apps: this.apps });
+			case "GET keys":
+				return ok({ keys: this.keys });
+			case "POST keys/rotate": {
+				const key: SigningKey = { kid: "k-es256-next", algorithm: body.algorithm, created_at: NOW, signing_from: NOW, retired_at: null };
+				this.keys.push(key);
+				this._record("key.rotate", key.kid);
+				return { status: 201, body: key };
+			}
 			case "GET audit":
 				return ok({ entries: this.audit, next: null });
 			case "GET audit/verify":
