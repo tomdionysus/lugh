@@ -12,6 +12,7 @@
 
 #include "lugh/api/api_support.h"
 #include "lugh/api/scopes.h"
+#include "lugh/api/within_reach.h"
 
 namespace lugh::api {
 
@@ -265,7 +266,21 @@ Outcome<> app_from_json(const boost::json::object& body, bool creating, App& app
   return Answer::success();
 }
 
-AppRoutes::AppRoutes(std::shared_ptr<apps::Apps> apps) : _apps(std::move(apps)) {}
+namespace {
+
+// A change to the client, which is to hold `app`'s scopes: those people's tokens may carry through
+// it, and those it holds itself. Whoever sets its redirect URIs or its key can come by either.
+scopes::Reach::Change to_client(std::vector<std::string> clients, const App& app) {
+  scopes::Reach::Change change;
+  change.clients = std::move(clients);
+  change.scopes = app.scopes;
+  change.scopes.insert(change.scopes.end(), app.client_scopes.begin(), app.client_scopes.end());
+  return change;
+}
+
+}  // namespace
+
+AppRoutes::AppRoutes(std::shared_ptr<apps::Apps> apps, std::shared_ptr<scopes::Reach> reach) : _apps(std::move(apps)), _reach(std::move(reach)) {}
 
 void AppRoutes::register_routes(http::Router& router) {
   using http::verb;
@@ -298,13 +313,15 @@ void AppRoutes::_create(http::RouteContext context) {
   }
   App draft;
   if (const auto ok = app_from_json(*body, true, draft); !ok.ok()) return answer_fault(context, ok);
-  _apps->create(actor_of(context), std::move(draft), kRouteDeadline, context.executor, [context](Outcome<apps::Apps::Made> made) {
-    if (!made.ok()) return answer_fault(context, made);
-    std::optional<std::string> secret;
-    if (made.value.secret) secret = std::string(secret_text(*made.value.secret));
-    write_app(context, http::status::created, made.value.app, secret);
-    context.response->set(http::field::location, "/api/v1/apps/" + made.value.app.client_id);
-    context.done();
+  within_reach(_reach, context, to_client({}, draft), [context, draft, apps = _apps](scopes::Reach::Turn turn) {
+    apps->create(actor_of(context), draft, kRouteDeadline, context.executor, [context, turn](Outcome<apps::Apps::Made> made) {
+      if (!made.ok()) return answer_fault(context, made);
+      std::optional<std::string> secret;
+      if (made.value.secret) secret = std::string(secret_text(*made.value.secret));
+      write_app(context, http::status::created, made.value.app, secret);
+      context.response->set(http::field::location, "/api/v1/apps/" + made.value.app.client_id);
+      context.done();
+    });
   });
 }
 
@@ -326,6 +343,7 @@ void AppRoutes::_update(http::RouteContext context) {
     return context.done();
   }
   const auto apps = _apps;
+  const auto reach = _reach;
   apps->app(context.parameter("id"), kRouteDeadline, context.executor, [=](Outcome<std::optional<App>> found) {
     if (!found.ok()) return answer_fault(context, found);
     if (!found.value) return answer_no_such(context);
@@ -333,10 +351,12 @@ void AppRoutes::_update(http::RouteContext context) {
     if (const auto ok = app_from_json(*body, false, changed); !ok.ok()) return answer_fault(context, ok);
     // With If-Match: *, the change is made against what was just read, never blind.
     const auto expected = precondition.expected.value_or(found.value->version);
-    apps->replace(actor_of(context), std::move(changed), expected, kRouteDeadline, context.executor, [context](Outcome<App> made) {
-      if (!made.ok()) return answer_fault(context, made);
-      write_app(context, http::status::ok, made.value);
-      context.done();
+    within_reach(reach, context, to_client({changed.client_id}, changed), [=](scopes::Reach::Turn turn) {
+      apps->replace(actor_of(context), changed, expected, kRouteDeadline, context.executor, [context, turn](Outcome<App> made) {
+        if (!made.ok()) return answer_fault(context, made);
+        write_app(context, http::status::ok, made.value);
+        context.done();
+      });
     });
   });
 }
@@ -344,20 +364,24 @@ void AppRoutes::_update(http::RouteContext context) {
 void AppRoutes::_remove(http::RouteContext context) {
   const auto precondition = if_match(context);
   if (!precondition.ok) return context.done();
-  _apps->remove(actor_of(context), context.parameter("id"), precondition.expected, kRouteDeadline, context.executor, [context](Outcome<> removed) {
-    if (!removed.ok()) return answer_fault(context, removed);
-    http::write_no_content(context.response);
-    context.done();
+  within_reach(_reach, context, to_client({context.parameter("id")}, {}), [=, apps = _apps](scopes::Reach::Turn turn) {
+    apps->remove(actor_of(context), context.parameter("id"), precondition.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+      if (!removed.ok()) return answer_fault(context, removed);
+      http::write_no_content(context.response);
+      context.done();
+    });
   });
 }
 
 void AppRoutes::_access(http::RouteContext context, bool allowed) {
-  _apps->access_set(actor_of(context), context.parameter("id"), context.parameter("group"), allowed, kRouteDeadline, context.executor,
-                    [context](Outcome<App> made) {
-                      if (!made.ok()) return answer_fault(context, made);
-                      write_app(context, http::status::ok, made.value);
-                      context.done();
-                    });
+  within_reach(_reach, context, to_client({context.parameter("id")}, {}), [context, allowed, apps = _apps](scopes::Reach::Turn turn) {
+    apps->access_set(actor_of(context), context.parameter("id"), context.parameter("group"), allowed, kRouteDeadline, context.executor,
+                     [context, turn](Outcome<App> made) {
+                       if (!made.ok()) return answer_fault(context, made);
+                       write_app(context, http::status::ok, made.value);
+                       context.done();
+                     });
+  });
 }
 
 void AppRoutes::_roles(http::RouteContext context) {
@@ -370,20 +394,24 @@ void AppRoutes::_roles(http::RouteContext context) {
     return context.done();
   }
   if (const auto ok = strings_of(it->value(), "roles", roles); !ok.ok()) return answer_fault(context, ok);
-  _apps->roles_set(actor_of(context), context.parameter("id"), context.parameter("group"), std::move(roles), kRouteDeadline, context.executor,
-                   [context](Outcome<App> made) {
-                     if (!made.ok()) return answer_fault(context, made);
-                     write_app(context, http::status::ok, made.value);
-                     context.done();
-                   });
+  within_reach(_reach, context, to_client({context.parameter("id")}, {}), [context, roles, apps = _apps](scopes::Reach::Turn turn) {
+    apps->roles_set(actor_of(context), context.parameter("id"), context.parameter("group"), roles, kRouteDeadline, context.executor,
+                    [context, turn](Outcome<App> made) {
+                      if (!made.ok()) return answer_fault(context, made);
+                      write_app(context, http::status::ok, made.value);
+                      context.done();
+                    });
+  });
 }
 
 void AppRoutes::_secret(http::RouteContext context) {
   if (!body_object(context, {})) return context.done();
-  _apps->secret_rotate(actor_of(context), context.parameter("id"), kRouteDeadline, context.executor, [context](Outcome<apps::Apps::Made> made) {
-    if (!made.ok()) return answer_fault(context, made);
-    write_app(context, http::status::created, made.value.app, std::string(secret_text(*made.value.secret)));
-    context.done();
+  within_reach(_reach, context, to_client({context.parameter("id")}, {}), [context, apps = _apps](scopes::Reach::Turn turn) {
+    apps->secret_rotate(actor_of(context), context.parameter("id"), kRouteDeadline, context.executor, [context, turn](Outcome<apps::Apps::Made> made) {
+      if (!made.ok()) return answer_fault(context, made);
+      write_app(context, http::status::created, made.value.app, std::string(secret_text(*made.value.secret)));
+      context.done();
+    });
   });
 }
 

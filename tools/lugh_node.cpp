@@ -181,6 +181,7 @@ struct Services {
   std::shared_ptr<authn::Authenticator> authenticator;
   std::shared_ptr<apps::Apps> apps;
   std::shared_ptr<scopes::Grants> grants;
+  std::shared_ptr<scopes::Reach> reach;
   std::shared_ptr<tokens::SigningKeys> keys;
   std::shared_ptr<session::Sessions> sessions;
   std::shared_ptr<authn::AppPasswords> app_passwords;
@@ -310,6 +311,7 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   app_settings.allow_client_secrets = config.allow_client_secrets;
   services.apps = std::make_shared<apps::Apps>(store, ports.wall, services.directory, services.audit, ports.hashing, app_settings);
   services.grants = std::make_shared<scopes::Grants>(store, services.directory, services.apps, services.audit);
+  services.reach = std::make_shared<scopes::Reach>(services.grants, services.directory, services.apps, services.audit);
   services.keys = std::make_shared<tokens::SigningKeys>(store, ports.wall, services.audit, tokens::SigningKeys::Settings{});
   const auto keys_open =
       co_await awaited<Status>([&](Executor executor, Done<Status> done) { services.keys->open(kTransitionDeadline, std::move(executor), std::move(done)); });
@@ -501,15 +503,16 @@ void Serving::start() {
 
   _health = std::make_unique<http::HealthRoutes>();
   _health->register_routes(router);
-  _user_routes = std::make_unique<api::UserRoutes>(services.directory, services.factors, services.authenticator, services.links, services.sessions);
+  _user_routes =
+      std::make_unique<api::UserRoutes>(services.directory, services.reach, services.factors, services.authenticator, services.links, services.sessions);
   _user_routes->register_routes(router);
-  _group_routes = std::make_unique<api::GroupRoutes>(services.directory);
+  _group_routes = std::make_unique<api::GroupRoutes>(services.directory, services.reach);
   _group_routes->register_routes(router);
   _policy_routes = std::make_unique<api::PolicyRoutes>(services.policies, services.directory);
   _policy_routes->register_routes(router);
-  _scope_routes = std::make_unique<api::ScopeRoutes>(services.grants);
+  _scope_routes = std::make_unique<api::ScopeRoutes>(services.grants, services.reach);
   _scope_routes->register_routes(router);
-  _app_routes = std::make_unique<api::AppRoutes>(services.apps);
+  _app_routes = std::make_unique<api::AppRoutes>(services.apps, services.reach);
   _app_routes->register_routes(router);
   _audit_routes = std::make_unique<api::AuditRoutes>(services.audit);
   _audit_routes->register_routes(router);
@@ -519,7 +522,7 @@ void Serving::start() {
   _me_routes->register_routes(router);
   _session_routes = std::make_unique<api::SessionRoutes>(services.sessions, services.directory, services.passwords, services.authenticator);
   _session_routes->register_routes(router);
-  _app_password_routes = std::make_unique<api::AppPasswordRoutes>(services.app_passwords);
+  _app_password_routes = std::make_unique<api::AppPasswordRoutes>(services.app_passwords, services.reach);
   _app_password_routes->register_routes(router);
   auto pre_sessions = std::make_shared<session::PreSessions>(time, authn::Authenticator::Settings{}.lifetime);
   _pages = std::make_unique<signin::Pages>(services.authenticator, services.directory, services.sessions, pre_sessions);
@@ -602,7 +605,7 @@ void Serving::start() {
     ldap::ConnectionParts parts;
     parts.binder = std::make_shared<ldap::Binder>(tree, services.directory, services.authenticator, services.app_passwords, services.grants, services.audit);
     parts.operations = std::make_shared<ldap::Operations>(tree, operation_settings);
-    parts.writes = std::make_shared<ldap::Writes>(tree, services.directory, services.sessions, services.passwords, services.authenticator);
+    parts.writes = std::make_shared<ldap::Writes>(tree, services.directory, services.sessions, services.passwords, services.authenticator, services.reach);
     parts.certificates = _certificates;
     parts.throttle = _throttle;
     parts.anonymous_bind = _config.ldap_anonymous_bind;
@@ -680,6 +683,7 @@ void Serving::stop() {
   _blocking.join();
   _hashing.join();
   if (_services.store) _services.store->abandon_waiters();
+  if (_services.reach) _services.reach->abandon_waiters();
   if (_services.audit) _services.audit->abandon_pending();
 }
 

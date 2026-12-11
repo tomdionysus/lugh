@@ -17,6 +17,7 @@ add_executable(lugh_tests
     api_group_routes_test.cpp
     api_key_routes_test.cpp
     api_policy_routes_test.cpp
+    api_privilege_test.cpp
     api_scope_routes_test.cpp
     api_session_routes_test.cpp
     api_user_routes_test.cpp

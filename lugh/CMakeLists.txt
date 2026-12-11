@@ -149,6 +149,7 @@ add_library(lugh STATIC
     keys/keyring_format.cpp
     keys/keyring_manager.cpp
     scopes/grants.cpp
+    scopes/reach.cpp
     scopes/scope.cpp
     node/config.cpp
     node/store_domain.cpp

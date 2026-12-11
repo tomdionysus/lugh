@@ -47,12 +47,12 @@ class ApiRig : public AuthnRig {
       : callers(make_callers()),
         router(std::make_shared<lugh::http::Router>(io.get_executor(),
                                                     std::make_shared<lugh::http::Throttle>(time, lugh::http::RateLimits{{1000, 1000}, {1000, 1000}}), callers)),
-        users(directory, factors, authenticator, links),
-        groups(directory),
+        users(directory, reach, factors, authenticator, links),
+        groups(directory, reach),
         policy_routes(policies, directory),
-        scope_routes(grants),
-        app_routes(apps),
-        app_password_routes(app_passwords),
+        scope_routes(grants, reach),
+        app_routes(apps, reach),
+        app_password_routes(app_passwords, reach),
         // Not opened: a test about keys opens them, so the audit log holds only what the
         // other tests make.
         keys(std::make_shared<lugh::tokens::SigningKeys>(store, wall, audit, lugh::tokens::SigningKeys::Settings{})),

@@ -20,6 +20,7 @@
 #include "lugh/core/encoding.h"
 #include "lugh/directory/directory.h"
 #include "lugh/scopes/grants.h"
+#include "lugh/scopes/reach.h"
 #include "lugh/store/tables.h"
 #include "lugh/test/fixtures/audit_calls.h"
 #include "lugh/test/fixtures/memory_store.h"
@@ -71,6 +72,7 @@ class AuthnRig {
     app_settings.secret_costs = kTestArgon2;
     apps = std::make_shared<lugh::apps::Apps>(store, wall, directory, audit, test_pool(), app_settings);
     grants = std::make_shared<lugh::scopes::Grants>(store, directory, apps, audit);
+    reach = std::make_shared<lugh::scopes::Reach>(grants, directory, apps, audit);
     authenticator = std::make_shared<lugh::authn::Authenticator>(logger, time, directory, passwords, factors, policies, links, audit, settings);
   }
 
@@ -149,6 +151,7 @@ class AuthnRig {
   std::shared_ptr<lugh::authn::EnrolmentLinks> links;
   std::shared_ptr<lugh::apps::Apps> apps;
   std::shared_ptr<lugh::scopes::Grants> grants;
+  std::shared_ptr<lugh::scopes::Reach> reach;
   std::shared_ptr<lugh::authn::Authenticator> authenticator;
 
   lugh::Secret secret;
