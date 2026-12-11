@@ -101,6 +101,53 @@ TEST_F(SessionsTest, IdleAndAbsoluteLifetimes) {
   EXPECT_FALSE(sessions->find(handle(busy)));
 }
 
+// A session stored by a clock that was fast, the clock then put right: past the allowance it opens
+// nothing, and the next refresh ends it, so it does not come back once the time it holds is reached.
+TEST_F(SessionsTest, ASessionFromAheadOfTheClockEnds) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  rig.wall.advance(hours(5));
+  const auto made = create(sessions, alice.id);
+  rig.wall.advance(-hours(5));
+  EXPECT_FALSE(sessions->find(handle(made)));
+  EXPECT_FALSE(sessions->live_sid(made.session.sid));
+  EXPECT_TRUE(sessions->of_user(alice.id).empty());
+  EXPECT_FALSE(opened()->find(handle(made))) << "nor after a restart";
+
+  refresh(sessions);
+  EXPECT_FALSE(rig.store->get_now(Sessions::kTable, made.session.key));
+  rig.advance(hours(5));
+  EXPECT_FALSE(sessions->find(handle(made)));
+  EXPECT_FALSE(opened()->find(handle(made)));
+}
+
+// Either stored time alone: a session made in good time and last used under a fast clock.
+TEST_F(SessionsTest, ASessionLastSeenAheadOfTheClockIsRefused) {
+  const auto sessions = opened();
+  const auto made = create(sessions, rig.person("alice").id);
+  rig.wall.advance(hours(5));
+  ASSERT_TRUE(sessions->find(handle(made)));
+  rig.wall.advance(-hours(5));
+  EXPECT_FALSE(sessions->find(handle(made)));
+}
+
+// The allowance is 60 seconds: a clock put back by that much signs nobody out, and one second more
+// is refused.
+TEST_F(SessionsTest, ASmallDifferenceOfClocksSignsNobodyOut) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  const auto within = create(sessions, alice.id);
+  rig.wall.advance(-std::chrono::seconds(60));
+  EXPECT_TRUE(sessions->live_sid(within.session.sid));
+  refresh(sessions);
+  EXPECT_TRUE(sessions->find(handle(within)));
+
+  const auto beyond = create(sessions, alice.id);
+  rig.wall.advance(-std::chrono::seconds(61));
+  EXPECT_FALSE(sessions->live_sid(beyond.session.sid));
+  EXPECT_FALSE(sessions->find(handle(beyond)));
+}
+
 TEST_F(SessionsTest, SessionsSurviveARestart) {
   const auto alice = rig.person("alice");
   const auto made = create(opened(), alice.id);

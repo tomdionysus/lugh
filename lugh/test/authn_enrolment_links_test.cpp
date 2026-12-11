@@ -83,6 +83,35 @@ TEST_F(EnrolmentLinksTest, ALinkExpires) {
             Fault::not_found);
 }
 
+// A link issued by a clock that was fast: refused once the clock is right and its time is more than
+// 60 seconds ahead, and good at 60.
+TEST_F(EnrolmentLinksTest, ALinkFromAheadOfTheClock) {
+  rig.wall.advance(std::chrono::seconds(61));
+  const auto token =
+      wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) { links->issue(rig.admin, alice.id, kTestDeadline, executor, done); });
+  ASSERT_TRUE(token.ok()) << token.message;
+  const auto peek = [&] {
+    return wait_for<lugh::Outcome<std::string>>([&](lugh::Executor executor, auto done) { links->peek(copy_of(token.value), kTestDeadline, executor, done); });
+  };
+  const auto spend = [&] {
+    return wait_for<lugh::Outcome<std::string>>(
+        [&](lugh::Executor executor, auto done) { links->spend(copy_of(token.value), {"anonymous", "192.0.2.1"}, kTestDeadline, executor, done); });
+  };
+  ASSERT_TRUE(peek().ok());
+
+  rig.wall.advance(-std::chrono::seconds(61));
+  EXPECT_EQ(peek().fault, Fault::not_found);
+  EXPECT_EQ(wait_for<lugh::Outcome<EnrolmentLinks::Link>>([&](lugh::Executor executor, auto done) {
+              links->link(copy_of(token.value), kTestDeadline, executor, done);
+            }).fault,
+            Fault::not_found);
+  EXPECT_EQ(spend().fault, Fault::not_found);
+
+  rig.wall.advance(std::chrono::seconds(1));
+  EXPECT_TRUE(peek().ok()) << "60 seconds ahead";
+  EXPECT_TRUE(spend().ok());
+}
+
 TEST_F(EnrolmentLinksTest, ANewLinkEndsTheOld) {
   const auto first = wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
                        links->issue(rig.admin, alice.id, kTestDeadline, executor, done);

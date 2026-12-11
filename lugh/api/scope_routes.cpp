@@ -7,8 +7,11 @@
 
 #include "lugh/api/scope_routes.h"
 
+#include <algorithm>
+
 #include "lugh/api/api_support.h"
 #include "lugh/api/scopes.h"
+#include "lugh/api/within_reach.h"
 
 namespace lugh::api {
 
@@ -30,7 +33,7 @@ void answer_granted(const http::RouteContext& context, const scopes::Granted& gr
 
 }  // namespace
 
-ScopeRoutes::ScopeRoutes(std::shared_ptr<scopes::Grants> grants) : _grants(std::move(grants)) {}
+ScopeRoutes::ScopeRoutes(std::shared_ptr<scopes::Grants> grants, std::shared_ptr<scopes::Reach> reach) : _grants(std::move(grants)), _reach(std::move(reach)) {}
 
 void ScopeRoutes::register_routes(http::Router& router) {
   using http::verb;
@@ -74,11 +77,20 @@ void ScopeRoutes::_group_set(http::RouteContext context) {
     http::write_error(context.response, http::status::bad_request, "invalid", "scopes is an array of strings");
     return context.done();
   }
-  _grants->group_set(actor_of(context), context.parameter("id"), std::move(wanted), precondition.expected, kRouteDeadline, context.executor,
-                     [context](Outcome<scopes::Granted> granted) {
-                       if (!granted.ok()) return answer_fault(context, granted);
-                       answer_granted(context, granted.value);
-                     });
+  const auto id = context.parameter("id");
+  scopes::Reach::Change touched;
+  touched.groups = {id};
+  touched.scopes = wanted;
+  if (std::find(wanted.begin(), wanted.end(), kPoliciesWrite) == wanted.end()) {
+    touched.takes = [id](const std::string& group_id, const std::string&) { return group_id == id; };
+  }
+  within_reach(_reach, context, std::move(touched), [=, grants = _grants](scopes::Reach::Turn turn) {
+    grants->group_set(actor_of(context), id, wanted, precondition.expected, kRouteDeadline, context.executor,
+                      [context, turn](Outcome<scopes::Granted> granted) {
+                        if (!granted.ok()) return answer_fault(context, granted);
+                        answer_granted(context, granted.value);
+                      });
+  });
 }
 
 }  // namespace lugh::api

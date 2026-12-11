@@ -4,7 +4,7 @@ Lugh is an authentication and directory server, and the single sign-on for the s
 
 Lugh is the directory of the Tir stack: **Dannan** is the network layer and the primitives every project shares (crypto, secure memory, the byte codec, durable files, time sources, the thread-safety contract, logging, TLS listeners and connectors); **Dagda** is the replicated store; **Lugh** is the directory and its sign-in. No code is duplicated between the three. Since 0.8.0, `lugh-node` is a Dannan node (Dannan's node-program helper) that also runs Dagda's node, heads only so far, in Lugh's own domain under a key derived from the cluster key; its keyring is opened under the node's key custody before the node is built, so the two share one custody and one passphrase. Lugh's tables are still its own sealed store and keyring (`lugh/store`, `lugh/keys`) until they move into Dagda's spaces (P8.2 on; see "Planned").
 
-This document describes Lugh 0.8.0. What is not built yet is marked **Planned**.
+This document describes Lugh 0.8.1. What is not built yet is marked **Planned**.
 
 ## Why it exists
 
@@ -78,7 +78,7 @@ One C++20 binary, `lugh-node`, built from the static library `lugh` and the comp
 | `lugh/webauthn/` | CBOR, COSE keys, the registration and assertion ceremonies |
 | `lugh/directory/` | Users, groups, attributes, membership |
 | `lugh/apps/` | Registered applications |
-| `lugh/scopes/` | The scope grammar and groups' grants |
+| `lugh/scopes/` | The scope grammar, groups' grants, and the rule that nobody changes what holds more than they do (`reach.h`) |
 | `lugh/tokens/` | Signing keys and their rotation, JWT encoding and verification |
 | `lugh/audit/` | The append-only, hash-chained audit log |
 | `lugh/store/`, `lugh/keys/` | The sealed table store and the keyring, until the state moves onto Dagda |
@@ -261,7 +261,9 @@ Two install layouts (`LUGH_INSTALL_LAYOUT`):
 - **debian**, the Debian package ([packaging.md](packaging.md)): `/usr/bin/lugh-node`, `/etc/lugh/config.yaml` as a conffile, the dashboard in `/usr/share/lugh/dashboard`, the unit in `/usr/lib/systemd/system`, and the `lugh` user from sysusers. The package's scripts set who may read what; the service is installed disabled.
 - **local**, `sudo cmake --install build-release` on a node built in place: the binary to `/usr/local/bin/lugh-node`, the config to `/usr/local/etc/lugh`, the dashboard to `/usr/local/share/lugh/dashboard`, the docs to `/usr/local/share/lugh/docs` and the unit to `/etc/systemd/system/lugh.service`. `deploy/host-setup.sh` creates the user and sets permissions, then the install runs `ldconfig` and enables and restarts the service. Built against fetched Dannan and Dagda, it also installs their libraries (and `dagda-migrate`).
 
-Either way state is in `/var/lib/lugh` (0700, owned by `lugh`), the one place the service writes. A node is initialised with `lugh-node init`, which makes its keyring and master key, its store, and root with a random password shown once.
+Either way state is in `/var/lib/lugh` (0700, owned by `lugh`), the one place the service writes. A node is initialised with `lugh-node init`, which makes its keyring and master key, its store, and root with a random password shown once. `lugh-node recover <name>`, with the service stopped, takes one person's account
+back from the host: everything that signs them in is forgotten and a new enrolment link is shown once (`lugh/session/recovery.h`;
+`docs/packaging.md`, "Taking an account back").
 
 ## Repository layout
 

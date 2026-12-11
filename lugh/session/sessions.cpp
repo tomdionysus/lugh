@@ -10,6 +10,7 @@
 #include <algorithm>
 
 #include "dannan/identity/crypto.h"
+#include "lugh/core/clock_skew.h"
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
 #include "lugh/core/steps.h"
@@ -30,9 +31,7 @@ constexpr const char* kChangeLate = "the sessions did not answer within the dead
 std::span<const unsigned char> bytes_of(std::string_view text) { return {reinterpret_cast<const unsigned char*>(text.data()), text.size()}; }
 
 // Whether a removal left no record: done, or nothing there to remove.
-bool gone(const store::Write& removed) {
-  return removed.ok() || removed.error == store::StoreError::not_found || removed.error == store::StoreError::removed;
-}
+bool gone(const store::Write& removed) { return removed.ok() || removed.error == store::StoreError::not_found || removed.error == store::StoreError::removed; }
 
 }  // namespace
 
@@ -109,6 +108,7 @@ bool Sessions::csrf_ok(const Session& session, std::string_view token) {
 }
 
 bool Sessions::_live(const Session& session, std::uint64_t now) const {
+  if (ahead_of_clock(session.created, now) || ahead_of_clock(session.last_seen, now)) return false;
   return now < session.last_seen + static_cast<std::uint64_t>(_settings.idle.count()) &&
          now < session.created + static_cast<std::uint64_t>(_settings.absolute.count());
 }

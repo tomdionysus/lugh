@@ -25,6 +25,16 @@ void Router::write_too_many(const std::shared_ptr<HttpResponse>& response, std::
   response->set(field::retry_after, std::to_string(wait.count()));
 }
 
+void Router::write_phr_required(const HttpRequest& request, const Caller& caller, const std::shared_ptr<HttpResponse>& response, const std::string& message) {
+  if (!caller.by_persons_token()) return write_error(response, status::forbidden, "phr_required", message);
+  // The challenge is in the scheme the token came in (RFC 9449 section 7.1).
+  const auto authorization = request.find(field::authorization);
+  const bool bound = authorization != request.end() && std::string(authorization->value()).rfind("DPoP ", 0) == 0;
+  response->set(field::www_authenticate,
+                std::string(bound ? "DPoP" : "Bearer") + " error=\"insufficient_user_authentication\", acr_values=\"" + Caller::kAdministerAcr + "\"");
+  write_error(response, status::unauthorized, "phr_required", message);
+}
+
 void Router::add(verb method, const std::string& pattern, std::string scope, Handler handler) {
   // An empty scope would admit any caller: that is add_authenticated(), said so.
   if (scope.empty()) throw std::invalid_argument("a protected route names its scope: " + pattern);
@@ -102,11 +112,17 @@ void Router::_handle(const std::string& prefix, const HttpRequest& request, cons
         return next(false);
       }
 
-      // Administering through a session needs a phishing-resistant sign-in (the maintainer, 2026-11-16): the
-      // dashboard asks for the step-up. A person's own routes are unscoped, so a session at mfa
-      // can still add its first passkey.
-      if (!route.scope.empty() && context.caller.through_session && context.caller.acr != Caller::kAdministerAcr) {
-        write_error(response, status::forbidden, "phr_required", "administering needs a sign-in with a passkey or security key");
+      // A person's token names every audience of its application, so one meant for another
+      // service reaches here too: without a scope of Lugh's it opens nothing.
+      if (route.scope.empty() && context.caller.by_persons_token() && !context.caller.has_own_scope()) {
+        write_error(response, status::forbidden, "forbidden", "this credential does not hold any of Lugh's scopes");
+        return next(false);
+      }
+
+      // A person administers only after a phishing-resistant sign-in. Their own routes are
+      // unscoped, so a session at mfa can still add its first passkey.
+      if (!route.scope.empty() && !context.caller.may_administer()) {
+        write_phr_required(request, context.caller, response, "administering needs a sign-in with a passkey or security key");
         return next(false);
       }
 

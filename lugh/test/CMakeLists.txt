@@ -17,6 +17,7 @@ add_executable(lugh_tests
     api_group_routes_test.cpp
     api_key_routes_test.cpp
     api_policy_routes_test.cpp
+    api_privilege_test.cpp
     api_scope_routes_test.cpp
     api_session_routes_test.cpp
     api_user_routes_test.cpp
@@ -95,12 +96,14 @@ add_executable(lugh_tests
     node_process_oauth_test.cpp
     node_process_dashboard_test.cpp
     node_process_factors_test.cpp
+    node_process_recover_test.cpp
     node_process_signin_test.cpp
     node_process_tls_test.cpp
     node_process_webauthn_test.cpp
     node_process_shutdown_test.cpp
     session_pre_sessions_test.cpp
     session_reauthentications_test.cpp
+    session_recovery_test.cpp
     session_sessions_test.cpp
     signin_pages_test.cpp
     signin_qr_test.cpp

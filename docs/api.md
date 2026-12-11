@@ -32,11 +32,42 @@ the scopes it was issued with until it expires.
 | `lugh:directory.read` | Reading users, groups, memberships, factors (never their secrets) and policies |
 | `lugh:directory.write` | Creating, changing and removing users and groups, and who is in which |
 | `lugh:credentials.write` | Enrolment links, and removing or resetting a user's factors |
-| `lugh:policies.write` | Setting the assurance level, globally and per group, and which scopes each group grants |
+| `lugh:policies.write` | Setting the assurance level, globally and per group, and which scopes each group grants. Whoever holds it can give themselves every other scope: grant it as you would make someone an administrator |
 | `lugh:audit.read` | Reading and verifying the audit log |
 | `lugh:apps.write` | Registering, changing and removing applications, who may use them, their roles and their secrets |
 | `lugh:keys.write` | Rotating a token signing key |
 | `lugh:sessions.write` | Ending a user's sessions |
+
+### Nobody reaches past what they hold
+
+Whoever changes a group, an account, its credentials or an application can come to hold what it holds. So each change below also
+needs the caller to hold, themselves, every scope the target holds, and is `403 forbidden` otherwise. The answer does not say
+which scope was missing; the audit log does (`privilege.refused`).
+
+| Change | The caller must hold |
+|---|---|
+| A group: its name or description, its removal, adding or removing a member | All the group grants |
+| A person or service: their record, disabling, enabling or removing them, their factors, a reset, an enrolment link, their app passwords | All their groups grant, disabled or not; and the scopes of an app password being made |
+| An application, by any route that changes it | All in its `scopes` and `client_scopes`, as they are and as they would become |
+
+OIDC's own scopes (`openid`, `profile` and the like) do not count. A caller with `lugh:policies.write` is not held to this, since
+they could grant themselves the rest. If what the target holds cannot be read, the change is refused with that fault.
+
+The last administrator stays: a change that would leave no enabled, enrolled person in a group granting `lugh:policies.write` is
+`409 refused`, whoever asks. Make another administrator first. Only people with a confirmed second factor (TOTP or a passkey) are
+counted, so the last one cannot remove their only factor either. Accounts and memberships do not expire, so none lapses by itself.
+When the last administrator cannot sign in, or somebody else can as them, the way back is on the host:
+[packaging.md](packaging.md), "Taking an account back".
+
+An application that holds `lugh:policies.write` for itself is an administrator: it can grant itself the rest, with no person and no
+`phr` sign-in behind it. Guard its credentials as you would root's.
+
+These changes are checked and made one at a time. One answered `503 timed_out` may still land after its turn, so read before
+writing again.
+
+Lugh knows its own scopes only. Two things it cannot check for other services: `lugh:directory.write` also puts people into groups
+that mean something elsewhere (a role, an application's access), and `lugh:apps.write` sets the roles an application gives each
+group. Give either only to people you would trust with those services.
 
 No credential, or one that does not resolve: `401` with `WWW-Authenticate: Bearer realm="lugh"`.
 A credential without the route's scope: `403`.
@@ -60,14 +91,15 @@ secret.
 |---|---|---|
 | 400 | `invalid` | Not a JSON object, an unknown or mistyped field, a value out of bounds, a malformed percent-escape |
 | 401 | `unauthorized` | No credential, one that does not resolve, or a session's change without its `X-CSRF-Token` |
-| 403 | `forbidden` | The credential lacks the route's scope; the route needs the person's own session and got a token; the current password is wrong; a factor reset by a person's token below `phr` |
-| 403 | `phr_required` | A session below `phr` on a scoped route: administering through a session needs a passkey or security key sign-in. Tokens are not affected, nor a person's own `/api/v1/me` routes, except an app password with a scope beyond `lugh:directory.read` |
+| 403 | `forbidden` | The credential lacks the route's scope; the target holds a scope the caller does not; the route needs the person's own session and got a token; a person's token holds no `lugh:` scope; the current password is wrong |
+| 401 | `phr_required` | A person's token from a sign-in below `phr`, on a scoped route or to end a session or to make or revoke an app password. `WWW-Authenticate` carries RFC 9470's challenge, `error="insufficient_user_authentication", acr_values="urn:lugh:acr:phr"`, in the scheme the token came in: send the person to `/oauth2/authorize` with that `acr_values`, and use the tokens the new code gives, since a refresh keeps the old level |
+| 403 | `phr_required` | A session below `phr` on a scoped route: administering through a session needs a passkey or security key sign-in. A client acting for itself is not affected, nor a person's own `/api/v1/me` routes, except an app password with a scope beyond `lugh:directory.read` |
 | 403 | `reauthentication_required` | A change to a person's own factors outside the re-authentication window |
 | 403 | `refused` | A re-authentication proof that fails, or a WebAuthn challenge expired or already used |
 | 404 | `not_found` | No such endpoint, user, group, membership, factor or application; the WebAuthn routes when `oauth.issuer` is not set |
 | 405 | `method_not_allowed` | The path does not take that method |
 | 409 | `duplicate` | A name or address another record has |
-| 409 | `refused` | Understood and not allowed: the last factor, a link for someone enrolled, disabled or a service, a wrong TOTP confirmation code |
+| 409 | `refused` | Understood and not allowed: the last administrator, the last factor, a link for someone enrolled, disabled or a service, a wrong TOTP confirmation code |
 | 412 | `changed` | `If-Match` is not the current version, or not a version at all |
 | 428 | `if_match_required` | A write to something that exists, without `If-Match` |
 | 429 | `rate_limited` | Too many requests; see `Retry-After` |
@@ -97,10 +129,12 @@ re-authentication window open: a factor proved through `POST /api/v1/me/reauthen
 last ten minutes. Without it a change is `403 reauthentication_required`. The window is held in
 the node's memory, so a restart closes it.
 
+`own` in the table below is any session, any client acting for itself, and a person's token holding at least one `lugh:` scope.
+
 | Method and path | Scope | Does |
 |---|---|---|
-| `GET /api/v1/me` | any caller | `{user, scopes, session}`: who the caller is, what it holds, and for a cookie session its `acr`, `auth_time` and `csrf_token`. A client calling for itself has no user and gets `404` |
-| `GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{sid}` | any caller | `{sessions}`, each `sid`, `acr`, `amr`, `signed_in_at`, `last_seen_at`, `current` (the one in use). `DELETE` ends one: `204`, or `404` if it is not theirs |
+| `GET /api/v1/me` | own | `{user, scopes, session}`: who the caller is, what it holds, and for a cookie session its `acr`, `auth_time` and `csrf_token`. A client calling for itself has no user and gets `404` |
+| `GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{sid}` | own | `{sessions}`, each `sid`, `acr`, `amr`, `signed_in_at`, `last_seen_at`, `current` (the one in use). `DELETE` ends one: `204`, or `404` if it is not theirs; by a token, only at `phr` |
 | `POST /api/v1/me/password` | a session | `{current, new}`, through the person's own session only: `204`, and every other session of theirs ends. A token, or a wrong current password, gets `403 forbidden`. The sign-in's back-off applies (`429` while waiting) |
 | `GET /api/v1/me/factors` | a session | The person's own factors, as `/api/v1/users/{id}/factors` shows them |
 | `POST /api/v1/me/reauthenticate` | a session | `{code}` (a TOTP code) or `{webauthn: {challenge, id, client_data, authenticator_data, signature}}`, each part base64url: proves an existing factor and opens the session's re-authentication window, `200 {expires_in}` (600 seconds). Never the password, never a recovery code; a code is refused where the person's policy is `phr`. `403 refused` for a proof that fails, with the sign-in's back-off (`429` while waiting) |
@@ -122,10 +156,10 @@ the node's memory, so a restart closes it.
 | `GET /api/v1/users/{id}/app-passwords` | directory.read | Their app passwords, `{app_passwords}`: `id`, `name`, `scopes`, `networks`, `created_at`; never the password |
 | `POST /api/v1/users/{id}/app-passwords` | credentials.write | `{name, scopes?, networks?}`: a new app password, `201` with `password` shown this once. `scopes` defaults to `lugh:directory.read`. At most 32 per user, 32 scopes and 16 networks each |
 | `DELETE /api/v1/users/{id}/app-passwords/{app_password}` | credentials.write | Revokes it alone |
-| `GET`, `POST /api/v1/me/app-passwords`, `DELETE /api/v1/me/app-passwords/{app_password}` | any caller | The same for the caller's own, never with a scope the caller does not hold. Through a session, one with any scope beyond `lugh:directory.read` needs the session at `phr` (`403 phr_required`) |
+| `GET`, `POST /api/v1/me/app-passwords`, `DELETE /api/v1/me/app-passwords/{app_password}` | own | The same for the caller's own, never with a scope the caller does not hold. Through a session, one with any scope beyond `lugh:directory.read` needs the session at `phr` (`403 phr_required`); a person's token makes or revokes any only at `phr` (`401 phr_required`) |
 | `GET /api/v1/users/{id}/factors` | directory.read | Their factors: `id`, `kind`, `confirmed`, `created_at`, `remaining` for recovery codes, and for a WebAuthn credential its `name`, `aaguid`, `backed_up` and `last_used_at` |
 | `DELETE /api/v1/users/{id}/factors/{factor}` | credentials.write | One factor: `204`; `409 refused` for the last while policy needs one |
-| `POST /api/v1/users/{id}/factors/reset` | credentials.write | Every factor gone and the user not enrolled, for one who lost them all: `204`, and their sessions end. A person must be at `phr` (a session below it gets `403 phr_required`, a token `403 forbidden`); a client acting for itself may reset |
+| `POST /api/v1/users/{id}/factors/reset` | credentials.write | Every factor gone and the user not enrolled, for one who lost them all: `204`, and their sessions end. A person must be at `phr` (a session below it gets `403 phr_required`, a token `401 phr_required`); a client acting for itself may reset |
 | `POST /api/v1/users/{id}/enrolment` | credentials.write | A one-time enrolment link: `201 {token, expires_at}`, shown once, valid 72 hours, ending any before it |
 | `GET /api/v1/groups` | directory.read | Every group; `?name=` for one |
 | `POST /api/v1/groups` | directory.write | `{name, description?}`: `201`, `Location`, `ETag` |

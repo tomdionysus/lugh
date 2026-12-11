@@ -12,13 +12,14 @@
 #include "lugh/core/task.h"
 #include "lugh/directory/directory.h"
 #include "lugh/http/router.h"
+#include "lugh/scopes/reach.h"
 
 namespace lugh::api {
 
 // /api/v1/groups: groups and who is in them.
 class GroupRoutes {
  public:
-  explicit GroupRoutes(std::shared_ptr<directory::Directory> directory);
+  GroupRoutes(std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Reach> reach);
 
   void register_routes(http::Router& router);
 
@@ -33,6 +34,7 @@ class GroupRoutes {
   void _remove_member(http::RouteContext context);
 
   std::shared_ptr<directory::Directory> _directory;
+  std::shared_ptr<scopes::Reach> _reach;
 };
 
 }  // namespace lugh::api

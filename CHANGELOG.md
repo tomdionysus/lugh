@@ -3,6 +3,79 @@
 What each release added, changed and fixed, and what a project of the stack can now take from Lugh in place of its own
 code. Newest first. The tags are on `main`.
 
+## 0.8.1: no writing scope reaches past itself, and no token past its audience (2026-12-11)
+
+A security release, on the same Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 as 0.8.0; the packages are built with Dannan 0.14.2 and
+need `libdannan0.14` 0.14.2 or later. It mends two faults, both named below. Upgrade every node, then go through the list under
+"After the upgrade".
+
+### Fixed: a writing scope could be turned into an administrator's
+
+Lugh 0.2.0 to 0.8.0 checked that a caller held a route's scope, and not what the target of the change held. (0.1.0 answered every
+caller `401`.) So:
+
+- `lugh:directory.write` was enough to join any group, over the API or LDAP, and hold what it grants.
+- `lugh:credentials.write` was enough to reset an administrator's factors and take an enrolment link for them, or
+  to make an app password of theirs.
+- `lugh:apps.write` was enough to register or change an application that holds any scope, or that asks for an administrator's.
+
+A directory where only administrators hold these three scopes was not exposed by it.
+
+Now a change to a group, an account, its credentials or an application needs every scope the target holds, over the API and LDAP
+alike: `403 forbidden` (`insufficientAccessRights`) otherwise, audited as `privilege.refused`. `lugh:policies.write`, which can
+grant any scope, is documented as equal to administrator. A change that would leave no administrator is `409 refused`. `docs/api.md`,
+"Nobody reaches past what they hold", has the rule.
+
+### After the upgrade: what to review
+
+If anybody but administrators has held one of those three scopes, look at:
+
+- who is in each group that grants a `lugh:` scope, and whether they should be;
+- each application whose `scopes` or `client_scopes` hold a `lugh:` scope: who made it, and its redirect URIs;
+- each app password with a `lugh:` scope other than `lugh:directory.read`;
+- the audit log, for members added, factors reset, enrolment links, app passwords and applications made by those callers.
+
+### Fixed: a token meant for another service opened a person's own routes
+
+From 0.2.0 to 0.8.0, any access token of a person's with `lugh` among its audiences opened `/api/v1/me`, whatever its scopes and
+however they had signed in: an application holding one could read who they are, list and end their sessions, and make or revoke
+their app passwords, up to the token's own scopes. And a person's token administered without the passkey sign-in a session needs.
+
+- A person's token administers only from a `phr` sign-in, as a session already did. Below it the answer is `401` with the code
+  `phr_required` and RFC 9470's challenge, so an application can send the person to step up. A factor reset answered `403
+  forbidden` before. Clients acting for themselves are not affected.
+- Under `/api/v1/me` a person's token needs at least one `lugh:` scope, and a `phr` sign-in to end a session or to make or revoke
+  an app password.
+
+### Fixed: what a fast clock stored lived too long
+
+- A session, a refresh token or an enrolment link whose stored time is more than 60 seconds ahead of the node's clock is refused,
+  and such a session is ended. Made while a clock was fast, it outlived its lifetime by as much.
+- `lugh::client` refuses an ID token issued more than a minute ahead of the relying party's clock, which must be kept
+  synchronised: one more than a minute behind refuses every new ID token.
+- The unit starts after `time-sync.target`. It waits for the clock only where `systemd-time-wait-sync` is enabled.
+
+### Added: taking an account back from the host
+
+`lugh-node recover <name>`, with the service stopped: the person's password, second factors, app passwords and sessions are
+forgotten, and a new enrolment link is shown once. It is the way back when the last administrator cannot sign in, since the API no
+longer lets that account be reset, nor lose its last second factor. `docs/packaging.md`, "Taking an account back".
+
+### Added: a limit on open HTTPS connections
+
+`https.most_connections`, 1024 by default and at most 4096, for the HTTPS and the mTLS listener each; there was none. The unit sets
+`LimitNOFILE=20480`, above what every listener may hold together, so connections cannot take the descriptors the store and the
+cluster's port need. A limit for each client address belongs to the proxy in front, since behind one they all share its address;
+without such a proxy a single client can still take every place.
+
+### What an application may need to change
+
+- One that administers with a person's token handles `401 phr_required` by sending them to `/oauth2/authorize` with the
+  `acr_values` of the challenge.
+- One that uses `/api/v1/me` with a person's token asks for at least one `lugh:` scope.
+- A service that manages groups, accounts or applications with its own token needs the scopes its targets hold, or
+  `lugh:policies.write`.
+
 ## 0.8.0: the stack linked, on Dannan 0.14.1 and Dagda 0.8.2, and `lugh-dev` (2026-12-10)
 
 The update release: the latest Dannan and Dagda Lugh can take, linked from their packages, with P8.1 (the node program

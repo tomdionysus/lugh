@@ -193,8 +193,9 @@ TEST_F(UserRoutesTest, RemovingFactorsAndResetting) {
 
   // A reset lets someone else enrol in her name: an administrator at mfa may not.
   const auto at_mfa = rig.request(verb::post, base + "reset", "", {}, std::string("Bearer mfa-admin"));
-  EXPECT_EQ(at_mfa.status, 403u);
-  EXPECT_EQ(at_mfa.error(), "forbidden");
+  EXPECT_EQ(at_mfa.status, 401u);
+  EXPECT_EQ(at_mfa.error(), "phr_required");
+  EXPECT_FALSE(rig.get("/api/v1/users/" + alice.id + "/factors").body.at("factors").as_array().empty()) << "nothing was reset";
   EXPECT_EQ(rig.post(base + "reset", "").status, 204u);
   EXPECT_TRUE(rig.get("/api/v1/users/" + alice.id + "/factors").body.at("factors").as_array().empty());
   EXPECT_EQ(rig.get("/api/v1/users/" + alice.id).body.at("enrolled"), false);

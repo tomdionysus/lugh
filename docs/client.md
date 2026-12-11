@@ -15,7 +15,7 @@ target_link_libraries(app PRIVATE lugh::client)
 ```
 
 - **One Dannan.** `find_package(lugh)` finds Dannan's installed package at the release Lugh is built against (`LUGH_DANNAN_REF`,
-  0.14.1 for Lugh 0.8.0); the consumer's own Dannan must be that release. A consumer is held to Lugh's minor release before
+  0.14.1 for Lugh 0.8.x); the consumer's own Dannan must be that release. A consumer is held to Lugh's minor release before
   1.0.0. A build of Lugh's own sources (an install prefix named by `CMAKE_PREFIX_PATH`) installs the same files with
   `cmake --install`.
 - **Boost.JSON.** Its definitions are Dannan's, compiled once in libdannan (`dannan/json/json.h`); `lugh_client` carries none of
@@ -46,8 +46,9 @@ auto checked = verifier.verify_access(token, "my-api");   // std::variant<Access
   certificate (`x5t#S256`). The caller checks the binding against the request: a DPoP proof by that key, or that certificate on
   the connection.
 - An ID token (OpenID Connect Core 3.1.3.7) is good for a client when it has `typ` JWT, a `sub`, the client among its audiences,
-  `azp` naming the client when there are several audiences or any `azp` at all, `exp` (a minute's skew) and `iat`, and the nonce
-  the client sent.
+  `azp` naming the client when there are several audiences or any `azp` at all, `exp`, and `iat` not in the future
+  (a minute's skew on each), and the nonce the client sent. A relying party's clock is kept synchronised: one more than a
+  minute behind refuses every new ID token.
 - A refusal says why, in words a person can read. Two of them tell a key source to look again: "no keys yet for its issuer" and
   "no key with its kid". A token from an issuer not trusted is refused as "not from an issuer trusted".
 - What offline verification cannot see: a revocation. A token is honoured until its `exp`; Lugh's access tokens live 300 seconds

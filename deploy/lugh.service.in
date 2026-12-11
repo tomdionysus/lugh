@@ -8,7 +8,9 @@
 [Unit]
 Description=Lugh
 Documentation=man:lugh-node(8)
-After=network-online.target
+# After the clock is set, where something on the machine waits for that (systemd-time-wait-sync):
+# an ordering only, so a machine with no such service starts Lugh all the same.
+After=network-online.target time-sync.target
 Wants=network-online.target
 
 [Service]
@@ -45,6 +47,10 @@ LoadCredentialEncrypted=lugh-master-key:/etc/credstore.encrypted/lugh-master-key
 
 # Key material is locked into memory, a page or so per key.
 LimitMEMLOCK=16M
+
+# Above the most connections every listener may hold at once (two of HTTPS and two of LDAP, 4096
+# each), with room for the store and the cluster's port.
+LimitNOFILE=20480
 
 # A core dump of an identity server is a copy of its keys. The process sets this too.
 LimitCORE=0

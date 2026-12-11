@@ -131,15 +131,21 @@ class RootBrowser {
   // host is the RP ID and its origin the one the ceremony carries.
   void sign_in_and_enrol_passkey(const std::string& password, const std::string& issuer = kTestIssuer) {
     namespace http = boost::beast::http;
-    const auto authority = issuer.substr(issuer.find("://") + 3);
-    key.origin = "https://" + authority;
-    key.rp_id = authority.substr(0, authority.find(':'));
     const auto page = browser(http::verb::get, "/signin");
     ASSERT_TRUE(page);
     const auto signed_password =
         browser(http::verb::post, "/signin", form({{"csrf", between(page->body, "name=\"csrf\" value=\"", "\"")}, {"login", "root"}, {"password", password}}));
     ASSERT_TRUE(signed_password);
     ASSERT_EQ(signed_password->header("Location"), "/signin/enrol/totp") << signed_password->body;
+    enrol_passkey(issuer);
+  }
+
+  // A new passkey, the password just taken: by root's first sign-in, or from an enrolment link.
+  void enrol_passkey(const std::string& issuer = kTestIssuer) {
+    namespace http = boost::beast::http;
+    const auto authority = issuer.substr(issuer.find("://") + 3);
+    key.origin = "https://" + authority;
+    key.rp_id = authority.substr(0, authority.find(':'));
     const auto enrol = browser(http::verb::get, "/signin/enrol/totp");
     ASSERT_TRUE(enrol);
     ASSERT_NE(enrol->body.find("data-webauthn=\"enrol\""), std::string::npos) << "root is offered a passkey";

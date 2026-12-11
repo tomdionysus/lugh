@@ -47,12 +47,12 @@ class ApiRig : public AuthnRig {
       : callers(make_callers()),
         router(std::make_shared<lugh::http::Router>(io.get_executor(),
                                                     std::make_shared<lugh::http::Throttle>(time, lugh::http::RateLimits{{1000, 1000}, {1000, 1000}}), callers)),
-        users(directory, factors, authenticator, links),
-        groups(directory),
+        users(directory, reach, factors, authenticator, links),
+        groups(directory, reach),
         policy_routes(policies, directory),
-        scope_routes(grants),
-        app_routes(apps),
-        app_password_routes(app_passwords),
+        scope_routes(grants, reach),
+        app_routes(apps, reach),
+        app_password_routes(app_passwords, reach),
         // Not opened: a test about keys opens them, so the audit log holds only what the
         // other tests make.
         keys(std::make_shared<lugh::tokens::SigningKeys>(store, wall, audit, lugh::tokens::SigningKeys::Settings{})),
@@ -70,10 +70,11 @@ class ApiRig : public AuthnRig {
 
   static std::shared_ptr<FixedCallers> make_callers() {
     auto made = std::make_shared<FixedCallers>();
-    // The administrator signed in with a passkey; another with a code, for what needs phr.
+    // The administrator and the reader signed in with a passkey; another administrator with a
+    // code, for what needs phr.
     made->add(kToken, lugh::http::Caller{lugh::http::Caller::Kind::user, kAdministrator, lugh::api::all_scopes(), "urn:lugh:acr:phr"});
     made->add("mfa-admin", lugh::http::Caller{lugh::http::Caller::Kind::user, kAdministrator, lugh::api::all_scopes(), "urn:lugh:acr:mfa"});
-    made->add("reader", lugh::http::Caller{lugh::http::Caller::Kind::user, "u-reader", {lugh::api::kDirectoryRead}, "urn:lugh:acr:mfa"});
+    made->add("reader", lugh::http::Caller{lugh::http::Caller::Kind::user, "u-reader", {lugh::api::kDirectoryRead}, "urn:lugh:acr:phr"});
     return made;
   }
 

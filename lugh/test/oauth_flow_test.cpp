@@ -10,6 +10,8 @@
 #include <functional>
 
 #include "dannan/identity/crypto.h"
+#include "lugh/api/app_routes.h"
+#include "lugh/api/scopes.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
 #include "lugh/directory/records.h"
@@ -187,9 +189,26 @@ TEST_F(OAuthFlowTest, TheCodeFlowWithPkce) {
   const auto hash = dannan::identity::sha256(lugh::byte_span(access));
   EXPECT_EQ(id.at("at_hash"), boost::json::value(lugh::encoding::base64url(std::span<const unsigned char>(hash.bytes).first(16))));
 
-  // The token opens the API with what alice holds, and userinfo with what she let it see.
-  EXPECT_EQ(rig.request(verb::get, "/api/v1/users", {}, {{"Authorization", "Bearer " + access}}).status, 200u);
-  EXPECT_EQ(rig.request(verb::post, "/api/v1/users", {}, {{"Authorization", "Bearer " + access}}).status, 403u);
+  // At mfa the token reads what is alice's own, and is challenged to step up (RFC 9470) before it
+  // administers or changes anything of hers. A scope it lacks is refused as that.
+  const auto as_token = [&](verb method, const std::string& target, const std::string& json = "") {
+    return rig.send(method, target, json, {{"Content-Type", "application/json"}, {"Authorization", "Bearer " + access}});
+  };
+  EXPECT_EQ(as_token(verb::get, "/api/v1/me").status, 200u);
+  const auto sessions = as_token(verb::get, "/api/v1/me/sessions");
+  ASSERT_EQ(sessions.status, 200u) << sessions.body;
+  const auto sid = std::string(boost::json::parse(sessions.body).at("sessions").as_array().at(0).at("sid").as_string());
+  EXPECT_EQ(as_token(verb::get, "/api/v1/me/app-passwords").status, 200u);
+  for (const auto& challenged :
+       {as_token(verb::get, "/api/v1/users"), as_token(verb::delete_, "/api/v1/me/sessions/" + sid),
+        as_token(verb::post, "/api/v1/me/app-passwords", R"({"name":"mail"})"), as_token(verb::delete_, "/api/v1/me/app-passwords/anything")}) {
+    EXPECT_EQ(challenged.status, 401u) << challenged.body;
+    EXPECT_EQ(boost::json::parse(challenged.body).at("error").at("code"), "phr_required");
+    EXPECT_EQ(challenged.header("WWW-Authenticate"), "Bearer error=\"insufficient_user_authentication\", acr_values=\"urn:lugh:acr:phr\"");
+  }
+  EXPECT_EQ(boost::json::parse(as_token(verb::get, "/api/v1/me/sessions").body).at("sessions").as_array().size(), 1u) << "nothing was ended";
+  EXPECT_EQ(as_token(verb::post, "/api/v1/users").status, 403u);
+  // And userinfo with what she let it see.
   const auto info = rig.request(verb::get, "/oauth2/userinfo", {}, {{"Authorization", "Bearer " + access}});
   ASSERT_EQ(info.status, 200u) << info.body;
   EXPECT_EQ(boost::json::parse(info.body).at("sub"), boost::json::value(alice.id));
@@ -1074,8 +1093,8 @@ TEST_F(OAuthFlowTest, PhrIsMetByAPasswordAndASecurityKey) {
                                                done);
               }).ok());
 
-  const auto [app, secret] = register_web();
-  const auto first = rig.get(authorize_target(app.client_id, "&acr_values=urn%3Alugh%3Aacr%3Aphr"));
+  const auto [app, secret] = register_web(true, lugh::apps::kAuthorizationCode | lugh::apps::kRefreshToken);
+  const auto first = rig.get(authorize_target(app.client_id, "&acr_values=urn%3Alugh%3Aacr%3Aphr", kOfflineScope));
   const auto form = rig.get(first.location());
   const auto resume = form.between("name=\"continue\" value=\"", "\"");
   const auto wanted = form.between("name=\"acr\" value=\"", "\"");
@@ -1110,6 +1129,44 @@ TEST_F(OAuthFlowTest, PhrIsMetByAPasswordAndASecurityKey) {
   EXPECT_EQ(access.at("acr"), "urn:lugh:acr:phr");
   EXPECT_EQ(access.at("amr"), (boost::json::array{"pwd", "hwk"}));
   EXPECT_EQ(claims_of(std::string(body.at("id_token").as_string())).at("acr"), "urn:lugh:acr:phr");
+
+  // It administers within its scopes, and makes and revokes an app password of alice's.
+  const auto with_token = [&](const std::string& token, verb method, const std::string& target, const std::string& json = "") {
+    return rig.send(method, target, json, {{"Content-Type", "application/json"}, {"Authorization", "Bearer " + token}});
+  };
+  const auto at_phr = std::string(body.at("access_token").as_string());
+  EXPECT_EQ(with_token(at_phr, verb::get, "/api/v1/users").status, 200u);
+  const auto made = with_token(at_phr, verb::post, "/api/v1/me/app-passwords", R"({"name":"mail"})");
+  ASSERT_EQ(made.status, 201u) << made.body;
+  const auto app_password = std::string(boost::json::parse(made.body).at("id").as_string());
+  EXPECT_EQ(with_token(at_phr, verb::delete_, "/api/v1/me/app-passwords/" + app_password).status, 204u);
+
+  // A refresh for less keeps the sign-in it came from: its level, its factors and when it was.
+  const auto refreshed = [&](const std::string& token, const std::string& scope) {
+    const auto answer = rig.request(verb::post, "/oauth2/token", {{"grant_type", "refresh_token"}, {"refresh_token", token}, {"scope", scope}},
+                                    {{"Authorization", basic(app.client_id, secret)}});
+    EXPECT_EQ(answer.status, 200u) << answer.body;
+    return boost::json::parse(answer.body);
+  };
+  rig.advance(std::chrono::seconds(60));
+  const auto narrowed = refreshed(std::string(body.at("refresh_token").as_string()), "openid lugh:directory.read offline_access");
+  const auto less = claims_of(std::string(narrowed.at("access_token").as_string()));
+  EXPECT_EQ(less.at("scope"), "lugh:directory.read offline_access openid");
+  EXPECT_EQ(less.at("acr"), "urn:lugh:acr:phr");
+  EXPECT_EQ(less.at("amr"), access.at("amr"));
+  EXPECT_EQ(less.at("auth_time"), access.at("auth_time"));
+
+  // Without one of Lugh's scopes it opens nothing here, though its audiences name Lugh.
+  const auto none = std::string(refreshed(std::string(narrowed.at("refresh_token").as_string()), "openid").at("access_token").as_string());
+  EXPECT_EQ(claims_of(none).at("aud"), (boost::json::array{"lugh"}));
+  for (const auto* target : {"/api/v1/me", "/api/v1/me/sessions", "/api/v1/me/app-passwords"}) {
+    EXPECT_EQ(with_token(none, verb::get, target).status, 403u) << target;
+  }
+
+  // The other token still ends the session, which is hers.
+  const auto sessions = boost::json::parse(with_token(at_phr, verb::get, "/api/v1/me/sessions").body).at("sessions").as_array();
+  ASSERT_EQ(sessions.size(), 1u);
+  EXPECT_EQ(with_token(at_phr, verb::delete_, "/api/v1/me/sessions/" + std::string(sessions[0].at("sid").as_string())).status, 204u);
 }
 
 // RFC 6749 section 5.2: a client asks only for the grants it was registered with, and a grant
@@ -1727,4 +1784,50 @@ TEST_F(OAuthFlowTest, ConsentAndResumeWithPartsMissing) {
   EXPECT_EQ(rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"decision", "allow"}}).status, 400u) << "no id";
   const auto undecided = rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"id", id}});
   EXPECT_EQ(query_value(undecided.location(), "error"), "access_denied");
+}
+
+// Who may register applications but holds none of Lugh's other writing scopes, a first-party client of theirs, and an
+// administrator who opens one link while signed in: no page is shown, so the administrator's token must be out of reach.
+TEST_F(OAuthFlowTest, AClientMadeWithAppsWriteDoesNotTakeAnAdministratorsToken) {
+  lugh::api::AppRoutes app_routes(rig.apps, rig.reach);
+  app_routes.register_routes(*rig.router);
+  const auto mallory = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+    rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "mallory", "", "Mallory", "", ""}, kTestDeadline, executor, done);
+  });
+  ASSERT_TRUE(mallory.ok()) << mallory.message;
+  const auto granting = [&](const std::string& name, Strings scopes, const std::string& member) {
+    const auto made = wait_for<lugh::Outcome<lugh::directory::Group>>(
+        [&](lugh::Executor executor, auto done) { rig.directory->create_group(rig.admin, name, "", kTestDeadline, executor, done); });
+    EXPECT_TRUE(made.ok()) << made.message;
+    EXPECT_TRUE(wait_for<lugh::Outcome<lugh::scopes::Granted>>([&](lugh::Executor executor, auto done) {
+                  rig.grants->group_set(rig.admin, made.value.id, scopes, std::nullopt, kTestDeadline, executor, done);
+                }).ok());
+    EXPECT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                  rig.directory->add_member(rig.admin, made.value.id, member, kTestDeadline, executor, done);
+                }).ok());
+    return made.value.id;
+  };
+  const auto administrators = granting("administrators", lugh::api::all_scopes(), alice.id);
+  granting("registrars", {lugh::api::kDirectoryRead, lugh::api::kAppsWrite}, mallory.value.id);
+
+  rig.at_phr(mallory.value.id);
+  const auto made = rig.json(verb::post, "/api/v1/apps",
+                             std::string(R"({"name":"Hub","kind":"web","client_authentication":"client_secret_basic","first_party":true,
+                                             "grant_types":["authorization_code"],"audiences":["lugh"],
+                                             "scopes":["openid","lugh:policies.write"],"redirect_uris":[")") +
+                                 kRedirect + "\"]}");
+  EXPECT_EQ(made.status, 403u) << made.body;
+  if (made.status != 201u) return;
+
+  const auto client = boost::json::parse(made.body).as_object();
+  const auto client_id = std::string(client.at("client_id").as_string());
+  EXPECT_EQ(rig.json(verb::put, "/api/v1/apps/" + client_id + "/access/" + administrators, "").status, 200u);
+
+  rig.at_phr(alice.id);
+  const auto back = rig.get(authorize_target(client_id, "", "openid%20lugh%3Apolicies.write"));
+  const auto code = query_value(back.location(), "code");
+  EXPECT_TRUE(code.empty()) << "one request, and no page, gave the client a code";
+  if (code.empty()) return;
+  const auto tokens = redeem(client_id, std::string(client.at("client_secret").as_string()), code);
+  EXPECT_NE(tokens.status, 200u) << "the administrator's token, with " << boost::json::parse(tokens.body).at("scope");
 }

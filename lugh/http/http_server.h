@@ -38,6 +38,10 @@ struct HttpPipeline {
     // A client that opens a connection and does not finish the TLS handshake in this long
     // is dropped, so half-open handshakes cannot hold the listener.
     std::chrono::seconds handshake{10};
+
+    // Connections open at once; one past it is closed at accept. Counted over every client, since
+    // behind a proxy they all come from one address.
+    std::size_t connections = 1024;
   };
 
   dannan::status::ScopedLogger logger;
