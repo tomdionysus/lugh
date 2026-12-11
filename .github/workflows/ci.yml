@@ -31,10 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # GCC on x86-64 belongs here too: it alone caught records encoded after they were moved from
-          # (2026-11-20). It is out only until the repository has amd64 packages of libdagda-dev 0.8.2
-          # and liblir-dev 0.2.1. Then put back:
-          # - { compiler: gcc, arch: x86-64, runner: ubuntu-24.04, cxx: g++ }
+          # GCC on x86-64 alone caught records encoded after they were moved from (2026-11-20).
+          - { compiler: gcc, arch: x86-64, runner: ubuntu-24.04, cxx: g++ }
           - { compiler: gcc, arch: arm64, runner: ubuntu-24.04-arm, cxx: g++ }
           - { compiler: clang, arch: arm64, runner: ubuntu-24.04-arm, cxx: clang++ }
     container:
