@@ -267,11 +267,15 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 - No removal that matters for access rests on a Dagda tombstone alone (2026-12-11, the coordinator's notice): a removed
   account, key, application or grant and a revoked token are written as a live value that says so, and kept. A node started on
   state older than a register space's tombstone window (30 days by default), restored or long off, can otherwise bring the
-  removed entry back, with no refusal and no warning. Found by reading, not run; true of every Dagda with such spaces, 0.8.5
+  removed entry back, if it also has commits its peers never saw, with no refusal and no warning. Found by reading, not run; true of every Dagda with such spaces, 0.8.5
   included, the fix planned for 0.8.6. P8.2's space is node-local and what it holds expires in minutes to hours, so this
   binds from P8.3 on. Such a node must also not answer before it has caught up (P8.3's health check). Once 0.8.6 is out, look
   again at whether the values may be dropped. A node's store is never emptied for this without asking the coordinator:
   before 0.8.6 an empty node is not refilled with everything.
+- P8.3, which keeps accounts and keys, waits for Dagda 0.8.6; P8.2 may start on 0.8.5 (the coordinator, 2026-12-11). Up to
+  0.8.5 a node restored from a backup reuses commit numbers its peers have already seen from it, and can lose acknowledged
+  writes without a log line, a "removed" value among them. Found by reading, no test yet. A remedy until then, not tried: an
+  empty file `author-chain-broken` in each space's directory under `heads/` before the restored node first starts.
 - Dagda runs the collector, always; Lugh never runs a collector, sweep or deletion pass over Dagda's objects (the
   maintainer, 2026-12-07, relayed by Dagda). What Lugh keeps from P8.2 on is named in a register's refs or held by a
   claim; anything else persisted becomes collectable after the grace period.
@@ -312,4 +316,4 @@ finished phases, cited by source comments. `docs/` holds the design (`architectu
 ## Phases
 
 P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 done (ships in
-0.8.0), P8.2 to P8.4 after P0, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: the maintainer's own services, T.O.M.S, AthenaSIP admin, Macha) not started.
+0.8.0), P8.2 after P0 and Dagda 0.8.5, P8.3 and P8.4 after Dagda 0.8.6, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: the maintainer's own services, T.O.M.S, AthenaSIP admin, Macha) not started.
