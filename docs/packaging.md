@@ -83,3 +83,7 @@ or the script refuses it. Only builds of a tag are released.
   run, naming the setting, until the operator sets it. The unit passes only `--config`.
 - `apt remove` keeps `/etc/lugh`; `apt purge` deletes it. Neither touches `/var/lib/lugh` or the
   sealed master key in `/etc/credstore.encrypted`: they are the directory itself.
+- A node moved to another machine keeps its id and its state, and the old machine never starts again.
+  A node that replaces another under a new id starts with state of its own, its `clock/` directory
+  empty, never a copy of another node's `/var/lib/lugh`: Dannan keeps there how far the node's
+  stamps have gone, and a copy would carry that to the new id.
