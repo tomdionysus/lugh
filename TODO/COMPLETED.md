@@ -2,6 +2,15 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-11: 0.8.0's amd64 packages, and `LLMS.yaml` corrected on `main`
+
+The `deb` workflow built tag 0.8.0 for amd64 (run 48683540463) against Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 from apt:
+1087 of 1087 tests in the build, as on arm64, and lintian clean. The four packages are staged beside the arm64 ones, their
+sha256s the same in the log, the download and the folder. Not done: an install test of them.
+
+By the maintainer's order for a live `LLMS.yaml` on every default branch, `main` got one commit (7ac367c): `manifest`,
+`checked_against`, and which release first packaged the two development packages. CI and CodeQL passed on it.
+
 ## 2026-12-10: What a person's token may do (on `develop`, not released)
 
 The maintainer's two decisions: every person's token administers only from a `phr` sign-in, and under `/api/v1/me` it needs a

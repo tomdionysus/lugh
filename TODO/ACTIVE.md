@@ -3,27 +3,22 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-10)
+## Resume here (2026-12-11)
 
-Released: 0.8.0, tagged at d32e055 and staged for apt (arm64; `COMPLETED.md`). It and 0.7.0's amd64 packages are
-signed; at 22:32Z on 2026-12-10 the site did not serve them yet (the coordinator says when it does).
+Released: 0.8.0, tagged at d32e055. On apt since 00:40Z on 2026-12-11: 0.8.0 for arm64 and 0.7.0 for amd64. 0.8.0's amd64
+packages are staged and wait for the maintainer's signature (the coordinator says when they are served).
 `main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
-Until it is published, apt's newest is 0.7.0 while the public README, with its setting names, and `LLMS.yaml` describe 0.8.0
-and its two development packages (the LLMS.yaml session's testers noticed, 2026-12-10). Publishing closes it; no file changes.
 
 DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf16f and what follows describe the
 `/api/v1/me` gap, which is in 0.8.0, and that repository is public (the forge is not). GitHub's `develop` is the branch
-`feature/hosted-ci` (39ef6a6, cut from the commit before). What GitHub needs sooner, a CI fix say, goes on that branch
+`feature/hosted-ci` (1e9f12e: `main` and the x86-64 CI job). What GitHub needs sooner, a CI fix say, goes on that branch
 (`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
 The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
 
 Next, in order:
-1. Hosted CI passes on both branches (`COMPLETED.md`); a run that fails later is fixed the same day, and switching one off
-   needs the maintainer's yes. Left: 0.8.0's amd64 packages, once Dagda 0.8.2 and Lir 0.2.1 are published for amd64 (the
-   coordinator will say). Start `deb.yml` for 0.8.0, copy only `*_amd64.deb` to `../tomcully-apt/incoming/lugh/0.8.0/`, send
-   the coordinator the run and the sha256s (`../lir-develop-cluster/build/intel-packages-order.md`); then the x86-64 gcc job
-   goes back into `ci.yml` (it is in a comment there).
+1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. The x86-64 GCC job
+   is back on GitHub's `develop` (1e9f12e, run 48685755151); once it passes, merge `feature/hosted-ci` to `main`.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
    `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
@@ -37,7 +32,7 @@ Next, in order:
    `SteadyTimeSource` and `SystemWallClock` and hands them in, and an options clock left `nullptr` throws; 237b3f2
    makes a cleanly stopped peer read whole, not minority. `LLMS.yaml` follows format 0.7.0 and was rationalised on
    2026-12-10 (GoogleTest, internal algorithms and self-evident components out; `deviations`, `manifest`, RFC 9470 in). Before the
-   tag: read it once more against the release, set `checked_against`, add amd64 and Dannan's and Dagda's `manifest` if they are
+   tag: read it once more against the release, set `checked_against`, add `project.version` (format 0.8.0), amd64 and Dannan's and Dagda's `manifest` if they are
    there by then, and run the format's checker. The same release carries the rule for tokens on
    `/api/v1/me` and `phr` for every person's token (below).
 
@@ -224,10 +219,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   by version (the maintainer, 2026-12-07). Sanitizer and fuzz builds link only sanitized debs, and clone the siblings
   from source at the same pins until those exist (the coordinator's ruling). Copied sources duplicate the owner's code
   and drift from its releases.
-- GitHub CI runs on pushes to `develop` and `main` only, and passes (the maintainer, 2026-12-10). Its jobs use the arm64
-  runner, because Dagda 0.8.2 and Lir 0.2.1 are on apt for arm64 only. The x86-64 GCC job is out of `ci.yml` until
-  the coordinator says their amd64 packages are published (the maintainer has asked for amd64 builds of every package);
-  its line is in a comment there. A repin reaches GitHub's `develop` only once its packages are on apt.
+- GitHub CI runs on pushes to `develop` and `main` only, and passes (the maintainer, 2026-12-10). GCC builds on x86-64 and
+  arm64, the rest on arm64. A repin reaches GitHub's `develop` only once its packages are on apt for both.
 - The stack built on Dannan and Dagda is named the Tir stack (the maintainer, 2026-12-10, relayed by Dannan's session).
   The name changes no package, namespace, repository or version. The documents use it on `develop`, after 0.8.0's commit.
 - Every project carries an `LLMS.yaml` at its root, committed with its next release; Lugh's is 0.8.0 (the maintainer,
@@ -255,6 +248,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   `lugh/scope`; there the watch drives readiness, and a fresh query gates genesis, POSIX numbers and unique names.
 - Dependants items 2 (principal events) and 3 (Kvasir's app-password verification) come after P8.1 (the coordinator,
   2026-12-07). Kvasir's plan calls them items 2 and 3; "B1" to "B3" in this plan are IoC breaches only.
+- P8.2 opens no space on a Dagda below 0.8.5 (2026-12-11). From 0.8.1 the collector can delete live data in a store that
+  0.5.0 first wrote (`../lir-develop-cluster/build/dagda-collector-order.md`). No Lugh store is concerned: 0.8.0 is the first
+  release to open one, with 0.8.2, and it keeps nothing there; node-c's test service is 0.6.0, without Dagda.
 - Dagda runs the collector, always; Lugh never runs a collector, sweep or deletion pass over Dagda's objects (the
   maintainer, 2026-12-07, relayed by Dagda). What Lugh keeps from P8.2 on is named in a register's refs or held by a
   claim; anything else persisted becomes collectable after the grace period.
