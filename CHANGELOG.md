@@ -64,7 +64,8 @@ longer lets that account be reset, nor lose its last second factor. `docs/packag
 
 `https.most_connections`, 1024 by default and at most 4096, for the HTTPS and the mTLS listener each; there was none. The unit sets
 `LimitNOFILE=20480`, above what every listener may hold together, so connections cannot take the descriptors the store and the
-cluster's port need. A limit for each client address belongs to the proxy in front, since behind one they all share its address.
+cluster's port need. A limit for each client address belongs to the proxy in front, since behind one they all share its address;
+without such a proxy a single client can still take every place.
 
 ### What an application may need to change
 

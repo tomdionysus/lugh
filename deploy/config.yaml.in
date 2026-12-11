@@ -22,7 +22,8 @@ https:
     address: "0.0.0.0"
     port: 443
   # Connections open at once, at most 4096; one more is closed as it arrives. Counted over every
-  # client, and for the mtls listener apart. A proxy in front should have a limit for each address.
+  # client, and for the mtls listener apart. A proxy in front should have a limit for each address:
+  # without one, a single client can take every place.
   most_connections: 1024
   tls:
     # The certificate chain and its key: ECDSA (P-256) or Ed25519 from leaf to root, since RSA is
