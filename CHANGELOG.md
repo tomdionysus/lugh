@@ -5,8 +5,9 @@ code. Newest first. The tags are on `main`.
 
 ## 0.8.1: no writing scope reaches past itself, and no token past its audience (unreleased)
 
-A security release, on the same Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 as 0.8.0. It mends two faults, both named below. Upgrade
-every node, then go through the list under "After the upgrade".
+A security release, on the same Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 as 0.8.0; the packages are built with Dannan 0.14.2 and
+need `libdannan0.14` 0.14.2 or later. It mends two faults, both named below. Upgrade every node, then go through the list under
+"After the upgrade".
 
 ### Fixed: a writing scope could be turned into an administrator's
 
