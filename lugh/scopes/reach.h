@@ -15,6 +15,7 @@
 
 #include "lugh/apps/apps.h"
 #include "lugh/audit/audit_log.h"
+#include "lugh/authn/factors.h"
 #include "lugh/core/async_mutex.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
@@ -54,6 +55,9 @@ class Reach : public std::enable_shared_from_this<Reach> {
     // longer sign in, the membership ends, or the group goes or grants it no longer. Unset for a
     // change that takes nothing away.
     std::function<bool(const std::string& group_id, const std::string& user_id)> takes;
+
+    // The factor being removed, by its id; empty for none.
+    std::string factor;
   };
 
   // The right to make the change, until the last copy goes.
@@ -78,7 +82,7 @@ class Reach : public std::enable_shared_from_this<Reach> {
   };
 
   Reach(std::shared_ptr<Grants> grants, std::shared_ptr<directory::Directory> directory, std::shared_ptr<apps::Apps> apps,
-        std::shared_ptr<audit::AuditLog> audit);
+        std::shared_ptr<authn::Factors> factors, std::shared_ptr<audit::AuditLog> audit);
 
   void ask(Asking asking, Change change, Deadline deadline, Executor executor, Done<Answer> done);
 
@@ -94,6 +98,7 @@ class Reach : public std::enable_shared_from_this<Reach> {
   std::shared_ptr<Grants> _grants;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<apps::Apps> _apps;
+  std::shared_ptr<authn::Factors> _factors;
   std::shared_ptr<audit::AuditLog> _audit;
   AsyncMutex _one_at_a_time;
 };

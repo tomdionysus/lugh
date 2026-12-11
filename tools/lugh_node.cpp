@@ -311,7 +311,7 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   app_settings.allow_client_secrets = config.allow_client_secrets;
   services.apps = std::make_shared<apps::Apps>(store, ports.wall, services.directory, services.audit, ports.hashing, app_settings);
   services.grants = std::make_shared<scopes::Grants>(store, services.directory, services.apps, services.audit);
-  services.reach = std::make_shared<scopes::Reach>(services.grants, services.directory, services.apps, services.audit);
+  services.reach = std::make_shared<scopes::Reach>(services.grants, services.directory, services.apps, services.factors, services.audit);
   services.keys = std::make_shared<tokens::SigningKeys>(store, ports.wall, services.audit, tokens::SigningKeys::Settings{});
   const auto keys_open =
       co_await awaited<Status>([&](Executor executor, Done<Status> done) { services.keys->open(kTransitionDeadline, std::move(executor), std::move(done)); });
@@ -528,7 +528,7 @@ void Serving::start() {
   _pages = std::make_unique<signin::Pages>(services.authenticator, services.directory, services.sessions, pre_sessions);
   // A person's own factors, behind the re-authentication window (TODO/2026-11-15-self-factors.md).
   _factor_routes = std::make_unique<api::FactorRoutes>(services.sessions, std::make_shared<session::Reauthentications>(time), services.directory,
-                                                       services.factors, services.authenticator, authn::Authenticator::Settings{}.issuer);
+                                                       services.reach, services.factors, services.authenticator, authn::Authenticator::Settings{}.issuer);
   // WebAuthn (P11): the RP ID is the issuer's host and the issuer's origin is where ceremonies come
   // from, so it is offered only when the issuer is set. The pages and the factor routes share one
   // set of challenges.

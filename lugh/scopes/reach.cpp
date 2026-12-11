@@ -44,8 +44,8 @@ struct Reach::Asked {
 };
 
 Reach::Reach(std::shared_ptr<Grants> grants, std::shared_ptr<directory::Directory> directory, std::shared_ptr<apps::Apps> apps,
-             std::shared_ptr<audit::AuditLog> audit)
-    : _grants(std::move(grants)), _directory(std::move(directory)), _apps(std::move(apps)), _audit(std::move(audit)) {}
+             std::shared_ptr<authn::Factors> factors, std::shared_ptr<audit::AuditLog> audit)
+    : _grants(std::move(grants)), _directory(std::move(directory)), _apps(std::move(apps)), _factors(std::move(factors)), _audit(std::move(audit)) {}
 
 void Reach::ask(Asking asking, Change change, Deadline deadline, Executor executor, Done<Answer> done) {
   auto asked = std::make_shared<Asked>();
@@ -144,10 +144,11 @@ void Reach::_compare(std::shared_ptr<Asked> asked) {
 }
 
 // Nobody left who may set grants is a directory that cannot be mended from inside. Counted are the
-// people who could sign in and do it: enabled, enrolled, in a group that grants it.
+// people who could sign in and do it: enabled, enrolled, with a second factor, in a group that grants
+// it. Recovery codes are no such factor: they run out.
 void Reach::_last_administrator(std::shared_ptr<Asked> asked) {
   const auto allow = [asked] { asked->answer->finish(Answer{Answer::Kind::allowed, Outcome<>::success(), std::move(asked->turn)}); };
-  if (!asked->change.takes) return allow();
+  if (!asked->change.takes && asked->change.factor.empty()) return allow();
 
   auto self = shared_from_this();
   using Next = std::function<void()>;
@@ -159,11 +160,22 @@ void Reach::_last_administrator(std::shared_ptr<Asked> asked) {
     self->_directory->user(user_id, kStepDeadline, executor, [=](Outcome<std::optional<directory::User>> found) {
       if (!found.ok()) {
         unread(found);
-      } else if (found.value && found.value->kind == directory::Kind::person && found.value->enrolled && !found.value->disabled) {
-        asked->before.insert(user_id);
-        if (!asked->change.takes(group_id, user_id)) asked->after.insert(user_id);
+        return next();
       }
-      next();
+      if (!found.value || found.value->kind != directory::Kind::person || !found.value->enrolled || found.value->disabled) return next();
+      self->_factors->list(user_id, kStepDeadline, executor, [=](Outcome<std::vector<authn::FactorInfo>> factors) {
+        if (!factors.ok()) {
+          unread(factors);
+          return next();
+        }
+        const auto& change = asked->change;
+        for (const auto& factor : factors.value) {
+          if (!factor.confirmed || factor.kind == authn::FactorKind::recovery) continue;
+          asked->before.insert(user_id);
+          if (factor.id != change.factor && !(change.takes && change.takes(group_id, user_id))) asked->after.insert(user_id);
+        }
+        next();
+      });
     });
   };
   const auto group = [=](const directory::Group& one, Next next) {

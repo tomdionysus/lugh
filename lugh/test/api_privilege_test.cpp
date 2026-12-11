@@ -51,8 +51,10 @@ class PrivilegeTest : public ::testing::Test {
   }
 
   lugh::directory::User user(const std::string& id) {
-    return *read_value<std::optional<lugh::directory::User>>(
-        [&](lugh::Executor executor, auto done) { rig.directory->user(id, kTestDeadline, executor, done); });
+    const auto found =
+        read_value<std::optional<lugh::directory::User>>([&](lugh::Executor executor, auto done) { rig.directory->user(id, kTestDeadline, executor, done); });
+    EXPECT_TRUE(found) << "the account is gone";
+    return found.value_or(lugh::directory::User{});
   }
 
   // A web application of the administrator's that may ask for `scopes`.
@@ -214,6 +216,38 @@ TEST_F(PrivilegeTest, TheLastAdministratorStays) {
   const auto second = rig.enrolled("second");
   ASSERT_EQ(as("administrator", verb::put, grants + "/members/" + second.id).status, 204u);
   EXPECT_EQ(as("administrator", verb::patch, person, R"({"disabled":true})").status, 200u) << "with another, the first may go";
+}
+
+// A password alone opens no window to enrol another factor, so an administrator's last one is the directory's.
+TEST_F(PrivilegeTest, TheLastAdministratorKeepsTheirLastFactor) {
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.policies->global_set(rig.admin, lugh::authn::Assurance::pwd, kTestDeadline, executor, done);
+              }).ok());
+  const auto totp = [&](const std::string& id) {
+    const auto found = rig.get("/api/v1/users/" + id + "/factors");
+    for (const auto& factor : found.body.at("factors").as_array()) {
+      if (factor.at("kind") == "totp") return "/api/v1/users/" + id + "/factors/" + std::string(factor.at("id").as_string());
+    }
+    return std::string();
+  };
+  const auto second = rig.enrolled("second");
+  const auto roots = totp(root.id), seconds = totp(second.id);
+  ASSERT_FALSE(roots.empty());
+  ASSERT_FALSE(seconds.empty());
+  EXPECT_EQ(as("administrator", verb::delete_, roots).status, 409u);
+  EXPECT_EQ(totp(root.id), roots);
+
+  ASSERT_EQ(as("administrator", verb::put, "/api/v1/groups/" + administrators + "/members/" + second.id).status, 204u);
+  EXPECT_EQ(as("administrator", verb::delete_, seconds).status, 204u) << "another administers";
+  EXPECT_EQ(as("administrator", verb::delete_, roots).status, 409u) << "who has only a password cannot administer, so is not another";
+}
+
+// What counts is the token presented, not all that its person could have asked for.
+TEST_F(PrivilegeTest, AnAdministratorsNarrowerTokenIsHeldToTheRule) {
+  rig.callers->add("narrow", Caller{Caller::Kind::user, root.id, {lugh::api::kDirectoryRead, lugh::api::kDirectoryWrite}, "urn:lugh:acr:phr"});
+  EXPECT_EQ(as("narrow", verb::put, "/api/v1/groups/" + administrators + "/members/" + mallory.id).status, 403u);
+  EXPECT_EQ(as("narrow", verb::put, "/api/v1/groups/" + auditors + "/members/" + mallory.id).status, 403u);
+  EXPECT_TRUE(effective(mallory.id).empty());
 }
 
 // What could not be read is not taken to hold nothing.

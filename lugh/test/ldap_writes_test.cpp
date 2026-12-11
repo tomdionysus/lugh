@@ -103,7 +103,9 @@ class LdapWritesTest : public ::testing::Test {
   }
 
   User user_named(const std::string& name) {
-    return *read_value<std::optional<User>>([&](Executor executor, auto done) { rig.directory->user_by_name(name, kTestDeadline, executor, done); });
+    const auto found = read_value<std::optional<User>>([&](Executor executor, auto done) { rig.directory->user_by_name(name, kTestDeadline, executor, done); });
+    EXPECT_TRUE(found) << "nobody is called " << name;
+    return found.value_or(User{});
   }
   bool has_user(const std::string& name) {
     return read_value<std::optional<User>>([&](Executor executor, auto done) { rig.directory->user_by_name(name, kTestDeadline, executor, done); }).has_value();

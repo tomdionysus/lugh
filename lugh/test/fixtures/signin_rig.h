@@ -121,7 +121,7 @@ class SigninRig : public AuthnRig {
     own_app_passwords = std::make_unique<lugh::api::AppPasswordRoutes>(app_passwords, reach);
     own_app_passwords->register_routes(*router);
     windows = std::make_shared<lugh::session::Reauthentications>(time);
-    own_factors = std::make_unique<lugh::api::FactorRoutes>(sessions, windows, directory, factors, authenticator, "Lugh");
+    own_factors = std::make_unique<lugh::api::FactorRoutes>(sessions, windows, directory, reach, factors, authenticator, "Lugh");
     own_factors->webauthn({kRpId, {kIssuer}, "Lugh", challenges});
     own_factors->register_routes(*router);
     clients = std::make_shared<lugh::oauth::ClientAuthenticator>(apps, test_pool(), wall, time, kIssuer);

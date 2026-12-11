@@ -251,7 +251,9 @@ void UserRoutes::_remove_factor(http::RouteContext context) {
   _directory->user(id, kRouteDeadline, context.executor, [=](Outcome<std::optional<directory::User>> user) {
     if (!user.ok()) return answer_fault(context, user);
     if (!user.value) return answer_no_such(context, "factor");
-    within_reach(reach, context, to_person(id), [=](scopes::Reach::Turn turn) {
+    auto change = to_person(id);
+    change.factor = key;
+    within_reach(reach, context, std::move(change), [=](scopes::Reach::Turn turn) {
       authenticator->remove_factor(actor_of(context), id, key, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
         if (!removed.ok()) return answer_fault(context, removed);
         http::write_no_content(context.response);
