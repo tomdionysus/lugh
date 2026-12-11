@@ -44,7 +44,9 @@ Next, in order:
    no stop, and no lifetime is ever judged by such a stamp.
 5. The small fix is on `develop`, tests first (six red, then the suite once, 1095 of 1095, release build, 2026-12-11). It is
    released with the crypto update, or with any Lugh release before it, whose `CHANGELOG.md` and `COMPLETED.md` then
-   describe it. Not on GitHub until then.
+   describe it. Not on GitHub until then. With it, agreed by the coordinator on 2026-12-11 and in hand on `feature/iat`: the
+   library's check of an ID token's `iat`, and `After=time-sync.target` in the unit, which orders the start and must
+   never hold it (no `Wants`, no `Requires`). A third piece comes one release later, its design sent to the coordinator first.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
@@ -283,7 +285,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   before 0.8.6 an empty node is not refilled with everything.
 - P8.3, which keeps accounts and keys, waits for Dagda 0.8.6; P8.2 may start on 0.8.5 (the coordinator, 2026-12-11). Up to
   0.8.5 a node restored from a backup reuses commit numbers its peers have already seen from it, and can lose acknowledged
-  writes without a log line, a "removed" value among them. Found by reading, no test yet. A remedy until then, not tried: an
+  writes without a log line, a "removed" value among them. Dagda's restore cases have since run and show it: such a node
+  loses its own and its peers' acknowledged writes, in register spaces too; 0.8.6 brings the guard. A remedy until then, not tried: an
   empty file `author-chain-broken` in each space's directory under `heads/` before the restored node first starts.
 - Dagda runs the collector, always; Lugh never runs a collector, sweep or deletion pass over Dagda's objects (the
   maintainer, 2026-12-07, relayed by Dagda). What Lugh keeps from P8.2 on is named in a register's refs or held by a
