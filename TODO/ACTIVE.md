@@ -16,10 +16,9 @@ DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf1
 The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
 
 Next, in order:
-1. In hand (2026-12-11): Dannan 0.14.2 on apt breaks the hosted CI's install lines, which pin only the `-dev` packages. The
-   fix names each library beside its `-dev` in `ci.yml` and `codeql.yml`, proved in a trixie container. It goes on top of
-   GitHub's own `develop` (`feature/hosted-ci`), workflow files only; then one hosted CI run and CodeQL by hand there; then
-   the same change on `main` before Monday's scheduled CodeQL run; then a merge to local `develop`. At each repin these
+1. In hand (2026-12-11): the hosted CI's install lines name each library beside its pinned `-dev` package (351cf42; Dannan
+   0.14.2 on apt broke them). It is on GitHub's `develop` and merged here. Next: read the CI and CodeQL runs there; then the same two
+   workflow files on `main`, no tag, before Monday's scheduled CodeQL run; then read `main`'s runs. At each repin these
    lines change with the pins, and Dannan's library package changes its name at a minor release (`libdannan0.15`).
    Hosted CI in general: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
    once its packages are served for both architectures and not before (a failed hosted run sends the maintainer an email):
@@ -58,6 +57,15 @@ Next, in order:
    (`build/clock-signing-design.md`, not in the repository) is accepted with conditions, and it waits for Dannan 0.16.0.
    After that, a design to the coordinator first, "withdraw this signing key now": a leaked key as well as a wrong clock,
    who may do it and with what proof, what each relying party sees and when, and never the last key by one node alone.
+
+6. The install on three live nodes, for the admin console, comes with the release on Dannan 0.15.0 and not with 0.8.0 (the
+   maintainer, through the coordinator, 2026-12-11). Before anything is touched: an install design, to the coordinator
+   first and then to the maintainer. It covers the cluster port (one node takes no connection from outside and dials
+   out), HAProxy by host name, memory (one node has 4 GB), an apt simulation that stops if it changes a package another
+   service uses, a way back that is tried first, and root's password seen by the maintainer alone. No reboot, no general
+   upgrade, no restart of another service. The stores there start on Dagda 0.8.5 or later. The nodes' names stay out
+   of this repository. The console is tried first on a throwaway cluster on the build nodes, once the plugin works (the
+   release on Dannan 0.16.0), then live. Its example users have limited roles; which roles is still being settled.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
