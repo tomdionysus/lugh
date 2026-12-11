@@ -1,6 +1,6 @@
 # Threat model
 
-What Lugh defends, from whom, and with what; and where it does not, said plainly. It describes Lugh 0.8.0: one node with its
+What Lugh defends, from whom, and with what; and where it does not, said plainly. It describes Lugh 0.8.1: one node with its
 own sealed store. Where a defence is planned rather than built, it says so.
 
 ## What is worth taking
@@ -78,6 +78,10 @@ own sealed store. Where a defence is planned rather than built, it says so.
 - **An application holding a person's token** opens their own routes only with one of Lugh's scopes, so a token meant for another
   service opens nothing here; it ends a session or changes an app password only from a `phr` sign-in, and never touches how they
   sign in.
+- **No scope leads to another**: changing a group, an account, its credentials or an application needs every scope it holds, over the
+  API and LDAP alike, so a writing scope cannot be turned into an administrator's. The exception is `lugh:policies.write`, which is
+  an administrator's scope by what it does. A refusal is audited with the scope that was missing.
+- **The last administrator** cannot be disabled, removed, reset or taken out of their group.
 - **Writes carry `If-Match`**, so no administrator overwrites a change they have not seen.
 - **Secrets leave once**: a client secret, an enrolment link, an app password, a TOTP secret, recovery codes. `Cache-Control:
   no-store` on every answer.
@@ -147,4 +151,6 @@ node that issued them, and fail closed when it cannot be reached.
 | The audit chain is tamper-evident, not tamper-proof | Someone with the master key and the disk can rewrite it from a point onwards; `/api/v1/audit/verify` finds a break, not a consistent rewrite | Shipping it off the node (not planned) |
 | Notifying a person of a change to their factors | Not yet: a stolen session that proved a factor could change factors unseen until the audit log is read | Principal events over Lir |
 | Post-quantum protection is partial | TLS prefers a hybrid key exchange but accepts a classical one, so traffic recorded from a classical client could be read by a future quantum computer; every signature is classical | Dannan 0.15.0's crypto: hybrid required, with each classical exception named and logged; ML-DSA-65 |
+| A check of what a target holds and the write after it are two steps in the store | They are kept together by a lock in the process. A write that passed its deadline may land after its turn, when what was checked has changed | P8.3: one commit for both, which several nodes need anyway |
+| What a group or role means in another service is not known to Lugh | `lugh:directory.write` and `lugh:apps.write` can give a person rights in services that read Lugh's groups and roles | Not planned; documented in [api.md](api.md) |
 | Fuzzing has run for minutes, not hours | Campaigns of five to ten minutes a target (the latest, for 0.8.0, five minutes on each of 13 targets, 27.9 million runs, nothing found); earlier campaigns found two bugs, both fixed | Hour-long campaigns, and binary seeds for the record and protocol targets |

@@ -16,6 +16,7 @@ $schema: https://tomdionysus.github.io/LLMS.yaml/schema/v1.yaml
 
 project:
   name: Lugh
+  version: "0.8.1"
   description: >-
     A directory and single sign-on service. It holds people, services and
     groups, signs people in with two factors or a passkey, and tells other
@@ -29,7 +30,7 @@ project:
   license: GPL-3.0-or-later
   repository: https://github.com/tomdionysus/lugh
   manifest: https://raw.githubusercontent.com/tomdionysus/lugh/HEAD/LLMS.yaml
-  checked_against: "0.8.0"
+  checked_against: "0.8.1"
   intent:
     goals:
       - One identity, one sign-in and one audit record for every system around it.
@@ -56,7 +57,7 @@ project:
       Dagda is the replicated store, and Lugh is built on both.
     environment:
       - A systemd service on Debian 13.
-      - Published packages for arm64.
+      - Published packages for arm64 and amd64.
     assumptions:
       - The operator supplies a TLS certificate and key that are not RSA.
       - Root on the host is trusted, since it holds the master key and the process.
@@ -80,13 +81,9 @@ project:
         3600 seconds after issue and 300 by default.
       - Token lifetimes rest on agreeing clocks. The client library allows a minute's difference.
       - >-
-        An LDAP search answers at most 1000 entries unless paged, and one that
-        does not name an entry reads the whole directory, which suits thousands
-        of entries and not millions.
-      - An LDAP listener holds at most 4096 connections, and a message is at most 64 KiB.
-      - >-
-        A resolved API caller may send 600 requests a minute after a burst of
-        120, and an address without a credential 30 a minute after a burst of 30.
+        An LDAP search that does not name an entry reads the whole directory,
+        which suits thousands of entries and not millions. The other limits are
+        in docs/ldap.md and docs/api.md.
 
 stack:
   name: The Tir stack
@@ -109,8 +106,18 @@ stack:
         broker can take its permissions from Lugh's tokens.
       relationship: complements
       repository: https://github.com/tomdionysus/lir
+      manifest: https://raw.githubusercontent.com/tomdionysus/lir/HEAD/LLMS.yaml
 
 integration:
+  - kind: self-hosted
+    name: A directory of one's own
+    description: Install the lugh package, create the directory once with lugh-node, and run the systemd service.
+    use_when: No Lugh runs yet for the people and systems it is to serve.
+    interfaces: [lugh-node command line, Configuration]
+    documentation: README.md
+    requirements:
+      - Debian 13 with systemd.
+      - A TLS certificate and key that are not RSA.
   - kind: protocol
     name: OpenID Connect and OAuth 2
     description: >-
@@ -155,6 +162,8 @@ integration:
     documentation: docs/api.md
     requirements:
       - An access token with lugh among its audiences and the scope each route names.
+      - To change a group, an account or an application, every scope that it holds.
+      - For a token that acts for a person, a sign-in with a passkey or security key before it administers.
   - kind: protocol
     name: LDAP
     description: Bind and search against a fixed, generated tree over Lugh's directory.
@@ -189,6 +198,8 @@ interfaces:
     specification:
       path: docs/oauth.md
       authority: normative
+    requirements:
+      - The issuer URL is configured.
     standards:
       - OAuth 2.0
       - PKCE
@@ -226,7 +237,7 @@ interfaces:
     specification:
       path: docs/api.md
       authority: normative
-    standards: [DPoP, Mutual-TLS Client Authentication, TLS 1.3]
+    standards: [Step Up Authentication, DPoP, Mutual-TLS Client Authentication, TLS 1.3]
   - name: LDAP
     kind: protocol
     direction: provides
@@ -238,6 +249,8 @@ interfaces:
     specification:
       path: docs/ldap.md
       authority: normative
+    requirements:
+      - An LDAP listener is configured. It is off by default.
     standards:
       - LDAPv3
       - LDAP Password Modify
@@ -291,16 +304,6 @@ interfaces:
       path: docs/oauth.md
       authority: normative
     standards: [OpenID Connect Back-Channel Logout 1.0, JSON Web Token]
-  - name: Cluster protocol
-    kind: protocol
-    direction: provides
-    role: peer
-    description: >-
-      Dannan's node protocol, which carries Dagda. It listens on loopback with
-      no peers unless a cluster is configured, and no directory data uses it yet.
-    specification:
-      path: docs/architecture.md
-      authority: informative
 
 standards:
   - name: OAuth 2.0
@@ -325,15 +328,19 @@ standards:
     url: https://openid.net/specs/openid-connect-core-1_0.html
     relationship: implements
     conformance: >-
-      The authorisation code flow only. ID tokens are signed with ES256, and
-      RS256, which the specification requires of a provider, is deliberately not
-      offered. Request objects and the claims parameter are not supported. Not
-      certified.
+      The authorisation code flow only, with ID tokens signed with ES256.
+      Request objects and the claims parameter are not supported. Not certified.
+    deviations:
+      - description: RS256, which the specification requires of a provider, is not offered.
+        reason: Lugh uses RSA in nothing it serves.
   - name: OpenID Connect Discovery 1.0
     publisher: OpenID Foundation
     url: https://openid.net/specs/openid-connect-discovery-1_0.html
     relationship: implements
-    conformance: The provider metadata document. RS256 is not among the signing algorithms.
+    conformance: The provider metadata document.
+    deviations:
+      - description: RS256 is not among the signing algorithms.
+        reason: Lugh uses RSA in nothing it serves.
   - name: OpenID Connect RP-Initiated Logout 1.0
     publisher: OpenID Foundation
     url: https://openid.net/specs/openid-connect-rpinitiated-1_0.html
@@ -344,7 +351,10 @@ standards:
     relationship: implements
     conformance: >-
       Delivery is retried for an hour and waiting deliveries do not survive a
-      restart. A receiver with RSA in its certificate chain is never told.
+      restart.
+    deviations:
+      - description: A receiver with RSA in its certificate chain is never told.
+        reason: Lugh accepts no RSA.
   - name: Authorization Server Metadata
     title: OAuth 2.0 Authorization Server Metadata
     publisher: IETF
@@ -386,10 +396,10 @@ standards:
     identifier: RFC 9068
     url: https://www.rfc-editor.org/rfc/rfc9068
     relationship: implements
-    conformance: >-
-      Signed with ES256. RS256, which the profile requires support for, is
-      deliberately not offered. An application may be registered for opaque
-      tokens instead.
+    conformance: Signed with ES256. An application may be registered for opaque tokens instead.
+    deviations:
+      - description: RS256, which the profile requires support for, is not offered.
+        reason: Lugh uses RSA in nothing it serves.
   - name: JWT Client Authentication
     title: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants
     publisher: IETF
@@ -403,9 +413,10 @@ standards:
     identifier: RFC 8705
     url: https://www.rfc-editor.org/rfc/rfc8705
     relationship: implements
-    conformance: >-
-      On a separate listener that is off until configured. RSA client
-      certificates are refused.
+    conformance: On a separate listener that is off until configured.
+    deviations:
+      - description: RSA client certificates are refused.
+        reason: Lugh accepts no RSA.
   - name: DPoP
     title: OAuth 2.0 Demonstrating Proof of Possession (DPoP)
     publisher: IETF
@@ -413,6 +424,13 @@ standards:
     url: https://www.rfc-editor.org/rfc/rfc9449
     relationship: implements
     conformance: The server does not issue DPoP nonces. Replayed proofs are remembered in memory.
+  - name: Step Up Authentication
+    title: OAuth 2.0 Step Up Authentication Challenge Protocol
+    publisher: IETF
+    identifier: RFC 9470
+    url: https://www.rfc-editor.org/rfc/rfc9470
+    relationship: implements
+    conformance: The management API's challenge names acr_values and never max_age.
   - name: Issuer Identification
     title: OAuth 2.0 Authorization Server Issuer Identification
     publisher: IETF
@@ -430,7 +448,10 @@ standards:
     publisher: W3C
     url: https://www.w3.org/TR/webauthn/
     relationship: implements
-    conformance: The relying party's ceremonies, for ES256 and EdDSA credentials. RSA credentials are refused.
+    conformance: The relying party's ceremonies, for ES256 and EdDSA credentials.
+    deviations:
+      - description: RSA credentials are refused.
+        reason: Lugh accepts no RSA.
   - name: TOTP
     title: "TOTP: Time-Based One-Time Password Algorithm"
     publisher: IETF
@@ -516,8 +537,10 @@ standards:
     identifier: RFC 7517
     url: https://www.rfc-editor.org/rfc/rfc7517
     relationship: implements
-    conformance: >-
-      Public elliptic-curve and Ed25519 keys. RSA keys are refused.
+    conformance: Public elliptic-curve and Ed25519 keys.
+    deviations:
+      - description: RSA keys are refused.
+        reason: Lugh accepts no RSA.
   - name: JSON Web Algorithms
     title: "JSON Web Algorithms (JWA)"
     publisher: IETF
@@ -534,22 +557,6 @@ standards:
     relationship: implements
     conformance: >-
       Ed25519 signatures are verified, and an EdDSA key is published. Lugh signs its own tokens with ES256.
-  - name: Argon2
-    title: "Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications"
-    publisher: IETF
-    identifier: RFC 9106
-    url: https://www.rfc-editor.org/rfc/rfc9106
-    relationship: uses
-    conformance: >-
-      Argon2id, for passwords, recovery codes, app passwords and client secrets.
-  - name: AES-GCM
-    title: "Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC"
-    publisher: NIST
-    identifier: NIST SP 800-38D
-    url: https://csrc.nist.gov/pubs/sp/800/38/d/final
-    relationship: uses
-    conformance: >-
-      With 256-bit keys, for every record at rest.
 
 distribution:
   packages:
@@ -557,19 +564,19 @@ distribution:
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
-      architectures: [arm64]
+      architectures: [arm64, amd64]
       description: The service, its configuration, the dashboard, the systemd unit and the manual page.
     - name: lugh-dev
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
-      architectures: [arm64]
+      architectures: [arm64, amd64]
       description: The C++ client library, its headers and its CMake package. First packaged in 0.8.0.
     - name: lugh-topics-dev
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
-      architectures: [arm64]
+      architectures: [arm64, amd64]
       description: The MQTT topic-scope library, apart so that other programs link no MQTT. First packaged in 0.8.0.
 
 dependencies:
@@ -590,6 +597,7 @@ dependencies:
     relationship: requires
     needed_for: [build]
     url: https://github.com/tomdionysus/lir
+    manifest: https://raw.githubusercontent.com/tomdionysus/lir/HEAD/LLMS.yaml
     description: The MQTT codec behind topic scopes. A program that links only lugh-dev does not need it.
   - name: Boost
     kind: library
@@ -614,46 +622,17 @@ dependencies:
     needed_for: [build]
     url: https://nodejs.org/
     description: Builds the dashboard. The service does not use it.
-  - name: GoogleTest
-    kind: library
-    relationship: requires
-    needed_for: [test]
-    url: https://github.com/google/googletest
-  - name: OpenLDAP client library
-    kind: library
-    relationship: requires
-    needed_for: [test]
-    url: https://www.openldap.org/
-    description: An independent client to test the LDAP listener with.
 
 components:
   - name: Composition root
     description: The service's entry point, where every object is built and wired by hand.
     path: tools/lugh_node.cpp
-  - name: OAuth and OpenID Connect
-    description: The protocol endpoints, consent and back-channel logout.
-    path: lugh/oauth/
-  - name: Management API
-    description: The routes under /api/v1.
-    path: lugh/api/
   - name: LDAP
     description: The listener, its decoder and the mapping onto the directory.
     path: lugh/ldap/
   - name: Authentication
     description: Passwords, TOTP, recovery codes, app passwords, back-off and the sign-in's state.
     path: lugh/authn/
-  - name: WebAuthn
-    description: The passkey and security key ceremonies.
-    path: lugh/webauthn/
-  - name: Directory
-    description: Users, groups, attributes and membership.
-    path: lugh/directory/
-  - name: Tokens
-    description: Signing keys, their rotation, and tokens.
-    path: lugh/tokens/
-  - name: Audit
-    description: The append-only, hash-chained log.
-    path: lugh/audit/
   - name: Sealed store
     description: The encrypted tables that hold the directory until it moves into Dagda.
     path: lugh/store/
@@ -666,15 +645,6 @@ components:
   - name: Sign-in pages
     description: The server-rendered sign-in, enrolment and consent pages.
     path: lugh/signin/
-  - name: Sessions
-    description: Sessions, sign-ins in progress and the re-authentication window.
-    path: lugh/session/
-  - name: Applications
-    description: The registered applications.
-    path: lugh/apps/
-  - name: Scopes
-    description: The scope grammar and what each group grants.
-    path: lugh/scopes/
   - name: Keyring
     description: The sealed keys that open the store.
     path: lugh/keys/
@@ -684,9 +654,6 @@ components:
   - name: Service unit and host files
     description: The hardened systemd unit and the installed configuration.
     path: deploy/
-  - name: Dashboard
-    description: The web interface for administrators and for a person's own account.
-    path: dashboard/
   - name: Admin interface library
     description: The React components the dashboard is built from.
     path: lugh/ui/
