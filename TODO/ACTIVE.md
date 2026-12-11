@@ -22,10 +22,13 @@ Next, in order:
    In hand (the coordinator, 2026-12-11): an install test of the published packages, the `install-test` workflow, started by
    hand with a version, on x86-64 and arm64. In a clean trixie container with systemd it installs `lugh`, `lugh-dev` and
    `lugh-topics-dev` from the live site, follows the README's first use, starts the service, and builds and runs a small
-   program on both libraries. Its files: `.github/workflows/install-test.yml` and `tools/install_test/`. Order: try it with
-   arm64's 0.8.0 in a container on node-b (a one-core claim named `install` is queued); put it on `feature/hosted-ci`, and on
-   `main`, since GitHub starts by hand only what the default branch has; run it for 0.8.0 once the coordinator says the
-   amd64 packages are live. No code differs, so it needs no gate.
+   program on both libraries. Its files: `.github/workflows/install-test.yml` and `tools/install_test/`. Written and
+   committed on `feature/hosted-ci` (0dc1d3d). Tried on arm64's 0.8.0 in an ordinary container on node-b: the packages
+   install, the node serves `/health`, `/ready`, discovery and the dashboard, and both programs pass. Not yet proven: the
+   systemd unit, the sealed master key, reload, restart and the purge, because node-b's docker refuses a privileged
+   container; the hosted arm64 job proves them. Next: when CI run 48685755151 passes, push the branch to GitHub's `develop`
+   (earlier would cancel that run), then merge it to `main`, since GitHub starts by hand only what the default branch has;
+   run it for 0.8.0 (arm64 is live; x86-64 once the coordinator says so). No code differs, so it needs no gate.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
    `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
