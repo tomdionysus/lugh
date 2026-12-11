@@ -49,8 +49,10 @@ Next, in order:
    describe it. Not on GitHub until then. With it, agreed by the coordinator on 2026-12-11 and done: the library
    refuses an ID token whose `iat` is more than 60 s ahead (test first, red; then the suite once, 1096 of 1096, release
    build, 2026-12-11), and the unit has `After=time-sync.target`, which orders the start and must never hold it (no
-   `Wants`, no `Requires`; `systemd-analyze verify` passes). A third piece comes one release later; its design is with the
-   coordinator, and no code is written before the answer.
+   `Wants`, no `Requires`; `systemd-analyze verify` passes). A third piece comes in the release after: its design
+   (`build/clock-signing-design.md`, not in the repository) is accepted with conditions, and it waits for Dannan 0.16.0.
+   After that, a design to the coordinator first, "withdraw this signing key now": a leaked key as well as a wrong clock,
+   who may do it and with what proof, what each relying party sees and when, and never the last key by one node alone.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
