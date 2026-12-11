@@ -109,6 +109,11 @@ TEST(Config, InitNeedsNoTlsPair) {
   EXPECT_FALSE(result.value.passphrase);
 }
 
+TEST(Config, RecoverNeedsNoTlsPairAndTakesNoPassphraseFlag) {
+  EXPECT_TRUE(Loader().load({"recover", "root"}, Purpose::recover).ok);
+  EXPECT_FALSE(Loader().load({"recover", "root", "--passphrase"}, Purpose::recover).ok);
+}
+
 TEST(Config, PassphraseIsForInitOnly) {
   const auto serving = Loader().load(with_tls({"--passphrase"}));
   EXPECT_FALSE(serving.ok);

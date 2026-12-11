@@ -13,7 +13,9 @@
 // once it has, then builds the adapters and the pools they block on, opens its own store in a coroutine
 // on the node's io_context, starts its listeners, and advertises that the node serves Lugh. The helper
 // drains and stops it, in reverse. `lugh-node init` is genesis: the keyring, the store, and root.
+// `lugh-node recover <name>` takes one person's account back, with the service stopped.
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -23,6 +25,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -34,6 +37,7 @@
 #include "dagda/node.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
+#include "dannan/identity/node_identity.h"
 #include "dannan/identity/secure_memory.h"
 #include "dannan/status/log.h"
 #include "dannan/supervise/node_program.h"
@@ -84,6 +88,7 @@
 #include "lugh/scopes/grants.h"
 #include "lugh/session/pre_sessions.h"
 #include "lugh/session/reauthentications.h"
+#include "lugh/session/recovery.h"
 #include "lugh/session/session_callers.h"
 #include "lugh/session/sessions.h"
 #include "lugh/signin/pages.h"
@@ -334,6 +339,38 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
                              })).size()) +
               " groups, " + std::to_string(services.audit->size()) + " audit entries");
   co_return Answer::success(std::move(services));
+}
+
+// `lugh-node recover <name>`, on the host with the service stopped: everything that signs the person in
+// goes, and a new enrolment link is shown once, on the terminal.
+Task<int> run_recover(Ports ports, Config config, std::string name) {
+  const dannan::status::ScopedLogger logger(ports.log, "node");
+  auto keyring = co_await ports.keyrings->open();
+  if (!keyring.ok) {
+    logger.error(keyring.error);
+    co_return 1;
+  }
+  const auto services = co_await lugh_start(ports, config, std::move(keyring.value.keyring));
+  if (!services.ok) {
+    logger.error(services.error);
+    co_return 1;
+  }
+
+  const auto& up = services.value;
+  const auto recovered = co_await awaited<Outcome<session::Recovery::Recovered>>([&](Executor executor, Done<Outcome<session::Recovery::Recovered>> done) {
+    session::Recovery(up.directory, up.passwords, up.factors, up.app_passwords, up.sessions, up.links, up.grants, up.audit)
+        .run(name, kTransitionDeadline, std::move(executor), std::move(done));
+  });
+  if (!recovered.ok()) {
+    logger.error("Not recovered: " + recovered.message);
+    co_return 1;
+  }
+
+  logger.info("Recovered " + name + ": their password, second factors, app passwords and sessions are gone");
+  if (!recovered.value.administers) logger.warn(name + " is in no group that may administer the directory");
+  ports.console->show_secret("The enrolment link, shown this once. Whoever opens it first sets the password, once the service is started again:",
+                             text_secret(config.issuer + "/signin/enrol/" + std::string(secret_text(recovered.value.token))));
+  co_return 0;
 }
 
 // A cluster of one, when the operator names no cluster: no cluster.key and no cluster.bootstrap.
@@ -705,12 +742,8 @@ std::shared_ptr<dannan::status::LogSink> command_log(const dannan::config::Setti
                                       dannan::status::parse_log_level(settings.text("log.level").value_or("info")));
 }
 
-// `lugh-node init`, before any node: its own io_context and pools, as genesis needs nothing else.
-int init(const dannan::config::Settings& settings) {
-  const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::init);
-  if (!loaded.ok) throw std::runtime_error(loaded.error);
-  const auto& config = loaded.value;
-  const auto log = command_log(settings);
+// A command word's work, before any node: its own io_context and pools, as it needs nothing else.
+int on_the_host(const Config& config, const std::shared_ptr<dannan::status::LogSink>& log, const std::function<Task<int>(Ports)>& work) {
   const std::shared_ptr<const system::Environment> environment(&dannan::config::process_environment(), [](const system::Environment*) {});
 
   boost::asio::io_context io_context;
@@ -730,7 +763,39 @@ int init(const dannan::config::Settings& settings) {
                     keyrings,
                     blocking.get_executor(),
                     hashing.get_executor()};
-  return run_until(io_context, run_init(config.passphrase, ports, config.state_directory));
+  return run_until(io_context, work(ports));
+}
+
+// `lugh-node init`.
+int init(const dannan::config::Settings& settings) {
+  const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::init);
+  if (!loaded.ok) throw std::runtime_error(loaded.error);
+  const auto& config = loaded.value;
+  return on_the_host(config, command_log(settings), [&](Ports ports) { return run_init(config.passphrase, std::move(ports), config.state_directory); });
+}
+
+// `lugh-node recover <name>`. The state directory's lock is the one the node holds while it runs, so
+// this refuses while the service is up, and the service does not start under it.
+int recover(const dannan::config::Settings& settings) {
+  const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::recover);
+  if (!loaded.ok) throw std::runtime_error(loaded.error);
+  const auto& config = loaded.value;
+  if (settings.positional.size() != 2) throw std::runtime_error("recover takes one name: lugh-node recover <name>");
+
+  // As anybody else, root included, it would leave files the service cannot open.
+  struct stat state{};
+  if (::stat(config.state_directory.c_str(), &state) != 0) throw std::runtime_error("there is no state directory " + config.state_directory);
+  if (state.st_uid != ::geteuid()) throw std::runtime_error("run recover as the user who owns " + config.state_directory + ", as the service runs");
+
+  const auto log = command_log(settings);
+  std::unique_ptr<dannan::identity::StateLock> lock;
+  try {
+    lock = std::make_unique<dannan::identity::StateLock>(config.state_directory);
+  } catch (const std::runtime_error& held) {
+    dannan::status::ScopedLogger(log, "node").error(std::string("Stop the service first: ") + held.what());
+    return 1;
+  }
+  return on_the_host(config, log, [&](Ports ports) { return run_recover(std::move(ports), config, settings.positional[1]); });
 }
 
 // At a start, before the Dannan node is built, on pools of its own as init's: the keyring, opened under
@@ -791,6 +856,7 @@ int main(int argc, char* argv[]) {
   spec.commands["init"] = init;
 
   // Before the node is built: the keyring, under custody, and custody's source the node's too, unless
+  spec.commands["recover"] = recover;
   // the operator named one (cluster.custody.*). A keyring that cannot be opened fails the start, exit 1.
   keys::Keyring keyring;
   spec.before_start = [&](const dannan::config::Settings&, dannan::NodeConfig& node) -> std::optional<int> {

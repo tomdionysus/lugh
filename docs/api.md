@@ -54,7 +54,13 @@ OIDC's own scopes (`openid`, `profile` and the like) do not count. A caller with
 they could grant themselves the rest. If what the target holds cannot be read, the change is refused with that fault.
 
 The last administrator stays: a change that would leave no enabled, enrolled person in a group granting `lugh:policies.write` is
-`409 refused`, whoever asks. Make another administrator first.
+`409 refused`, whoever asks. Make another administrator first. Only people with a confirmed second factor (TOTP or a passkey) are
+counted, so the last one cannot remove their only factor either. Accounts and memberships do not expire, so none lapses by itself.
+When the last administrator cannot sign in, or somebody else can as them, the way back is on the host:
+[packaging.md](packaging.md), "Taking an account back".
+
+An application that holds `lugh:policies.write` for itself is an administrator: it can grant itself the rest, with no person and no
+`phr` sign-in behind it. Guard its credentials as you would root's.
 
 These changes are checked and made one at a time. One answered `503 timed_out` may still land after its turn, so read before
 writing again.

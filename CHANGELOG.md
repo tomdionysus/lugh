@@ -54,6 +54,12 @@ their app passwords, up to the token's own scopes. And a person's token administ
   synchronised: one more than a minute behind refuses every new ID token.
 - The unit starts after `time-sync.target`. It waits for the clock only where `systemd-time-wait-sync` is enabled.
 
+### Added: taking an account back from the host
+
+`lugh-node recover <name>`, with the service stopped: the person's password, second factors, app passwords and sessions are
+forgotten, and a new enrolment link is shown once. It is the way back when the last administrator cannot sign in, since the API no
+longer lets that account be reset, nor lose its last second factor. `docs/packaging.md`, "Taking an account back".
+
 ### What an application may need to change
 
 - One that administers with a person's token handles `401 phr_required` by sending them to `/oauth2/authorize` with the

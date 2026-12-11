@@ -4,7 +4,7 @@
 .\" Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 .\" Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 .\"
-.TH LUGH-NODE 8 "2026-12-01" "Lugh 0.7.0" "System Administration"
+.TH LUGH-NODE 8 "2026-12-11" "Lugh 0.8.1" "System Administration"
 .SH NAME
 lugh-node \- the directory and single sign-on service
 .SH SYNOPSIS
@@ -13,6 +13,9 @@ lugh-node \- the directory and single sign-on service
 .br
 .B lugh-node init
 [\fIoptions\fR] [\fB\-\-passphrase\fR]
+.br
+.B lugh-node recover
+\fIname\fR [\fIoptions\fR]
 .SH DESCRIPTION
 .B lugh-node
 holds the identities of people and services, signs them in with a password and a second
@@ -34,6 +37,15 @@ and the unit loads it as the credential lugh-master-key. With \-\-passphrase not
 to standard output. Init is also the genesis: it makes the store, and the user root in the group
 administrators, and shows root's password once on standard error. Init never replaces a keyring.
 On an installed host, run it as the lugh user, after setting oauth.issuer in the configuration.
+.PP
+.B lugh-node recover
+takes one person's account back, for when the last administrator cannot sign in or somebody else
+can as them. Their password, second factors, app passwords and sessions are forgotten, a disabled
+account is enabled, their groups stay, and an enrolment link is shown once on standard error:
+whoever opens it first sets the password. It needs the service stopped and the master key, as the
+service has it, and runs only as the user who owns the state directory; packaging.md in
+.I /usr/share/doc/lugh/
+has the command.
 .SH OPTIONS
 .TP
 .BR \-c ", " \-\-config " \fIpath\fR"

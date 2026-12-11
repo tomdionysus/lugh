@@ -167,6 +167,7 @@ add_library(lugh STATIC
     store/log_format.cpp
     session/pre_sessions.cpp
     session/reauthentications.cpp
+    session/recovery.cpp
     session/session_callers.cpp
     session/sessions.cpp
     signin/html.cpp

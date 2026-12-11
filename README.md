@@ -86,6 +86,9 @@ certificate and a keyring before it can start. On another system, build it from 
    find everything else at `https://login.example.com/.well-known/openid-configuration`
    ([docs/oauth.md](docs/oauth.md)).
 
+If no administrator can sign in any more, `lugh-node recover` on the host gives one a new enrolment link
+([docs/packaging.md](docs/packaging.md), "Taking an account back").
+
 For software that only speaks LDAP (mail servers, NAS boxes, VPNs, PAM), set `ldap.listen.port`
 (LDAPS) or `ldap.starttls.listen.port`, and `ldap.base_dn` ([docs/ldap.md](docs/ldap.md)).
 

@@ -53,7 +53,7 @@ or the script refuses it. Only builds of a tag are released.
 
 | Path | What |
 |---|---|
-| `/usr/bin/lugh-node` | the service, and `lugh-node init` |
+| `/usr/bin/lugh-node` | the service, `lugh-node init` and `lugh-node recover` |
 | `/etc/lugh/config.yaml` | the configuration, a conffile, root's and readable by the `lugh` group |
 | `/etc/lugh/secrets.yaml` | made empty by the postinst if absent, never part of the package |
 | `/etc/lugh/tls/` | for the operator's `cert.pem` and `key.pem` |
@@ -83,7 +83,37 @@ or the script refuses it. Only builds of a tag are released.
   run, naming the setting, until the operator sets it. The unit passes only `--config`.
 - `apt remove` keeps `/etc/lugh`; `apt purge` deletes it. Neither touches `/var/lib/lugh` or the
   sealed master key in `/etc/credstore.encrypted`: they are the directory itself.
+- When no administrator can sign in, or the only one's account is in other hands, the account is taken back on the host
+  ("Taking an account back", below).
 - Every node's clock is kept synchronised. A node more than 60 seconds behind the others refuses the sessions, refresh
   tokens and enrolment links they made, and ends those sessions, so people sign in again. The unit starts after
   `time-sync.target`, which waits for the clock only where `systemd-time-wait-sync` is enabled: enable it on a machine that
   starts without a set clock.
+
+## Taking an account back
+
+Lugh refuses to remove, disable or reset its last administrator, by mistake or otherwise. When that person
+cannot sign in, or somebody else can sign in as them, root on the host takes the account back, with the service
+stopped:
+
+```sh
+sudo systemctl stop lugh
+sudo systemd-run --pipe --wait -p User=lugh -p StateDirectory=lugh \
+  -p LoadCredentialEncrypted=lugh-master-key:/etc/credstore.encrypted/lugh-master-key \
+  /usr/bin/lugh-node recover root
+sudo systemctl start lugh
+```
+
+`--pipe` matters: without it the link would go to the journal. A node whose keyring is under a passphrase asks for it:
+`sudo -u lugh lugh-node recover root`.
+
+- It prints an enrolment link once. Whoever opens it first sets the password and then a second factor, so open it as
+  soon as the service is up.
+- The person's password, second factors, recovery codes, app passwords and sessions are gone, and refresh tokens with
+  them. An older enrolment link no longer works, and a disabled account is enabled. Their groups stay as they were; if
+  none of them may administer the directory, it says so.
+- An access token issued before lives out its few minutes, and applications are not told of the sign-out: end their
+  own sessions there if the account was taken over.
+- It refuses while the service runs, and as any user but the one who owns the state directory. It leaves `user.recover`
+  in the audit log, by `host`. If it fails part way the account stays shut: run it again.
+- It works for any person, not administrators alone, and not for a service's account.

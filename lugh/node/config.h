@@ -105,9 +105,9 @@ class ConfigLoader {
  public:
   static constexpr const char* kInstalledPath = LUGH_INSTALLED_CONFIG;
 
-  // What the settings are read for: serving needs the TLS pair; init needs neither, and alone
-  // takes --passphrase.
-  enum class Purpose { serve, init };
+  // What the settings are read for: serving needs the TLS pair; init and recover do not, and
+  // init alone takes --passphrase.
+  enum class Purpose { serve, init, recover };
 
   // Lugh's own settings, as the reader takes them, the HTTPS listener's apart.
   static std::vector<dannan::config::Setting> settings();

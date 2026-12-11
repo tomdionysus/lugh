@@ -81,7 +81,9 @@ own sealed store. Where a defence is planned rather than built, it says so.
 - **No scope leads to another**: changing a group, an account, its credentials or an application needs every scope it holds, over the
   API and LDAP alike, so a writing scope cannot be turned into an administrator's. The exception is `lugh:policies.write`, which is
   an administrator's scope by what it does. A refusal is audited with the scope that was missing.
-- **The last administrator** cannot be disabled, removed, reset or taken out of their group.
+- **The last administrator** cannot be disabled, removed, reset or taken out of their group, nor lose their last second factor. If
+  somebody else has that account, or nobody can sign in to it, root on the host takes it back with `lugh-node recover`, the service
+  stopped: the only way round that refusal. Root there can read the store's key anyway, so it adds no power.
 - **Writes carry `If-Match`**, so no administrator overwrites a change they have not seen.
 - **Secrets leave once**: a client secret, an enrolment link, an app password, a TOTP secret, recovery codes. `Cache-Control:
   no-store` on every answer.
