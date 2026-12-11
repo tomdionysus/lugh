@@ -16,7 +16,12 @@ DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf1
 The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
 
 Next, in order:
-1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
+1. In hand (2026-12-11): Dannan 0.14.2 on apt breaks the hosted CI's install lines, which pin only the `-dev` packages. The
+   fix names each library beside its `-dev` in `ci.yml` and `codeql.yml`, proved in a trixie container. It goes on top of
+   GitHub's own `develop` (`feature/hosted-ci`), workflow files only; then one hosted CI run and CodeQL by hand there; then
+   the same change on `main` before Monday's scheduled CodeQL run; then a merge to local `develop`. At each repin these
+   lines change with the pins, and Dannan's library package changes its name at a minor release (`libdannan0.15`).
+   Hosted CI in general: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
    once its packages are served for both architectures and not before (a failed hosted run sends the maintainer an email):
    `gh workflow run install-test.yml --ref main -f version=x.y.z`.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.5 and every screen tested in both
