@@ -88,6 +88,6 @@ or the script refuses it. Only builds of a tag are released.
   empty, never a copy of another node's `/var/lib/lugh`: Dannan keeps there how far the node's
   stamps have gone, and a copy would carry that to the new id.
 - Every node's clock is kept synchronised. A node more than 60 seconds behind the others refuses the sessions, refresh
-  tokens and enrolment links they made, and ends those sessions, so people sign in again. The unit does not wait for the
-  clock: a machine that starts without a set one needs `systemd-time-wait-sync` enabled and `After=time-sync.target` in a
-  drop-in.
+  tokens and enrolment links they made, and ends those sessions, so people sign in again. The unit starts after
+  `time-sync.target`, which waits for the clock only where `systemd-time-wait-sync` is enabled: enable it on a machine that
+  starts without a set clock.

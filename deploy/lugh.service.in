@@ -8,7 +8,9 @@
 [Unit]
 Description=Lugh
 Documentation=man:lugh-node(8)
-After=network-online.target
+# After the clock is set, where something on the machine waits for that (systemd-time-wait-sync):
+# an ordering only, so a machine with no such service starts Lugh all the same.
+After=network-online.target time-sync.target
 Wants=network-online.target
 
 [Service]
