@@ -18,9 +18,9 @@ The rule for a person's token (decided below) is on `develop`, on the forge only
 
 Next, in order:
 1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. The x86-64 GCC job is
-   back and passes. The `install-test` workflow (`COMPLETED.md`, 2026-12-11) passes for arm64's 0.8.0. Left: merge
-   `feature/hosted-ci` (6ce7b14, the container's shared root) to `main` when `develop`'s run 48694392323 passes; then, when the
-   coordinator says 0.8.0's amd64 packages are served, start it again from `main` for x86-64
+   back and passes. The `install-test` workflow (`COMPLETED.md`, 2026-12-11) passes for arm64's 0.8.0. `main`
+   has it all (e53fc60). Left: when the coordinator says 0.8.0's amd64 packages are served, and not before (a failed hosted
+   run sends the maintainer an email), start it from `main` for x86-64
    (`gh workflow run install-test.yml --ref main -f version=0.8.0`) and report. Run it for every release once its packages
    are served.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
