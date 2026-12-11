@@ -228,7 +228,7 @@ The profile follows the OAuth 2.1 draft and the OAuth 2.0 Security BCP (RFC 9700
 ### Authentication
 
 - **Passwords:** Argon2id, with a minimum length and an optional breached-password list.
-- **Browser sessions:** `__Host-` cookies that are `Secure`, `HttpOnly` and `SameSite=Lax`, with server-side session records keyed by the cookie's hash. CSRF tokens protect every form and every API request that may change something. A session's scopes are read again every minute, and a sign-in in progress is held in memory on the node it started on.
+- **Browser sessions:** `__Host-` cookies that are `Secure`, `HttpOnly` and `SameSite=Lax`, with server-side session records keyed by the cookie's hash. CSRF tokens protect every form and every API request that may change something. A session's scopes are read again every minute, and a sign-in in progress is held in memory on the node it started on. The pages are in [signin.md](signin.md).
 - **Comparisons:** every comparison of a secret is constant time.
 
 ### The process and the build

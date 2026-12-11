@@ -153,6 +153,7 @@ The dashboard: `npm ci && npm run build` at the top of the repository. The Debia
 | Document | What |
 |---|---|
 | [docs/oauth.md](docs/oauth.md) | OAuth 2 and OpenID Connect for application developers |
+| [docs/signin.md](docs/signin.md) | The sign-in pages |
 | [docs/api.md](docs/api.md) | The management API |
 | [docs/ldap.md](docs/ldap.md) | The LDAP front end |
 | [docs/client.md](docs/client.md) | The C++ relying-party library |

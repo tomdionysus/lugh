@@ -2,6 +2,12 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-11: A reference for the sign-in pages
+
+`docs/signin.md`: the routes, what `continue` and `acr` take, the steps and their answers, the limits, the cookies, the
+WebAuthn requests and what a session records. Written from the code, and `LLMS.yaml` points to it for that interface in
+place of the architecture document; the format's checker passes. No code changed and no test was run.
+
 ## 2026-12-11: The dashboard's tables open from the keyboard, and `tir-admin-ui` 0.1.5
 
 Users, Groups and Applications drew their own clickable rows, which only a mouse could open. They are on the library's

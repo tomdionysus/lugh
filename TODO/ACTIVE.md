@@ -43,6 +43,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
 ## Open, owned by Lugh
 
+- **A step-up that starts again forgets the level it wanted** (found by reading, 2026-12-11; not reproduced). In
+  `lugh/signin/pages.cpp`, the form drawn again when a sign-in has ended, and the one after a refused passkey, carry no
+  `acr`. The level is still enforced where it matters, since the authorisation request checks it and sends the person
+  round again, so the cost is one more trip. Small: carry the wanted level through both, with a test first. After the update.
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
@@ -239,8 +243,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   Anything the schema could usefully carry goes to the LLMS.yaml session by message, with an example and who would use
   it, for the maintainer to review; until then a field of our own begins with `x-`, and no work waits on an answer.
   It refers and does not contain, at most 1 MB (the maintainer, 2026-12-10); ours is 28 kB and need not shrink.
-  Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. One document it needs does
-  not exist: a reference for the sign-in pages (`/health` and `/ready` are in `docs/api.md` since 2026-12-10).
+  Optional after 0.8.0: the long conformance notes moved to `docs/oauth.md` and pointed to. The sign-in pages'
+  reference it lacked is `docs/signin.md` (2026-12-11).
 - Before every release, patches included, `LLMS.yaml` is updated and rationalised, and no tag is cut until it is (the maintainer,
   2026-12-10): read it whole against the code, documents and packages; cut what repeats a document; every path and link
   resolves; validate; say in the release report that it was done. It names another project only if that project is public.

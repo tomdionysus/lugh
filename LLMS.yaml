@@ -182,7 +182,7 @@ interfaces:
       approval. Applications reach them through an authorisation request.
     transports: [https]
     specification:
-      path: docs/architecture.md
+      path: docs/signin.md
       authority: normative
     standards: [WebAuthn, TOTP, TLS 1.3]
   - name: OAuth 2 and OpenID Connect
@@ -677,6 +677,10 @@ documentation:
     authority: normative
   - title: OAuth 2 and OpenID Connect
     path: docs/oauth.md
+    kind: reference
+    authority: normative
+  - title: Sign-in pages
+    path: docs/signin.md
     kind: reference
     authority: normative
   - title: Management API
