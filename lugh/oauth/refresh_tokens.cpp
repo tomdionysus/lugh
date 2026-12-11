@@ -8,6 +8,7 @@
 #include "lugh/oauth/refresh_tokens.h"
 
 #include "dannan/identity/crypto.h"
+#include "lugh/core/clock_skew.h"
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
 #include "lugh/core/steps.h"
@@ -112,6 +113,7 @@ std::optional<RefreshTokens::Parsed> RefreshTokens::_parse(std::string_view toke
 
 bool RefreshTokens::_live(const Family& family) const {
   const auto now = _wall.unix_ms() / 1000;
+  if (ahead_of_clock(family.created, now) || ahead_of_clock(family.last_used, now)) return false;
   return !family.revoked && now < family.last_used + family.idle_seconds && now < family.created + family.absolute_seconds && _sessions->live_sid(family.sid);
 }
 

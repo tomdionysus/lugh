@@ -58,7 +58,8 @@ struct Family {
 // rotations racing, the second loses and is taken as reuse; a token that is not the newest,
 // presented again, is reuse too, and reuse revokes the whole family (RFC 9700 section
 // 4.14.2). A family ends when its Lugh session does, when it has been idle or lived too
-// long, or when it is revoked. Made with std::make_shared.
+// long, or when it is revoked; one whose times are ahead of the clock by more than clocks
+// differ (core/clock_skew.h) is refused. Made with std::make_shared.
 class RefreshTokens : public std::enable_shared_from_this<RefreshTokens> {
  public:
   static constexpr const char* kTable = "grants";

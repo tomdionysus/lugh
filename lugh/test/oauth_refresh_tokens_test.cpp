@@ -86,6 +86,41 @@ TEST_F(RefreshTokensTest, WhatIsNotATokenIsNone) {
   EXPECT_TRUE(rotate(good.value).ok()) << "the good one is untouched";
 }
 
+// A family stored by a clock that was fast, in a session that was not: refused once the clock is
+// right and the time it holds is more than 60 seconds ahead, and good at 60.
+TEST_F(RefreshTokensTest, AFamilyFromAheadOfTheClock) {
+  app.refresh_idle_seconds = 24 * 3600;
+  app.refresh_absolute_seconds = 30 * 24 * 3600;
+  rig.wall.advance(std::chrono::seconds(61));
+  const auto token = issue();
+  ASSERT_TRUE(token.ok());
+  ASSERT_TRUE(inspect(token.value).value);
+
+  rig.wall.advance(-std::chrono::seconds(61));
+  ASSERT_TRUE(sessions->live_sid(grant.sid)) << "the session itself is good";
+  EXPECT_FALSE(inspect(token.value).value);
+  EXPECT_EQ(rotate(token.value).fault, Fault::refused);
+
+  rig.wall.advance(std::chrono::seconds(1));
+  EXPECT_TRUE(inspect(token.value).value) << "60 seconds ahead";
+  EXPECT_TRUE(rotate(token.value).ok());
+}
+
+// Either stored time alone: a family made in good time and last rotated under a fast clock.
+TEST_F(RefreshTokensTest, AFamilyLastUsedAheadOfTheClock) {
+  app.refresh_idle_seconds = 24 * 3600;
+  app.refresh_absolute_seconds = 30 * 24 * 3600;
+  const auto token = issue();
+  ASSERT_TRUE(token.ok());
+  rig.wall.advance(std::chrono::hours(5));
+  const auto rotated = rotate(token.value);
+  ASSERT_TRUE(rotated.ok());
+  rig.wall.advance(-std::chrono::hours(5));
+  ASSERT_TRUE(sessions->live_sid(grant.sid)) << "the session itself is good";
+  EXPECT_FALSE(inspect(rotated.value.token).value);
+  EXPECT_EQ(rotate(rotated.value.token).fault, Fault::refused);
+}
+
 // Another client's family is not this client's to use, see or revoke.
 TEST_F(RefreshTokensTest, AnotherClientsFamily) {
   const auto token = issue();

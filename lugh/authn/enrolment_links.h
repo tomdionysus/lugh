@@ -30,7 +30,8 @@ namespace lugh::authn {
 // factor: a new user, or one whose factors an administrator reset. In the `grants` table,
 // keyed by the SHA-256 of the token, so the table holds nothing that would work as a link.
 // Spent by removing the record at the version read, so a link works once even when two
-// requests race with it.
+// requests race with it. A link issued ahead of the clock by more than clocks differ
+// (core/clock_skew.h) is refused as an expired one is.
 //
 // Every operation takes Dannan's shape (core/completion.h). Made with std::make_shared.
 class EnrolmentLinks : public std::enable_shared_from_this<EnrolmentLinks> {

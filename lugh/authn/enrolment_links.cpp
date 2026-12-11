@@ -8,6 +8,7 @@
 #include "lugh/authn/enrolment_links.h"
 
 #include "dannan/identity/crypto.h"
+#include "lugh/core/clock_skew.h"
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
 #include "lugh/core/steps.h"
@@ -196,8 +197,10 @@ void EnrolmentLinks::_live(std::string key, Executor executor, Done<Outcome<std:
                      [self = shared_from_this(), done = std::move(done)](Outcome<std::optional<store::Record>> record) {
                        if (!record.ok()) return done(Answer::from(record));
                        auto link = record.value ? decode(record.value->value) : std::nullopt;
-                       // An expired link is no different, to its holder, from one that never was.
-                       if (!link || (self->_wall.unix_ms() / 1000) >= link->expires) return done(Answer::failure(Fault::not_found, "no such link"));
+                       const auto now = self->_wall.unix_ms() / 1000;
+                       // An expired link is no different, to its holder, from one that never was; nor is one
+                       // issued by a clock that was fast.
+                       if (!link || now >= link->expires || ahead_of_clock(link->issued, now)) return done(Answer::failure(Fault::not_found, "no such link"));
                        done(Answer::success(std::make_pair(std::move(*link), record.value->version)));
                      });
 }
