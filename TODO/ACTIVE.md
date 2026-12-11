@@ -38,6 +38,11 @@ Next, in order:
    there by then, and run the format's checker. The same release carries the rule for tokens on
    `/api/v1/me` and `phr` for every person's token (below).
 
+   Dannan 0.15.0 also refuses to stamp more than 5 s past the wall clock (`now()` throws `ClockOutOfBounds`). Read on
+   2026-12-11: nothing of Lugh's takes a hybrid stamp, so the repin needs no change for it. From P8 on, a write to a
+   Dagda space ordered by the hybrid clock can meet it: that one operation answers unavailable, with no tight retry and
+   no stop, and no lifetime is ever judged by such a stamp.
+
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
 
