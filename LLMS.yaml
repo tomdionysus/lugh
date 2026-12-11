@@ -270,7 +270,7 @@ interfaces:
   - name: lugh-node command line
     kind: command-line
     direction: provides
-    description: Creates a directory, and runs the service.
+    description: Creates a directory, runs the service, and takes one person's account back from the host.
     specification:
       path: man/lugh-node.8
       authority: reference
