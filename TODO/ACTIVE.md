@@ -25,7 +25,9 @@ Next, in order:
    session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. Still to
    do without Dannan: the screen tests in both forms, and what to offer the library (steps 1 and 5 below). The manifest,
    CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
-3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
+3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin, and only together with
+   `>= 0.8.5`: 0.8.4 is on apt for amd64 by accident, has the collector's fault and must not be used, and `deb.yml` takes the
+   newest version the control file admits (today 0.8.2; CI and CodeQL name 0.8.2 themselves). (The coordinator
    asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
    the library's own package name (`libdagda0.8.2`), and `lugh-dev` does not depend on Dagda.
 4. P0, when Dannan 0.15.0 is tagged. Its repin also brings (the coordinator, 2026-12-10): b4f9240 removes
