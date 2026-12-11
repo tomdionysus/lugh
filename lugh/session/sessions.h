@@ -61,7 +61,8 @@ struct Session {
 // The Lugh sessions, in the sealed `sessions` table, held in memory as well so a request is
 // resolved without waiting (lugh/http/caller.h). The cookie is `__Host-lugh_session`, holding
 // a 256-bit random handle; only its hash is stored. A session ends when it has been idle, or
-// lived, too long, when its user signs out, and when its user is removed or disabled.
+// lived, too long, when its user signs out, when its user is removed or disabled, and when a
+// time it holds is ahead of the clock by more than clocks differ (core/clock_skew.h).
 //
 // The scopes a session carries are its user's, read when it starts and again by refresh(),
 // which the node runs every minute: someone taken out of a group loses its scopes within a

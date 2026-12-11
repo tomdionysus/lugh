@@ -64,6 +64,8 @@ own sealed store. Where a defence is planned rather than built, it says so.
   stored, so the table holds nothing that works as a cookie.
 - **Lifetime**: 24 hours idle, 30 days absolute; ended by sign-out, by the person ending it, by an administrator, by a password
   change (every other session), by a factor reset, and within a minute of the person being disabled, removed or losing a group.
+- **A clock that was wrong** stretches no lifetime: a session, a refresh token or an enrolment link whose stored time is more
+  than 60 seconds ahead of the node's clock is refused, and such a session is ended.
 - **A change through a session** carries the session's CSRF token; a read does not, and a cross-site page cannot read the answer.
 - **A stolen session at `mfa`** may use the person's own routes and administer nothing (`phr_required`); changing a factor needs a
   factor proved within ten minutes; changing the password needs the current one, with the sign-in's back-off; an app password that
