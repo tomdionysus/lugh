@@ -41,6 +41,7 @@ std::variant<IdToken, std::string> check_id_token(std::string_view compact, cons
   if (!exp) return std::string("no exp");
   if (!iat) return std::string("no iat");
   if (now >= *exp + kClockSkewSeconds) return std::string("expired");
+  if (now + kClockSkewSeconds < *iat) return std::string("issued in the future");
   token.expires = *exp;
   token.issued_at = *iat;
 

@@ -20,8 +20,8 @@
 // An ID token of Lugh's, checked by the client it was made for (OpenID Connect Core 1.0, section
 // 3.1.3.7): a JWS with typ JWT (so an access token is never taken for one), signed by the key its
 // kid names; iss the issuer expected; a sub; the client among its audiences, and azp naming the
-// client when it has more than one audience or says azp at all; exp, a clock's skew allowed, and
-// iat; and the nonce the client sent, when it sent one.
+// client when it has more than one audience or says azp at all; exp, and iat
+// not in the future, a clock's skew allowed to both; and the nonce the client sent, when it sent one.
 namespace lugh::client {
 
 // `compact`, checked against `keys` for `issuer` and `client_id` at `now` (Unix seconds): the
