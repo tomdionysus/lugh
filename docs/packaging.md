@@ -98,7 +98,7 @@ stopped:
 
 ```sh
 sudo systemctl stop lugh
-sudo systemd-run --pipe --wait -p User=lugh -p StateDirectory=lugh \
+sudo systemd-run --pipe --wait -p User=lugh -p StateDirectory=lugh -p LimitMEMLOCK=16M \
   -p LoadCredentialEncrypted=lugh-master-key:/etc/credstore.encrypted/lugh-master-key \
   /usr/bin/lugh-node recover root
 sudo systemctl start lugh
