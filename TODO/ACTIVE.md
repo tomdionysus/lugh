@@ -19,6 +19,13 @@ The rule for a person's token (decided below) is on `develop`, on the forge only
 Next, in order:
 1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. The x86-64 GCC job
    is back on GitHub's `develop` (1e9f12e, run 48685755151); once it passes, merge `feature/hosted-ci` to `main`.
+   In hand (the coordinator, 2026-12-11): an install test of the published packages, the `install-test` workflow, started by
+   hand with a version, on x86-64 and arm64. In a clean trixie container with systemd it installs `lugh`, `lugh-dev` and
+   `lugh-topics-dev` from the live site, follows the README's first use, starts the service, and builds and runs a small
+   program on both libraries. Its files: `.github/workflows/install-test.yml` and `tools/install_test/`. Order: try it with
+   arm64's 0.8.0 in a container on node-b (a one-core claim named `install` is queued); put it on `feature/hosted-ci`, and on
+   `main`, since GitHub starts by hand only what the default branch has; run it for 0.8.0 once the coordinator says the
+   amd64 packages are live. No code differs, so it needs no gate.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
    `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
