@@ -26,8 +26,9 @@ Next, in order:
    committed on `feature/hosted-ci` (0dc1d3d). Tried on arm64's 0.8.0 in an ordinary container on node-b: the packages
    install, the node serves `/health`, `/ready`, discovery and the dashboard, and both programs pass. Not yet proven: the
    systemd unit, the sealed master key, reload, restart and the purge, because node-b's docker refuses a privileged
-   container; the hosted arm64 job proves them. Next: when CI run 48685755151 passes, push the branch to GitHub's `develop`
-   (earlier would cancel that run), then merge it to `main`, since GitHub starts by hand only what the default branch has;
+   container; the hosted arm64 job proves them. It is on GitHub's `develop`
+   (CI run 48689058384; the run before it, 48685755151, passed all six jobs, the restored x86-64 GCC one included). Next:
+   when that passes, merge it to `main`, since GitHub starts by hand only what the default branch has;
    run it for 0.8.0 (arm64 is live; x86-64 once the coordinator says so). No code differs, so it needs no gate.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
