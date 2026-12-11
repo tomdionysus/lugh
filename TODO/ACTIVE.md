@@ -22,7 +22,9 @@ Next, in order:
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.5 and every screen tested in both
    forms (`COMPLETED.md`). Tell the library's
    session when its use here is on GitHub's `develop`, for its `LLMS.yaml`.
-   The manifest,
+   With the next dashboard change, take `tir-admin-ui` 0.1.6 (8f73496, 2026-12-11): its confirmation dialog, which six
+   screens use, becomes the browser's own `<dialog>` and keeps the focus. The screens need no change; a test that
+   dispatches Escape needs a real key press (`userEvent.keyboard`). The manifest,
    CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin, and only together with
    `>= 0.8.5`: 0.8.4 is on apt for amd64 by accident, has the collector's fault and must not be used, and `deb.yml` takes the
@@ -44,9 +46,11 @@ Next, in order:
    no stop, and no lifetime is ever judged by such a stamp.
 5. The small fix is on `develop`, tests first (six red, then the suite once, 1095 of 1095, release build, 2026-12-11). It is
    released with the crypto update, or with any Lugh release before it, whose `CHANGELOG.md` and `COMPLETED.md` then
-   describe it. Not on GitHub until then. With it, agreed by the coordinator on 2026-12-11 and in hand on `feature/iat`: the
-   library's check of an ID token's `iat`, and `After=time-sync.target` in the unit, which orders the start and must
-   never hold it (no `Wants`, no `Requires`). A third piece comes one release later, its design sent to the coordinator first.
+   describe it. Not on GitHub until then. With it, agreed by the coordinator on 2026-12-11 and done: the library
+   refuses an ID token whose `iat` is more than 60 s ahead (test first, red; then the suite once, 1096 of 1096, release
+   build, 2026-12-11), and the unit has `After=time-sync.target`, which orders the start and must never hold it (no
+   `Wants`, no `Requires`; `systemd-analyze verify` passes). A third piece comes one release later; its design is with the
+   coordinator, and no code is written before the answer.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
