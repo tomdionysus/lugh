@@ -42,8 +42,9 @@ Next, in order:
    2026-12-11: nothing of Lugh's takes a hybrid stamp, so the repin needs no change for it. From P8 on, a write to a
    Dagda space ordered by the hybrid clock can meet it: that one operation answers unavailable, with no tight retry and
    no stop, and no lifetime is ever judged by such a stamp.
-5. One small fix is in hand, on the branch `fix/bounds` (tests first). It is released with the crypto update, or with any
-   Lugh release before it. Not on GitHub until then; its release note is written with the release.
+5. The small fix is on `develop`, tests first (six red, then the suite once, 1095 of 1095, release build, 2026-12-11). It is
+   released with the crypto update, or with any Lugh release before it, whose `CHANGELOG.md` and `COMPLETED.md` then
+   describe it. Not on GitHub until then.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
