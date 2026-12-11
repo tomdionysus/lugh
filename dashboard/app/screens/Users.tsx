@@ -1,12 +1,42 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
-import { Messages, useAct, useLoad } from "tir-admin-ui";
+import { DataTable, Messages, useAct, useLoad, type Column } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
-import type { NewUser } from "../lib/API";
+import type { NewUser, User } from "../lib/API";
 
 const EMPTY: NewUser = { kind: "person", name: "", email: "", display_name: "" };
+
+const COLUMNS: Column<User>[] = [
+	{
+		key: "name",
+		label: "User",
+		sortBy: user => (user.display_name || user.name).toLowerCase(),
+		render: user => (
+			<>
+				{user.display_name || user.name}
+				<div className="muted">
+					<code>{user.name}</code>
+				</div>
+			</>
+		),
+	},
+	{ key: "email", label: "Address", sortBy: user => user.email.toLowerCase() },
+	{ key: "kind", label: "Kind", sortBy: user => user.kind },
+	{
+		key: "state",
+		label: "State",
+		render: user =>
+			user.disabled ? (
+				<span className="pill bad">Disabled</span>
+			) : user.kind === "service" || user.enrolled ? (
+				<span className="pill good">Active</span>
+			) : (
+				<span className="pill warn">Not enrolled</span>
+			),
+	},
+];
 
 // Everyone in the directory, people and services, and a way to add one. A new person starts not
 // enrolled: their enrolment link is on their own page.
@@ -16,7 +46,6 @@ export default function Users() {
 	const { value: users, error: loadError, reload } = useLoad(api.users);
 	const { act, error, message } = useAct(reload);
 	const [draft, setDraft] = useState<NewUser>(EMPTY);
-	const [filter, setFilter] = useState("");
 
 	const add = (event: React.FormEvent) => {
 		event.preventDefault();
@@ -27,50 +56,22 @@ export default function Users() {
 		});
 	};
 
-	const shown = (users ?? []).filter(user => !filter || `${user.name} ${user.display_name} ${user.email}`.toLowerCase().includes(filter.toLowerCase()));
-
 	return (
 		<div className="page">
 			<div className="page-header">
 				<h2>Users</h2>
-				<input placeholder="Find" value={filter} onChange={e => setFilter(e.target.value)} aria-label="Find a user" />
 			</div>
 			<Messages loadError={loadError} error={error} message={message} />
 
 			<section className="panel">
-				<table className="data-table">
-					<thead>
-						<tr>
-							<th>User</th>
-							<th>Address</th>
-							<th>Kind</th>
-							<th>State</th>
-						</tr>
-					</thead>
-					<tbody>
-						{shown.map(user => (
-							<tr key={user.id} className="link" onClick={() => navigate(`/users/${encodeURIComponent(user.id)}`)}>
-								<td>
-									{user.display_name || user.name}
-									<div className="muted">
-										<code>{user.name}</code>
-									</div>
-								</td>
-								<td>{user.email}</td>
-								<td>{user.kind}</td>
-								<td>
-									{user.disabled ? (
-										<span className="pill bad">Disabled</span>
-									) : user.kind === "service" || user.enrolled ? (
-										<span className="pill good">Active</span>
-									) : (
-										<span className="pill warn">Not enrolled</span>
-									)}
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
+				<DataTable
+					label="Users"
+					columns={COLUMNS}
+					rows={users}
+					rowKey={user => user.id}
+					filterText={user => `${user.name} ${user.display_name} ${user.email}`}
+					onRowClick={user => navigate(`/users/${encodeURIComponent(user.id)}`)}
+				/>
 			</section>
 
 			<form className="panel" onSubmit={add}>

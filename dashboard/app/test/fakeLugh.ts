@@ -131,6 +131,12 @@ export class FakeLugh {
 				return ok({ global: MFA, groups: [] });
 			case "GET apps":
 				return ok({ apps: this.apps });
+			case "POST apps": {
+				const app: App = { ...WIKI, ...body, client_id: `app${this._next++}` };
+				this.apps.push(app);
+				this._record("app.create", app.client_id);
+				return { status: 201, body: app.client_authentication === "client_secret_basic" ? { ...app, client_secret: "s3cret" } : app, etag: '"1"' };
+			}
 			case "GET keys":
 				return ok({ keys: this.keys });
 			case "POST keys/rotate": {

@@ -19,12 +19,10 @@ Next, in order:
 1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
    once its packages are served for both architectures and not before (a failed hosted run sends the maintainer an email):
    `gh workflow run install-test.yml --ref main -f version=x.y.z`.
-2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.4 and every screen tested in both
+2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.5 and every screen tested in both
    forms (`COMPLETED.md`). Tell the library's
    session when its use here is on GitHub's `develop`, for its `LLMS.yaml`.
-   In hand (2026-12-11), not committed until `build/console/check.sh` passes: `tir-admin-ui` 0.1.5, with Users, Groups and
-   Applications on its `DataTable` (their rows could not be reached by keyboard) and `SecretOnce` for the secrets shown once.
-   `QrCode` stays Lugh's, and so does the enrolment link's notice, which has no Done button. The manifest,
+   The manifest,
    CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin, and only together with
    `>= 0.8.5`: 0.8.4 is on apt for amd64 by accident, has the collector's fault and must not be used, and `deb.yml` takes the
@@ -48,11 +46,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
-  1. The dashboard onto `tir-admin-ui` (`github:tomdionysus/tir-admin-ui#0.1.4`; its
+  1. The dashboard onto `tir-admin-ui` (`github:tomdionysus/tir-admin-ui#0.1.5`; its
      `docs/moving-from-lugh-admin-ui.md`), with one table of route objects for the standalone page and the plugin.
-     Only what is Lugh's own stays in `dashboard/`; what another service would use is offered to the library's session
-     (offered 2026-12-11: the notice that shows a secret once, written by hand in `Account.tsx` and `Apps.tsx`, and
-     `components/QrCode.tsx`).
+     Only what is Lugh's own stays in `dashboard/`; what another service would use is offered to the library's session.
+     `components/QrCode.tsx` stays Lugh's until a second project needs it (that session, 2026-12-11).
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.

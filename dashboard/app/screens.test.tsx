@@ -121,6 +121,50 @@ describe.each([standalone, mounted])("The screens $name", form => {
 		}
 	});
 
+	// The row holding `text`, once it is drawn; it must take the focus, as Tab would give it.
+	const focusedRow = (root: ParentNode, text: string) =>
+		waitFor(() => {
+			const row = Array.from(root.querySelectorAll<HTMLElement>("tbody tr")).find(one => one.textContent!.includes(text));
+			expect(row).toBeTruthy();
+			expect(row!.tabIndex).toBe(0);
+			row!.focus();
+			return row!;
+		});
+
+	it.each([
+		{ path: "/users", row: "alice", to: "/users/u2" },
+		{ path: "/groups", row: "operators", to: "/groups/g3" },
+	])("open a row of $path from the keyboard", async ({ path, row, to }) => {
+		const root = at(path);
+		fireEvent.keyDown(await focusedRow(root, row), { key: "Enter" });
+		await waitFor(() => expect(window.location.pathname).toBe(form.base + to));
+		await waitFor(() => expect(heading(root)).toBe(row));
+	});
+
+	it("open and close an application's settings from the keyboard", async () => {
+		const root = at("/apps");
+		const row = await focusedRow(root, "Wiki");
+		expect(row.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.keyDown(row, { key: "Enter" });
+		await waitFor(() => expect(root.querySelector("tr.expanded")?.textContent).toContain("https://wiki.example.test/callback"));
+		expect(row.getAttribute("aria-expanded")).toBe("true");
+		fireEvent.keyDown(row, { key: "Enter" });
+		await waitFor(() => expect(root.querySelector("tr.expanded")).toBeNull());
+	});
+
+	it("show a new application's secret until the person is done with it", async () => {
+		const root = at("/apps");
+		await focusedRow(root, "Wiki");
+		const register = root.querySelector<HTMLFormElement>("form.panel")!;
+		fireEvent.change(register.querySelector("input")!, { target: { value: "Mail" } });
+		fireEvent.change(register.querySelector("select")!, { target: { value: "web" } });
+		fireEvent.click(button(register, "Register"));
+		await waitFor(() => expect(root.querySelector(".secret-once")?.textContent).toBe("s3cret"));
+		await waitFor(() => expect(root.querySelector("tr.expanded")).toBeTruthy());
+		fireEvent.click(button(root, "Done"));
+		await waitFor(() => expect(root.querySelector(".secret-once")).toBeNull());
+	});
+
 	it("ask before a change inside their own root, and make it once confirmed", async () => {
 		const root = at("/keys");
 		await waitFor(() => expect(heading(root)).toBe("Signing keys"));

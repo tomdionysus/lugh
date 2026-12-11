@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
-import { Messages, useAct, useLoad } from "tir-admin-ui";
+import { DataTable, Messages, useAct, useLoad, type Column } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
+import type { Group } from "../lib/API";
+
+const COLUMNS: Column<Group>[] = [
+	{ key: "name", label: "Group", sortBy: group => group.name.toLowerCase() },
+	{ key: "description", label: "Description", render: group => <span className="muted">{group.description}</span> },
+];
 
 // Every group, and a way to add one. What a group grants and who is in it are on its own page.
 export default function Groups() {
@@ -29,22 +35,7 @@ export default function Groups() {
 			</div>
 			<Messages loadError={loadError} error={error} message={message} />
 			<section className="panel">
-				<table className="data-table">
-					<thead>
-						<tr>
-							<th>Group</th>
-							<th>Description</th>
-						</tr>
-					</thead>
-					<tbody>
-						{groups?.map(group => (
-							<tr key={group.id} className="link" onClick={() => navigate(`/groups/${encodeURIComponent(group.id)}`)}>
-								<td>{group.name}</td>
-								<td className="muted">{group.description}</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
+				<DataTable label="Groups" columns={COLUMNS} rows={groups} rowKey={group => group.id} onRowClick={group => navigate(`/groups/${encodeURIComponent(group.id)}`)} />
 			</section>
 			<form className="panel" onSubmit={add}>
 				<h3>Add a group</h3>

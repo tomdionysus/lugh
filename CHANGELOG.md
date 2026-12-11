@@ -13,9 +13,13 @@ code. Newest first. The tags are on `main`.
 - Under `/api/v1/me` a person's token needs at least one `lugh:` scope, and a `phr` sign-in to end a session or to make or revoke
   an app password. Until now any token with Lugh's audience opened these.
 
+### Fixed: the dashboard's tables open from the keyboard
+
+- A row in Users, Groups or Applications could be opened only with a mouse. It takes the focus now, and Enter opens it.
+
 ### Changed: the dashboard is on `tir-admin-ui`, and builds as the Tir Admin console's plugin
 
-- The dashboard's library is `tir-admin-ui` 0.1.4, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`
+- The dashboard's library is `tir-admin-ui` 0.1.5, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`
   until Ilmarinen's admin has moved. React Router's framework build is gone: the page is plain Vite, with one table of
   routes, and has no inline script.
 - The same build writes the console's plugin, one module with its manifest. The node does not serve the manifest or

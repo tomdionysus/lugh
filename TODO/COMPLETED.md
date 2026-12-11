@@ -2,6 +2,17 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-11: The dashboard's tables open from the keyboard, and `tir-admin-ui` 0.1.5
+
+Users, Groups and Applications drew their own clickable rows, which only a mouse could open. They are on the library's
+`DataTable` now, so a row takes the focus and opens by Enter, and an application's settings open under its row as before. The
+Users screen's own filter box went with it. A client secret and an app password are shown by the library's `SecretOnce`. The
+enrolment link's notice stays Lugh's own, since it has no Done button, and so does `QrCode`, until a second project needs it.
+
+Four new tests, each in both forms: a user's and a group's row opened by Enter, an application's settings opened and closed by it,
+and a new application's secret shown until the person is done with it. In a clean trixie container (node-b): both typechecks,
+57 of 57 in the dashboard (49 before), both builds, the built modules clean, and the lockfile on the tag's commit (906834b).
+
 ## 2026-12-11: Every dashboard screen tested in both forms, and `tir-admin-ui` 0.1.4
 
 `dashboard/app/screens.test.tsx` runs the same twelve tests on Lugh's own page and mounted as the console's plugin: each of the

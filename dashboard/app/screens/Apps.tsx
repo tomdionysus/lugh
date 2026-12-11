@@ -1,10 +1,29 @@
 import { useState } from "react";
 
-import { Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
+import { DataTable, Messages, SecretOnce, useAct, useConfirm, useLoad, when, type Column } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
 import type { App } from "../lib/API";
 import { assurance } from "../lib/format";
+
+const COLUMNS: Column<App>[] = [
+	{
+		key: "name",
+		label: "Application",
+		sortBy: app => app.name.toLowerCase(),
+		render: app => (
+			<>
+				{app.name}
+				<div className="muted">
+					<code>{app.client_id}</code>
+				</div>
+			</>
+		),
+	},
+	{ key: "kind", label: "Kind", sortBy: app => app.kind },
+	{ key: "acr", label: "Needs", render: app => (app.acr ? assurance(app.acr) : <span className="muted">Policy</span>) },
+	{ key: "enabled", label: "State", render: app => (app.enabled ? <span className="pill good">Enabled</span> : <span className="pill bad">Disabled</span>) },
+];
 
 // The applications that sign people in through Lugh, or call it themselves: each one's settings,
 // which groups may use it, and its secret. Registering one asks only what every kind needs; the
@@ -43,40 +62,16 @@ export default function Apps() {
 				<h2>Applications</h2>
 			</div>
 			<Messages loadError={loadError} error={error} message={message} />
-			{secret && (
-				<div className="notice">
-					<span>Its client secret, shown only now:</span>
-					<span className="secret-once">{secret}</span>
-					<button type="button" className="btn" onClick={() => setSecret(undefined)}>
-						Done
-					</button>
-				</div>
-			)}
+			<SecretOnce label="Its client secret, shown only now:" secret={secret} onDone={() => setSecret(undefined)} />
 			<section className="panel">
-				<table className="data-table">
-					<thead>
-						<tr>
-							<th>Application</th>
-							<th>Kind</th>
-							<th>Needs</th>
-							<th>State</th>
-						</tr>
-					</thead>
-					<tbody>
-						{apps?.map(app => (
-							<AppRow
-								key={app.client_id}
-								app={app}
-								open={open === app.client_id}
-								onToggle={() => setOpen(open === app.client_id ? undefined : app.client_id)}
-								groups={groups ?? []}
-								act={act}
-								ask={ask}
-								onSecret={setSecret}
-							/>
-						))}
-					</tbody>
-				</table>
+				<DataTable
+					label="Applications"
+					columns={COLUMNS}
+					rows={apps}
+					rowKey={app => app.client_id}
+					onRowClick={app => setOpen(open === app.client_id ? undefined : app.client_id)}
+					expanded={app => open === app.client_id && <AppSettings app={app} groups={groups ?? []} act={act} ask={ask} onSecret={setSecret} />}
+				/>
 			</section>
 			<form className="panel" onSubmit={register}>
 				<h3>Register an application</h3>
@@ -112,18 +107,15 @@ export default function Apps() {
 	);
 }
 
-function AppRow({
+// What is open under an application's row.
+function AppSettings({
 	app,
-	open,
-	onToggle,
 	groups,
 	act,
 	ask,
 	onSecret,
 }: {
 	app: App;
-	open: boolean;
-	onToggle: () => void;
 	groups: { id: string; name: string }[];
 	act: (what: () => Promise<unknown>, done?: string) => Promise<boolean>;
 	ask: (title: string, body: React.ReactNode, action: string, run: () => void, danger?: boolean) => void;
@@ -138,72 +130,53 @@ function AppRow({
 		}, done);
 
 	return (
-		<>
-			<tr className="link" onClick={onToggle}>
-				<td>
-					{app.name}
-					<div className="muted">
-						<code>{app.client_id}</code>
-					</div>
-				</td>
-				<td>{app.kind}</td>
-				<td>{app.acr ? assurance(app.acr) : <span className="muted">Policy</span>}</td>
-				<td>{app.enabled ? <span className="pill good">Enabled</span> : <span className="pill bad">Disabled</span>}</td>
-			</tr>
-			{open && (
-				<tr>
-					<td colSpan={4}>
-						<div className="panel">
-							<p className="muted">Registered {when(app.created_at)}. Redirects to: {app.redirect_uris.join(", ") || "none"}.</p>
-							<h3>Who may use it</h3>
-							<div className="chips">
-								{groups.map(group => (
-									<label key={group.id} className="checkbox">
-										<input
-											type="checkbox"
-											checked={app.access.includes(group.id)}
-											onChange={e => act(() => api.allowGroup(app.client_id, group.id, e.target.checked), "Saved")}
-										/>
-										{group.name}
-									</label>
-								))}
-							</div>
-							<div className="form-actions">
-								<button type="button" className="btn" onClick={() => change({ enabled: !app.enabled }, app.enabled ? "Disabled" : "Enabled")}>
-									{app.enabled ? "Disable" : "Enable"}
-								</button>
-								{app.client_authentication === "client_secret_basic" && (
-									<button
-										type="button"
-										className="btn"
-										onClick={() =>
-											ask("Make a new client secret?", <p>The one it has now keeps working for 24 hours.</p>, "Make one", () =>
-												act(async () => onSecret((await api.newSecret(app.client_id)).client_secret), "New secret made"),
-											false)
-										}
-									>
-										New secret
-									</button>
-								)}
-								<button
-									type="button"
-									className="btn danger"
-									onClick={() =>
-										ask("Remove this application?", <p>{app.name} stops working everywhere, and its client ID is never used again.</p>, "Remove", () =>
-											act(async () => {
-												const current = await api.app(app.client_id);
-												await api.removeApp(app.client_id, current.etag);
-											}, "Removed"),
-										)
-									}
-								>
-									Remove
-								</button>
-							</div>
-						</div>
-					</td>
-				</tr>
-			)}
-		</>
+		<div className="panel">
+			<p className="muted">Registered {when(app.created_at)}. Redirects to: {app.redirect_uris.join(", ") || "none"}.</p>
+			<h3>Who may use it</h3>
+			<div className="chips">
+				{groups.map(group => (
+					<label key={group.id} className="checkbox">
+						<input
+							type="checkbox"
+							checked={app.access.includes(group.id)}
+							onChange={e => act(() => api.allowGroup(app.client_id, group.id, e.target.checked), "Saved")}
+						/>
+						{group.name}
+					</label>
+				))}
+			</div>
+			<div className="form-actions">
+				<button type="button" className="btn" onClick={() => change({ enabled: !app.enabled }, app.enabled ? "Disabled" : "Enabled")}>
+					{app.enabled ? "Disable" : "Enable"}
+				</button>
+				{app.client_authentication === "client_secret_basic" && (
+					<button
+						type="button"
+						className="btn"
+						onClick={() =>
+							ask("Make a new client secret?", <p>The one it has now keeps working for 24 hours.</p>, "Make one", () =>
+								act(async () => onSecret((await api.newSecret(app.client_id)).client_secret), "New secret made"),
+							false)
+						}
+					>
+						New secret
+					</button>
+				)}
+				<button
+					type="button"
+					className="btn danger"
+					onClick={() =>
+						ask("Remove this application?", <p>{app.name} stops working everywhere, and its client ID is never used again.</p>, "Remove", () =>
+							act(async () => {
+								const current = await api.app(app.client_id);
+								await api.removeApp(app.client_id, current.etag);
+							}, "Removed"),
+						)
+					}
+				>
+					Remove
+				</button>
+			</div>
+		</div>
 	);
 }

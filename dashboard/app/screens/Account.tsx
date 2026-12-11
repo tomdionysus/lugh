@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ApiError, Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
+import { ApiError, Messages, SecretOnce, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
 import QrCode from "../components/QrCode";
 import useAPI from "../hooks/useAPI";
@@ -368,15 +368,7 @@ function AppPasswords({ scopes }: { scopes: string[] }) {
 		<section className="panel">
 			<h3>App passwords</h3>
 			<Messages loadError={loadError} error={error} message={message} />
-			{made && (
-				<div className="notice">
-					<span>Shown only now:</span>
-					<span className="secret-once">{made}</span>
-					<button type="button" className="btn" onClick={() => setMade(undefined)}>
-						Done
-					</button>
-				</div>
-			)}
+			<SecretOnce label="Shown only now:" secret={made} onDone={() => setMade(undefined)} />
 			{passwords && passwords.length > 0 && (
 				<table className="data-table">
 					<thead>
