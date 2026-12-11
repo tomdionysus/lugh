@@ -103,7 +103,10 @@ TEST(NodeProcessRecover, TheOnlyAdministratorIsTakenBack) {
   root.enrol_passkey();
   ASSERT_FALSE(HasFatalFailure());
 
-  // An administrator again, who reads in the log what was done.
+  // An administrator again, who changes something and reads in the log what was done.
+  const auto made = root.api(http::verb::post, "/api/v1/groups", R"({"name":"after"})");
+  ASSERT_TRUE(made);
+  EXPECT_EQ(made->status, 201u) << made->body;
   const auto log = root.browser(http::verb::get, "/api/v1/audit?limit=1000");
   ASSERT_TRUE(log);
   EXPECT_EQ(log->status, 200u) << log->body;
