@@ -5,8 +5,7 @@ and test counts.
 
 ## Resume here (2026-12-11)
 
-Released: 0.8.0, tagged at d32e055. On apt since 00:40Z on 2026-12-11: 0.8.0 for arm64 and 0.7.0 for amd64. 0.8.0's amd64
-packages are staged and wait for the maintainer's signature (the coordinator says when they are served).
+Released: 0.8.0, tagged at d32e055, on apt for arm64 and amd64, the install test passed on both.
 `main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
 
 DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf16f and what follows describe the
@@ -17,12 +16,9 @@ DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf1
 The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
 
 Next, in order:
-1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. The x86-64 GCC job is
-   back and passes. The `install-test` workflow (`COMPLETED.md`, 2026-12-11) passes for arm64's 0.8.0. `main`
-   has it all (e53fc60). Left: when the coordinator says 0.8.0's amd64 packages are served, and not before (a failed hosted
-   run sends the maintainer an email), start it from `main` for x86-64
-   (`gh workflow run install-test.yml --ref main -f version=0.8.0`) and report. Run it for every release once its packages
-   are served.
+1. Hosted CI: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
+   once its packages are served for both architectures and not before (a failed hosted run sends the maintainer an email):
+   `gh workflow run install-test.yml --ref main -f version=x.y.z`.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
    `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
@@ -36,7 +32,7 @@ Next, in order:
    `SteadyTimeSource` and `SystemWallClock` and hands them in, and an options clock left `nullptr` throws; 237b3f2
    makes a cleanly stopped peer read whole, not minority. `LLMS.yaml` follows format 0.7.0 and was rationalised on
    2026-12-10 (GoogleTest, internal algorithms and self-evident components out; `deviations`, `manifest`, RFC 9470 in). Before the
-   tag: read it once more against the release, set `checked_against`, add `project.version` (format 0.8.0), amd64 and Dannan's and Dagda's `manifest` if they are
+   tag: read it once more against the release, set `checked_against`, add `project.version` (format 0.8.0), and Dannan's and Dagda's `manifest` if they are
    there by then, and run the format's checker. The same release carries the rule for tokens on
    `/api/v1/me` and `phr` for every person's token (below).
 

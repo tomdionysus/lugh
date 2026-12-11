@@ -10,7 +10,8 @@ The x86-64 GCC job is back in `ci.yml` (1e9f12e); all six jobs passed on it (run
 `install-test` is a workflow started by hand with a version, on x86-64 and arm64. In a clean trixie container with systemd it
 installs `lugh`, `lugh-dev` and `lugh-topics-dev` from the live site, follows the README's first use with a sealed master key,
 starts, reloads, restarts and stops the service, builds and runs a program on each library, and purges the package, which must
-leave the keyring. arm64's 0.8.0 passes all of it (run 48694237250). Not yet shown for x86-64: 0.8.0 is not served there.
+leave the keyring. arm64's 0.8.0 passes all of it (run 48694237250). Once
+0.8.0 was served for amd64, both architectures passed (run 48702150003, from `main` at e53fc60).
 
 Its first run failed on arm64: the unit found no master key. The fault was the test's container, not the package: a container's
 root is a private mount, so the credentials systemd mounts for a unit did not reach it. Sharing the root first, as a host does,
@@ -22,7 +23,7 @@ Branch removed from both servers, merged whole into `feature/hosted-ci`: `featur
 
 The `deb` workflow built tag 0.8.0 for amd64 (run 48683540463) against Dannan 0.14.1, Dagda 0.8.2 and Lir 0.2.1 from apt:
 1087 of 1087 tests in the build, as on arm64, and lintian clean. The four packages are staged beside the arm64 ones, their
-sha256s the same in the log, the download and the folder. Not done: an install test of them.
+sha256s the same in the log, the download and the folder. Their install test: the entry above.
 
 By the maintainer's order for a live `LLMS.yaml` on every default branch, `main` got one commit (7ac367c): `manifest`,
 `checked_against`, and which release first packaged the two development packages. CI and CodeQL passed on it.

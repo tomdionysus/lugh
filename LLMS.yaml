@@ -56,7 +56,7 @@ project:
       Dagda is the replicated store, and Lugh is built on both.
     environment:
       - A systemd service on Debian 13.
-      - Published packages for arm64.
+      - Published packages for arm64 and amd64.
     assumptions:
       - The operator supplies a TLS certificate and key that are not RSA.
       - Root on the host is trusted, since it holds the master key and the process.
@@ -562,19 +562,19 @@ distribution:
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
-      architectures: [arm64]
+      architectures: [arm64, amd64]
       description: The service, its configuration, the dashboard, the systemd unit and the manual page.
     - name: lugh-dev
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
-      architectures: [arm64]
+      architectures: [arm64, amd64]
       description: The C++ client library, its headers and its CMake package. First packaged in 0.8.0.
     - name: lugh-topics-dev
       manager: apt
       registry: https://tomcully.com/apt/tomcully.sources
       platforms: [debian-13]
-      architectures: [arm64]
+      architectures: [arm64, amd64]
       description: The MQTT topic-scope library, apart so that other programs link no MQTT. First packaged in 0.8.0.
 
 dependencies:
