@@ -44,10 +44,12 @@ jobs:
           apt-get install -y --no-install-recommends curl ca-certificates
           curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
           apt-get update
-          # The pinned releases exactly: apt would otherwise take the newest.
+          # The pinned releases exactly: apt would otherwise take the newest. The libraries are named beside their
+          # -dev packages, which need the same version: apt takes the newest library and then refuses the install.
           apt-get install -y --no-install-recommends \
             g++ clang cmake ninja-build git openssl \
-            libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 \
+            libdannan-dev=0.14.1 libdannan0.14=0.14.1 libdagda-dev=0.8.2 libdagda0.8.2=0.8.2 \
+            liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
       - uses: actions/checkout@v4
@@ -110,7 +112,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             clang clang-tidy cmake ninja-build git openssl \
-            libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 \
+            libdannan-dev=0.14.1 libdannan0.14=0.14.1 libdagda-dev=0.8.2 libdagda0.8.2=0.8.2 \
+            liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
       - uses: actions/checkout@v4
@@ -141,7 +144,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             g++ cmake ninja-build git openssl lcov \
-            libdannan-dev=0.14.1 libdagda-dev=0.8.2 liblir-dev=0.2.1 \
+            libdannan-dev=0.14.1 libdannan0.14=0.14.1 libdagda-dev=0.8.2 libdagda0.8.2=0.8.2 \
+            liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
       - uses: actions/checkout@v4
