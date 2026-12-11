@@ -157,6 +157,22 @@ TEST(ClientVerifier, TimeIsTheWallClocks) {
   EXPECT_EQ(refusal(rig.verifier.verify_id(rig.a.id(), "app1")), "expired");
 }
 
+// A token issued by a clock that was fast: good to a minute ahead, and refused a second past it.
+TEST(ClientVerifier, AnIdTokenFromAheadOfTheClock) {
+  Rig rig;
+  auto claims = rig.a.id_claims();
+  claims["exp"] = kNow + kClockSkewSeconds + 301;
+  claims["iat"] = kNow + kClockSkewSeconds;
+  const auto within = rig.verifier.verify_id(rig.a.sign(claims, "JWT"), "app1", "n-1");
+  EXPECT_TRUE(std::holds_alternative<IdToken>(within)) << refusal(within);
+
+  claims["iat"] = kNow + kClockSkewSeconds + 1;
+  const auto beyond = rig.a.sign(claims, "JWT");
+  EXPECT_EQ(refusal(rig.verifier.verify_id(beyond, "app1", "n-1")), "issued in the future");
+  rig.wall.advance(seconds(1));
+  EXPECT_TRUE(std::holds_alternative<IdToken>(rig.verifier.verify_id(beyond, "app1", "n-1")));
+}
+
 TEST(ClientVerifier, AnIdTokenForThisClient) {
   Rig rig;
   for (const auto* site : {&rig.a, &rig.b}) {

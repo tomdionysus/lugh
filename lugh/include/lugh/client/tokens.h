@@ -20,7 +20,7 @@
 namespace lugh::client {
 
 // How far apart two clocks may be: a token is still good this long after its exp and already
-// good this long before its nbf.
+// good this long before its nbf, or an ID token's iat.
 inline constexpr std::uint64_t kClockSkewSeconds = 60;
 
 struct AccessToken {
