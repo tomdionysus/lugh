@@ -22,8 +22,9 @@ Next, in order:
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.3 (`COMPLETED.md`). 0.1.4 is out (2026-12-10:
    a slow old answer no longer replaces a newer one; a table row opens by Enter); take it with the next dashboard change, with
    `npm install --save-exact`, and drop any `stopPropagation` written for links in rows. Tell the library's
-   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. The manifest, CORS and
-   bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
+   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. Still to
+   do without Dannan: the screen tests in both forms, and what to offer the library (steps 1 and 5 below). The manifest,
+   CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin (the coordinator
    asked, 2026-12-10; Louhi takes any 0.8 patch). Nothing found needs it tighter: the runtime dependency comes from
    the library's own package name (`libdagda0.8.2`), and `lugh-dev` does not depend on Dagda.
@@ -46,10 +47,17 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   example `../tir-admin/spike/service/`. The order of work:
   1. The dashboard onto `tir-admin-ui` (`github:tomdionysus/tir-admin-ui#0.1.3`; its
      `docs/moving-from-lugh-admin-ui.md`), with one table of route objects for the standalone page and the plugin.
+     Only what is Lugh's own stays in `dashboard/`; what another service would use is offered to the library's session
+     (to look at first: `components/QrCode.tsx`).
   2. The second Vite build, one self-contained module, and the manifest.
   3. Bearer tokens on the API beside the cookie, scopes checked on each call; CORS; the console registered as one `spa`
      application. The CORS and bearer ports belong in Dannan's HTTP core, 0.16.0, so these wait for it.
   4. Step-up for tokens by RFC 9470's challenge, agreed and described below; written with the bearer part of step 3.
+  5. The same screen tests in both forms, standalone and mounted as the plugin. Today `plugin.test.tsx` opens only Users
+     (mount, token, styles, unmount, step-up). Needs nothing from Dannan.
+
+  The coordinator's six points for every plugin (2026-12-11) are these steps. Done: the route table, both entries, the API client
+  handed in at the root. The dashboard uses no event stream; if it comes to, its source is handed in at the root as well.
 
   Where it stands (2026-12-10): steps 1 and 2 are merged to `develop`. Decisions:
   - `package-lock.json` names the library as `git+ssh://git@github.com/...#<commit>`, which is how npm writes a GitHub
@@ -104,7 +112,8 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
   What Lugh lacks, read against the code on 2026-12-10:
   - Lugh sends no CORS header anywhere. The console needs its origin allowed on `/oauth2/token`, on the API (with the
-    preflight and the `Authorization` header), and on the manifest and the module; never credentials. Which origins is
+    preflight answered without a token, the headers
+    `Authorization, Content-Type, If-Match` allowed, `ETag, WWW-Authenticate` exposed, `Vary: Origin`, and the same on errors), and on the manifest and the module; never credentials. Which origins is
     a setting, and an empty one keeps today's behaviour.
   - A route for `/.well-known/tir-admin.json`.
 - **Link dependencies, never copy their sources** (the maintainer, 2026-12-07):
