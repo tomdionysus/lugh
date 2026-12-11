@@ -264,6 +264,14 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 - P8.2 opens no space on a Dagda below 0.8.5 (2026-12-11). From 0.8.1 the collector can delete live data in a store that
   0.5.0 first wrote (`../lir-develop-cluster/build/dagda-collector-order.md`). No Lugh store is concerned: 0.8.0 is the first
   release to open one, with 0.8.2, and it keeps nothing there; node-c's test service is 0.6.0, without Dagda.
+- No removal that matters for access rests on a Dagda tombstone alone (2026-12-11, the coordinator's notice): a removed
+  account, key, application or grant and a revoked token are written as a live value that says so, and kept. A node started on
+  state older than a register space's tombstone window (30 days by default), restored or long off, can otherwise bring the
+  removed entry back, with no refusal and no warning. Found by reading, not run; true of every Dagda with such spaces, 0.8.5
+  included, the fix planned for 0.8.6. P8.2's space is node-local and what it holds expires in minutes to hours, so this
+  binds from P8.3 on. Such a node must also not answer before it has caught up (P8.3's health check). Once 0.8.6 is out, look
+  again at whether the values may be dropped. A node's store is never emptied for this without asking the coordinator:
+  before 0.8.6 an empty node is not refilled with everything.
 - Dagda runs the collector, always; Lugh never runs a collector, sweep or deletion pass over Dagda's objects (the
   maintainer, 2026-12-07, relayed by Dagda). What Lugh keeps from P8.2 on is named in a register's refs or held by a
   claim; anything else persisted becomes collectable after the grace period.

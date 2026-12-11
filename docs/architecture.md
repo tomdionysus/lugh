@@ -306,6 +306,8 @@ Dagda is availability-first: every node accepts writes, and partitions merge lat
 | Back-off counters | Per node, summed by gossip. A partition loosens back-off to at most N times its limit, never removes it |
 | Signing keys | Made on one node and published to the others before use, then in JWKS before anything is signed with them |
 
+That set is kept as live values that say "removed" or "revoked", not as Dagda's own tombstones, which are dropped after a window (30 days by default). A node started on state older than the window, from a restored backup or after being off that long, could otherwise bring a removed account, key or token back, without a warning. Two limits stay: such a node knows of later removals only once it has caught up with another, so it must not answer before then; and where no other node holds the removals, a restored backup brings back what it held, so they have to be made again.
+
 **Open question.** T.O.M.S sites run plain HTTP over WireGuard: do they get TLS for the OIDC redirect, or sign in through Lugh only at the hub? Left alone for now (the maintainer, 2026-12-08).
 
 **TLS 1.2 for old LDAP clients** (decided, the maintainer, 2026-12-08): off by default. With P0 the LDAP listener takes TLS 1.2 only under a named `crypto::Relaxation` (`tls.relaxations.<name>.refuse`), which WARNs on each connection that uses it. TLS 1.2 cannot negotiate the hybrid post-quantum group, so it is classical by definition.
