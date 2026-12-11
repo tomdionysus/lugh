@@ -20,7 +20,7 @@ cluster is the work in progress. What each release changed: [CHANGELOG.md](CHANG
 
 ## Install
 
-Lugh is packaged for Debian 13 (trixie) on arm64, in the tomcully.com apt repository:
+Lugh is packaged for Debian 13 (trixie) on arm64 and amd64, in the tomcully.com apt repository:
 
 ```bash
 sudo curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources

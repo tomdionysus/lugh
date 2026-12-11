@@ -29,6 +29,11 @@ The arm64 packages are built on the maintainer's build machines. The amd64 ones 
 GitHub (`.github/workflows/deb.yml`), started by hand with a release's version: it builds that tag with the same
 script, tests included, and keeps the packages as the run's artifact. It signs and publishes nothing.
 
+Once a release is served, the `install-test` workflow (`.github/workflows/install-test.yml`, started by hand with the
+version) tests it on both architectures: it installs the packages from the live repository in a clean trixie container
+with systemd, follows the README's first use, and builds a program on each client library. By hand, on a host whose docker
+allows a privileged container: `tools/install_test/container.sh x.y.z`.
+
 ## Dependencies
 
 Lugh links Dannan's and Dagda's shared libraries (`${shlibs:Depends}`); nothing is bundled. It
