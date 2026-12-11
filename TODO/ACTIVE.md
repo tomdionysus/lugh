@@ -21,8 +21,10 @@ Next, in order:
    `gh workflow run install-test.yml --ref main -f version=x.y.z`.
 2. The admin console's plugin: the UI part is on `develop`, with `tir-admin-ui` 0.1.4 and every screen tested in both
    forms (`COMPLETED.md`). Tell the library's
-   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`. It was
-   offered two parts (2026-12-11, step 1 below): drop Lugh's copy of any it takes. The manifest,
+   session when its use here is on GitHub's `develop`, for its `LLMS.yaml`.
+   In hand (2026-12-11), not committed until `build/console/check.sh` passes: `tir-admin-ui` 0.1.5, with Users, Groups and
+   Applications on its `DataTable` (their rows could not be reached by keyboard) and `SecretOnce` for the secrets shown once.
+   `QrCode` stays Lugh's, and so does the enrolment link's notice, which has no Done button. The manifest,
    CORS and bearer tokens wait on Dannan 0.16.0. `main` still names the private project until the next release.
 3. Loosen Dagda's limit in `debian/control` from `<< 0.8.3~` to `<< 0.9~` with the next repin, and only together with
    `>= 0.8.5`: 0.8.4 is on apt for amd64 by accident, has the collector's fault and must not be used, and `deb.yml` takes the
