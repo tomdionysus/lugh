@@ -606,7 +606,9 @@ void Serving::start() {
     _ldap_routes->register_routes(router);
   }
 
-  _server = std::make_shared<http::HttpServer>(_log, _io, _certificates, _client_address);
+  http::HttpPipeline::Limits limits;
+  limits.connections = _config.https_most_connections;
+  _server = std::make_shared<http::HttpServer>(_log, _io, _certificates, _client_address, limits);
   // The router first, under the paths it owns; then the dashboard, when there is one, for every
   // other path; anything left is a 404.
   for (const auto* prefix : {"/health", "/ready", "/api", "/oauth2", "/.well-known", "/signin", "/signout"}) _server->middleware_add(router.middleware(prefix));
@@ -622,7 +624,7 @@ void Serving::start() {
   // The mTLS listener, when there is one: the same routes, and every connection asked for a client
   // certificate (RFC 8705).
   if (_config.mtls_port != 0) {
-    _mtls_server = std::make_shared<http::HttpServer>(_log, _io, _mtls_certificates, _client_address, http::HttpPipeline::Limits{}, true);
+    _mtls_server = std::make_shared<http::HttpServer>(_log, _io, _mtls_certificates, _client_address, limits, true);
     for (const auto* prefix : {"/health", "/ready", "/api", "/oauth2"}) _mtls_server->middleware_add(router.middleware(prefix));
     if (const auto listening = _mtls_server->listen(_config.address, _config.mtls_port); !listening.ok) throw std::runtime_error(listening.error);
   }
@@ -854,9 +856,9 @@ int main(int argc, char* argv[]) {
     cluster = node.key;
   };
   spec.commands["init"] = init;
+  spec.commands["recover"] = recover;
 
   // Before the node is built: the keyring, under custody, and custody's source the node's too, unless
-  spec.commands["recover"] = recover;
   // the operator named one (cluster.custody.*). A keyring that cannot be opened fails the start, exit 1.
   keys::Keyring keyring;
   spec.before_start = [&](const dannan::config::Settings&, dannan::NodeConfig& node) -> std::optional<int> {
