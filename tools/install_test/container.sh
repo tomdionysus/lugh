@@ -12,6 +12,8 @@
 #   container.sh x.y.z
 #
 # The container is privileged, which systemd needs to apply the unit's sandbox. CPUS limits its processors.
+# Its root is made a shared mount, as a host's is: systemd mounts a unit's credentials in a namespace of their
+# own, and the unit sees them only if that mount propagates.
 
 set -eu
 
@@ -24,7 +26,7 @@ trap 'exit 1' INT TERM
 
 docker run -d --name "$NAME" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp --cpus "${CPUS:-1}" \
     -v "$HERE:/install_test:ro" debian:trixie \
-    sh -c 'apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv && exec /sbin/init' >/dev/null
+    sh -c 'apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv && mount --make-rshared / && exec /sbin/init' >/dev/null
 
 tries=0
 until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do
