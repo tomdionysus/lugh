@@ -52,7 +52,7 @@ jobs:
             liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: lugh
 
@@ -71,9 +71,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
@@ -115,7 +115,7 @@ jobs:
             liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: lugh
 
@@ -147,7 +147,7 @@ jobs:
             liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1 \
             libssl-dev libyaml-cpp-dev libgtest-dev libgmock-dev libldap-dev
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: lugh
 
@@ -173,7 +173,7 @@ jobs:
 
       - name: Upload coverage
         if: ${{ !cancelled() }}
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: lugh/build/coverage.info
           disable_search: true
