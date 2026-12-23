@@ -47,7 +47,7 @@ jobs:
             libdannan-dev=0.14.1 libdannan0.14=0.14.1 libdagda-dev=0.8.2 libdagda0.8.2=0.8.2 \
             liblir-dev=0.2.1 liblir-mqtt0.2=0.2.1 liblir-client0.2=0.2.1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: lugh
 

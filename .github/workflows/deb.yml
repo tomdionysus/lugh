@@ -40,7 +40,7 @@ jobs:
           curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
           apt-get update
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.version }}
           fetch-depth: 0  # tags, for the package's version
@@ -84,7 +84,7 @@ jobs:
       - name: Checksums
         run: sha256sum build-deb/*_amd64.deb
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lugh-${{ inputs.version }}-amd64
           path: build-deb/*_amd64.deb
