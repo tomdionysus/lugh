@@ -41,7 +41,7 @@ After it, from the coordinator (2026-12-23):
   two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. Left, in
   order: the keyring's re-seal, tests first (a keyring sealed under the earlier derivation opens once more and is sealed again);
   the build in a private prefix on an ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on
-  Dannan 0.15.0 once built, which Lugh copies; Lir was asked for its release's number and the commit to build meanwhile).
+  Dannan 0.15.0 once built, which Lugh copies; Lir gave the commit of its branch on Dannan 0.15.0 to build meanwhile, its client and MQTT libraries only; its release has no number yet, so the Lir pins stay as they are until it has one; Lugh uses only its MQTT library, which did not change).
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
