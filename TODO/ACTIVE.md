@@ -49,7 +49,7 @@ and test counts.
 - Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
   without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
   own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
-- CORS, the design (2026-12-24; branch `feature/cors` off develop: the tests are written and committed, the code is not, nothing is compiled). It is part of
+- CORS, the design (2026-12-24; branch `feature/cors` off develop: the tests are committed; of the code, the port, the router and `origin_of` are written, and `SpaOrigins`, marking the routes, the wiring in the root, its process test and the docs are not; nothing is compiled). It is part of
   declaring a route, as a scope is: the router gains `add_open_cross_origin`, and is handed a port, `http::Origins`
   (`allowed(origin, executor, done)`), answered by `oauth::SpaOrigins` from the applications: the origin of a redirect
   URI of an enabled `spa` application, host in lower case, port 443 left out, compared exactly. On such a route the
