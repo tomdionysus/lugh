@@ -10,15 +10,20 @@ and the question that starts the live directory stay first; then the verifier fo
 of everything else here.
 - **The verifier other services wait on** (Aonbharr, Hearth, Manannan and Mimir, each for its own admin plugin): an adapter
   of Dannan 0.16.0's `dannan::admin::Verifier` port over `lugh::client::Verifier` and `HttpsKeySource`, in a package they
-  link, with the registration of each service's scopes and audience, and one page to follow. Owed to the coordinator and
-  Tir Admin: where it stands, which release carries it, what it needs of Dannan's `develop`, the page. Read so far: the port
-  takes the token's text alone and answers a `Verdict` (resolved with subject, name, the service's scopes, `acr`,
-  `auth_time`; unresolved; or failed, which is 503 and never 401) and the credential's expiry. Lugh's access tokens carry
-  all of it but a name. Proposed, not yet written: a token bound to a key or a certificate (`cnf`) is unresolved, since the
-  port sees no request to check the binding against; "no keys yet for its issuer" is failed, every other refusal
-  unresolved; only the scopes that begin with the service's name are handed on. It needs Dannan 0.16.0, so it cannot ship
-  in the release on Dannan 0.15.0; to look at next: whether the client library alone builds against Dannan's `develop`, so
-  a private prefix can be shared before the node itself has moved.
+  link, with the registration of each service's scopes and audience, and one page to follow (`docs/admin-verifier.md`:
+  the CMake lines, the root's wiring, the settings, what each refusal means, registering the service's audience and scopes
+  and giving them to the console's application). Answered to the coordinator and Tir Admin, and accepted by the
+  coordinator (2026-12-24): one class in `lugh::client`, shipped in `lugh-dev` in the release on Dannan 0.16.0 (the minor
+  after 0.9.0, which is on 0.15.0 and cannot carry a 0.16.0 port). The port takes the token's text alone and answers a
+  `Verdict`: resolved with the subject, the scopes that begin `<service>:`, `acr`, `auth_time` and the token's `exp` as its
+  expiry (Lugh's access tokens carry no name, so none); unresolved (401) for any token the offline check refuses and for
+  one bound to a key or a certificate (`cnf`), since the port sees no request to check the binding against; failed (503,
+  never 401) while no keys have been read for the token's issuer. Not yet written. Built ahead under the 2026-12-23 rule:
+  the client library builds without the node (`-DLUGH_BUILD_NODE=OFF`: no Dagda, no Lir), so a feature branch over the
+  0.15.0 client changes is built against Dannan's `develop` alone (the commit Dannan names; the coordinator has asked it
+  to hold the port steady), tests first, and installed to a private prefix at one path on all four build nodes; then the
+  coordinator, Tir Admin, Aonbharr, Hearth, Manannan, Mimir, AthenaSIP and Anghammarad are told. Nothing packaged. Asked
+  of Tir Admin: whether the console asks for DPoP-bound tokens, which the port as it stands could not check.
 - **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. Next, on a branch over the dependency update: 0.1.7
   (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the keyed confirmation), gated once
   on a build node, and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
