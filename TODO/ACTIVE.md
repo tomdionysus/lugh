@@ -25,8 +25,8 @@ and test counts.
   console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
 
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
-and the question that starts the live directory stay first; then the verifier for the admin kit and Lugh's own plugin, ahead
-of everything else here.
+stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
+follow P0 directly, since the live directory waits on them.
 - **The verifier other services wait on** (Aonbharr, Hearth, Manannan and Mimir, each for its own admin plugin): an adapter
   of Dannan 0.16.0's `dannan::admin::Verifier` port over `lugh::client::Verifier` and `HttpsKeySource`, in a package they
   link, with the registration of each service's scopes and audience, and one page to follow (`docs/admin-verifier.md`:
@@ -41,43 +41,37 @@ of everything else here.
   the client library builds without the node (`-DLUGH_BUILD_NODE=OFF`: no Dagda, no Lir), so a feature branch over the
   0.15.0 client changes is built against Dannan's `develop` alone (the commit Dannan names; the coordinator has asked it
   to hold the port steady), tests first, and installed to a private prefix at one path on all four build nodes; then the
-  coordinator, Tir Admin, Aonbharr, Hearth, Manannan, Mimir, AthenaSIP and Anghammarad are told. Nothing packaged. Asked
-  of Tir Admin: whether the console asks for DPoP-bound tokens, which the port as it stands could not check.
+  coordinator, Tir Admin, Aonbharr, Hearth, Manannan, Mimir, AthenaSIP and Anghammarad are told. Nothing packaged. Tir
+  Admin (2026-12-24): the console sends plain bearer tokens and asks for no bound ones, so the mapping suits it. Dannan
+  holds the port at its `develop` commit for 0.16.0, and its step-up reads `acr` and `auth_time` from the principal, so
+  the adapter fills both. Branch `feature/admin-verifier`, over the 0.15.0 client changes.
 - **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. Next, on a branch over the dependency update: 0.1.7
   (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the keyed confirmation), gated once
   on a build node, and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
-  `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile (asked of Tir Admin: whether the
-  shared Overview and Dannan sections go into the table before then, and whether they need `lugh:read` and `lugh:admin`
-  by those names).
+  `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile. Tir Admin (2026-12-24): the
+  shared Overview and Dannan sections come with Lugh's branch on Dannan's `develop`, not before (a screen that always
+  answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
+  routes need) and `lugh:admin` (which includes every other scope of the service, applied by the service) and keeps its
+  own names beside them. The console's registration: kind `spa`, redirect `<console>/signed-on`, post-logout `/`.
+- **CORS** (the maintainer, 2026-12-24): tests first on `develop`. The token, revocation and userinfo endpoints, and
+  discovery and the keys, answer a page whose `Origin` is exactly the origin of a redirect URI of an enabled application
+  of kind `spa`: no wildcard, no list in the configuration, `Vary: Origin`, the preflight answered, no credentials
+  allowed (the session cookie is never read on these routes). Any other origin gets no CORS header. Which release
+  carries it is the maintainer's yes, like any release.
 **0.8.1 is released (2026-12-23):** on apt for arm64, `main` (6c80b86) and the tag on GitHub and the forge. Its record is in
 `COMPLETED.md`. What is left of it, in order:
 1. Done 2026-12-23: the package is on the four live nodes, installed one at a time after a simulated install, Lugh disabled, no
-   other package changed and no service restarted. Starting a directory there is a later question to the maintainer: the plan, the
-   issuer's name and the proxy's change together.
-   Starting it, state 2026-12-24: Tir Admin asked what must be answered first. 0.8.1 sends no CORS header, so a console on
-   another host cannot call the token endpoint from its page: either one host serves both, or Lugh keeps the issuer's own host
-   and the proxy also presents `POST /oauth2/token` under the console's (Tir Admin prefers the second, and would add a token
-   address apart from the issuer). The issuer's name has no DNS record yet. The coordinator allows a read-only look at the
-   proxy's configuration on the one node, and it is read: port 443 there is a TCP front-end that routes by SNI and ends no
-   TLS, passing some names through and handing others to HTTP front-ends where the proxy ends TLS. The session that has
-   changed it most answered: pass the issuer's name through to Lugh's own listener (one rule and one TCP back-end); the
-   PROXY protocol only if Lugh's listener reads it, or every client has the proxy's address; a rule by host, path and method
-   is possible only in an HTTP front-end, so the token endpoint under the console's host is re-encrypted to Lugh from there;
-   certificates are ECDSA, and a certbot `fullchain.pem` is not served as it stands (it can carry a cross-signature by an RSA
-   root). The change is made one node at a time, with a dated copy, a checked candidate, an armed revert and a reload.
-   The plan is written (private, with the hosts' names, so not in this repository), read by the coordinator and mended as
-   it asked (2026-12-24), and goes to the maintainer as one round of four questions: start or not yet; the console's
-   host; the DNS record; who makes the proxy's change. What it says: TLS ends at the proxy, which sets `X-Forwarded-For`
-   and re-encrypts to Lugh on a loopback port under a pinned self-signed P-256 certificate, `proxy.trusted_networks`
-   naming loopback (any process on that host can then name a client address, and nothing else can reach the listener);
-   the public certificate is built for the proxy by a renewal deploy hook that refuses any RSA-signed certificate; the
-   keyring is made by the maintainer in their own terminal (`init` puts the key alone on standard output and root's
-   password on standard error, as `NodeProcessInit.WithACredential` and the install test prove); the console fetches
-   only `POST /oauth2/token`, presented under its own host by one rule; with the node away nobody signs on and a
-   signed-on page stops within five minutes (the access token's default 300 seconds; a refresh token lasts a day idle);
-   no backup another host could open; a patch is one named package on the maintainer's yes. Nothing is started before
-   that yes, the diff's reading by the session that knows the proxy, and the coordinator's go. Each service is then
-   registered as an application of kind `api` whose `scope_prefix` is its name, which is also its audience.
+   other package changed and no service restarted.
+   Not started, and not to be until the cluster (the maintainer, 2026-12-24, the top of this file). What was learned for
+   that start, kept: the proxy on those nodes routes port 443 by SNI in a TCP front-end and ends TLS only in its HTTP
+   front-ends; certificates are ECDSA, and a certbot `fullchain.pem` is not served as it stands (it can carry a
+   cross-signature by an RSA root), so a renewal deploy hook builds the proxy's file and refuses any RSA; the proxy's
+   change is made one node at a time, with a dated copy, a checked candidate, an armed revert and a reload, read first
+   by the session that knows that file, and tested from outside on every name and mail port; the keyring is made by the
+   maintainer in their own terminal (`init` puts the key alone on standard output and root's password on standard
+   error, as `NodeProcessInit.WithACredential` and the install test prove); a patch is one named package on the
+   maintainer's yes. The written plan (private, with the hosts' names) is kept for it. Each service is registered as an
+   application of kind `api` whose `scope_prefix` is its name, which is also its audience.
 2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
    `gh workflow run install-test.yml --ref main -f version=0.8.1`.
 3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
@@ -202,8 +196,7 @@ Next, in order:
    shape: nothing in the P8 plan brings an existing sealed store into Dagda (P8.3 starts from a new genesis), so a directory
    installed before P8 starts again when the cluster comes, unless an import is added; and sign-in on any node needs P8.5
    and P8.6, not P8.3 alone. The coordinator accepted the answers (2026-12-11). Next:
-   the maintainer is asked, once 0.8.1 is tagged and not before: wait for the cluster (recommended), one temporary directory
-   now, or one directory now with an import added to P8.3 to P8.5.
+   Answered 2026-12-24: wait for the cluster (the top of this file). The install design's points hold for that start.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
