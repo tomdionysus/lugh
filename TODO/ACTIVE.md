@@ -37,13 +37,15 @@ and test counts.
   (`find_package(lugh)`, as a consumer does), because the tests are built only with the node.
 - The verifier's state (2026-12-24): written on `feature/admin-verifier` (off `feature/crypto-update`), tests first
   (b97df60: 13 tests in `client_admin_verifier_test.cpp`, one for `resolve_access` in `client_verifier_test.cpp`), then
-  the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081). **Not compiled or run anywhere yet.**
-  No separate red run was made: for a class that did not exist, red is a failure to compile. Next, in order: the
-  `CHANGELOG.md` entry; `LUGH_DANNAN_REF` to 0.16.0 on the branch (Dannan's develop says 0.16.0 and its package is found
-  by minor; the node's Dagda pin follows with Dagda 0.10.0, so until then the branch builds the client library alone);
-  Dannan develop built into a private prefix on a build node, Lugh's client library built there with
-  `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once; the prefix at one path on all
-  four build nodes; then the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
+  the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081), then the `CHANGELOG.md` entry and
+  `LUGH_DANNAN_REF` at 0.16.0 (d71d9ad: Dannan's develop says 0.16.0 and its package is found by minor; the node's Dagda
+  pin follows with Dagda 0.10.0, so until then the branch builds the client library alone). **Not compiled or run
+  anywhere yet.** No separate red run was made: for a class that did not exist, red is a failure to compile. The token
+  is checked on the calling thread and only the answer is posted: the check is local and short, and the kit calls from
+  its own executor. Next, in order: Dannan's develop built into a private prefix on a build node, Lugh's client library
+  built there with `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once (the scratch
+  project and its script are written, outside the repository); the prefix at one path on all four build nodes; then
+  the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
 - Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
   without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
   own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
