@@ -5,6 +5,18 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
+### Added: Lugh's tokens for a service's admin API
+
+- `lugh::client::AdminVerifier` (`lugh/client/admin_verifier.h`, in `lugh-dev`) answers the admin kit of Dannan 0.16.0
+  (`dannan::admin::Verifier`) from Lugh's access tokens, offline. A service built on the kit hands it a `Verifier` and its own
+  name, and its admin API then takes the tokens people get by signing on at Lugh: the subject, the service's own scopes, and
+  the `acr` and `auth_time` the kit's step-up reads. A refused token, or one bound to a DPoP key or a certificate, is 401;
+  while an issuer's keys have not been read the answer is 503, never 401. `docs/admin-verifier.md` is the guide. **What a
+  service can drop:** a token check, a scope filter and an issuer key cache of its own behind its admin API.
+- `Verifier::resolve_access` is `verify_access` with the refusal typed (`Refusal`: the reason, and `no_keys` when a trusted
+  issuer's keys are not held), for a caller that must tell "no" from "cannot say yet".
+- The client library is built on Dannan 0.16.0.
+
 ### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first
 
 Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of a cluster stops and starts again together

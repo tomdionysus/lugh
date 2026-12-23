@@ -62,7 +62,11 @@ find_package(OpenSSL 3.5 REQUIRED)
 # (X25519MLKEM768, ML-DSA-65, SHA-384), custody version 2, the clocks, disk and environment as
 # ports with no process-wide default, and TLS lists a root must state, with a named Relaxation for
 # each classical exception. One way: 0.14 cannot open what a node on 0.15.0 has written.
-set(LUGH_DANNAN_REF "0.15.0")
+#
+# Dannan 0.16.0 (libdannan0.16): the admin kit, whose Verifier port lugh_client's AdminVerifier
+# answers (dannan/admin/api.h). The node follows when Dagda is on it (0.10.0); until then this
+# pin builds lugh_client alone (LUGH_BUILD_NODE off).
+set(LUGH_DANNAN_REF "0.16.0")
 # Dagda 0.9.0, on Dannan 0.15.0, found by minor (Dagda promises a minor's ABI from 0.9.0): the
 # node takes its wrap suite and storage key from the root, and its wall clock and files by port.
 # Only the node needs it; lugh_client never does.
