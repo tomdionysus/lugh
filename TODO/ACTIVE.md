@@ -329,10 +329,12 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
     its sink to itself (`Program` and `Context` give a scoped logger only) and Lugh's components take a sink. Both write a whole
     line to stderr in one write, so lines do not tear. Moving the components to scoped loggers is not part of the repin.
   - The Relaxations are settings of the root, not fields of `Config` (2026-12-24): `tls.relaxations.<name>.refuse` for
-    `browser.certificate`, `browser.groups`, `ldap.certificate`, `ldap.groups`, `outbound.peer` and `outbound.groups`. A refused
+    `browser.certificate`, `browser.groups`, `mtls.certificate`, `mtls.groups`, `mtls.peer` (a client's own certificate),
+    `ldap.certificate`, `ldap.groups`, `outbound.peer` and `outbound.groups`. A refused
     groups Relaxation offers the Suite's groups alone; a refused certificate Relaxation with a classical certificate stops the
     listener at its build, and the error says so. Each classical thing taken is one WARN a connection, which is Dannan's rule.
-
+  - `lugh::client::HttpsClient` and `RelyingParty` also take the environment (2026-12-24): Dannan 0.15.0 reads the system's roots
+    through it, and refuses an empty bundle path, which was how the client asked for them.
 - A gate includes one run with `char` signed (2026-12-11). The build nodes are arm64, where `char` is unsigned, and x86-64 is served
   too: a comparison of a `char` with a byte of 0x80 or more differs between them, and no node build shows it. Lugh's own code was read
   for it that day and nothing was found. Dannan 0.9.0 to 0.14.2 has such a fault in moving a slot between replica sets, on machines
