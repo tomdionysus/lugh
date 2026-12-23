@@ -10,6 +10,8 @@
 #include <functional>
 
 #include "dannan/identity/crypto.h"
+#include "lugh/api/app_routes.h"
+#include "lugh/api/scopes.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
 #include "lugh/directory/records.h"
@@ -1782,4 +1784,50 @@ TEST_F(OAuthFlowTest, ConsentAndResumeWithPartsMissing) {
   EXPECT_EQ(rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"decision", "allow"}}).status, 400u) << "no id";
   const auto undecided = rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"id", id}});
   EXPECT_EQ(query_value(undecided.location(), "error"), "access_denied");
+}
+
+// Who may register applications but holds none of Lugh's other writing scopes, a first-party client of theirs, and an
+// administrator who opens one link while signed in: no page is shown, so the administrator's token must be out of reach.
+TEST_F(OAuthFlowTest, AClientMadeWithAppsWriteDoesNotTakeAnAdministratorsToken) {
+  lugh::api::AppRoutes app_routes(rig.apps, rig.reach);
+  app_routes.register_routes(*rig.router);
+  const auto mallory = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+    rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "mallory", "", "Mallory", "", ""}, kTestDeadline, executor, done);
+  });
+  ASSERT_TRUE(mallory.ok()) << mallory.message;
+  const auto granting = [&](const std::string& name, Strings scopes, const std::string& member) {
+    const auto made = wait_for<lugh::Outcome<lugh::directory::Group>>(
+        [&](lugh::Executor executor, auto done) { rig.directory->create_group(rig.admin, name, "", kTestDeadline, executor, done); });
+    EXPECT_TRUE(made.ok()) << made.message;
+    EXPECT_TRUE(wait_for<lugh::Outcome<lugh::scopes::Granted>>([&](lugh::Executor executor, auto done) {
+                  rig.grants->group_set(rig.admin, made.value.id, scopes, std::nullopt, kTestDeadline, executor, done);
+                }).ok());
+    EXPECT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                  rig.directory->add_member(rig.admin, made.value.id, member, kTestDeadline, executor, done);
+                }).ok());
+    return made.value.id;
+  };
+  const auto administrators = granting("administrators", lugh::api::all_scopes(), alice.id);
+  granting("registrars", {lugh::api::kDirectoryRead, lugh::api::kAppsWrite}, mallory.value.id);
+
+  rig.at_phr(mallory.value.id);
+  const auto made = rig.json(verb::post, "/api/v1/apps",
+                             std::string(R"({"name":"Hub","kind":"web","client_authentication":"client_secret_basic","first_party":true,
+                                             "grant_types":["authorization_code"],"audiences":["lugh"],
+                                             "scopes":["openid","lugh:policies.write"],"redirect_uris":[")") +
+                                 kRedirect + "\"]}");
+  EXPECT_EQ(made.status, 403u) << made.body;
+  if (made.status != 201u) return;
+
+  const auto client = boost::json::parse(made.body).as_object();
+  const auto client_id = std::string(client.at("client_id").as_string());
+  EXPECT_EQ(rig.json(verb::put, "/api/v1/apps/" + client_id + "/access/" + administrators, "").status, 200u);
+
+  rig.at_phr(alice.id);
+  const auto back = rig.get(authorize_target(client_id, "", "openid%20lugh%3Apolicies.write"));
+  const auto code = query_value(back.location(), "code");
+  EXPECT_TRUE(code.empty()) << "one request, and no page, gave the client a code";
+  if (code.empty()) return;
+  const auto tokens = redeem(client_id, std::string(client.at("client_secret").as_string()), code);
+  EXPECT_NE(tokens.status, 200u) << "the administrator's token, with " << boost::json::parse(tokens.body).at("scope");
 }

@@ -11,6 +11,7 @@
 
 #include "lugh/api/api_support.h"
 #include "lugh/api/scopes.h"
+#include "lugh/api/within_reach.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::api {
@@ -73,8 +74,9 @@ void list(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteCont
   });
 }
 
-// `own`: the caller makes one of their own, and may not give it a scope they do not hold.
-void create(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteContext context, std::string user_id, bool own) {
+// With no `reach`, the caller makes one of their own, and may not give it a scope they do not hold.
+void create(const std::shared_ptr<authn::AppPasswords>& passwords, const std::shared_ptr<scopes::Reach>& reach, http::RouteContext context,
+            std::string user_id) {
   const auto body = body_object(context, {"name", "scopes", "networks"});
   std::optional<std::string> name;
   std::vector<std::string> wanted;
@@ -82,8 +84,8 @@ void create(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteCo
   if (!body || !string_member(context, *body, "name", name) || !strings_member(context, *body, "scopes", wanted) ||
       !strings_member(context, *body, "networks", networks))
     return context.done();
-  if (own) {
-    const auto effective = wanted.empty() ? std::vector<std::string>{scopes::kDirectoryRead} : wanted;
+  const auto effective = wanted.empty() ? std::vector<std::string>{scopes::kDirectoryRead} : wanted;
+  if (!reach) {
     for (const auto& scope : effective) {
       if (!context.caller.has_scope(scope)) {
         http::write_error(context.response, http::status::forbidden, "forbidden", "you do not hold the scope " + scope + " to give it");
@@ -100,44 +102,60 @@ void create(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteCo
       return context.done();
     }
   }
-  passwords->create(actor_of(context), std::move(user_id), name.value_or(""), std::move(wanted), std::move(networks), kRouteDeadline, context.executor,
-                    [context](Outcome<authn::AppPasswords::Made> made) {
-                      if (!made.ok()) return answer_fault(context, made);
-                      auto shown = info_json(made.value.info);
-                      // Shown this once; only its hash is kept.
-                      shown["password"] = std::string(secret_text(made.value.password));
-                      answer_json(context, http::status::created, shown);
-                    });
+  const auto make = [=](scopes::Reach::Turn turn) {
+    passwords->create(actor_of(context), user_id, name.value_or(""), wanted, networks, kRouteDeadline, context.executor,
+                      [context, turn](Outcome<authn::AppPasswords::Made> made) {
+                        if (!made.ok()) return answer_fault(context, made);
+                        auto shown = info_json(made.value.info);
+                        // Shown this once; only its hash is kept.
+                        shown["password"] = std::string(secret_text(made.value.password));
+                        answer_json(context, http::status::created, shown);
+                      });
+  };
+  if (!reach) return make(nullptr);
+  scopes::Reach::Change touched;
+  touched.people = {user_id};
+  touched.scopes = effective;
+  within_reach(reach, context, std::move(touched), make);
 }
 
-void revoke(const std::shared_ptr<authn::AppPasswords>& passwords, http::RouteContext context, std::string user_id) {
-  passwords->revoke(actor_of(context), std::move(user_id), context.parameter("app_password"), kRouteDeadline, context.executor, [context](Outcome<> revoked) {
-    if (!revoked.ok()) return answer_fault(context, revoked);
-    http::write_no_content(context.response);
-    context.done();
-  });
+void revoke(const std::shared_ptr<authn::AppPasswords>& passwords, const std::shared_ptr<scopes::Reach>& reach, http::RouteContext context,
+            std::string user_id) {
+  const auto end = [=](scopes::Reach::Turn turn) {
+    passwords->revoke(actor_of(context), user_id, context.parameter("app_password"), kRouteDeadline, context.executor, [context, turn](Outcome<> revoked) {
+      if (!revoked.ok()) return answer_fault(context, revoked);
+      http::write_no_content(context.response);
+      context.done();
+    });
+  };
+  if (!reach) return end(nullptr);
+  scopes::Reach::Change touched;
+  touched.people = {user_id};
+  within_reach(reach, context, std::move(touched), end);
 }
 
 }  // namespace
 
-AppPasswordRoutes::AppPasswordRoutes(std::shared_ptr<authn::AppPasswords> app_passwords) : _app_passwords(std::move(app_passwords)) {}
+AppPasswordRoutes::AppPasswordRoutes(std::shared_ptr<authn::AppPasswords> app_passwords, std::shared_ptr<scopes::Reach> reach)
+    : _app_passwords(std::move(app_passwords)), _reach(std::move(reach)) {}
 
 void AppPasswordRoutes::register_routes(http::Router& router) {
   using http::verb;
   const auto passwords = _app_passwords;
+  const auto reach = _reach;
   router.add(verb::get, "/api/v1/users/{id}/app-passwords", kDirectoryRead,
              [passwords](http::RouteContext context) { list(passwords, context, context.parameter("id")); });
   router.add(verb::post, "/api/v1/users/{id}/app-passwords", kCredentialsWrite,
-             [passwords](http::RouteContext context) { create(passwords, context, context.parameter("id"), false); });
+             [passwords, reach](http::RouteContext context) { create(passwords, reach, context, context.parameter("id")); });
   router.add(verb::delete_, "/api/v1/users/{id}/app-passwords/{app_password}", kCredentialsWrite,
-             [passwords](http::RouteContext context) { revoke(passwords, context, context.parameter("id")); });
+             [passwords, reach](http::RouteContext context) { revoke(passwords, reach, context, context.parameter("id")); });
 
   router.add_authenticated(verb::get, "/api/v1/me/app-passwords", [passwords](http::RouteContext context) { list(passwords, context, context.caller.id); });
   router.add_authenticated(verb::post, "/api/v1/me/app-passwords", [passwords](http::RouteContext context) {
-    if (!token_refused(context)) create(passwords, context, context.caller.id, true);
+    if (!token_refused(context)) create(passwords, nullptr, context, context.caller.id);
   });
   router.add_authenticated(verb::delete_, "/api/v1/me/app-passwords/{app_password}", [passwords](http::RouteContext context) {
-    if (!token_refused(context)) revoke(passwords, context, context.caller.id);
+    if (!token_refused(context)) revoke(passwords, nullptr, context, context.caller.id);
   });
 }
 

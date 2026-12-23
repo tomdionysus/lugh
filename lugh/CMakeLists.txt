@@ -149,6 +149,7 @@ add_library(lugh STATIC
     keys/keyring_format.cpp
     keys/keyring_manager.cpp
     scopes/grants.cpp
+    scopes/reach.cpp
     scopes/scope.cpp
     node/config.cpp
     node/store_domain.cpp
@@ -166,6 +167,7 @@ add_library(lugh STATIC
     store/log_format.cpp
     session/pre_sessions.cpp
     session/reauthentications.cpp
+    session/recovery.cpp
     session/session_callers.cpp
     session/sessions.cpp
     signin/html.cpp

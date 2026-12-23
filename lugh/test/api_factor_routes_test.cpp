@@ -176,6 +176,35 @@ TEST_F(FactorRoutesTest, AddingASecondTotpAndRemovingTheFirst) {
   EXPECT_EQ(rig.post("/signin/factor", {{"csrf", factor.csrf()}, {"code", rig.code_for(secret)}}).status, 303u);
 }
 
+// Without a second factor no window opens and no other can be enrolled: the only administrator would be locked out.
+TEST_F(FactorRoutesTest, TheOnlyAdministratorKeepsTheirLastFactor) {
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.policies->global_set(rig.admin, lugh::authn::Assurance::pwd, kTestDeadline, executor, done);
+              }).ok());
+  const auto administrators = wait_for<lugh::Outcome<lugh::directory::Group>>(
+      [&](lugh::Executor executor, auto done) { rig.directory->create_group(rig.admin, "administrators", "", kTestDeadline, executor, done); });
+  ASSERT_TRUE(administrators.ok());
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::scopes::Granted>>([&](lugh::Executor executor, auto done) {
+                rig.grants->group_set(rig.admin, administrators.value.id, {"lugh:policies.write"}, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  const auto member = [&](bool in) {
+    return wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+             in ? rig.directory->add_member(rig.admin, administrators.value.id, alice.id, kTestDeadline, executor, done)
+                : rig.directory->remove_member(rig.admin, administrators.value.id, alice.id, kTestDeadline, executor, done);
+           })
+        .ok();
+  };
+  ASSERT_TRUE(member(true));
+  ASSERT_EQ(reauthenticate_with_code(rig.code_for(rig.secret)).status, 200u);
+  const auto totp = id_of("totp");
+  EXPECT_EQ(call(verb::delete_, "/api/v1/me/factors/" + totp, "").status, 409u);
+  EXPECT_EQ(id_of("totp"), totp);
+  EXPECT_EQ(call(verb::delete_, "/api/v1/me/factors/" + id_of("recovery"), "").status, 204u) << "recovery codes are no such factor";
+
+  ASSERT_TRUE(member(false));
+  EXPECT_EQ(call(verb::delete_, "/api/v1/me/factors/" + totp, "").status, 204u) << "anyone else may, where their policy asks for a password only";
+}
+
 TEST_F(FactorRoutesTest, NewRecoveryCodesReplaceTheOld) {
   ASSERT_EQ(reauthenticate_with_code(rig.code_for(rig.secret)).status, 200u);
   const auto made = call(verb::post, "/api/v1/me/factors/recovery");
@@ -322,7 +351,7 @@ TEST_F(FactorRoutesTest, WithoutARelyingPartyThereIsNoWebAuthn) {
   auto router = std::make_shared<lugh::http::Router>(
       rig.io.get_executor(), std::make_shared<lugh::http::Throttle>(rig.time, lugh::http::RateLimits{{1000, 1000}, {1000, 1000}}),
       std::make_shared<lugh::session::SessionCallers>(rig.sessions, [](const lugh::http::HttpRequest&) { return std::optional<lugh::http::Caller>{}; }));
-  lugh::api::FactorRoutes plain(rig.sessions, rig.windows, rig.directory, rig.factors, rig.authenticator, "Lugh");
+  lugh::api::FactorRoutes plain(rig.sessions, rig.windows, rig.directory, rig.reach, rig.factors, rig.authenticator, "Lugh");
   plain.register_routes(*router);
   const auto me = boost::json::parse(rig.get("/api/v1/me").body);
   const auto csrf = std::string(me.at("session").at("csrf_token").as_string());

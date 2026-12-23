@@ -175,6 +175,7 @@ Status HttpServer::listen(const std::string& address, std::uint16_t port, std::o
   config.tls.client_certificates = _client_certificates ? dannan::listen::ClientCertificates::optional : dannan::listen::ClientCertificates::never;
   config.tls.alpn = {"http/1.1"};
   config.handshake_timeout = _limits.handshake;
+  config.max_connections = _limits.connections;
   const auto where = address + ":" + std::to_string(port);
   try {
     _listener = std::make_unique<dannan::listen::StreamListener>(_io_context, std::move(config));

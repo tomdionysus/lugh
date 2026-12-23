@@ -69,7 +69,7 @@ class LdapConnectionTest : public ::testing::Test {
     parts.binder = std::make_shared<Binder>(tree, rig.directory, rig.authenticator, rig.app_passwords, rig.grants, rig.audit);
     parts.operations = std::make_shared<Operations>(tree, settings);
     sessions = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, lugh::session::Sessions::Settings{});
-    parts.writes = std::make_shared<Writes>(tree, rig.directory, sessions, rig.passwords, rig.authenticator);
+    parts.writes = std::make_shared<Writes>(tree, rig.directory, sessions, rig.passwords, rig.authenticator, rig.reach);
     parts.certificates = certificates;
     parts.throttle = throttle;
     parts.anonymous_bind = anonymous_bind;

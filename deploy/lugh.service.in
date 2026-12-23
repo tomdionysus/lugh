@@ -48,6 +48,10 @@ LoadCredentialEncrypted=lugh-master-key:/etc/credstore.encrypted/lugh-master-key
 # Key material is locked into memory, a page or so per key.
 LimitMEMLOCK=16M
 
+# Above the most connections every listener may hold at once (two of HTTPS and two of LDAP, 4096
+# each), with room for the store and the cluster's port.
+LimitNOFILE=20480
+
 # A core dump of an identity server is a copy of its keys. The process sets this too.
 LimitCORE=0
 

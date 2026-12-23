@@ -61,7 +61,7 @@ class LdapWritesTest : public ::testing::Test {
     tree = std::make_shared<Tree>(rig.directory, settings);
     sessions = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, lugh::session::Sessions::Settings{});
     ASSERT_TRUE(wait_for<lugh::Status>([&](Executor executor, auto done) { sessions->open(kTestDeadline, executor, done); }).ok);
-    writes = std::make_shared<Writes>(tree, rig.directory, sessions, rig.passwords, rig.authenticator);
+    writes = std::make_shared<Writes>(tree, rig.directory, sessions, rig.passwords, rig.authenticator, rig.reach);
     alice = rig.enrolled("alice");
     staff = wait_for<Outcome<Group>>([&](Executor executor, auto done) {
               rig.directory->create_group(rig.admin, "staff", "The staff", kTestDeadline, executor, done);
@@ -103,7 +103,9 @@ class LdapWritesTest : public ::testing::Test {
   }
 
   User user_named(const std::string& name) {
-    return *read_value<std::optional<User>>([&](Executor executor, auto done) { rig.directory->user_by_name(name, kTestDeadline, executor, done); });
+    const auto found = read_value<std::optional<User>>([&](Executor executor, auto done) { rig.directory->user_by_name(name, kTestDeadline, executor, done); });
+    EXPECT_TRUE(found) << "nobody is called " << name;
+    return found.value_or(User{});
   }
   bool has_user(const std::string& name) {
     return read_value<std::optional<User>>([&](Executor executor, auto done) { rig.directory->user_by_name(name, kTestDeadline, executor, done); }).has_value();
@@ -591,4 +593,32 @@ TEST_F(LdapWritesTest, MoreThatWritesRefuse) {
   auto gone = as({});
   gone.bound.caller.id = "no-such-user";
   EXPECT_EQ(change_password(gone, std::nullopt, kPassword, "a much better passphrase"), ResultCode::no_such_object);
+}
+
+TEST_F(LdapWritesTest, DirectoryWriteDoesNotJoinAGroupThatGrantsMore) {
+  ASSERT_TRUE(wait_for<Outcome<lugh::scopes::Granted>>([&](Executor executor, auto done) {
+                rig.grants->group_set(rig.admin, staff.id, {lugh::scopes::kAuditRead}, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("alice")})}), ResultCode::insufficient_access_rights);
+  EXPECT_TRUE(members("staff").empty());
+}
+
+// A modify, a rename and a removal of a group that grants more, or of a person in one, as the API refuses them.
+TEST_F(LdapWritesTest, DirectoryWriteDoesNotChangeWhatHoldsMore) {
+  const auto bob = rig.enrolled("bob");
+  ASSERT_TRUE(
+      wait_for<Outcome<>>([&](Executor executor, auto done) { rig.directory->add_member(rig.admin, staff.id, bob.id, kTestDeadline, executor, done); }).ok());
+  ASSERT_TRUE(wait_for<Outcome<lugh::scopes::Granted>>([&](Executor executor, auto done) {
+                rig.grants->group_set(rig.admin, staff.id, {lugh::scopes::kAuditRead}, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  const auto refused = ResultCode::insufficient_access_rights;
+  EXPECT_EQ(modify(writer(), person_dn("bob"), {replace("mail", "alice@example.com")}), refused);
+  EXPECT_EQ(rename(writer(), person_dn("bob"), "uid=robert"), refused);
+  EXPECT_EQ(remove(writer(), person_dn("bob")), refused);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), refused);
+  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::remove, "member", {person_dn("bob")})}), refused);
+  EXPECT_EQ(rename(writer(), group_dn("staff"), "cn=others"), refused);
+  EXPECT_EQ(remove(writer(), group_dn("staff")), refused);
+  EXPECT_EQ(user_named("bob").email, "bob@example.com");
+  EXPECT_EQ(members("staff"), std::vector<std::string>{bob.id});
 }

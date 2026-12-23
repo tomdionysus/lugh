@@ -54,6 +54,18 @@ std::shared_ptr<Completion<Result>> answering_result(Executor executor, Done<Res
                                    [] { return refused(ResultCode::unavailable, "the request did not finish in time, and may yet be made"); });
 }
 
+scopes::Reach::Change to_person(const std::string& id) {
+  scopes::Reach::Change change;
+  change.people = {id};
+  return change;
+}
+
+scopes::Reach::Change to_group(const std::string& id) {
+  scopes::Reach::Change change;
+  change.groups = {id};
+  return change;
+}
+
 audit::Actor actor_of(const Writes::Asking& asking) { return audit::Actor{asking.bound.caller.id, "ldap:" + asking.address}; }
 
 bool may_write(const Bound& bound) { return bound.caller.has_scope(scopes::kDirectoryWrite); }
@@ -149,12 +161,28 @@ struct Writes::Target {
 };
 
 Writes::Writes(std::shared_ptr<Tree> tree, std::shared_ptr<directory::Directory> directory, std::shared_ptr<session::Sessions> sessions,
-               std::shared_ptr<authn::Passwords> passwords, std::shared_ptr<authn::Authenticator> authenticator)
+               std::shared_ptr<authn::Passwords> passwords, std::shared_ptr<authn::Authenticator> authenticator, std::shared_ptr<scopes::Reach> reach)
     : _tree(std::move(tree)),
       _directory(std::move(directory)),
       _sessions(std::move(sessions)),
       _passwords(std::move(passwords)),
-      _authenticator(std::move(authenticator)) {}
+      _authenticator(std::move(authenticator)),
+      _reach(std::move(reach)) {}
+
+void Writes::_within_reach(const Asking& asking, scopes::Reach::Change change, Executor executor, std::shared_ptr<Completion<Result>> answer,
+                           std::function<void(scopes::Reach::Turn)> then) {
+  _reach->ask(scopes::Reach::Asking{actor_of(asking), asking.bound.caller.scopes}, std::move(change), kStepDeadline, executor,
+              [answer, then = std::move(then)](scopes::Reach::Answer said) {
+                switch (said.kind) {
+                  case scopes::Reach::Answer::Kind::allowed:
+                    return then(std::move(said.turn));
+                  case scopes::Reach::Answer::Kind::lacking:
+                    return answer->finish(refused(ResultCode::insufficient_access_rights, said.why.message));
+                  case scopes::Reach::Answer::Kind::undecided:
+                    return answer->finish(result_of(said.why));
+                }
+              });
+}
 
 void Writes::_checked(const Asking& asking, const std::string& text, Executor executor, std::shared_ptr<Completion<Result>> answer, Checked then) {
   const auto dn = parse_dn(text);
@@ -217,8 +245,11 @@ void Writes::_modify_user(const Asking& asking, const directory::User& user, std
                           Executor executor, std::shared_ptr<Completion<Result>> answer) {
   auto change = user_change_of(user, request.changes);
   if (const auto* bad = std::get_if<Result>(&change)) return answer->finish(*bad);
-  _directory->update_user(actor_of(asking), user.id, std::get<directory::UserChange>(std::move(change)), expected, kStepDeadline, executor,
-                          [answer](Outcome<directory::User> changed) { answer->finish(result_of(changed)); });
+  _within_reach(asking, to_person(user.id), executor, answer,
+                [=, directory = _directory, actor = actor_of(asking), id = user.id, made = std::get<directory::UserChange>(change)](scopes::Reach::Turn turn) {
+                  directory->update_user(actor, id, made, expected, kStepDeadline, executor,
+                                         [answer, turn](Outcome<directory::User> changed) { answer->finish(result_of(changed)); });
+                });
 }
 
 void Writes::_modify_group(const Asking& asking, const directory::Group& group, std::optional<std::uint64_t> expected, const ModifyRequest& request,
@@ -248,8 +279,10 @@ void Writes::_modify_group(const Asking& asking, const directory::Group& group, 
   if (members && attributes)
     return answer->finish(refused(ResultCode::unwilling_to_perform, "a group's attributes and its members change in separate requests"));
   if (members) return _modify_members(asking, group, request, executor, answer);
-  _directory->update_group(actor_of(asking), group.id, std::move(change), expected, kStepDeadline, executor,
-                           [answer](Outcome<directory::Group> changed) { answer->finish(result_of(changed)); });
+  _within_reach(asking, to_group(group.id), executor, answer, [=, directory = _directory, actor = actor_of(asking), id = group.id](scopes::Reach::Turn turn) {
+    directory->update_group(actor, id, change, expected, kStepDeadline, executor,
+                            [answer, turn](Outcome<directory::Group> changed) { answer->finish(result_of(changed)); });
+  });
 }
 
 void Writes::_members_of(std::vector<std::string> dns, Executor executor, std::function<void(Outcome<std::vector<std::string>>)> then) const {
@@ -299,59 +332,82 @@ void Writes::_modify_members(const Asking& asking, const directory::Group& group
   auto changes = std::make_shared<std::vector<Change>>(request.changes);
   _members_of(all, executor, [=](Outcome<std::vector<std::string>> resolved) {
     if (!resolved.ok()) return answer->finish(result_of(resolved));
-    self->_directory->members(group_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> current) {
-      if (!current.ok()) return answer->finish(result_of(current));
-      struct Step {
-        bool add;
-        std::string user_id;
-      };
-      auto steps = std::make_shared<std::vector<Step>>();
-      std::set<std::string> members(current.value.begin(), current.value.end());
-      std::size_t at = 0;
+    auto touched = to_group(group_id);
+    // Whether a member now is one no longer once every change is made.
+    touched.takes = [=](const std::string& of, const std::string& user_id) {
+      if (of != group_id) return false;
+      bool member = true;
+      std::size_t from = 0;
       for (const auto& change : *changes) {
-        std::vector<std::string> values(resolved.value.begin() + static_cast<std::ptrdiff_t>(at),
-                                        resolved.value.begin() + static_cast<std::ptrdiff_t>(at + change.attribute.values.size()));
-        at += change.attribute.values.size();
+        const auto first = resolved.value.begin() + static_cast<std::ptrdiff_t>(from);
+        const auto last = first + static_cast<std::ptrdiff_t>(change.attribute.values.size());
+        from += change.attribute.values.size();
+        const bool named = std::find(first, last, user_id) != last;
         if (change.operation == ModifyOperation::add) {
-          for (const auto& id : values) {
-            if (members.insert(id).second) steps->push_back({true, id});
-          }
-        } else if (change.operation == ModifyOperation::remove && !values.empty()) {
-          for (const auto& id : values) {
-            if (members.erase(id) == 0) return answer->finish(refused(ResultCode::no_such_attribute, "that is not a member"));
-            steps->push_back({false, id});
-          }
+          member = member || named;
+        } else if (change.operation == ModifyOperation::remove && first != last) {
+          member = member && !named;
         } else {
-          // A replace, or a delete of every value.
-          const std::set<std::string> wanted(values.begin(), values.end());
-          for (const auto& id : std::vector<std::string>(members.begin(), members.end())) {
-            if (wanted.count(id) == 0) {
-              steps->push_back({false, id});
-              members.erase(id);
-            }
-          }
-          for (const auto& id : wanted) {
-            if (members.insert(id).second) steps->push_back({true, id});
-          }
+          member = named;
         }
       }
-      auto failure = std::make_shared<std::optional<Result>>();
-      in_turn<Step>(
-          steps, 0,
-          [=](const Step& step, std::function<void()> next) {
-            // The first failure is reported, with the rest not attempted.
-            if (*failure) return next();
-            const auto applied = [=](Outcome<> done) {
-              if (!done.ok()) *failure = result_of(done);
-              next();
-            };
-            if (step.add) {
-              self->_directory->add_member(actor, group_id, step.user_id, kStepDeadline, executor, applied);
-            } else {
-              self->_directory->remove_member(actor, group_id, step.user_id, kStepDeadline, executor, applied);
+      return !member;
+    };
+    self->_within_reach(asking, std::move(touched), executor, answer, [=](scopes::Reach::Turn turn) {
+      self->_directory->members(group_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> current) {
+        if (!current.ok()) return answer->finish(result_of(current));
+        struct Step {
+          bool add;
+          std::string user_id;
+        };
+        auto steps = std::make_shared<std::vector<Step>>();
+        std::set<std::string> members(current.value.begin(), current.value.end());
+        std::size_t at = 0;
+        for (const auto& change : *changes) {
+          std::vector<std::string> values(resolved.value.begin() + static_cast<std::ptrdiff_t>(at),
+                                          resolved.value.begin() + static_cast<std::ptrdiff_t>(at + change.attribute.values.size()));
+          at += change.attribute.values.size();
+          if (change.operation == ModifyOperation::add) {
+            for (const auto& id : values) {
+              if (members.insert(id).second) steps->push_back({true, id});
             }
-          },
-          [=] { answer->finish(failure->value_or(Result{})); });
+          } else if (change.operation == ModifyOperation::remove && !values.empty()) {
+            for (const auto& id : values) {
+              if (members.erase(id) == 0) return answer->finish(refused(ResultCode::no_such_attribute, "that is not a member"));
+              steps->push_back({false, id});
+            }
+          } else {
+            // A replace, or a delete of every value.
+            const std::set<std::string> wanted(values.begin(), values.end());
+            for (const auto& id : std::vector<std::string>(members.begin(), members.end())) {
+              if (wanted.count(id) == 0) {
+                steps->push_back({false, id});
+                members.erase(id);
+              }
+            }
+            for (const auto& id : wanted) {
+              if (members.insert(id).second) steps->push_back({true, id});
+            }
+          }
+        }
+        auto failure = std::make_shared<std::optional<Result>>();
+        in_turn<Step>(
+            steps, 0,
+            [=](const Step& step, std::function<void()> next) {
+              // The first failure is reported, with the rest not attempted.
+              if (*failure) return next();
+              const auto applied = [=](Outcome<> done) {
+                if (!done.ok()) *failure = result_of(done);
+                next();
+              };
+              if (step.add) {
+                self->_directory->add_member(actor, group_id, step.user_id, kStepDeadline, executor, applied);
+              } else {
+                self->_directory->remove_member(actor, group_id, step.user_id, kStepDeadline, executor, applied);
+              }
+            },
+            [answer, failure, turn] { answer->finish(failure->value_or(Result{})); });
+      });
     });
   });
 }
@@ -402,20 +458,23 @@ void Writes::add(Asking asking, AddRequest request, Executor executor, Done<Resu
     const auto member_dns = given.count("member") ? given.at("member") : std::vector<std::string>{};
     return _members_of(member_dns, executor, [=](Outcome<std::vector<std::string>> members) {
       if (!members.ok()) return answer->finish(result_of(members));
-      self->_directory->create_group(actor, place.name, description, kStepDeadline, executor, [=](Outcome<directory::Group> made) {
-        if (!made.ok()) return answer->finish(result_of(made));
-        auto ids = std::make_shared<std::vector<std::string>>(members.value);
-        auto failure = std::make_shared<std::optional<Result>>();
-        in_turn<std::string>(
-            ids, 0,
-            [=](const std::string& id, std::function<void()> next) {
-              if (*failure) return next();
-              self->_directory->add_member(actor, made.value.id, id, kStepDeadline, executor, [=](Outcome<> added) {
-                if (!added.ok()) *failure = result_of(added);
-                next();
-              });
-            },
-            [=] { answer->finish(failure->value_or(Result{})); });
+      // A new group grants nothing, and is granted nothing until its members are in.
+      self->_within_reach(asking, {}, executor, answer, [=](scopes::Reach::Turn turn) {
+        self->_directory->create_group(actor, place.name, description, kStepDeadline, executor, [=](Outcome<directory::Group> made) {
+          if (!made.ok()) return answer->finish(result_of(made));
+          auto ids = std::make_shared<std::vector<std::string>>(members.value);
+          auto failure = std::make_shared<std::optional<Result>>();
+          in_turn<std::string>(
+              ids, 0,
+              [=](const std::string& id, std::function<void()> next) {
+                if (*failure) return next();
+                self->_directory->add_member(actor, made.value.id, id, kStepDeadline, executor, [=](Outcome<> added) {
+                  if (!added.ok()) *failure = result_of(added);
+                  next();
+                });
+              },
+              [answer, failure, turn] { answer->finish(failure->value_or(Result{})); });
+        });
       });
     });
   }
@@ -448,14 +507,23 @@ void Writes::remove(Asking asking, DeleteRequest request, Executor executor, Don
   _checked(asking, request.entry, executor, answer, [=](Target target, std::optional<std::uint64_t> expected) {
     if (target.user) {
       const auto id = target.user->id;
-      return self->_directory->remove_user(actor, id, expected, kStepDeadline, executor, [=](Outcome<> removed) {
-        if (!removed.ok()) return answer->finish(result_of(removed));
-        self->_sessions->end_user(actor, id, "", "the user was removed", kStepDeadline, executor, [answer](Outcome<std::size_t>) { answer->finish(Result{}); });
+      auto touched = to_person(id);
+      touched.takes = [id](const std::string&, const std::string& user_id) { return user_id == id; };
+      return self->_within_reach(asking, std::move(touched), executor, answer, [=](scopes::Reach::Turn turn) {
+        self->_directory->remove_user(actor, id, expected, kStepDeadline, executor, [self, actor, id, executor, answer, turn](Outcome<> removed) {
+          if (!removed.ok()) return answer->finish(result_of(removed));
+          self->_sessions->end_user(actor, id, "", "the user was removed", kStepDeadline, executor,
+                                    [answer](Outcome<std::size_t>) { answer->finish(Result{}); });
+        });
       });
     }
     if (target.group) {
-      return self->_directory->remove_group(actor, target.group->id, expected, kStepDeadline, executor,
-                                            [answer](Outcome<> removed) { answer->finish(result_of(removed)); });
+      const auto id = target.group->id;
+      auto touched = to_group(id);
+      touched.takes = [id](const std::string& group_id, const std::string&) { return group_id == id; };
+      return self->_within_reach(asking, std::move(touched), executor, answer, [=](scopes::Reach::Turn turn) {
+        self->_directory->remove_group(actor, id, expected, kStepDeadline, executor, [answer, turn](Outcome<> removed) { answer->finish(result_of(removed)); });
+      });
     }
     answer->finish(refused(ResultCode::not_allowed_on_non_leaf, "the fixed tree does not change"));
   });
@@ -475,15 +543,19 @@ void Writes::rename(Asking asking, ModifyDnRequest request, Executor executor, D
       if (wanted.type != "uid") return answer->finish(refused(ResultCode::constraint_violation, "a user's name is its uid"));
       directory::UserChange change;
       change.name = wanted.value;
-      return self->_directory->update_user(actor, target.user->id, std::move(change), expected, kStepDeadline, executor,
-                                           [answer](Outcome<directory::User> changed) { answer->finish(result_of(changed)); });
+      return self->_within_reach(asking, to_person(target.user->id), executor, answer, [=, id = target.user->id](scopes::Reach::Turn turn) {
+        self->_directory->update_user(actor, id, change, expected, kStepDeadline, executor,
+                                      [answer, turn](Outcome<directory::User> changed) { answer->finish(result_of(changed)); });
+      });
     }
     if (target.group) {
       if (wanted.type != "cn") return answer->finish(refused(ResultCode::constraint_violation, "a group's name is its cn"));
       directory::GroupChange change;
       change.name = wanted.value;
-      return self->_directory->update_group(actor, target.group->id, std::move(change), expected, kStepDeadline, executor,
-                                            [answer](Outcome<directory::Group> changed) { answer->finish(result_of(changed)); });
+      return self->_within_reach(asking, to_group(target.group->id), executor, answer, [=, id = target.group->id](scopes::Reach::Turn turn) {
+        self->_directory->update_group(actor, id, change, expected, kStepDeadline, executor,
+                                       [answer, turn](Outcome<directory::Group> changed) { answer->finish(result_of(changed)); });
+      });
     }
     answer->finish(refused(ResultCode::unwilling_to_perform, "the fixed tree does not change"));
   });

@@ -16,6 +16,7 @@ $schema: https://tomdionysus.github.io/LLMS.yaml/schema/v1.yaml
 
 project:
   name: Lugh
+  version: "0.8.1"
   description: >-
     A directory and single sign-on service. It holds people, services and
     groups, signs people in with two factors or a passkey, and tells other
@@ -29,7 +30,7 @@ project:
   license: GPL-3.0-or-later
   repository: https://github.com/tomdionysus/lugh
   manifest: https://raw.githubusercontent.com/tomdionysus/lugh/HEAD/LLMS.yaml
-  checked_against: "0.8.0"
+  checked_against: "0.8.1"
   intent:
     goals:
       - One identity, one sign-in and one audit record for every system around it.
@@ -161,6 +162,7 @@ integration:
     documentation: docs/api.md
     requirements:
       - An access token with lugh among its audiences and the scope each route names.
+      - To change a group, an account or an application, every scope that it holds.
       - For a token that acts for a person, a sign-in with a passkey or security key before it administers.
   - kind: protocol
     name: LDAP
@@ -268,7 +270,7 @@ interfaces:
   - name: lugh-node command line
     kind: command-line
     direction: provides
-    description: Creates a directory, and runs the service.
+    description: Creates a directory, runs the service, and takes one person's account back from the host.
     specification:
       path: man/lugh-node.8
       authority: reference
