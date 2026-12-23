@@ -45,10 +45,20 @@ of everything else here.
    PROXY protocol only if Lugh's listener reads it, or every client has the proxy's address; a rule by host, path and method
    is possible only in an HTTP front-end, so the token endpoint under the console's host is re-encrypted to Lugh from there;
    certificates are ECDSA, and a certbot `fullchain.pem` is not served as it stands (it can carry a cross-signature by an RSA
-   root). The change is made one node at a time, with a dated copy, a checked candidate, an armed revert and a reload. Left:
-   whether 0.8.1's listener reads the PROXY protocol, and what `proxy.trusted` gives without it; then the plan is written
-   (how the issuer is reached when that node is away included), sent to the coordinator first, and put to the maintainer as
-   the one question.
+   root). The change is made one node at a time, with a dated copy, a checked candidate, an armed revert and a reload.
+   The plan is written (private, with the hosts' names, so not in this repository), read by the coordinator and mended as
+   it asked (2026-12-24), and goes to the maintainer as one round of four questions: start or not yet; the console's
+   host; the DNS record; who makes the proxy's change. What it says: TLS ends at the proxy, which sets `X-Forwarded-For`
+   and re-encrypts to Lugh on a loopback port under a pinned self-signed P-256 certificate, `proxy.trusted_networks`
+   naming loopback (any process on that host can then name a client address, and nothing else can reach the listener);
+   the public certificate is built for the proxy by a renewal deploy hook that refuses any RSA-signed certificate; the
+   keyring is made by the maintainer in their own terminal (`init` puts the key alone on standard output and root's
+   password on standard error, as `NodeProcessInit.WithACredential` and the install test prove); the console fetches
+   only `POST /oauth2/token`, presented under its own host by one rule; with the node away nobody signs on and a
+   signed-on page stops within five minutes (the access token's default 300 seconds; a refresh token lasts a day idle);
+   no backup another host could open; a patch is one named package on the maintainer's yes. Nothing is started before
+   that yes, the diff's reading by the session that knows the proxy, and the coordinator's go. Each service is then
+   registered as an application of kind `api` whose `scope_prefix` is its name, which is also its audience.
 2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
    `gh workflow run install-test.yml --ref main -f version=0.8.1`.
 3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
