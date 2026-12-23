@@ -29,10 +29,10 @@ and test counts.
   a board note. Not started yet: after the verifier's prefix.
 - **No job of Lugh's may need one build node** (the coordinator, 2026-12-24, on the maintainer's word that the cluster's
   dependencies are installed everywhere and tallied): the container the 0.8 line's builds run in (the pinned Dannan and
-  Dagda packages in a clean Debian image) is on one node only, as is the container runtime. Owed when cores come: the
-  runtime and the image, by the same digest, on the other three, a board note first, and the image's name and digest to
-  the coordinator for the tally; after that the dependency gate and the CORS build wait on any node. The verifier's
-  prefix goes on all four likewise.
+  Dagda packages in a clean Debian image) is on one node only, as is the container runtime. **Held, nothing installed:**
+  a container runtime on three more shared nodes is more than a build package, so the coordinator has put the choice to
+  the maintainer (the runtime on all four, or the gate moved off a container). Until the answer, the dependency gate
+  and the CORS build stay on the one node as they are. The verifier's prefix goes on all four, first.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
   `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
   its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `no_keys` when
@@ -420,6 +420,14 @@ coordinator).
     gate; the bench against Lugh's second node runs once, at that gate.
   - The durable AcceptorStore (P8.6; Dannan's register layer is already in 0.14.1): 0.11.0, the first minor after the
     v20 cut (0.10.0).
+  - 0.9.0 is held for keep-both (the maintainer, 2026-12-24, relayed by the coordinator): not tagged until no
+    acknowledged register write is dropped when a split heals. A cut-off node's write is answered "Kept, not yet safe";
+    a conflicted key refuses a blind write and is settled only by its owner naming versions. So P0's merge to `develop`
+    waits longer. Lugh told Dagda (2026-12-24) that from P8.3 it writes one register key from two nodes by design, that
+    keep-both suits its merge rules (`docs/architecture.md`, "The stack (P8)"), and what P8.3 needs to know once the
+    shape is settled: how the owner reads a conflicted key's versions and names the outcome, whether a merged value
+    that is none of the versions may be named (a per-field merge is one), what a read of a conflicted key answers, and
+    whether "Kept, not yet safe" reaches the writer.
   - D9 (P8.7): not scheduled; after the rest of Dagda's plan.
   - Sanitized debs `libdagda-asan-dev` (`/opt/dagda/asan`) and `libdagda-tsan-dev` (`/opt/dagda/tsan`), with CMake
     configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
