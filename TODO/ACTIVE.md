@@ -26,8 +26,8 @@ After it, from the coordinator (2026-12-23):
   build and one run of the suite, in a trixie container against the packaged pins (the nodes have Dagda 0.8.6 installed and Lugh
   takes 0.8.2 exactly), queued on a build node with 0.8.1 merged in; then hosted CI and the squash.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
-  the coordinator once `develop` is pushed. Owed with it: `lugh::client` checks a back-channel logout token (it cannot today),
-  tests first.
+  the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
+  `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
 - The stack's web and API standard (the maintainer, 2026-12-23; `../CLAUDE-STYLE-2026-web-and-api.md`, section 7), low priority,
   each in the change that touches it and no release for it alone: route objects with `createBrowserRouter` in place of framework
   mode, a browser IoC test, Dannan's `StaticSite`, and the COOP, CORP and Permissions-Policy headers. The dashboard keeps its

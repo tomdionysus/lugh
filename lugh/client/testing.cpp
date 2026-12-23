@@ -111,6 +111,10 @@ std::string sign_id_token(const dannan::identity::SigningKey& key, const std::st
   return jws_sign(key, kid, "JWT", claims);
 }
 
+std::string sign_logout_token(const dannan::identity::SigningKey& key, const std::string& kid, const boost::json::object& claims) {
+  return jws_sign(key, kid, "logout+jwt", claims);
+}
+
 boost::json::object jwks(const dannan::identity::SigningKey& key, const std::string& kid) {
   boost::json::array keys;
   keys.push_back(*public_jwk({kid, key.algorithm(), key.public_key()}));

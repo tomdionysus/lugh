@@ -5,7 +5,7 @@ the first:
 
 | Part | For | State |
 |---|---|---|
-| [In the browser](#in-the-browser) | People signing in to the service's web app | Built, but for the client's check of a logout token |
+| [In the browser](#in-the-browser) | People signing in to the service's web app | Built |
 | [The credential plugin](#the-credential-plugin) | A service that is handed a password itself (mail, git) | Proposed: nothing here is built |
 
 The service works with neither. Without Lugh configured it offers no Lugh sign-in, and its own accounts sign in as before; with
@@ -91,8 +91,7 @@ The place to return to is a path within the service's app, never a URL taken fro
 ### Sessions ending
 
 - **At Lugh**: Lugh posts a logout token to the `backchannel_logout_uri` when the session ends for any reason, a disabled person
-  included. The service verifies it, ends the sessions kept under that `sid`, and answers 2xx. `lugh::client` does not check a
-  logout token yet: owed by Lugh, so that no service writes its own.
+  included. The service checks it with `Verifier::verify_logout()`, ends the sessions kept under that `sid`, and answers 2xx.
 - **The limit**: a logout waiting to be delivered is lost if that Lugh node restarts, and is given up after an hour. So the
   service also bounds a session begun through Lugh by a lifetime of its own, after which the person passes through Lugh again.
 - **At the service**: signing out ends the service's session. Ending the Lugh session as well is a separate choice, by

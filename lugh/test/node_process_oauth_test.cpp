@@ -8,12 +8,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
 #include <vector>
 
-#include "lugh/client/jose.h"
+#include "dannan/test/fixtures/stepped_time.h"
+#include "lugh/client/verifier.h"
 #include "lugh/http/http_server.h"
 #include "lugh/test/fixtures/node_browser.h"
 #include "lugh/test/fixtures/recording_sink.h"
@@ -193,24 +195,22 @@ class NodeProcessOAuth : public ::testing::Test {
   // A logout token, checked as the application would check it, against the published keys.
   void check_logout_token(const std::string& posted) {
     ASSERT_EQ(posted.rfind("logout_token=", 0), 0u) << posted;
-    const auto token = lugh::client::jws_parse(posted.substr(13));
-    ASSERT_TRUE(token);
-    EXPECT_EQ(token->typ, "logout+jwt");
-
     const auto published = send(serving->port(), http::verb::get, "/oauth2/jwks");
     ASSERT_TRUE(published);
-    std::vector<lugh::client::VerifyKey> keys;
-    const auto jwks = boost::json::parse(published->body);
-    for (const auto& one : jwks.at("keys").as_array()) keys.push_back(*lugh::client::from_jwk(one.as_object()));
-    EXPECT_TRUE(lugh::client::jws_verify(*token, keys));
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+    dannan::test::SteppedWall wall{static_cast<std::uint64_t>(now.count())};
+    lugh::client::Verifier verifier({kIssuer}, wall);
+    ASSERT_GT(verifier.set_keys(kIssuer, boost::json::parse(published->body).as_object()), 0u);
 
-    const auto id = lugh::client::jws_parse(id_token);
-    ASSERT_TRUE(id);
-    EXPECT_EQ(token->claims.at("iss"), kIssuer);
-    EXPECT_EQ(token->claims.at("aud"), boost::json::value(client_id));
-    EXPECT_EQ(token->claims.at("sub"), boost::json::value(root.root_id));
-    EXPECT_EQ(token->claims.at("sid"), id->claims.at("sid"));
-    EXPECT_TRUE(token->claims.at("events").as_object().contains("http://schemas.openid.net/event/backchannel-logout"));
+    const auto id = verifier.verify_id(id_token, client_id, "n0nce");
+    ASSERT_TRUE(std::holds_alternative<lugh::client::IdToken>(id)) << std::get<std::string>(id);
+    const auto checked = verifier.verify_logout(posted.substr(13), client_id);
+    ASSERT_TRUE(std::holds_alternative<lugh::client::LogoutToken>(checked)) << std::get<std::string>(checked);
+    const auto& token = std::get<lugh::client::LogoutToken>(checked);
+    EXPECT_EQ(token.issuer, kIssuer);
+    EXPECT_EQ(token.subject, root.root_id);
+    ASSERT_TRUE(token.sid.has_value());
+    EXPECT_EQ(token.sid, std::get<lugh::client::IdToken>(id).sid);
   }
 
   // The sign-out, from the application's own ID token, and what it leaves.
