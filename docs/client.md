@@ -1,6 +1,6 @@
 # lugh_client
 
-For a service that keeps its own accounts and offers sign-on through Lugh, read [sign-on-plugin.md](sign-on-plugin.md) first.
+For a service that keeps its own accounts and offers sign-on through Lugh, read [sign-on-plugin.md](sign-on-plugin.md) first. For a service whose admin API takes Lugh's tokens through Dannan's admin kit, read [admin-verifier.md](admin-verifier.md).
 
 `lugh_client` is the C++ library a relying party links to trust Lugh's tokens and to speak to a Lugh issuer: it verifies access
 and ID tokens offline, keeps each issuer's signing keys fresh over HTTPS, runs the OAuth 2 and OpenID Connect flows, and calls
@@ -17,7 +17,7 @@ target_link_libraries(app PRIVATE lugh::client)
 ```
 
 - **One Dannan.** `find_package(lugh)` finds Dannan's installed package at the release Lugh is built against (`LUGH_DANNAN_REF`,
-  0.14.1 for Lugh 0.8.x); the consumer's own Dannan must be that release. A consumer is held to Lugh's minor release before
+  0.14.1 for Lugh 0.8.x, 0.16.0 for the admin verifier); the consumer's own Dannan must be that release. A consumer is held to Lugh's minor release before
   1.0.0. A build of Lugh's own sources (an install prefix named by `CMAKE_PREFIX_PATH`) installs the same files with
   `cmake --install`.
 - **Boost.JSON.** Its definitions are Dannan's, compiled once in libdannan (`dannan/json/json.h`); `lugh_client` carries none of
