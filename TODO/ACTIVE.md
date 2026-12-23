@@ -5,7 +5,6 @@ and test counts.
 
 ## Resume here (2026-12-23)
 
-
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 and the question that starts the live directory stay first; then the verifier for the admin kit and Lugh's own plugin, ahead
 of everything else here.
