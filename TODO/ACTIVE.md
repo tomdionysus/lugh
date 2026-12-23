@@ -27,6 +27,12 @@ and test counts.
   services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
   and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
   a board note. Not started yet: after the verifier's prefix.
+- **No job of Lugh's may need one build node** (the coordinator, 2026-12-24, on the maintainer's word that the cluster's
+  dependencies are installed everywhere and tallied): the container the 0.8 line's builds run in (the pinned Dannan and
+  Dagda packages in a clean Debian image) is on one node only, as is the container runtime. Owed when cores come: the
+  runtime and the image, by the same digest, on the other three, a board note first, and the image's name and digest to
+  the coordinator for the tally; after that the dependency gate and the CORS build wait on any node. The verifier's
+  prefix goes on all four likewise.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
   `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
   its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `no_keys` when
