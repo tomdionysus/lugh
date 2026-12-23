@@ -35,8 +35,8 @@ After it, from the coordinator (2026-12-23):
   custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
   as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
   as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
-  TLS lists. Left, in order: `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS
-  lists; the Relaxation settings in the config loader; the tests (a shared fixture for a TLS tuning that takes the tests' ECDSA
+  TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists. Left, in
+  order: the Relaxation settings in the config loader; the tests (a shared fixture for a TLS tuning that takes the tests' ECDSA
   certificates) and the IoC check's names; the CI pins and `debian/control`; the configuration and client documents. Then one
   commit, the build in a prefix on an ordinary claim, and the keyring's re-seal, tests first.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
