@@ -12,6 +12,7 @@
 # process with Lugh and another project of the stack carries it once.
 add_library(lugh_client STATIC
     client/access_token.cpp
+    client/admin_verifier.cpp
     client/api_client.cpp
     client/dpop.cpp
     client/https.cpp

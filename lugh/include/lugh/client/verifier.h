@@ -38,6 +38,17 @@ namespace lugh::client {
 
 struct VerifyKey;
 
+// Why a token was refused, for a caller that must tell "no" from "cannot say yet" (an API's 401
+// from its 503) without reading the text.
+struct Refusal {
+  // Fixed text, for a log: never a value from the token.
+  std::string why;
+  // The token names an issuer trusted, and there is no key of that issuer's to check it with:
+  // none read yet, or a JWKS read that held none usable. Not the token's fault, and a later
+  // check may pass. False for every other refusal, a kid the issuer's keys do not hold included.
+  bool no_keys = false;
+};
+
 class Verifier {
  public:
   // The most keys one issuer's JWKS may hold: a few around a rotation is usual.
@@ -65,6 +76,9 @@ class Verifier {
   // An access token, with `audience` among its audiences when one is given, or why not.
   std::variant<AccessToken, std::string> verify_access(std::string_view token, std::optional<std::string_view> audience = std::nullopt) const;
 
+  // verify_access, the refusal typed.
+  std::variant<AccessToken, Refusal> resolve_access(std::string_view token, std::optional<std::string_view> audience = std::nullopt) const;
+
   // An ID token made for `client_id`, carrying `nonce` when one is given, or why not.
   std::variant<IdToken, std::string> verify_id(std::string_view token, std::string_view client_id, std::optional<std::string_view> nonce = std::nullopt) const;
 
@@ -72,7 +86,7 @@ class Verifier {
   using Keys = std::shared_ptr<const std::vector<VerifyKey>>;
 
   // The issuer a token names and that issuer's keys, or why there are none to check it with.
-  std::variant<std::pair<std::string, Keys>, std::string> _keys_for(std::string_view token) const;
+  std::variant<std::pair<std::string, Keys>, Refusal> _keys_for(std::string_view token) const;
   std::uint64_t _now() const { return _wall.unix_ms() / 1000; }
 
   const std::vector<std::string> _issuers;

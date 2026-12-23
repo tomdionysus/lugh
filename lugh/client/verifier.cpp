@@ -50,11 +50,11 @@ std::size_t Verifier::set_keys(std::string_view issuer, const boost::json::objec
   return taken;
 }
 
-std::variant<std::pair<std::string, Verifier::Keys>, std::string> Verifier::_keys_for(std::string_view token) const {
+std::variant<std::pair<std::string, Verifier::Keys>, Refusal> Verifier::_keys_for(std::string_view token) const {
   const auto jws = jws_parse(token);
-  if (!jws) return std::string("not a JWS Lugh reads");
+  if (!jws) return Refusal{"not a JWS Lugh reads", false};
   const auto iss = string_claim(jws->claims, "iss");
-  if (!iss || std::find(_issuers.begin(), _issuers.end(), *iss) == _issuers.end()) return std::string("not from an issuer trusted");
+  if (!iss || std::find(_issuers.begin(), _issuers.end(), *iss) == _issuers.end()) return Refusal{"not from an issuer trusted", false};
   Keys keys;
   std::function<void(const std::string&)> hint;
   {
@@ -62,13 +62,13 @@ std::variant<std::pair<std::string, Verifier::Keys>, std::string> Verifier::_key
     if (const auto found = _keys.find(*iss); found != _keys.end()) keys = found->second;
     hint = _missing_keys;
   }
-  const auto missing = [&](const char* why) -> std::string {
+  const auto missing = [&](const char* why, bool no_keys) {
     if (hint) hint(*iss);
-    return why;
+    return Refusal{why, no_keys};
   };
-  if (!keys || keys->empty()) return missing("no keys yet for its issuer");
+  if (!keys || keys->empty()) return missing("no keys yet for its issuer", true);
   const auto named = [&](const VerifyKey& key) { return key.kid == jws->kid; };
-  if (std::none_of(keys->begin(), keys->end(), named)) return missing("no key with its kid");
+  if (std::none_of(keys->begin(), keys->end(), named)) return missing("no key with its kid", false);
   return std::pair<std::string, Keys>{*iss, std::move(keys)};
 }
 
@@ -77,16 +77,24 @@ void Verifier::on_missing_keys(std::function<void(const std::string& issuer)> hi
   _missing_keys = std::move(hint);
 }
 
-std::variant<AccessToken, std::string> Verifier::verify_access(std::string_view token, std::optional<std::string_view> audience) const {
+std::variant<AccessToken, Refusal> Verifier::resolve_access(std::string_view token, std::optional<std::string_view> audience) const {
   auto found = _keys_for(token);
-  if (const auto* why = std::get_if<std::string>(&found)) return *why;
+  if (auto* refusal = std::get_if<Refusal>(&found)) return std::move(*refusal);
   const auto& [issuer, keys] = std::get<0>(found);
-  return check_access_token(token, *keys, issuer, _now(), audience);
+  auto checked = check_access_token(token, *keys, issuer, _now(), audience);
+  if (auto* why = std::get_if<std::string>(&checked)) return Refusal{std::move(*why), false};
+  return std::get<AccessToken>(std::move(checked));
+}
+
+std::variant<AccessToken, std::string> Verifier::verify_access(std::string_view token, std::optional<std::string_view> audience) const {
+  auto resolved = resolve_access(token, audience);
+  if (auto* refusal = std::get_if<Refusal>(&resolved)) return std::move(refusal->why);
+  return std::get<AccessToken>(std::move(resolved));
 }
 
 std::variant<IdToken, std::string> Verifier::verify_id(std::string_view token, std::string_view client_id, std::optional<std::string_view> nonce) const {
   auto found = _keys_for(token);
-  if (const auto* why = std::get_if<std::string>(&found)) return *why;
+  if (const auto* refusal = std::get_if<Refusal>(&found)) return refusal->why;
   const auto& [issuer, keys] = std::get<0>(found);
   return check_id_token(token, *keys, issuer, client_id, _now(), nonce);
 }
