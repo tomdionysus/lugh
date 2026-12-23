@@ -325,6 +325,13 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
     constructor, to be said in `CHANGELOG.md` and `docs/client.md`, and told to its users through the coordinator when it lands.
   - Dannan 0.15.0 keeps `identity/crypto.h` and `identity/signing.h` unchanged, so the repin (step 1) and the move of Lugh's own
     crypto onto the Suite's ports (step 2) stay separate commits.
+  - The root builds Lugh's own log sink from `log.format` and `log.level`, beside the helper's (2026-12-24): the helper keeps
+    its sink to itself (`Program` and `Context` give a scoped logger only) and Lugh's components take a sink. Both write a whole
+    line to stderr in one write, so lines do not tear. Moving the components to scoped loggers is not part of the repin.
+  - The Relaxations are settings of the root, not fields of `Config` (2026-12-24): `tls.relaxations.<name>.refuse` for
+    `browser.certificate`, `browser.groups`, `ldap.certificate`, `ldap.groups`, `outbound.peer` and `outbound.groups`. A refused
+    groups Relaxation offers the Suite's groups alone; a refused certificate Relaxation with a classical certificate stops the
+    listener at its build, and the error says so. Each classical thing taken is one WARN a connection, which is Dannan's rule.
 
 - A gate includes one run with `char` signed (2026-12-11). The build nodes are arm64, where `char` is unsigned, and x86-64 is served
   too: a comparison of a `char` with a byte of 0x80 or more differs between them, and no node build shows it. Lugh's own code was read
