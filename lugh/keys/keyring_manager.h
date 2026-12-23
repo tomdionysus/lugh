@@ -8,6 +8,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "dannan/status/log.h"
@@ -89,6 +90,9 @@ class KeyringManager {
   Task<std::optional<Secret>> _ask_passphrase();
   Task<Result<SecureBuffer>> _from_custody(Custody::Source source);
   Task<Result<Keyring>> _move_under_custody(Bytes file, Keyring keyring, Custody::Source source);
+  // A keyring custody's key does not open: opened under the key the earlier derivation gave, if that
+  // opens it, then sealed again under `key` and saved. No keyring when that key does not open it either.
+  Task<Result<std::optional<Keyring>>> _seal_again(Bytes file, Custody::Source source, SecureBuffer key);
 
   dannan::status::ScopedLogger _logger;
   std::shared_ptr<system::Files> _files;

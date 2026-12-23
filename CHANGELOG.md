@@ -19,6 +19,10 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   handshake until a certificate authority issues ML-DSA ones. `tls.relaxations.<name>.refuse` refuses one instead:
   `browser.certificate`, `browser.groups`, `mtls.certificate`, `mtls.groups`, `mtls.peer`, `ldap.certificate`, `ldap.groups`,
   `outbound.peer`, `outbound.groups` (`docs/architecture.md`, "In flight").
+- **The keyring** is sealed again at the first start. The upgraded custody derives its key another way (HKDF-SHA384), so a
+  keyring 0.8 sealed is opened once more under the earlier key, sealed under the new one and saved, with one line in the log;
+  its data keys do not change. A start that cannot save it fails. The earlier derivation leaves with the release that moves
+  to Dannan 0.16.0, so every install starts once on this release before going past it.
 - **The store's key** stays on the cluster key's earlier derivation (HKDF-SHA256), so `<state>/dagda` written by 0.8 stays
   readable; the node warns once at start. It moves when the store can re-seal.
 - **`lugh_client`**: `HttpsClient` and `RelyingParty` no longer reach for a clock, the environment or TLS defaults of their

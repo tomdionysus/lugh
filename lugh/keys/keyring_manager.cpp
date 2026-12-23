@@ -152,7 +152,13 @@ Task<Result<KeyringManager::Opened>> KeyringManager::open() {
     auto key = co_await _from_custody(custody_source);
     if (!key.ok) co_return Answer::failure(key.error);
     auto keyring = Keyring::open(file.value, key.value);
-    if (!keyring.ok) co_return Answer::failure(path() + ": " + keyring.error);
+    if (!keyring.ok) {
+      // Sealed before the post-quantum move, perhaps: under the key the earlier derivation gave.
+      auto sealed_again = co_await _seal_again(std::move(file.value), custody_source, std::move(key.value));
+      if (!sealed_again.ok) co_return Answer::failure(sealed_again.error);
+      if (!sealed_again.value) co_return Answer::failure(path() + ": " + keyring.error);
+      co_return Answer::success(Opened{std::move(*sealed_again.value), std::move(custody_source)});
+    }
     _logger.info("Opened keyring " + keyring.value.id_hex() + " at " + path() + ", holding " + std::to_string(keyring.value.size()) + " data keys");
     co_return Answer::success(Opened{std::move(keyring.value), std::move(custody_source)});
   }
@@ -203,6 +209,25 @@ Task<Result<Keyring>> KeyringManager::_move_under_custody(Bytes file, Keyring ke
   _logger.info("Keyring " + keyring.id_hex() + " moved under the node's key custody (" + (made.value ? "adopted" : "already there") + "), holding " +
                std::to_string(keyring.size()) + " data keys; the file before is kept at " + before + " until the next release");
   co_return Answer::success(std::move(keyring));
+}
+
+Task<Result<std::optional<Keyring>>> KeyringManager::_seal_again(Bytes file, Custody::Source source, SecureBuffer key) {
+  using Answer = Result<std::optional<Keyring>>;
+
+  // Neither key opening it is the wrong root or an altered file, which the caller says as it always did.
+  const auto earlier = co_await custody_call<SecureBuffer>(_hashing, [custody = _custody, source = std::move(source)] { return custody->open_earlier(source); });
+  if (!earlier.ok) co_return Answer::success(std::nullopt);
+  auto keyring = Keyring::open(file, earlier.value);
+  if (!keyring.ok) co_return Answer::success(std::nullopt);
+
+  // The file is replaced whole, so a start that stops here finds the keyring as it was and does this again.
+  const auto refused = "cannot seal the keyring again under the node's key custody: ";
+  if (const auto rekeyed = keyring.value.rekey(keyring.value.header(), key); !rekeyed.ok) co_return Answer::failure(refused + rekeyed.error);
+  if (const auto saved = co_await save(keyring.value); !saved.ok) co_return Answer::failure(refused + saved.error);
+
+  _logger.info("Keyring " + keyring.value.id_hex() + " at " + path() + " was under the key releases before 0.9 derived; sealed again under the node's key custody, holding " +
+               std::to_string(keyring.value.size()) + " data keys");
+  co_return Answer::success(std::optional<Keyring>(std::move(keyring.value)));
 }
 
 Task<Result<SecureBuffer>> KeyringManager::_from_custody(Custody::Source source) {
