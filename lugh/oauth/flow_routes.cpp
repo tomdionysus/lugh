@@ -659,11 +659,14 @@ void FlowRoutes::register_routes(http::Router& router) {
   router.add_open(verb::post, "/oauth2/device", [shared](RouteContext context) { device(shared, std::move(context)); });
   router.add_open(verb::get, "/signin/device", [shared](RouteContext context) { device_page(shared, std::move(context)); });
   router.add_open(verb::post, "/signin/device", [shared](RouteContext context) { device_answer(shared, std::move(context)); });
-  router.add_open(verb::post, "/oauth2/token", [shared](RouteContext context) { token(shared, std::move(context)); });
-  router.add_open(verb::post, "/oauth2/revoke", [shared](RouteContext context) { revoke(shared, std::move(context)); });
   router.add_open(verb::post, "/oauth2/introspect", [shared](RouteContext context) { introspect(shared, std::move(context)); });
-  router.add_open(verb::get, "/oauth2/userinfo", [shared](RouteContext context) { userinfo(shared, std::move(context)); });
-  router.add_open(verb::post, "/oauth2/userinfo", [shared](RouteContext context) { userinfo(shared, std::move(context)); });
+
+  // What a single-page application calls from its page, so cross-origin (docs/oauth.md, "From a
+  // page"). Not PAR, introspection or the device grant: no page is their client.
+  router.add_open_cross_origin(verb::post, "/oauth2/token", [shared](RouteContext context) { token(shared, std::move(context)); });
+  router.add_open_cross_origin(verb::post, "/oauth2/revoke", [shared](RouteContext context) { revoke(shared, std::move(context)); });
+  router.add_open_cross_origin(verb::get, "/oauth2/userinfo", [shared](RouteContext context) { userinfo(shared, std::move(context)); });
+  router.add_open_cross_origin(verb::post, "/oauth2/userinfo", [shared](RouteContext context) { userinfo(shared, std::move(context)); });
 }
 
 }  // namespace lugh::oauth

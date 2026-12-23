@@ -16,8 +16,25 @@
 
 namespace lugh::http {
 
-Router::Router(Executor executor, std::shared_ptr<Throttle> throttle, std::shared_ptr<CallerResolver> resolver, std::size_t most_in_flight)
-    : _throttle(std::move(throttle)), _executor(std::move(executor)), _resolver(std::move(resolver)), _most_in_flight(most_in_flight) {}
+namespace {
+
+// What a page's OAuth client sends that a browser asks about first, and what it may read of the
+// answer beyond the body: the challenge, and how long to wait.
+constexpr const char* kPageSends = "Authorization, Content-Type, DPoP";
+constexpr const char* kPageReads = "WWW-Authenticate, Retry-After";
+// How long a browser may remember a preflight's answer: an origin closed with its application
+// stays open in a browser that asked before for no longer than this.
+constexpr const char* kPreflightSeconds = "600";
+
+}  // namespace
+
+Router::Router(Executor executor, std::shared_ptr<Throttle> throttle, std::shared_ptr<CallerResolver> resolver, std::size_t most_in_flight,
+               std::shared_ptr<const Origins> origins)
+    : _throttle(std::move(throttle)),
+      _executor(std::move(executor)),
+      _resolver(std::move(resolver)),
+      _origins(std::move(origins)),
+      _most_in_flight(most_in_flight) {}
 
 void Router::write_too_many(const std::shared_ptr<HttpResponse>& response, std::chrono::seconds wait) {
   write_error(response, status::too_many_requests, "rate_limited",
@@ -49,6 +66,10 @@ void Router::add_open(verb method, const std::string& pattern, Handler handler) 
   _routes.push_back(Route{method, _split(pattern), {}, true, std::move(handler)});
 }
 
+void Router::add_open_cross_origin(verb method, const std::string& pattern, Handler handler) {
+  _routes.push_back(Route{method, _split(pattern), {}, true, std::move(handler), true});
+}
+
 HttpMiddleware Router::middleware(std::string prefix) {
   return [self = shared_from_this(), prefix = std::move(prefix)](const HttpRequest& request, const std::string& remote, std::shared_ptr<HttpResponse> response,
                                                                  std::function<void(bool)> next) {
@@ -67,12 +88,15 @@ void Router::_handle(const std::string& prefix, const HttpRequest& request, cons
 
   // No route matches the path: 404. A route matches with another method: 405.
   bool path_matched = false;
+  // The methods of the path's cross-origin routes, as a preflight's answer lists them.
+  std::string cross_origin_methods;
 
   for (const auto& route : _routes) {
     std::unordered_map<std::string, std::string> parameters;
     if (!_matches(route.pattern, segments, parameters)) continue;
 
     path_matched = true;
+    if (route.cross_origin) cross_origin_methods += (cross_origin_methods.empty() ? "" : ", ") + std::string(to_string(route.method));
     if (route.method != request.method()) continue;
 
     RouteContext context;
@@ -81,10 +105,7 @@ void Router::_handle(const std::string& prefix, const HttpRequest& request, cons
     context.request = std::make_shared<const HttpRequest>(request);
     context.remote = remote;
     context.response = response;
-    // Once only: a handler that answers and then fails is not answered twice.
-    context.done = [next, answered = std::make_shared<std::atomic<bool>>(false)]() {
-      if (!answered->exchange(true)) next(false);
-    };
+    context.done = _once(next);
 
     if (!route.open) {
       context.caller = _resolver ? _resolver->resolve(request) : Caller{};
@@ -130,11 +151,15 @@ void Router::_handle(const std::string& prefix, const HttpRequest& request, cons
       return _dispatch(route.handler, std::move(context));
     }
 
+    // The answer differs by the request's Origin, whatever it turns out to be: a cache is told so.
+    if (route.cross_origin) response->set(field::vary, "Origin");
     if (const auto wait = _throttle->take(_source_key(remote), _throttle->limits().open)) {
       write_too_many(response, *wait);
       return next(false);
     }
     if (!_decode(context, query)) return next(false);
+    const std::string origin(request[field::origin]);
+    if (route.cross_origin && _origins && !origin.empty()) return _dispatch(_for_origin(route.handler, origin), std::move(context));
     return _dispatch(route.handler, std::move(context));
   }
 
@@ -142,6 +167,20 @@ void Router::_handle(const std::string& prefix, const HttpRequest& request, cons
   if (const auto wait = _throttle->take(_source_key(remote), _throttle->limits().open)) {
     write_too_many(response, *wait);
     return next(false);
+  }
+
+  // A preflight (the Fetch standard, "CORS-preflight request"): OPTIONS naming an origin and the
+  // method the page means to use, for a path with a cross-origin route. Any other OPTIONS is the
+  // wrong method, as it always was.
+  const std::string origin(request[field::origin]);
+  if (request.method() == verb::options && !cross_origin_methods.empty() && !origin.empty() && !request[field::access_control_request_method].empty()) {
+    RouteContext context;
+    context.request = std::make_shared<const HttpRequest>(request);
+    context.remote = remote;
+    context.response = response;
+    context.done = _once(next);
+    response->set(field::vary, "Origin");
+    return _dispatch(_preflight(origin, std::move(cross_origin_methods)), std::move(context));
   }
 
   if (path_matched) {
@@ -170,17 +209,59 @@ void Router::_dispatch(const Handler& handler, RouteContext context) {
     send();
   };
   context.executor = _executor;
-  boost::asio::post(_executor, [handler, context = std::move(context)]() mutable {
-    const auto response = context.response;
-    const auto done = context.done;
-    try {
-      handler(std::move(context));
-    } catch (const std::exception&) {
-      // A handler that threw has said nothing useful; what it was is not for the caller.
-      write_error(response, status::internal_server_error, "failed", "the request could not be completed");
-      done();
-    }
-  });
+  boost::asio::post(_executor, [handler, context = std::move(context)]() mutable { _run(handler, std::move(context)); });
+}
+
+void Router::_run(const Handler& handler, RouteContext context) {
+  const auto response = context.response;
+  const auto done = context.done;
+  try {
+    handler(std::move(context));
+  } catch (const std::exception&) {
+    // A handler that threw has said nothing useful; what it was is not for the caller.
+    write_error(response, status::internal_server_error, "failed", "the request could not be completed");
+    done();
+  }
+}
+
+std::function<void()> Router::_once(std::function<void(bool)> next) {
+  return [next = std::move(next), answered = std::make_shared<std::atomic<bool>>(false)]() {
+    if (!answered->exchange(true)) next(false);
+  };
+}
+
+Router::Handler Router::_for_origin(Handler handler, std::string origin) const {
+  return [origins = _origins, handler = std::move(handler), origin = std::move(origin)](RouteContext context) {
+    const auto executor = context.executor;
+    origins->allowed(origin, executor, [handler, origin, context = std::move(context)](bool allowed) mutable {
+      if (allowed) {
+        // The origin itself, never "*", and never with credentials: a cookie is no part of this.
+        context.response->set(field::access_control_allow_origin, origin);
+        context.response->set(field::access_control_expose_headers, kPageReads);
+      }
+      // The route starts here, no longer where _dispatch() ran it: its own 500 if it throws.
+      _run(handler, std::move(context));
+    });
+  };
+}
+
+Router::Handler Router::_preflight(std::string origin, std::string methods) const {
+  return [origins = _origins, origin = std::move(origin), methods = std::move(methods)](RouteContext context) {
+    const auto answer = [origin, methods, context](bool allowed) {
+      if (allowed) {
+        write_no_content(context.response);
+        context.response->set(field::access_control_allow_origin, origin);
+        context.response->set(field::access_control_allow_methods, methods);
+        context.response->set(field::access_control_allow_headers, kPageSends);
+        context.response->set(field::access_control_max_age, kPreflightSeconds);
+      } else {
+        write_error(context.response, status::forbidden, "forbidden", "no registered application's pages are served from this origin");
+      }
+      context.done();
+    };
+    if (!origins) return answer(false);
+    origins->allowed(origin, context.executor, answer);
+  };
 }
 
 std::vector<std::string> Router::_split(const std::string& path) {

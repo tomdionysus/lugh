@@ -5,11 +5,10 @@
 // Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 //
 
-#include "lugh/oauth/spa_origins.h"
-
 #include <gtest/gtest.h>
 
 #include "lugh/apps/apps.h"
+#include "lugh/oauth/spa_origins.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
 using lugh::Outcome;
@@ -26,7 +25,8 @@ namespace {
 class SpaOriginsTest : public ::testing::Test {
  protected:
   App create(App draft) {
-    const auto made = wait_for<Outcome<Apps::Made>>([&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
+    const auto made =
+        wait_for<Outcome<Apps::Made>>([&](lugh::Executor executor, auto done) { rig.apps->create(rig.admin, draft, kTestDeadline, executor, done); });
     EXPECT_TRUE(made.ok()) << made.message;
     return made.value.app;
   }
@@ -62,9 +62,9 @@ TEST_F(SpaOriginsTest, TheOriginOfASinglePageApplicationsRedirectUriIsAllowed) {
 // port or scheme, no path, and never the opaque origin.
 TEST_F(SpaOriginsTest, AnythingElseIsNot) {
   spa("console", {"https://admin.example.com/signed-on", "https://staging.example.com:8443/signed-on"});
-  for (const auto* other : {"https://elsewhere.example.com", "https://admin.example.com.evil.example", "https://admin.example.com:8443", "http://admin.example.com",
-                            "https://staging.example.com", "https://admin.example.com/", "https://admin.example.com/signed-on", "https://ADMIN.example.com",
-                            "admin.example.com", "null", "", "*"}) {
+  for (const auto* other : {"https://elsewhere.example.com", "https://admin.example.com.evil.example", "https://admin.example.com:8443",
+                            "http://admin.example.com", "https://staging.example.com", "https://admin.example.com/", "https://admin.example.com/signed-on",
+                            "https://ADMIN.example.com", "admin.example.com", "null", "", "*"}) {
     EXPECT_FALSE(allowed(other)) << other;
   }
   EXPECT_FALSE(allowed(std::string(4096, 'a')));
@@ -123,9 +123,9 @@ TEST_F(SpaOriginsTest, AnOriginSharedByTwoApplicationsNeedsOnlyOne) {
   auto first = spa("first", {"https://apps.example.com/one"});
   spa("second", {"https://apps.example.com/two"});
   first.state = State::disabled;
-  ASSERT_TRUE(
-      wait_for<Outcome<App>>([&](lugh::Executor executor, auto done) { rig.apps->replace(rig.admin, first, std::nullopt, kTestDeadline, executor, done); })
-          .ok());
+  ASSERT_TRUE(wait_for<Outcome<App>>([&](lugh::Executor executor, auto done) {
+                rig.apps->replace(rig.admin, first, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
   EXPECT_TRUE(allowed("https://apps.example.com"));
 }
 

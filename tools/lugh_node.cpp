@@ -85,6 +85,7 @@
 #include "lugh/oauth/logout_routes.h"
 #include "lugh/oauth/metadata_routes.h"
 #include "lugh/oauth/refresh_tokens.h"
+#include "lugh/oauth/spa_origins.h"
 #include "lugh/scopes/grants.h"
 #include "lugh/session/pre_sessions.h"
 #include "lugh/session/reauthentications.h"
@@ -534,7 +535,10 @@ void Serving::start() {
   // Route handlers run on the io threads: they are coroutines, and suspend on the pools rather than
   // block.
   _throttle = std::make_shared<http::Throttle>(time);
-  _router = std::make_shared<http::Router>(_io.get_executor(), _throttle, resolver);
+  // The pages that may call the OAuth endpoints from a browser are the registered single-page
+  // applications' own.
+  _router =
+      std::make_shared<http::Router>(_io.get_executor(), _throttle, resolver, http::Router::kMostInFlight, std::make_shared<oauth::SpaOrigins>(services.apps));
   _client_address = std::make_shared<http::ClientAddress>(_config.trusted_proxies);
   auto& router = *_router;
 

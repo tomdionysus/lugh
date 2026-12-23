@@ -404,8 +404,8 @@ struct CrossOrigin {
   std::size_t handled = 0;
 
   explicit CrossOrigin(RateLimits limits = {{1000, 1000}}, bool with_origins = true) {
-    router = std::make_shared<Router>(io.get_executor(), std::make_shared<Throttle>(time, limits), nullptr, Router::kMostInFlight,
-                                      with_origins ? origins : nullptr);
+    router =
+        std::make_shared<Router>(io.get_executor(), std::make_shared<Throttle>(time, limits), nullptr, Router::kMostInFlight, with_origins ? origins : nullptr);
     const auto answer = [this](RouteContext context) {
       ++handled;
       http::write_json(context.response, http::status::ok, boost::json::object{{"ok", true}});

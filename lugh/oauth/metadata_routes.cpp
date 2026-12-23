@@ -108,14 +108,15 @@ boost::json::object MetadataRoutes::metadata() const {
 
 void MetadataRoutes::register_routes(http::Router& router) {
   using http::verb;
-  router.add_open(verb::get, "/oauth2/jwks", [keys = _keys](http::RouteContext context) {
+  // A page's client reads the keys and the metadata as well as a backend's: cross-origin.
+  router.add_open_cross_origin(verb::get, "/oauth2/jwks", [keys = _keys](http::RouteContext context) {
     http::write_json(context.response, http::status::ok, keys->jwks());
     context.response->set(http::field::cache_control, kKeysCache);
     context.done();
   });
   if (_settings.issuer.empty()) return;
   for (const auto* path : {"/.well-known/openid-configuration", "/.well-known/oauth-authorization-server"}) {
-    router.add_open(verb::get, path, [document = metadata()](http::RouteContext context) {
+    router.add_open_cross_origin(verb::get, path, [document = metadata()](http::RouteContext context) {
       http::write_json(context.response, http::status::ok, document);
       context.response->set(http::field::cache_control, "public, max-age=3600");
       context.done();

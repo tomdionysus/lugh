@@ -5,6 +5,14 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
+### Added: a single-page application's pages may call the OAuth endpoints (CORS)
+
+- The token, revocation and userinfo endpoints, the keys and the metadata now answer the pages of registered `spa`
+  applications from the browser: the origin of each redirect URI of an enabled one, named exactly, never with
+  credentials, with the preflight answered. Nothing is configured, and disabling the application closes its origin at
+  once. Every other origin is answered as before, without the headers (`docs/oauth.md`, "From a page").
+- Those routes' answers carry `Vary: Origin`. The API sends no CORS header yet.
+
 ### Fixed: the dashboard's tables open from the keyboard
 
 - A row in Users, Groups or Applications could be opened only with a mouse. It takes the focus now, and Enter opens it.
@@ -14,8 +22,8 @@ code. Newest first. The tags are on `main`.
 - The dashboard's library is `tir-admin-ui` 0.1.7, the stack's own, in place of `@lugh/admin-ui`, which stays in `lugh/ui`
   until Ilmarinen's admin has moved. React Router's framework build is gone: the page is plain Vite, with one table of
   routes, and has no inline script.
-- The same build writes the console's plugin, one module with its manifest. The node does not serve the manifest or
-  answer the console's origin yet, so the console cannot load it.
+- The same build writes the console's plugin, one module with its manifest. The node does not serve the manifest, and its API does
+  not answer the console's origin yet, so the console cannot load it.
 - Below `phr`, a refused change shows the passkey step-up above the screen instead of leaving at once, so what was typed
   is kept.
 - In the console, a refusal that asks for a more recent sign-on (RFC 9470's `max_age`), alone or with a level, is offered

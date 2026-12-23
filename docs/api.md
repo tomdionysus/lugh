@@ -235,6 +235,10 @@ and every answer shows them:
 An application's scope, or an audience, is accepted only once an `api` with its prefix is
 registered; so is a group's grant of one.
 
+An enabled `spa` application's redirect URIs also say whose pages may call the OAuth endpoints
+from a browser: the origin of each ([oauth.md](oauth.md), "From a page"). The API itself answers
+no other origin's pages: it sends no CORS header, and an `OPTIONS` to it is `405`.
+
 ## Concurrency
 
 At most 256 requests are in flight; past that the answer is `503 busy` with `Retry-After: 1`.

@@ -295,3 +295,48 @@ TEST_F(NodeProcessOAuth, ARestartForgetsNeitherTheSessionNorItsApplications) {
   ASSERT_EQ(me->status, 200u) << me->body;
   sign_out_and_check();
 }
+
+// The root hands the router the applications' origins (docs/oauth.md, "From a page"): a page served
+// from the origin of the application's redirect URI may call the token endpoint and read the
+// metadata from the browser, and a page of any other origin may not.
+TEST_F(NodeProcessOAuth, APageOfTheApplicationsOriginMayCallTheTokenEndpoint) {
+  const std::string origin = "https://client.example.test";
+  const auto asked = send(serving->port(), http::verb::options, "/oauth2/token",
+                          {{"Origin", origin}, {"Access-Control-Request-Method", "POST"}, {"Access-Control-Request-Headers", "content-type"}});
+  ASSERT_TRUE(asked);
+  ASSERT_EQ(asked->status, 204u) << asked->body;
+  EXPECT_EQ(asked->header("Access-Control-Allow-Origin"), origin);
+  EXPECT_EQ(asked->header("Access-Control-Allow-Methods"), "POST");
+  EXPECT_EQ(asked->header("Access-Control-Allow-Headers"), "Authorization, Content-Type, DPoP");
+  EXPECT_TRUE(asked->all("Access-Control-Allow-Credentials").empty());
+
+  // The call itself, with a code that is none: refused, and the page may read why.
+  const auto refused =
+      send(serving->port(), http::verb::post, "/oauth2/token", {{"Content-Type", "application/x-www-form-urlencoded"}, {"Origin", origin}},
+           form({{"grant_type", "authorization_code"}, {"client_id", client_id}, {"code", "none"}, {"redirect_uri", kRedirect}, {"code_verifier", kVerifier}}));
+  ASSERT_TRUE(refused);
+  EXPECT_EQ(refused->status, 400u) << refused->body;
+  EXPECT_EQ(refused->header("Access-Control-Allow-Origin"), origin);
+  EXPECT_TRUE(refused->all("Access-Control-Allow-Credentials").empty());
+
+  const auto metadata = send(serving->port(), http::verb::get, "/.well-known/openid-configuration", {{"Origin", origin}});
+  ASSERT_TRUE(metadata);
+  EXPECT_EQ(metadata->status, 200u) << metadata->body;
+  EXPECT_EQ(metadata->header("Access-Control-Allow-Origin"), origin);
+
+  const std::string elsewhere = "https://elsewhere.example.test";
+  const auto other = send(serving->port(), http::verb::options, "/oauth2/token", {{"Origin", elsewhere}, {"Access-Control-Request-Method", "POST"}});
+  ASSERT_TRUE(other);
+  EXPECT_EQ(other->status, 403u) << other->body;
+  EXPECT_TRUE(other->all("Access-Control-Allow-Origin").empty());
+  const auto unread = send(serving->port(), http::verb::get, "/.well-known/openid-configuration", {{"Origin", elsewhere}});
+  ASSERT_TRUE(unread);
+  EXPECT_EQ(unread->status, 200u) << "answered as ever: it is the browser that keeps the answer from the page";
+  EXPECT_TRUE(unread->all("Access-Control-Allow-Origin").empty());
+
+  // The API is not cross-origin: no page of another origin calls it.
+  const auto api = send(serving->port(), http::verb::options, "/api/v1/me", {{"Origin", origin}, {"Access-Control-Request-Method", "GET"}});
+  ASSERT_TRUE(api);
+  EXPECT_EQ(api->status, 405u) << api->body;
+  EXPECT_TRUE(api->all("Access-Control-Allow-Origin").empty());
+}

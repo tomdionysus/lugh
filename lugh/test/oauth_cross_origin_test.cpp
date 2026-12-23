@@ -53,7 +53,9 @@ class CrossOriginTest : public ::testing::Test {
 
   std::shared_ptr<http::HttpResponse> preflight(const std::string& origin, const std::string& target, const std::string& method) {
     return call(rig.io, rig.router->middleware(prefix_of(target)), http::verb::options, target, "192.0.2.80", "",
-                {{http::field::origin, origin}, {http::field::access_control_request_method, method}, {http::field::access_control_request_headers, "authorization"}})
+                {{http::field::origin, origin},
+                 {http::field::access_control_request_method, method},
+                 {http::field::access_control_request_headers, "authorization"}})
         .response;
   }
 
@@ -145,9 +147,9 @@ TEST_F(CrossOriginTest, TheKeysAndTheMetadataStayPublicAndVaryByOrigin) {
 TEST_F(CrossOriginTest, TheOriginClosesWithItsApplication) {
   ASSERT_EQ(preflight(kConsole, "/oauth2/token", "POST")->result(), http::status::no_content);
   console.state = lugh::apps::State::disabled;
-  ASSERT_TRUE(
-      wait_for<Outcome<App>>([&](lugh::Executor executor, auto done) { rig.apps->replace(rig.admin, console, std::nullopt, kTestDeadline, executor, done); })
-          .ok());
+  ASSERT_TRUE(wait_for<Outcome<App>>([&](lugh::Executor executor, auto done) {
+                rig.apps->replace(rig.admin, console, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
   EXPECT_EQ(preflight(kConsole, "/oauth2/token", "POST")->result(), http::status::forbidden);
   EXPECT_EQ(from(kConsole, http::verb::get, "/oauth2/jwks")->count(http::field::access_control_allow_origin), 0u);
 }

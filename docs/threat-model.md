@@ -100,6 +100,10 @@ own sealed store. Where a defence is planned rather than built, it says so.
   Argon2id hashes, rotated with a day's overlap.
 - **Signing keys** rotate every 90 days, and are published an hour before they sign and two hours after they stop.
 - **Back-channel logout** reaches every application a session signed into, over HTTPS whose certificate is always checked, and a server with RSA in its chain is refused.
+- **Pages of another origin** read an answer only at the origin of an enabled `spa` application's redirect URI, named exactly
+  and never with credentials, and only on the routes a page's client calls (token, revocation, userinfo, the keys and the
+  metadata). The applications are read after the address limit is taken, and on each request, so a disabled application's
+  origin closes at once. This is no access check: every one of those routes authenticates its caller as before.
 - **Fuzzed**: `fuzz_jws`, `fuzz_scope`, `fuzz_client` (the client library's parsing of what a server answers).
 
 ### LDAP (`lugh/ldap`)

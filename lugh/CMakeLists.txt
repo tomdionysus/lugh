@@ -164,6 +164,7 @@ add_library(lugh STATIC
     oauth/metadata_routes.cpp
     oauth/refresh_tokens.cpp
     oauth/request.cpp
+    oauth/spa_origins.cpp
     store/log_format.cpp
     session/pre_sessions.cpp
     session/reauthentications.cpp

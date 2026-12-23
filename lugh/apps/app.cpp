@@ -148,6 +148,26 @@ bool https_uri_ok(std::string_view uri) {
   return authority && host_of(*authority);
 }
 
+std::optional<std::string> origin_of(std::string_view uri) {
+  const auto authority = authority_of(uri, "https");
+  if (!authority) return std::nullopt;
+  const auto host = host_of(*authority);
+  if (!host) return std::nullopt;
+
+  std::string origin = "https://";
+  for (const char c : *host) origin += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+
+  // After the host there is nothing, or a colon and digits: host_of() saw to that.
+  auto port = authority->substr(host->size());
+  if (!port.empty()) port.remove_prefix(1);
+  if (port.empty()) return origin;
+  port.remove_prefix(std::min(port.find_first_not_of('0'), port.size()));
+  // Port zero is nobody's.
+  if (port.empty()) return std::nullopt;
+  if (port != "443") origin += ":" + std::string(port);
+  return origin;
+}
+
 bool redirect_uri_ok(std::string_view uri, Kind kind) {
   if (https_uri_ok(uri)) return true;
   if (kind != Kind::native) return false;

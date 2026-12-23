@@ -142,6 +142,10 @@ bool redirect_uri_ok(std::string_view uri, Kind kind);
 // Whether `uri` is an absolute https URI without a fragment or user information.
 bool https_uri_ok(std::string_view uri);
 
+// The origin of such a URI as a browser serialises it in an Origin header (RFC 6454 section 6.2):
+// `https://`, the host in lower case, and the port unless it is 443. Nothing for any other URI.
+std::optional<std::string> origin_of(std::string_view uri);
+
 // A role name: letters, digits and . _ : -, 1 to 64.
 bool role_name_ok(std::string_view role);
 

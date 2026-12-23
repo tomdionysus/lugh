@@ -105,6 +105,37 @@ binds access and refresh tokens to its key (RFC 9449, token type `DPoP`); `mtls`
 tokens to the client's certificate (RFC 8705), and every token request must come through the
 mTLS endpoint. A client with neither that sends a DPoP proof anyway gets DPoP-bound tokens.
 
+## From a page
+
+A single-page application's client runs in its page, at another origin than Lugh's, and a browser
+lets a page read another origin's answer only when that answer allows it (CORS, the Fetch
+standard). Lugh allows the pages of registered `spa` applications, and nobody else's:
+
+- **Whose pages**: the origin of each redirect URI of an enabled `spa` application, compared
+  exactly with the request's `Origin` as a browser writes it (`https://host`, or `https://host:port`
+  when the port is not 443). No pattern, no wildcard, never `null`. Nothing is configured: registering
+  the application opens its origin, and disabling or removing it closes the origin at the next
+  request. A `web`, `native`, `service` or `api` application opens none, since none of them calls
+  from a page.
+- **Which routes**: `POST /oauth2/token`, `POST /oauth2/revoke`, `GET` and `POST /oauth2/userinfo`,
+  `GET /oauth2/jwks` and the two metadata documents. Not PAR, introspection or the device grant,
+  whose clients are not pages; not the authorisation request, the consent or logout, which a
+  browser navigates to; and not the API.
+- **What the answer says**: `Access-Control-Allow-Origin` with that origin, and
+  `Access-Control-Expose-Headers: WWW-Authenticate, Retry-After`. Never
+  `Access-Control-Allow-Credentials`: a cookie is no part of these routes, and a page holds its
+  tokens itself. Every answer of these routes carries `Vary: Origin`, whoever asked.
+- **The preflight** (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) is answered
+  `204` for an allowed origin, with the path's methods, `Access-Control-Allow-Headers:
+  Authorization, Content-Type, DPoP` and `Access-Control-Max-Age: 600`; and `403 forbidden` for any
+  other. So a browser that asked may go on for up to ten minutes without asking again; the
+  request itself is still checked each time.
+
+This is the browser's rule for what a page may read, not Lugh's check of who may ask: a request
+from any other origin, or from no browser at all, is answered exactly as before, without those
+headers. An answer past the address limit (`429`) names no origin either, since the limit is
+taken before the applications are read; a page sees that as a failed request.
+
 ## Sessions
 
 The cookie is `__Host-lugh_session`. A session lasts 24 hours idle and 30 days at most. It ends

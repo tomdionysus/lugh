@@ -18,6 +18,7 @@
 #include "lugh/core/completion.h"
 #include "lugh/http/caller.h"
 #include "lugh/http/http_types.h"
+#include "lugh/http/origins.h"
 #include "lugh/http/rate_limiter.h"
 
 namespace lugh::http {
@@ -62,14 +63,21 @@ struct RouteContext {
 // then until done(); at most `most_in_flight` are, and past that one is answered 503 at
 // once, never queued. A handler that throws while starting is answered 500; what it starts
 // answers through done(), and does not throw.
+//
+// Whose pages may read an answer is part of declaring a route too (CORS, the Fetch standard): a
+// cross-origin route's answer names the request's Origin when `origins` allows it, and the path
+// answers a browser's preflight. That is the browser's rule for what a page may read, never
+// Lugh's check of who may ask: the request of an origin not allowed is answered as any other.
 class Router : public std::enable_shared_from_this<Router> {
  public:
   using Handler = std::function<void(RouteContext)>;
 
   static constexpr std::size_t kMostInFlight = 256;
 
-  // Without a resolver every protected route answers 401.
-  Router(Executor executor, std::shared_ptr<Throttle> throttle, std::shared_ptr<CallerResolver> resolver = nullptr, std::size_t most_in_flight = kMostInFlight);
+  // Without a resolver every protected route answers 401; without origins no page of another
+  // origin is allowed.
+  Router(Executor executor, std::shared_ptr<Throttle> throttle, std::shared_ptr<CallerResolver> resolver = nullptr, std::size_t most_in_flight = kMostInFlight,
+         std::shared_ptr<const Origins> origins = nullptr);
 
   std::shared_ptr<Throttle> throttle() const { return _throttle; }
 
@@ -94,6 +102,12 @@ class Router : public std::enable_shared_from_this<Router> {
   // hands credentials out. Limited by client address.
   void add_open(verb method, const std::string& pattern, Handler handler);
 
+  // An open route a page of an allowed origin may call from the browser: the endpoints an OAuth
+  // client running in a page uses. The answer names that origin and never allows credentials,
+  // so a cookie is never part of it; it always varies by Origin. The address limit is taken
+  // before the origin is looked up, so a 429 names no origin.
+  void add_open_cross_origin(verb method, const std::string& pattern, Handler handler);
+
   // The middleware for the chain. It answers everything under its prefix and passes the
   // rest along, so the dashboard and the API share a port.
   HttpMiddleware middleware(std::string prefix);
@@ -106,10 +120,21 @@ class Router : public std::enable_shared_from_this<Router> {
     std::string scope;
     bool open = false;
     Handler handler;
+    bool cross_origin = false;
   };
 
   void _handle(const std::string& prefix, const HttpRequest& request, const std::string& remote, std::shared_ptr<HttpResponse> response,
                std::function<void(bool)> next);
+
+  // `handler`, run once the origins have answered for `origin`, its answer naming the origin
+  // when it is allowed.
+  Handler _for_origin(Handler handler, std::string origin) const;
+  // The answer to a preflight from `origin` for a path whose cross-origin routes take `methods`.
+  Handler _preflight(std::string origin, std::string methods) const;
+  // Runs a handler, answering 500 for one that throws while starting.
+  static void _run(const Handler& handler, RouteContext context);
+  // Sends once only: a handler that answers and then fails is not answered twice.
+  static std::function<void()> _once(std::function<void(bool)> next);
 
   static std::string _source_key(const std::string& remote) { return "source:" + remote; }
   static std::vector<std::string> _split(const std::string& path);
@@ -124,6 +149,7 @@ class Router : public std::enable_shared_from_this<Router> {
 
   Executor _executor;
   std::shared_ptr<CallerResolver> _resolver;
+  std::shared_ptr<const Origins> _origins;
   std::size_t _most_in_flight;
   std::atomic<std::size_t> _in_flight{0};
   std::vector<Route> _routes;
