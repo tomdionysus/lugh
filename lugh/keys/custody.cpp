@@ -43,6 +43,10 @@ class DannanCustody final : public Custody {
     return buffer_of(KeyCustody::open(_files, _state, dannan_key_source(source), _suite).derive(kKeyringLabel));
   }
 
+  SecureBuffer open_earlier(const Source& source) const override {
+    return buffer_of(KeyCustody::open(_files, _state, dannan_key_source(source), _suite).derive(_suite.kdf_v1, kKeyringLabel));
+  }
+
   void remove() override {
     std::error_code ignored;
     std::filesystem::remove(_state / "identity" / "custody", ignored);

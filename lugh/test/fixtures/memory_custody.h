@@ -7,11 +7,13 @@
 
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/identity/crypto.h"
@@ -64,6 +66,16 @@ class MemoryCustody final : public lugh::keys::Custody {
     return key_of(*_root);
   }
 
+  // The earlier derivation's key: another key from the same root, opened as open() is.
+  lugh::SecureBuffer open_earlier(const Source& source) const override {
+    const auto root = root_of(source);
+    dannan::contract::Lock lock(_mutex);
+    if (!_root) throw std::runtime_error("no key custody");
+    if (_kind != source.kind || root != *_root) throw std::runtime_error("the key custody does not open under that root");
+    ++opened_earlier;
+    return key_of(*_root, "memory-custody-earlier");
+  }
+
   void remove() override {
     dannan::contract::Lock lock(_mutex);
     _root.reset();
@@ -73,6 +85,7 @@ class MemoryCustody final : public lugh::keys::Custody {
   std::atomic<int> created{0};
   std::atomic<int> adopted{0};
   std::atomic<int> removed{0};
+  mutable std::atomic<int> opened_earlier{0};
 
  private:
   static lugh::SecureBuffer passphrase_of(const Source& source) {
@@ -92,8 +105,8 @@ class MemoryCustody final : public lugh::keys::Custody {
   }
 
   // Not Dannan's derivation, only one: a root opens one key, and another root another.
-  static lugh::SecureBuffer key_of(const lugh::SecureBuffer& root) {
-    const auto key = dannan::identity::hkdf_sha256_secret(root, lugh::byte_span("memory-custody"), lugh::byte_span(lugh::keys::kKeyringLabel));
+  static lugh::SecureBuffer key_of(const lugh::SecureBuffer& root, std::string_view derivation = "memory-custody") {
+    const auto key = dannan::identity::hkdf_sha256_secret(root, lugh::byte_span(derivation), lugh::byte_span(lugh::keys::kKeyringLabel));
     return lugh::SecureBuffer(key.reveal().begin(), key.reveal().end());
   }
 

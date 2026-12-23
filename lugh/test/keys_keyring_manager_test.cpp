@@ -54,6 +54,19 @@ class KeyringManagerTest : public ::testing::Test {
     return created.value.master_key;
   }
 
+  // The keyring there, turned back to how a release before 0.9 sealed it: under the key custody's
+  // earlier derivation gave, holding one data key.
+  lugh::Bytes under_the_earlier_derivation(const Custody::Source& source) {
+    auto keyring = Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source));
+    EXPECT_TRUE(keyring.ok) << keyring.error;
+    EXPECT_TRUE(keyring.value.rotate("users").ok);
+    EXPECT_TRUE(keyring.value.rekey(keyring.value.header(), custody->open_earlier(source)).ok);
+    custody->opened_earlier = 0;
+    auto sealed = keyring.value.seal();
+    files->put("/var/lib/lugh/keyring", sealed.value);
+    return sealed.value;
+  }
+
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
   std::shared_ptr<MemoryFiles> files = std::make_shared<MemoryFiles>();
   std::shared_ptr<ScriptedConsole> console = std::make_shared<ScriptedConsole>();
@@ -302,6 +315,97 @@ TEST_F(KeyringManagerTest, APassphraseKeyringFromBeforeCustodyMoves) {
   const auto again = run(manager().open());
   ASSERT_TRUE(again.ok) << again.error;
   EXPECT_EQ(again.value.keyring.id_hex(), opened.value.keyring.id_hex());
+}
+
+// The post-quantum move (Dannan 0.15.0): custody derives the keyring's key through the suite's
+// derivation, and a keyring sealed by a release before 0.9 is under the key the earlier one gave. Its
+// first start opens it under that key, once, and seals it again under custody's key, holding the same
+// data keys; the next start asks for nothing earlier.
+TEST_F(KeyringManagerTest, AKeyringUnderTheEarlierDerivationIsSealedAgainAtItsFirstStart) {
+  initialise();
+  const auto source = Custody::Source::credential(kCredentials);
+  const auto before = under_the_earlier_derivation(source);
+
+  const auto opened = run(manager().open());
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_credential);
+  ASSERT_NE(opened.value.keyring.current("users"), nullptr) << "the same data keys";
+  EXPECT_NE(files->get("/var/lib/lugh/keyring"), before);
+  EXPECT_TRUE(Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source)).ok) << "the file is under custody's key now";
+  EXPECT_NE(logger->text().find("sealed again"), std::string::npos) << logger->text();
+
+  const auto again = run(manager().open());
+  ASSERT_TRUE(again.ok) << again.error;
+  EXPECT_EQ(again.value.keyring.id_hex(), opened.value.keyring.id_hex());
+  EXPECT_EQ(again.value.keyring.current("users")->key, opened.value.keyring.current("users")->key);
+  EXPECT_EQ(custody->opened_earlier, 1) << "asked for once, at the first start";
+}
+
+// A keyring under custody's key is opened as it is: nothing earlier is asked for, nothing written.
+TEST_F(KeyringManagerTest, AKeyringUnderCustodysKeyIsLeftAsItIs) {
+  initialise();
+  const auto before = files->get("/var/lib/lugh/keyring");
+  const auto writes = files->writes.load();
+
+  ASSERT_TRUE(run(manager().open()).ok);
+  EXPECT_EQ(custody->opened_earlier, 0);
+  EXPECT_EQ(files->get("/var/lib/lugh/keyring"), before);
+  EXPECT_EQ(files->writes.load(), writes);
+  EXPECT_EQ(logger->text().find("sealed again"), std::string::npos);
+}
+
+// A passphrase keyring goes the same way, under the passphrase typed once at start.
+TEST_F(KeyringManagerTest, APassphraseKeyringUnderTheEarlierDerivationIsSealedAgain) {
+  console->type(kPassphrase);
+  console->type(kPassphrase);
+  ASSERT_TRUE(run(manager().create_with_passphrase()).ok);
+  const auto source = Custody::Source::typed(std::make_shared<const lugh::Secret>(lugh::byte_span(kPassphrase)));
+  under_the_earlier_derivation(source);
+  const auto asked = console->prompts.size();
+
+  console->type(kPassphrase);
+  const auto opened = run(manager().open());
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_passphrase);
+  ASSERT_NE(opened.value.keyring.current("users"), nullptr);
+  EXPECT_EQ(console->prompts.size(), asked + 1) << "the passphrase is asked for once, not again for the earlier key";
+  EXPECT_TRUE(Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source)).ok);
+}
+
+// A keyring neither derivation opens is refused as a wrong key always was, and left as it is.
+TEST_F(KeyringManagerTest, AKeyringNeitherDerivationOpensIsRefused) {
+  initialise();
+  const auto source = Custody::Source::credential(kCredentials);
+  auto keyring = Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source));
+  ASSERT_TRUE(keyring.ok) << keyring.error;
+  ASSERT_TRUE(keyring.value.rekey(keyring.value.header(), repeated(9, kMasterKeyBytes)).ok);
+  const auto before = keyring.value.seal().value;
+  files->put("/var/lib/lugh/keyring", before);
+
+  const auto opened = run(manager().open());
+  EXPECT_FALSE(opened.ok);
+  EXPECT_NE(opened.error.find("does not open"), std::string::npos) << opened.error;
+  EXPECT_EQ(files->get("/var/lib/lugh/keyring"), before);
+  EXPECT_EQ(logger->text().find("sealed again"), std::string::npos);
+}
+
+// A sealing again that cannot be written fails the start, saying so, and leaves the keyring as it was:
+// a start that went on would leave it for a release that no longer has the earlier derivation. The
+// next start, with room to write, does it.
+TEST_F(KeyringManagerTest, ASealingAgainThatCannotBeSavedFailsTheStart) {
+  initialise();
+  const auto before = under_the_earlier_derivation(Custody::Source::credential(kCredentials));
+
+  files->fail_writes = true;
+  const auto refused = run(manager().open());
+  EXPECT_FALSE(refused.ok);
+  EXPECT_NE(refused.error.find("cannot seal the keyring again"), std::string::npos) << refused.error;
+  EXPECT_EQ(files->get("/var/lib/lugh/keyring"), before);
+
+  files->fail_writes = false;
+  const auto opened = run(manager().open());
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_NE(files->get("/var/lib/lugh/keyring"), before);
 }
 
 // An init whose root never reached its credential leaves no custody behind, so it can run again.

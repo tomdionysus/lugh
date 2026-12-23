@@ -68,6 +68,11 @@ class Custody {
   virtual void adopt(const Source& source) = 0;
   // The keyring's key, from custody opened under the source.
   virtual SecureBuffer open(const Source& source) const = 0;
+  // The keyring's key as custody derived it before the post-quantum move (HKDF-SHA256, releases before
+  // 0.9), from custody opened under the source: only to open a keyring sealed then, which is sealed
+  // again under open()'s key at once. It goes with Dannan's own allowance for it, in the release that
+  // moves to Dannan 0.16.0, so an install starts once on 0.9 on its way past it.
+  virtual SecureBuffer open_earlier(const Source& source) const = 0;
   // Custody made by an init that then failed, removed so the init can run again.
   virtual void remove() = 0;
 };
