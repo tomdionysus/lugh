@@ -3,7 +3,7 @@
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
-import { ApiContext, browserFetch, browserTimer } from "tir-admin-ui";
+import { ApiContext, browserFetch, browserTimer, TimerContext } from "tir-admin-ui";
 import "@fontsource-variable/roboto/wght.css";
 import "tir-admin-ui/styles/all.css";
 import "./lugh.css";
@@ -14,12 +14,15 @@ const router = createBrowserRouter(
 	screens({
 		embedded: false,
 		origin: window.location.origin,
+		// Lugh's API asks a session for a level and never for an age, and its sign-in page takes none.
 		signIn: acr => window.location.assign(signInUrl(acr)),
 	}),
 );
 
 createRoot(document.getElementById("root")!).render(
 	<ApiContext value={new API(browserFetch, browserTimer)}>
-		<RouterProvider router={router} />
+		<TimerContext value={browserTimer}>
+			<RouterProvider router={router} />
+		</TimerContext>
 	</ApiContext>,
 );

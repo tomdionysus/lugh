@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useOutletContext } from "react-router";
 
-import { AdminShell, errorOf } from "tir-admin-ui";
+import { AdminShell, errorOf, type StepUp } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
 import { PHR, type Me } from "../lib/API";
@@ -24,8 +24,8 @@ export default function AdminLayout({ place }: { place: Place }) {
 	const api = useAPI();
 	const [me, setMe] = useState<Me | undefined>(undefined);
 	const [error, setError] = useState("");
-	// The level Lugh last refused for, as it named it.
-	const [refused, setRefused] = useState<string | undefined>(undefined);
+	// What Lugh last refused for, as it named it: a level, a sign-in no older than so many seconds, or both.
+	const [refused, setRefused] = useState<StepUp | undefined>(undefined);
 
 	const reload = async () => {
 		try {
@@ -37,16 +37,34 @@ export default function AdminLayout({ place }: { place: Place }) {
 	};
 
 	useEffect(() => {
-		// A refusal for want of assurance is offered, not followed at once: leaving would lose what was typed.
-		api.onUnauthorised = acr => (acr ? setRefused(acr) : place.signIn());
-		api.onStepUp = () => setRefused(PHR);
+		// A refusal for want of assurance is offered, not followed at once: leaving would lose what was
+		// typed. An age of no seconds is still an age.
+		api.onUnauthorised = (acr, maxAge) => (acr !== undefined || maxAge !== undefined ? setRefused({ acr, maxAge }) : place.signIn());
+		api.onStepUp = () => setRefused({ acr: PHR });
 		reload();
 	}, [api, place]);
 
+	// The offer to sign in as `asked` wants; an alert when Lugh has just refused for it.
+	const offer = (asked: StepUp, alert: boolean) => {
+		// No level named: any sign-in made now is recent enough.
+		const again = asked.acr === undefined;
+		const why = again ? "Lugh asks for a more recent sign-in before it does this." : "Administering needs a sign-in with a passkey or security key.";
+		return (
+			<div className={`notice ${alert ? "warn" : ""}`} role={alert ? "alert" : undefined}>
+				<span>{me === undefined || again ? why : `${why} Your own account is open to you as you are.`}</span>
+				<button type="button" className="btn primary" onClick={() => place.signIn(asked.acr, asked.maxAge)}>
+					{again ? "Sign in again" : "Sign in with a passkey"}
+				</button>
+			</div>
+		);
+	};
+
+	// Nobody read yet. A refusal of that first read is offered here, or the page would have no way on.
 	if (me === undefined) {
 		return (
 			<div className="hydrate-fallback">
 				<p>{error || "Loading"}</p>
+				{refused && offer(refused, true)}
 			</div>
 		);
 	}
@@ -54,15 +72,7 @@ export default function AdminLayout({ place }: { place: Place }) {
 	const acr = me.session?.acr;
 	const administers = visible(me.scopes).length > 1;
 	const belowPhr = acr !== undefined && acr !== PHR;
-	const notice =
-		refused || (administers && belowPhr) ? (
-			<div className={`notice ${refused ? "warn" : ""}`} role={refused ? "alert" : undefined}>
-				<span>Administering needs a sign-in with a passkey or security key. Your own account is open to you as you are.</span>
-				<button type="button" className="btn primary" onClick={() => place.signIn(refused ?? PHR)}>
-					Sign in with a passkey
-				</button>
-			</div>
-		) : null;
+	const notice = refused ? offer(refused, true) : administers && belowPhr ? offer({ acr: PHR }, false) : null;
 
 	return (
 		<AdminShell

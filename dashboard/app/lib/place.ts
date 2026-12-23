@@ -5,6 +5,7 @@ export type Place = {
 	embedded: boolean;
 	// Lugh's own origin, for an address given to a person.
 	origin: string;
-	// Leave to sign in, at `acr` when Lugh asked for more assurance, and come back.
-	signIn: (acr?: string) => void;
+	// Leave to sign in, and come back: at `acr` when Lugh asked for more assurance, and no longer ago
+	// than `maxAge` seconds when it asked for a sign-in that recent.
+	signIn: (acr?: string, maxAge?: number) => void;
 };
