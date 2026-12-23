@@ -88,8 +88,8 @@ follow P0 directly, since the live directory waits on them.
   Admin (2026-12-24): the console sends plain bearer tokens and asks for no bound ones, so the mapping suits it. Dannan
   holds the port at its `develop` commit for 0.16.0, and its step-up reads `acr` and `auth_time` from the principal, so
   the adapter fills both. Branch `feature/admin-verifier`, over the 0.15.0 client changes.
-- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. Next, on a branch over the dependency update: 0.1.7
-  (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the keyed confirmation), gated once
+- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. In hand on `feature/plugin-ui`, over the dependency update (tests first, committed; the roots written, the layout and the pin next; nothing run yet): 0.1.7
+  (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the confirmation as a native dialog, and the step-up offered even when the first read is what is refused), gated once
   on a build node, and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
   `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile. Tir Admin (2026-12-24): the
   shared Overview and Dannan sections come with Lugh's branch on Dannan's `develop`, not before (a screen that always
@@ -170,6 +170,20 @@ After it, from the coordinator (2026-12-23):
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
   bearer tokens still wait on Dannan 0.16.0.
+- The move to 0.1.7 (2026-12-24, `feature/plugin-ui`) is the library's version, the step-up by age and the timer at both
+  roots, and no more. What the contract asks and Lugh does not yet do, read against 0.1.7 and owed with the node's work on
+  Dannan 0.16.0: the scopes `lugh:read` and `lugh:admin` (the sections test only `lugh:directory.read` and
+  `lugh:audit.read`, so a holder of `lugh:admin` alone would see only their account); the step-up's error code
+  `step_up_required` (Lugh answers `phr_required`); lists as `{items, next}` with a cursor, sort, filter and `q`; `If-Match`
+  on every change (none is sent for policies, group members, an application's access, factors, sessions and app
+  passwords, and a group's change falls back to `*`); the library's Overview as the first screen and its Dannan sections,
+  which read `whoami`, `node`, `cluster` and `/api/v1/dannan/*`.
+  Decided while writing, with reasons: Lugh's own page passes no age to its sign-in (Lugh's API asks a session for a level
+  and never an age, and `/signin` takes none); an age of 0 is passed as it stands, so the offer tests for a value and not
+  its truth; the offer is drawn before anyone is read too, since a refusal of the first read otherwise leaves a page with
+  no way on; the timer at the roots has no test, as no screen of Lugh's uses it yet.
+- `seconds_claim`'s bound (found 2026-12-23) stays unfixed until the crypto update and the admin verifier land: a right fix
+  changes how a malformed time claim is treated across the client library, and would collide with both branches.
 - Standing rule (the maintainer, 2026-12-23): while waiting on an upstream release, build and test against the upstream's
   `develop` in a private prefix, on a feature branch, behind the critical path and on ordinary claims. It merges to `develop`
   only after the upstream's tag, and nothing is packaged, released or deployed on an untagged pin. An integration fault goes to
