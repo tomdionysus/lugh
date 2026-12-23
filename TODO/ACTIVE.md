@@ -37,7 +37,7 @@ and test counts.
   (`find_package(lugh)`, as a consumer does), because the tests are built only with the node.
 - The verifier's state (2026-12-24): written on `feature/admin-verifier` (off `feature/crypto-update`), tests first
   (b97df60: 13 tests in `client_admin_verifier_test.cpp`, one for `resolve_access` in `client_verifier_test.cpp`), then
-  the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081), then the `CHANGELOG.md` entry and
+  the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081), `docs/client.md` pointing at it (458ac06), then the `CHANGELOG.md` entry and
   `LUGH_DANNAN_REF` at 0.16.0 (d71d9ad: Dannan's develop says 0.16.0 and its package is found by minor; the node's Dagda
   pin follows with Dagda 0.10.0, so until then the branch builds the client library alone). **Not compiled or run
   anywhere yet.** No separate red run was made: for a class that did not exist, red is a failure to compile. The token
@@ -96,7 +96,7 @@ follow P0 directly, since the live directory waits on them.
   answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
   routes need) and `lugh:admin` (which includes every other scope of the service, applied by the service) and keeps its
   own names beside them. The console's registration: kind `spa`, redirect `<console>/signed-on`, post-logout `/`.
-- **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim), then merge to `develop`. The token, revocation and userinfo endpoints, and
+- **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim; the job is prepared: the branch bundled, a script for the pinned container, which also gives the formatter's diff), then merge to `develop`. The token, revocation and userinfo endpoints, and
   discovery and the keys, answer a page whose `Origin` is exactly the origin of a redirect URI of an enabled application
   of kind `spa`: no wildcard, no list in the configuration, `Vary: Origin`, the preflight answered, no credentials
   allowed (the session cookie is never read on these routes). Any other origin gets no CORS header. Which release
