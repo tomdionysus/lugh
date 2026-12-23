@@ -24,8 +24,9 @@
 #include "dannan/contract/time_source.h"
 #include "lugh/client/tokens.h"
 
-// Checks Lugh's tokens offline, for a relying party: access tokens (RFC 9068) and ID tokens
-// (OpenID Connect Core 1.0, 3.1.3.7), from the issuers it trusts. Each site's Lugh is its own
+// Checks Lugh's tokens offline, for a relying party: access tokens (RFC 9068), ID tokens (OpenID
+// Connect Core 1.0, 3.1.3.7) and logout tokens (OpenID Connect Back-Channel Logout 1.0, 2.6), from
+// the issuers it trusts. Each site's Lugh is its own
 // issuer (docs/architecture.md, question 14), so each trusted issuer has its own keys, which a
 // key source hands in as JWKS documents (RFC 7517 section 5) and replaces as they rotate. A
 // token's iss picks the keys and its kid the key; a token from an issuer not trusted, from one
@@ -67,6 +68,10 @@ class Verifier {
 
   // An ID token made for `client_id`, carrying `nonce` when one is given, or why not.
   std::variant<IdToken, std::string> verify_id(std::string_view token, std::string_view client_id, std::optional<std::string_view> nonce = std::nullopt) const;
+
+  // A logout token posted to `client_id`'s backchannel_logout_uri, or why not. The same token may be
+  // delivered again, and says the same thing: ending a session already ended is no error.
+  std::variant<LogoutToken, std::string> verify_logout(std::string_view token, std::string_view client_id) const;
 
  private:
   using Keys = std::shared_ptr<const std::vector<VerifyKey>>;

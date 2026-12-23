@@ -15,12 +15,12 @@
 #include <vector>
 
 // What lugh_client answers for a token of Lugh's once it has checked it: an access token (RFC
-// 9068) or an ID token (OpenID Connect Core 1.0, section 2). Times are Unix seconds, as the
-// tokens carry them.
+// 9068), an ID token (OpenID Connect Core 1.0, section 2) or a logout token. Times are Unix
+// seconds, as the tokens carry them.
 namespace lugh::client {
 
 // How far apart two clocks may be: a token is still good this long after its exp and already
-// good this long before its nbf, or an ID token's iat.
+// good this long before its nbf, or an ID or logout token's iat.
 inline constexpr std::uint64_t kClockSkewSeconds = 60;
 
 struct AccessToken {
@@ -55,6 +55,22 @@ struct IdToken {
   // The session at the issuer, for logout (OIDC Front- and Back-Channel Logout).
   std::optional<std::string> sid;
   std::optional<std::string> acr;
+};
+
+// Says a session at the issuer has ended (OpenID Connect Back-Channel Logout 1.0, section 2.4). It
+// carries a sid, a subject or both: with a sid, that session has ended; with a subject alone, all of
+// that person's have.
+struct LogoutToken {
+  boost::json::object claims;
+  std::string issuer;
+  std::optional<std::string> subject;
+  std::optional<std::string> sid;
+  std::vector<std::string> audiences;
+  // The same token delivered twice carries the same jti.
+  std::string jti;
+  // exp and iat.
+  std::uint64_t expires = 0;
+  std::uint64_t issued_at = 0;
 };
 
 }  // namespace lugh::client

@@ -14,6 +14,7 @@
 #include "lugh/client/claims.h"
 #include "lugh/client/id_token.h"
 #include "lugh/client/jose.h"
+#include "lugh/client/logout_token.h"
 
 namespace lugh::client {
 
@@ -89,6 +90,13 @@ std::variant<IdToken, std::string> Verifier::verify_id(std::string_view token, s
   if (const auto* why = std::get_if<std::string>(&found)) return *why;
   const auto& [issuer, keys] = std::get<0>(found);
   return check_id_token(token, *keys, issuer, client_id, _now(), nonce);
+}
+
+std::variant<LogoutToken, std::string> Verifier::verify_logout(std::string_view token, std::string_view client_id) const {
+  auto found = _keys_for(token);
+  if (const auto* why = std::get_if<std::string>(&found)) return *why;
+  const auto& [issuer, keys] = std::get<0>(found);
+  return check_logout_token(token, *keys, issuer, client_id, _now());
 }
 
 }  // namespace lugh::client
