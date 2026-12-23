@@ -33,10 +33,12 @@ After it, from the coordinator (2026-12-23):
   exists) and the merge to `develop` needs Lir's release on it as well as Dagda's tag.
   State of step 1 (written, uncommitted, not yet compiled anywhere): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
   custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
-  as version 1. Left, in order: the root (`tools/lugh_node.cpp`: the Suite, the clocks, the file system, the environment, the
-  console sink, the key file loaded as both versions, Dagda's `WrapSuite` and its three new options); the two listeners and the
-  outbound connector with the clock and the TLS lists; `HttpsClient`'s constructor; the tests and the IoC check's names; the CI
-  pins and `debian/control`. Then one commit, the build in a prefix on an ordinary claim, and the keyring's re-seal, tests first.
+  as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
+  as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
+  TLS lists. Left, in order: `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS
+  lists; the Relaxation settings in the config loader; the tests (a shared fixture for a TLS tuning that takes the tests' ECDSA
+  certificates) and the IoC check's names; the CI pins and `debian/control`; the configuration and client documents. Then one
+  commit, the build in a prefix on an ordinary claim, and the keyring's re-seal, tests first.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
