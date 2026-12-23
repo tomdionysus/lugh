@@ -109,6 +109,11 @@ TEST(Config, InitNeedsNoTlsPair) {
   EXPECT_FALSE(result.value.passphrase);
 }
 
+TEST(Config, RecoverNeedsNoTlsPairAndTakesNoPassphraseFlag) {
+  EXPECT_TRUE(Loader().load({"recover", "root"}, Purpose::recover).ok);
+  EXPECT_FALSE(Loader().load({"recover", "root", "--passphrase"}, Purpose::recover).ok);
+}
+
 TEST(Config, PassphraseIsForInitOnly) {
   const auto serving = Loader().load(with_tls({"--passphrase"}));
   EXPECT_FALSE(serving.ok);
@@ -118,6 +123,24 @@ TEST(Config, PassphraseIsForInitOnly) {
   ASSERT_TRUE(init.ok) << init.error;
   EXPECT_TRUE(init.value.passphrase);
   EXPECT_EQ(init.value.state_directory, "/srv/lugh");
+}
+
+TEST(Config, TheMostHttpsConnections) {
+  const auto by_default = Loader().load(with_tls({}));
+  ASSERT_TRUE(by_default.ok) << by_default.error;
+  EXPECT_EQ(by_default.value.https_most_connections, 1024u);
+
+  TempDirectory dir;
+  const auto with = [&](const std::string& most) {
+    const auto path = dir.write("most-" + most + ".yaml", "https: { most_connections: " + most + " }\n");
+    return Loader().load(with_tls({"--config", path.string()}));
+  };
+  EXPECT_EQ(with("4096").value.https_most_connections, 4096u);
+  for (const auto* refused : {"0", "4097", "many"}) {
+    const auto result = with(refused);
+    EXPECT_FALSE(result.ok) << refused;
+    EXPECT_NE(result.error.find("https.most_connections"), std::string::npos) << result.error;
+  }
 }
 
 TEST(Config, UnknownFlagsAndMissingValuesAreErrors) {

@@ -89,12 +89,13 @@ Rights are Lugh's scopes ([api.md](api.md)).
 | Bind, StartTLS, read the rootDSE, Who am I? | Nothing |
 | Search and compare your own entry; search from the fixed containers | A bind |
 | Search and compare anything else | `lugh:directory.read` |
-| Add, modify, delete, rename | `lugh:directory.write` |
+| Add, modify, delete, rename | `lugh:directory.write`, and every scope the entry holds ([api.md](api.md), "Nobody reaches past what they hold") |
 | Password Modify | A bind with your own main password |
 
 What a bound caller may not read is not there: `noSuchObject`, or absent from the results, so the
 tree does not leak. `insufficientAccessRights` answers anything beyond the rootDSE before a bind,
-an Add without `lugh:directory.write`, and a write without it to an entry the caller can read.
+an Add without `lugh:directory.write`, a write without it to an entry the caller can read, and a write to an entry that holds a
+scope the caller does not. A write that would leave no administrator is `constraintViolation`.
 
 ## Searching
 

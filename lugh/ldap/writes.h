@@ -17,14 +17,15 @@
 #include "lugh/ldap/authz.h"
 #include "lugh/ldap/messages.h"
 #include "lugh/ldap/tree.h"
+#include "lugh/scopes/reach.h"
 #include "lugh/session/sessions.h"
 
 namespace lugh::ldap {
 
 // The writes (TODO/2026-11-04-ldap.md, "Operations"), each one or a few calls on the directory as
 // /api/v1 makes them, so the rules, the versions and the audit are the same: the actor is the bound
-// user and the source ldap:<address>. They need lugh:directory.write; a caller who may not even see
-// the entry finds it is not there. Made with std::make_shared.
+// user and the source ldap:<address>. They need lugh:directory.write, and may change nothing that holds
+// more than the caller does (scopes/reach.h); a caller who may not even see the entry finds it is not there. Made with std::make_shared.
 class Writes : public std::enable_shared_from_this<Writes> {
  public:
   // Who is asking, from where, and the Assertion control's filter if the request had one
@@ -37,7 +38,7 @@ class Writes : public std::enable_shared_from_this<Writes> {
   };
 
   Writes(std::shared_ptr<Tree> tree, std::shared_ptr<directory::Directory> directory, std::shared_ptr<session::Sessions> sessions,
-         std::shared_ptr<authn::Passwords> passwords, std::shared_ptr<authn::Authenticator> authenticator);
+         std::shared_ptr<authn::Passwords> passwords, std::shared_ptr<authn::Authenticator> authenticator, std::shared_ptr<scopes::Reach> reach);
 
   void add(Asking asking, AddRequest request, Executor executor, Done<Result> done);
   void modify(Asking asking, ModifyRequest request, Executor executor, Done<Result> done);
@@ -61,6 +62,10 @@ class Writes : public std::enable_shared_from_this<Writes> {
                      Executor executor, std::shared_ptr<Completion<Result>> answer);
   void _modify_members(const Asking& asking, const directory::Group& group, const ModifyRequest& request, Executor executor,
                        std::shared_ptr<Completion<Result>> answer);
+  // `then`, with the turn it keeps until its write has answered, once the caller may make the
+  // change; the refusal otherwise.
+  void _within_reach(const Asking& asking, scopes::Reach::Change change, Executor executor, std::shared_ptr<Completion<Result>> answer,
+                     std::function<void(scopes::Reach::Turn)> then);
   // Each DN's user ID, in order; not_found for the first that is nobody, and failed when a user
   // could not be read, which is never taken for nobody.
   void _members_of(std::vector<std::string> dns, Executor executor, std::function<void(Outcome<std::vector<std::string>>)> then) const;
@@ -70,6 +75,7 @@ class Writes : public std::enable_shared_from_this<Writes> {
   std::shared_ptr<session::Sessions> _sessions;
   std::shared_ptr<authn::Passwords> _passwords;
   std::shared_ptr<authn::Authenticator> _authenticator;
+  std::shared_ptr<scopes::Reach> _reach;
 };
 
 }  // namespace lugh::ldap

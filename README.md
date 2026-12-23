@@ -15,7 +15,7 @@ Developed with substantial use of AI-assisted implementation. If this troubles y
 there are [many alternatives](https://en.wikipedia.org/wiki/List_of_single_sign-on_implementations).
 GPL-3.0-or-later; see [`LICENSE`](LICENSE).
 
-**Status:** version 0.8.0. Each node is its own directory; nodes sharing one directory as a
+**Status:** version 0.8.1. Each node is its own directory; nodes sharing one directory as a
 cluster is the work in progress. What each release changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
@@ -85,6 +85,9 @@ certificate and a keyring before it can start. On another system, build it from 
    redirect URIs, the groups that may use it and the roles it maps them to. Applications
    find everything else at `https://login.example.com/.well-known/openid-configuration`
    ([docs/oauth.md](docs/oauth.md)).
+
+If no administrator can sign in any more, `lugh-node recover` on the host gives one a new enrolment link
+([docs/packaging.md](docs/packaging.md), "Taking an account back").
 
 For software that only speaks LDAP (mail servers, NAS boxes, VPNs, PAM), set `ldap.listen.port`
 (LDAPS) or `ldap.starttls.listen.port`, and `ldap.base_dn` ([docs/ldap.md](docs/ldap.md)).

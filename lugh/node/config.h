@@ -38,6 +38,10 @@ struct Config {
   std::string address = "0.0.0.0";
   std::uint16_t port = kHttpsPort;
 
+  // Connections the HTTPS listener, and the mTLS one, each hold at once. The unit's LimitNOFILE is
+  // above the most that every listener may hold together, the LDAP ones' 4096 each included.
+  std::size_t https_most_connections = 1024;
+
   // Both required to serve: there is no plaintext listener. `lugh-node init` needs neither.
   std::string tls_certificate;
   std::string tls_key;
@@ -105,9 +109,9 @@ class ConfigLoader {
  public:
   static constexpr const char* kInstalledPath = LUGH_INSTALLED_CONFIG;
 
-  // What the settings are read for: serving needs the TLS pair; init needs neither, and alone
-  // takes --passphrase.
-  enum class Purpose { serve, init };
+  // What the settings are read for: serving needs the TLS pair; init and recover do not, and
+  // init alone takes --passphrase.
+  enum class Purpose { serve, init, recover };
 
   // Lugh's own settings, as the reader takes them, the HTTPS listener's apart.
   static std::vector<dannan::config::Setting> settings();

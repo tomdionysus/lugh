@@ -16,6 +16,7 @@
 #include "lugh/authn/factors.h"
 #include "lugh/directory/directory.h"
 #include "lugh/http/router.h"
+#include "lugh/scopes/reach.h"
 #include "lugh/session/reauthentications.h"
 #include "lugh/session/sessions.h"
 
@@ -30,7 +31,7 @@ namespace lugh::api {
 //   POST   /api/v1/me/factors/totp/{factor}/confirm   {code}: confirms it
 //   POST   /api/v1/me/factors/webauthn                {name, challenge, client_data, attestation_object}
 //   PATCH  /api/v1/me/factors/{factor}                {name}: a WebAuthn credential renamed
-//   DELETE /api/v1/me/factors/{factor}                under the last-factor rule
+//   DELETE /api/v1/me/factors/{factor}                under the last-factor rule, and the last administrator's
 //   POST   /api/v1/me/factors/recovery                ten new recovery codes, shown once
 //
 // Only through the person's own signed-in session, never an application holding a token. Every
@@ -49,8 +50,8 @@ class FactorRoutes {
 
   // `totp_issuer` is what an authenticator app shows a new TOTP factor under, as at enrolment.
   FactorRoutes(std::shared_ptr<session::Sessions> sessions, std::shared_ptr<session::Reauthentications> windows,
-               std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Factors> factors, std::shared_ptr<authn::Authenticator> authenticator,
-               std::string totp_issuer);
+               std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Reach> reach, std::shared_ptr<authn::Factors> factors,
+               std::shared_ptr<authn::Authenticator> authenticator, std::string totp_issuer);
 
   // Offers WebAuthn. Before register_routes().
   void webauthn(WebAuthn settings);

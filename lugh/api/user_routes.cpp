@@ -10,6 +10,7 @@
 #include "lugh/api/api_support.h"
 #include "lugh/api/representations.h"
 #include "lugh/api/scopes.h"
+#include "lugh/api/within_reach.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::api {
@@ -23,16 +24,25 @@ void write_user(const http::RouteContext& context, http::status status, const di
 
 }  // namespace
 
-UserRoutes::UserRoutes(std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Factors> factors,
+UserRoutes::UserRoutes(std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Reach> reach, std::shared_ptr<authn::Factors> factors,
                        std::shared_ptr<authn::Authenticator> authenticator, std::shared_ptr<authn::EnrolmentLinks> links,
                        std::shared_ptr<session::Sessions> sessions)
     : _directory(std::move(directory)),
+      _reach(std::move(reach)),
       _factor_store(std::move(factors)),
       _authenticator(std::move(authenticator)),
       _links(std::move(links)),
       _sessions(std::move(sessions)) {}
 
 namespace {
+
+// A change to this person's account or credentials; `lost` when they can sign in no longer.
+scopes::Reach::Change to_person(const std::string& id, bool lost = false) {
+  scopes::Reach::Change change;
+  change.people = {id};
+  if (lost) change.takes = [id](const std::string&, const std::string& user_id) { return user_id == id; };
+  return change;
+}
 
 // Every session of the user's ended, then `then`; nothing to do without sessions.
 void end_sessions(const std::shared_ptr<session::Sessions>& sessions, const http::RouteContext& context, const std::string& user_id, const std::string& why,
@@ -158,9 +168,12 @@ void UserRoutes::_update(http::RouteContext context) {
     if (user.disabled) return end_sessions(sessions, context, user.id, "the user was disabled", respond);
     respond();
   };
-  directory->update_user(actor, id, std::move(change), precondition.expected, kRouteDeadline, context.executor, [=](Outcome<directory::User> updated) {
-    if (!updated.ok() || !disabled) return answer(std::move(updated));
-    directory->disable_user(actor, id, *disabled, updated.value.version, kRouteDeadline, context.executor, answer);
+  within_reach(_reach, context, to_person(id, disabled.value_or(false)), [=](scopes::Reach::Turn turn) {
+    const auto in_turn = [answer, turn](Outcome<directory::User> updated) { answer(std::move(updated)); };
+    directory->update_user(actor, id, change, precondition.expected, kRouteDeadline, context.executor, [=](Outcome<directory::User> updated) {
+      if (!updated.ok() || !disabled) return in_turn(std::move(updated));
+      directory->disable_user(actor, id, *disabled, updated.value.version, kRouteDeadline, context.executor, in_turn);
+    });
   });
 }
 
@@ -168,14 +181,15 @@ void UserRoutes::_remove(http::RouteContext context) {
   const auto precondition = if_match(context);
   if (!precondition.ok) return context.done();
   const auto id = context.parameter("id");
-  _directory->remove_user(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor,
-                          [context, id, sessions = _sessions](Outcome<> removed) {
-                            if (!removed.ok()) return answer_fault(context, removed);
-                            end_sessions(sessions, context, id, "the user was removed", [context] {
-                              http::write_no_content(context.response);
-                              context.done();
-                            });
-                          });
+  within_reach(_reach, context, to_person(id, true), [=, directory = _directory, sessions = _sessions](scopes::Reach::Turn turn) {
+    directory->remove_user(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor, [context, id, sessions, turn](Outcome<> removed) {
+      if (!removed.ok()) return answer_fault(context, removed);
+      end_sessions(sessions, context, id, "the user was removed", [context] {
+        http::write_no_content(context.response);
+        context.done();
+      });
+    });
+  });
 }
 
 void UserRoutes::_groups(http::RouteContext context) const {
@@ -233,13 +247,18 @@ void UserRoutes::_remove_factor(http::RouteContext context) {
   const auto key = factor_key(id, context.parameter("factor"));
   if (key.empty()) return answer_no_such(context, "factor");
   const auto authenticator = _authenticator;
+  const auto reach = _reach;
   _directory->user(id, kRouteDeadline, context.executor, [=](Outcome<std::optional<directory::User>> user) {
     if (!user.ok()) return answer_fault(context, user);
     if (!user.value) return answer_no_such(context, "factor");
-    authenticator->remove_factor(actor_of(context), id, key, kRouteDeadline, context.executor, [context](Outcome<> removed) {
-      if (!removed.ok()) return answer_fault(context, removed);
-      http::write_no_content(context.response);
-      context.done();
+    auto change = to_person(id);
+    change.factor = key;
+    within_reach(reach, context, std::move(change), [=](scopes::Reach::Turn turn) {
+      authenticator->remove_factor(actor_of(context), id, key, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+        if (!removed.ok()) return answer_fault(context, removed);
+        http::write_no_content(context.response);
+        context.done();
+      });
     });
   });
 }
@@ -250,11 +269,13 @@ void UserRoutes::_reset_factors(http::RouteContext context) {
   // every scoped route; a service acts with its key, under the scope it was granted.
   if (!body_object(context, {})) return context.done();
   const auto id = context.parameter("id");
-  _authenticator->reset_factors(actor_of(context), id, kRouteDeadline, context.executor, [context, id, sessions = _sessions](Outcome<> reset) {
-    if (!reset.ok()) return answer_fault(context, reset);
-    end_sessions(sessions, context, id, "the user's factors were reset", [context] {
-      http::write_no_content(context.response);
-      context.done();
+  within_reach(_reach, context, to_person(id, true), [context, id, authenticator = _authenticator, sessions = _sessions](scopes::Reach::Turn turn) {
+    authenticator->reset_factors(actor_of(context), id, kRouteDeadline, context.executor, [context, id, sessions, turn](Outcome<> reset) {
+      if (!reset.ok()) return answer_fault(context, reset);
+      end_sessions(sessions, context, id, "the user's factors were reset", [context] {
+        http::write_no_content(context.response);
+        context.done();
+      });
     });
   });
 }
@@ -262,17 +283,19 @@ void UserRoutes::_reset_factors(http::RouteContext context) {
 void UserRoutes::_enrolment(http::RouteContext context) {
   if (!body_object(context, {})) return context.done();
   const auto links = _links;
-  links->issue(actor_of(context), context.parameter("id"), kRouteDeadline, context.executor, [=](Outcome<Secret> issued) {
-    if (!issued.ok()) return answer_fault(context, issued);
-    // Held where the next step can reach it: a Secret is not copied.
-    auto token = std::make_shared<Secret>(std::move(issued.value));
-    links->link(Secret(token->reveal()), kRouteDeadline, context.executor, [context, token](Outcome<authn::EnrolmentLinks::Link> link) {
-      // The token leaves here once, to the administrator who asked, under Cache-Control:
-      // no-store. Only its hash is kept.
-      boost::json::object body;
-      body["token"] = std::string(secret_text(*token));
-      body["expires_at"] = timestamp(link.ok() ? link.value.expires : 0);
-      answer_json(context, http::status::created, body);
+  within_reach(_reach, context, to_person(context.parameter("id")), [=](scopes::Reach::Turn turn) {
+    links->issue(actor_of(context), context.parameter("id"), kRouteDeadline, context.executor, [context, links, turn](Outcome<Secret> issued) {
+      if (!issued.ok()) return answer_fault(context, issued);
+      // Held where the next step can reach it: a Secret is not copied.
+      auto token = std::make_shared<Secret>(std::move(issued.value));
+      links->link(Secret(token->reveal()), kRouteDeadline, context.executor, [context, token](Outcome<authn::EnrolmentLinks::Link> link) {
+        // The token leaves here once, to the administrator who asked, under Cache-Control:
+        // no-store. Only its hash is kept.
+        boost::json::object body;
+        body["token"] = std::string(secret_text(*token));
+        body["expires_at"] = timestamp(link.ok() ? link.value.expires : 0);
+        answer_json(context, http::status::created, body);
+      });
     });
   });
 }

@@ -11,13 +11,14 @@
 
 #include "lugh/http/router.h"
 #include "lugh/scopes/grants.h"
+#include "lugh/scopes/reach.h"
 
 namespace lugh::api {
 
 // /api/v1/scopes, and which scopes each group grants: /api/v1/groups/{id}/scopes.
 class ScopeRoutes {
  public:
-  explicit ScopeRoutes(std::shared_ptr<scopes::Grants> grants);
+  ScopeRoutes(std::shared_ptr<scopes::Grants> grants, std::shared_ptr<scopes::Reach> reach);
 
   void register_routes(http::Router& router);
 
@@ -27,6 +28,7 @@ class ScopeRoutes {
   void _group_set(http::RouteContext context);
 
   std::shared_ptr<scopes::Grants> _grants;
+  std::shared_ptr<scopes::Reach> _reach;
 };
 
 }  // namespace lugh::api

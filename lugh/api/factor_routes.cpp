@@ -10,6 +10,7 @@
 #include "lugh/api/api_support.h"
 #include "lugh/api/representations.h"
 #include "lugh/api/session_routes.h"
+#include "lugh/api/within_reach.h"
 #include "lugh/core/encoding.h"
 #include "lugh/signin/qr.h"
 
@@ -22,6 +23,7 @@ struct FactorRoutes::Shared {
   std::shared_ptr<session::Sessions> sessions;
   std::shared_ptr<session::Reauthentications> windows;
   std::shared_ptr<directory::Directory> directory;
+  std::shared_ptr<scopes::Reach> reach;
   std::shared_ptr<authn::Factors> factors;
   std::shared_ptr<authn::Authenticator> authenticator;
   std::string totp_issuer;
@@ -29,10 +31,10 @@ struct FactorRoutes::Shared {
 };
 
 FactorRoutes::FactorRoutes(std::shared_ptr<session::Sessions> sessions, std::shared_ptr<session::Reauthentications> windows,
-                           std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Factors> factors,
+                           std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Reach> reach, std::shared_ptr<authn::Factors> factors,
                            std::shared_ptr<authn::Authenticator> authenticator, std::string totp_issuer)
-    : _shared(std::make_shared<Shared>(Shared{std::move(sessions), std::move(windows), std::move(directory), std::move(factors), std::move(authenticator),
-                                              std::move(totp_issuer), std::nullopt})) {}
+    : _shared(std::make_shared<Shared>(Shared{std::move(sessions), std::move(windows), std::move(directory), std::move(reach), std::move(factors),
+                                              std::move(authenticator), std::move(totp_issuer), std::nullopt})) {}
 
 void FactorRoutes::webauthn(WebAuthn settings) { _shared->webauthn = std::move(settings); }
 
@@ -314,10 +316,14 @@ void remove_factor(const std::shared_ptr<Shared>& shared, const RouteContext& co
   if (!session || !window_open(*shared, context, *session)) return;
   const auto key = factor_key(session->user_id, context.parameter("factor"));
   if (key.empty()) return answer_error(context, http::status::not_found, "not_found", "no such factor");
-  shared->authenticator->remove_factor(actor_of(context), session->user_id, key, kRouteDeadline, context.executor, [context](Outcome<> removed) {
-    if (!removed.ok()) return answer_fault(context, removed);
-    http::write_no_content(context.response);
-    context.done();
+  scopes::Reach::Change change;
+  change.factor = key;
+  within_reach(shared->reach, context, std::move(change), [context, key, user_id = session->user_id, shared](scopes::Reach::Turn turn) {
+    shared->authenticator->remove_factor(actor_of(context), user_id, key, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+      if (!removed.ok()) return answer_fault(context, removed);
+      http::write_no_content(context.response);
+      context.done();
+    });
   });
 }
 

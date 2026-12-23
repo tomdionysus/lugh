@@ -226,6 +226,30 @@ TEST(HttpServer, ABodyOverTheLimitIs413) {
   EXPECT_EQ(client.send(request).result(), http::status::payload_too_large);
 }
 
+// All from one address, as behind a proxy: the limit is the listener's, not a client's.
+TEST(HttpServer, OnePastTheMostConnectionsIsClosedAndAPlaceFreedIsTaken) {
+  HttpPipeline::Limits limits;
+  limits.connections = 2;
+  Running running({answer("/a", "x")}, limits);
+  auto first = std::make_unique<Client>(running.server->port());
+  Client second(running.server->port());
+  EXPECT_THROW(Client(running.server->port()), boost::system::system_error);
+  EXPECT_EQ(first->send(get("/a")).result(), http::status::ok) << "those inside are still served";
+  EXPECT_EQ(second.send(get("/a")).result(), http::status::ok);
+
+  // The place is free once the server has seen the close, so a client may have to knock again.
+  first.reset();
+  std::unique_ptr<Client> third;
+  for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10); !third && std::chrono::steady_clock::now() < until;) {
+    try {
+      third = std::make_unique<Client>(running.server->port());
+    } catch (const boost::system::system_error&) {
+    }
+  }
+  ASSERT_TRUE(third);
+  EXPECT_EQ(third->send(get("/a")).result(), http::status::ok);
+}
+
 namespace {
 
 std::shared_ptr<dannan::listen::Certificates> certificates_in(const TempDirectory& dir) {

@@ -10,6 +10,7 @@
 #include "lugh/api/api_support.h"
 #include "lugh/api/representations.h"
 #include "lugh/api/scopes.h"
+#include "lugh/api/within_reach.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::api {
@@ -23,7 +24,8 @@ void write_group(const http::RouteContext& context, http::status status, const d
 
 }  // namespace
 
-GroupRoutes::GroupRoutes(std::shared_ptr<directory::Directory> directory) : _directory(std::move(directory)) {}
+GroupRoutes::GroupRoutes(std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Reach> reach)
+    : _directory(std::move(directory)), _reach(std::move(reach)) {}
 
 void GroupRoutes::register_routes(http::Router& router) {
   using http::verb;
@@ -99,21 +101,31 @@ void GroupRoutes::_update(http::RouteContext context) {
   directory::GroupChange change;
   if (!body || !string_member(context, *body, "name", change.name) || !string_member(context, *body, "description", change.description)) return context.done();
 
-  _directory->update_group(actor_of(context), context.parameter("id"), std::move(change), precondition.expected, kRouteDeadline, context.executor,
-                           [context](Outcome<directory::Group> updated) {
-                             if (!updated.ok()) return answer_fault(context, updated);
-                             write_group(context, http::status::ok, updated.value);
-                             context.done();
-                           });
+  scopes::Reach::Change touched;
+  touched.groups = {context.parameter("id")};
+  within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
+    directory->update_group(actor_of(context), context.parameter("id"), change, precondition.expected, kRouteDeadline, context.executor,
+                            [context, turn](Outcome<directory::Group> updated) {
+                              if (!updated.ok()) return answer_fault(context, updated);
+                              write_group(context, http::status::ok, updated.value);
+                              context.done();
+                            });
+  });
 }
 
 void GroupRoutes::_remove(http::RouteContext context) {
   const auto precondition = if_match(context);
   if (!precondition.ok) return context.done();
-  _directory->remove_group(actor_of(context), context.parameter("id"), precondition.expected, kRouteDeadline, context.executor, [context](Outcome<> removed) {
-    if (!removed.ok()) return answer_fault(context, removed);
-    http::write_no_content(context.response);
-    context.done();
+  const auto id = context.parameter("id");
+  scopes::Reach::Change touched;
+  touched.groups = {id};
+  touched.takes = [id](const std::string& group_id, const std::string&) { return group_id == id; };
+  within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
+    directory->remove_group(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+      if (!removed.ok()) return answer_fault(context, removed);
+      http::write_no_content(context.response);
+      context.done();
+    });
   });
 }
 
@@ -157,20 +169,31 @@ void GroupRoutes::_members(http::RouteContext context) const {
 // a retry is safe and no version is needed.
 void GroupRoutes::_add_member(http::RouteContext context) {
   if (!body_object(context, {})) return context.done();
-  _directory->add_member(actor_of(context), context.parameter("id"), context.parameter("user"), kRouteDeadline, context.executor, [context](Outcome<> added) {
-    if (!added.ok()) return answer_fault(context, added);
-    http::write_no_content(context.response);
-    context.done();
+  scopes::Reach::Change touched;
+  touched.groups = {context.parameter("id")};
+  within_reach(_reach, context, std::move(touched), [context, directory = _directory](scopes::Reach::Turn turn) {
+    directory->add_member(actor_of(context), context.parameter("id"), context.parameter("user"), kRouteDeadline, context.executor,
+                          [context, turn](Outcome<> added) {
+                            if (!added.ok()) return answer_fault(context, added);
+                            http::write_no_content(context.response);
+                            context.done();
+                          });
   });
 }
 
 void GroupRoutes::_remove_member(http::RouteContext context) {
-  _directory->remove_member(actor_of(context), context.parameter("id"), context.parameter("user"), kRouteDeadline, context.executor,
-                            [context](Outcome<> removed) {
-                              if (!removed.ok()) return answer_fault(context, removed);
-                              http::write_no_content(context.response);
-                              context.done();
-                            });
+  const auto id = context.parameter("id");
+  const auto user = context.parameter("user");
+  scopes::Reach::Change touched;
+  touched.groups = {id};
+  touched.takes = [id, user](const std::string& group_id, const std::string& user_id) { return group_id == id && user_id == user; };
+  within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
+    directory->remove_member(actor_of(context), id, user, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+      if (!removed.ok()) return answer_fault(context, removed);
+      http::write_no_content(context.response);
+      context.done();
+    });
+  });
 }
 
 }  // namespace lugh::api

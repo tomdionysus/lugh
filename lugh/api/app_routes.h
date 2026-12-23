@@ -13,6 +13,7 @@
 #include "lugh/apps/apps.h"
 #include "lugh/core/outcome.h"
 #include "lugh/http/router.h"
+#include "lugh/scopes/reach.h"
 
 namespace lugh::api {
 
@@ -27,7 +28,7 @@ Outcome<> app_from_json(const boost::json::object& body, bool creating, apps::Ap
 // /api/v1/apps: registering applications, who may use them, their roles and secrets.
 class AppRoutes {
  public:
-  explicit AppRoutes(std::shared_ptr<apps::Apps> apps);
+  AppRoutes(std::shared_ptr<apps::Apps> apps, std::shared_ptr<scopes::Reach> reach);
 
   void register_routes(http::Router& router);
 
@@ -42,6 +43,7 @@ class AppRoutes {
   void _secret(http::RouteContext context);
 
   std::shared_ptr<apps::Apps> _apps;
+  std::shared_ptr<scopes::Reach> _reach;
 };
 
 }  // namespace lugh::api
