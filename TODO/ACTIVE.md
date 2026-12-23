@@ -35,6 +35,18 @@ and test counts.
   from the claims, absent when of the wrong type. Its test file joins `lugh_tests` when the node builds on Dannan
   0.16.0; ahead of that it is compiled by a scratch project outside the repository against the installed prefix
   (`find_package(lugh)`, as a consumer does), because the tests are built only with the node.
+- The verifier's state (2026-12-24): written on `feature/admin-verifier` (off `feature/crypto-update`), tests first
+  (b97df60: 13 tests in `client_admin_verifier_test.cpp`, one for `resolve_access` in `client_verifier_test.cpp`), then
+  the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081). **Not compiled or run anywhere yet.**
+  No separate red run was made: for a class that did not exist, red is a failure to compile. Next, in order: the
+  `CHANGELOG.md` entry; `LUGH_DANNAN_REF` to 0.16.0 on the branch (Dannan's develop says 0.16.0 and its package is found
+  by minor; the node's Dagda pin follows with Dagda 0.10.0, so until then the branch builds the client library alone);
+  Dannan develop built into a private prefix on a build node, Lugh's client library built there with
+  `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once; the prefix at one path on all
+  four build nodes; then the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
+- Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
+  without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
+  own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
 
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
