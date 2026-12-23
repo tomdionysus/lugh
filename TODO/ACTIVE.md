@@ -38,8 +38,10 @@ After it, from the coordinator (2026-12-23):
   TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists; the nine
   Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
   Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
-  two sample configurations and the changelog. Left, in order: read what the test call sites became; one commit; the build in
-  a prefix on an ordinary claim, with `clang-format`; the keyring's re-seal, tests first.
+  two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. Left, in
+  order: the keyring's re-seal, tests first (a keyring sealed under the earlier derivation opens once more and is sealed again);
+  the build in a private prefix on an ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on
+  Dannan 0.15.0 once built, which Lugh copies; Lir was asked for its release's number and the commit to build meanwhile).
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
