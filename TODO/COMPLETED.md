@@ -2,6 +2,11 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-11: Hosted CI names the stack's libraries beside their pinned packages
+
+The install lines name each library with its pinned `-dev` package (351cf42), merged to `main` at e6f149d. CI (six jobs) and
+CodeQL both passed there.
+
 ## 2026-12-11: A reference for the sign-in pages
 
 `docs/signin.md`: the routes, what `continue` and `acr` take, the steps and their answers, the limits, the cookies, the

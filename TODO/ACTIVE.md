@@ -5,21 +5,45 @@ and test counts.
 
 ## Resume here (2026-12-11)
 
+**Stopped 2026-12-11, 15:37Z, on the maintainer's order to all sessions; resumed 2026-12-23 on the maintainer's word.** The
+coordinator confirmed the plan (2026-12-23): the release in hand first; staging, the tag's push and the live install each wait for
+the maintainer's fresh yes. The private plan has the next step.
+
+After it, from the coordinator (2026-12-23):
+- The maintainer's order (low priority, after the release in hand): third-party dependencies to their latest releases (npm
+  lockfiles and overrides, GitHub Actions versions, CI container images), audit before and after with the CVEs fixed recorded;
+  Dannan, Dagda and Lir stay pinned; a feature branch, the suite on a claimed Pi, CI green, squash onto develop; no tag without
+  the maintainer's yes; report to the coordinator. The release's own lockfile audits clean (0 vulnerabilities, 2026-12-23).
+- corvus-mars joins Lugh's cluster as a node (the maintainer's word): plan it, a board note first, tell the coordinator when done.
+- Units order themselves `After=time-sync.target` without `Wants=` (systemd.special(7)): Lugh's already does (checked 2026-12-23).
+- Versions: Dagda 0.9.0 is on Dannan 0.15.0 and Dagda 0.10.0 on Dannan 0.16.0, both one-way; the per-client bound is Dannan 0.17.0's.
+- Interim collector rule until Dagda 0.10.0: a Dagda object named from a Dannan agreement register is also named from a Dagda
+  register or head space, or stays claimed until the agreement change that stops naming it has committed.
+- Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
+  principal-change events in place of polling; settle whether its plugin needs `lugh::client` on Dannan 0.16.0. Ruling: Lugh is
+  a run-time plugin behind a C ABI, in its own package.
+- Tir Admin's plugin is on the shared shape, on tir-admin-ui 0.1.7.
+
 Released: 0.8.0, tagged at d32e055, on apt for arm64 and amd64, the install test passed on both.
 `main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
 
-DO NOT PUSH local `develop` to GitHub until the crypto update is released: 4ecf16f and what follows describe the
-`/api/v1/me` gap, which is in 0.8.0, and that repository is public (the forge is not). GitHub's `develop` is the branch
+DO NOT PUSH local `develop` to GitHub or the forge until 0.8.1 is released: 4ecf16f and what follows describe the
+`/api/v1/me` gap, which is in 0.8.0, and that repository is public. The forge can be read by anyone too (found 2026-12-11), so `develop` goes to neither until
+the release. GitHub's `develop` is the branch
 `feature/hosted-ci` (`main`, the x86-64 CI job and the install test). What GitHub needs sooner, a CI fix say, goes on that branch
 (`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
-The rule for a person's token (decided below) is on `develop`, on the forge only; it is released with the crypto update.
+The rule for a person's token (decided below) is released with 0.8.1.
+
+Every gate from now on has one run with `-fsigned-char` on a build node, or a hosted x86-64 job whose failures are read (the
+coordinator, 2026-12-11; the reason is under "Standing decisions"). 0.8.1's is on a node: no hosted run before that release.
 
 Next, in order:
-1. In hand (2026-12-11): the hosted CI's install lines name each library beside its pinned `-dev` package (351cf42; Dannan
-   0.14.2 on apt broke them). It is on GitHub's `develop` and merged here. Next: read the CI and CodeQL runs there; then the same two
-   workflow files on `main`, no tag, before Monday's scheduled CodeQL run; then read `main`'s runs. At each repin these
-   lines change with the pins, and Dannan's library package changes its name at a minor release (`libdannan0.15`).
+0. A patch release, 0.8.1, before the crypto update (the maintainer, 2026-12-11; it replaces the earlier "no 0.8.1"). Its notes are
+   outside the repository, `build/privilege-question.md`, "0.8.1: resume here". Worktree `build/wt-081`, branch `feature/0.8.1`,
+   on this machine only, with a bundle in `../backups`.
+1. Hosted CI's standing parts (the mend itself is done, `COMPLETED.md`). At each repin its install lines change with the pins, and
+   Dannan's library package changes its name at a minor release (`libdannan0.15`).
    Hosted CI in general: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
    once its packages are served for both architectures and not before (a failed hosted run sends the maintainer an email):
    `gh workflow run install-test.yml --ref main -f version=x.y.z`.
@@ -41,16 +65,17 @@ Next, in order:
    makes a cleanly stopped peer read whole, not minority. `LLMS.yaml` follows format 0.7.0 and was rationalised on
    2026-12-10 (GoogleTest, internal algorithms and self-evident components out; `deviations`, `manifest`, RFC 9470 in). Before the
    tag: read it once more against the release, set `checked_against`, add `project.version` (format 0.8.0), and Dannan's and Dagda's `manifest` if they are
-   there by then, and run the format's checker. The same release carries the rule for tokens on
-   `/api/v1/me` and `phr` for every person's token (below).
+   there by then, and run the format's checker.
 
    Dannan 0.15.0 also refuses to stamp more than 5 s past the wall clock (`now()` throws `ClockOutOfBounds`). Read on
    2026-12-11: nothing of Lugh's takes a hybrid stamp, so the repin needs no change for it. From P8 on, a write to a
    Dagda space ordered by the hybrid clock can meet it: that one operation answers unavailable, with no tight retry and
    no stop, and no lifetime is ever judged by such a stamp.
+   Its partition reading counts votes (the Dannan session, 2026-12-11; its docs/guide/membership.md, "Votes" and "Partitions"): a peer
+   that stopped on purpose makes no minority, and a stop pushes its notice for up to `NodeConfig::leave_notice` (1 s). Lugh reads no
+   partition state today; P8.2 does, and its tests expect this reading.
 5. The small fix is on `develop`, tests first (six red, then the suite once, 1095 of 1095, release build, 2026-12-11). It is
-   released with the crypto update, or with any Lugh release before it, whose `CHANGELOG.md` and `COMPLETED.md` then
-   describe it. Not on GitHub until then. With it, agreed by the coordinator on 2026-12-11 and done: the library
+   released with 0.8.1, whose `CHANGELOG.md` and `COMPLETED.md` describe it. With it, agreed by the coordinator on 2026-12-11 and done: the library
    refuses an ID token whose `iat` is more than 60 s ahead (test first, red; then the suite once, 1096 of 1096, release
    build, 2026-12-11), and the unit has `After=time-sync.target`, which orders the start and must never hold it (no
    `Wants`, no `Requires`; `systemd-analyze verify` passes). A third piece comes in the release after: its design
@@ -66,6 +91,12 @@ Next, in order:
    upgrade, no restart of another service. The stores there start on Dagda 0.8.5 or later. The nodes' names stay out
    of this repository. The console is tried first on a throwaway cluster on the build nodes, once the plugin works (the
    release on Dannan 0.16.0), then live. Its example users have limited roles; which roles is still being settled.
+   The design and the answers to its review are in `build/live-install-design.md` (not in the repository). What decides the
+   shape: nothing in the P8 plan brings an existing sealed store into Dagda (P8.3 starts from a new genesis), so a directory
+   installed before P8 starts again when the cluster comes, unless an import is added; and sign-in on any node needs P8.5
+   and P8.6, not P8.3 alone. The coordinator accepted the answers (2026-12-11). Next:
+   the maintainer is asked, once 0.8.1 is tagged and not before: wait for the cluster (recommended), one temporary directory
+   now, or one directory now with an import added to P8.3 to P8.5.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
@@ -247,6 +278,12 @@ coordinator).
 fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
+
+- A gate includes one run with `char` signed (2026-12-11). The build nodes are arm64, where `char` is unsigned, and x86-64 is served
+  too: a comparison of a `char` with a byte of 0x80 or more differs between them, and no node build shows it. Lugh's own code was read
+  for it that day and nothing was found. Dannan 0.9.0 to 0.14.2 has such a fault in moving a slot between replica sets, on machines
+  with signed `char`: nothing of Lugh's 0.8.x proposes a slot, but P8 puts UTF-8 names and binary ids there, so P8 needs a Dannan
+  release with the mend.
 
 - P0 outranks everything. The build cluster's priority (the maintainer, 2026-12-07): Dannan (0.15.0 first), Ilmarinen,
   Dagda, Manannan. Lugh is not a priority session. Tir ML keeps 1 core per node.
