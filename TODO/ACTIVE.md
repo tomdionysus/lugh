@@ -35,10 +35,11 @@ After it, from the coordinator (2026-12-23):
   custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
   as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
   as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
-  TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists. Left, in
-  order: the Relaxation settings in the config loader; the tests (a shared fixture for a TLS tuning that takes the tests' ECDSA
-  certificates) and the IoC check's names; the CI pins and `debian/control`; the configuration and client documents. Then one
-  commit, the build in a prefix on an ordinary claim, and the keyring's re-seal, tests first.
+  TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists; the nine
+  Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
+  Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
+  two sample configurations and the changelog. Left, in order: read what the test call sites became; one commit; the build in
+  a prefix on an ordinary claim, with `clang-format`; the keyring's re-seal, tests first.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
@@ -337,6 +338,16 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
     listener at its build, and the error says so. Each classical thing taken is one WARN a connection, which is Dannan's rule.
   - `lugh::client::HttpsClient` and `RelyingParty` also take the environment (2026-12-24): Dannan 0.15.0 reads the system's roots
     through it, and refuses an empty bundle path, which was how the client asked for them.
+  - The Relaxations' names and what each allows are written once, in `ConfigLoader::relaxations()`; the root asks
+    `ConfigLoader::relaxation(settings, name)` (2026-12-24). The loader declares the settings and the root uses them, so two
+    lists would drift.
+  - The tests share one fixture, `lugh/test/fixtures/test_host.h`: the adapters a test may make for itself and a TLS tuning that
+    takes the tests' ECDSA certificates, over Dannan's own `classical_tuning()` fixture (2026-12-24).
+  - The IoC check also refuses, outside the root and the adapters, Dannan's file system and environment adapters and any
+    concrete cryptography (`StandardSuite`, the EVP adapters, `SystemEntropy`) (2026-12-24): at 0.15.0 those are things a root
+    builds, as the clocks already were.
+  - The Lir package pins in `debian/control` and the CI workflows stay at 0.2.1 until Lir's release on Dannan 0.15.0 has a
+    number (2026-12-24); they move before the branch merges.
 - A gate includes one run with `char` signed (2026-12-11). The build nodes are arm64, where `char` is unsigned, and x86-64 is served
   too: a comparison of a `char` with a byte of 0x80 or more differs between them, and no node build shows it. Lugh's own code was read
   for it that day and nothing was found. Dannan 0.9.0 to 0.14.2 has such a fault in moving a slot between replica sets, on machines
