@@ -5,6 +5,25 @@ and test counts.
 
 ## Resume here (2026-12-23)
 
+**Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
+- **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
+  plan, the maintainer asked "Why isn't it a cluster with persistence, as designed?" and, told that the clustered
+  directory (state in Dagda, sign-on at any node: P8.3 to P8.6) is not built and waits behind the post-quantum update,
+  chose "Wait for the cluster". So nothing is started on the live nodes now: no proxy change, no keyring, the package
+  stays installed and disabled. After the post-quantum release, P8.3 to P8.6 are built and the directory starts once,
+  on every node, and nobody enrols twice. The private start plan is kept for what carries over (TLS ended at the proxy,
+  the renewal hook, the keyring by the maintainer's own hand, the outside tests). The DNS record for the issuer's name
+  they said to add now; whether it is held until the cluster is the coordinator's call, which was told.
+- **Lugh adds CORS** ("Add CORS", in place of a proxy rule or a shared host): for the OAuth endpoints a page calls
+  (token, revocation, userinfo, discovery, keys), allowed for "Registered apps' origins": the origin of each redirect
+  URI of an enabled application of kind `spa`. No list in the configuration. This replaces the decision below that no
+  CORS is written ahead of Dannan 0.16.0, for these endpoints; the API's CORS still comes with the admin kit. It lands
+  on `develop` with tests first; with no live node on the 0.8 line it needs no 0.8.x release of its own.
+- Order now: P0 (the post-quantum update), then P8.3 to P8.6 rise, since the live directory waits on them; beside them
+  the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
+  `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
+  console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
+
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 and the question that starts the live directory stay first; then the verifier for the admin kit and Lugh's own plugin, ahead
 of everything else here.
