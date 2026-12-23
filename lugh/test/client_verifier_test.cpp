@@ -9,7 +9,8 @@
 // trusted issuers, one per site, each with its own keys from a JWKS (RFC 7517 section 5); a token's
 // iss picks the keys and its kid the key; refusals that tell a key source to look again; keys
 // replaced as they rotate; time from the injected wall clock. ID tokens as OpenID Connect Core
-// 1.0 section 3.1.3.7 has a client check them. Keys replaced while tokens are checked.
+// 1.0 section 3.1.3.7 has a client check them, and logout tokens as OpenID Connect Back-Channel
+// Logout 1.0 sections 2.4 and 2.6 have it. Keys replaced while tokens are checked.
 
 #include <gtest/gtest.h>
 
@@ -29,6 +30,7 @@ namespace {
 constexpr std::uint64_t kNow = 1'800'000'000;
 constexpr const char* kSiteA = "https://lugh.site-a.example";
 constexpr const char* kSiteB = "https://lugh.site-b.example";
+constexpr const char* kLogoutEvent = "http://schemas.openid.net/event/backchannel-logout";
 
 // One site's Lugh: a key under a kid, its JWKS, and tokens it signs.
 struct Site {
@@ -51,7 +53,13 @@ struct Site {
             {"exp", kNow + 300}, {"auth_time", kNow}, {"nonce", "n-1"}, {"sid", "s1"},   {"acr", "mfa"}};
   }
 
+  boost::json::object logout_claims() const {
+    return {{"iss", issuer},     {"sub", "u1"}, {"aud", "app1"}, {"iat", kNow},
+            {"exp", kNow + 120}, {"jti", "l1"}, {"sid", "s1"},   {"events", boost::json::object{{kLogoutEvent, boost::json::object{}}}}};
+  }
+
   std::string sign(const boost::json::object& claims, std::string_view typ) const { return jws_sign(key, kid, typ, claims); }
+  std::string logout() const { return sign(logout_claims(), "logout+jwt"); }
   std::string access() const { return sign(access_claims(), "at+jwt"); }
   std::string id() const { return sign(id_claims(), "JWT"); }
 
@@ -220,6 +228,103 @@ TEST(ClientVerifier, AnIdTokenIsRefusedForWhatTheClientMustCheck) {
   auto missing_nonce = a.id_claims();
   missing_nonce.erase("nonce");
   EXPECT_EQ(refusal(rig.verifier.verify_id(a.sign(missing_nonce, "JWT"), "app1", "n-1")), "not the nonce sent");
+}
+
+TEST(ClientVerifier, ALogoutTokenForThisClient) {
+  Rig rig;
+  for (const auto* site : {&rig.a, &rig.b}) {
+    const auto checked = rig.verifier.verify_logout(site->logout(), "app1");
+    ASSERT_TRUE(std::holds_alternative<LogoutToken>(checked)) << refusal(checked);
+    const auto& token = std::get<LogoutToken>(checked);
+    EXPECT_EQ(token.issuer, site->issuer);
+    EXPECT_EQ(token.subject, "u1");
+    EXPECT_EQ(token.sid, "s1");
+    EXPECT_EQ(token.audiences, std::vector<std::string>{"app1"});
+    EXPECT_EQ(token.jti, "l1");
+    EXPECT_EQ(token.expires, kNow + 120);
+    EXPECT_EQ(token.issued_at, kNow);
+  }
+}
+
+// Section 2.4: a sub, a sid or both.
+TEST(ClientVerifier, ALogoutTokenNamesASessionOrAPerson) {
+  Rig rig;
+  auto person = rig.a.logout_claims();
+  person.erase("sid");
+  const auto everywhere = rig.verifier.verify_logout(rig.a.sign(person, "logout+jwt"), "app1");
+  ASSERT_TRUE(std::holds_alternative<LogoutToken>(everywhere)) << refusal(everywhere);
+  EXPECT_EQ(std::get<LogoutToken>(everywhere).subject, "u1");
+  EXPECT_FALSE(std::get<LogoutToken>(everywhere).sid.has_value());
+
+  auto session = rig.a.logout_claims();
+  session.erase("sub");
+  const auto one = rig.verifier.verify_logout(rig.a.sign(session, "logout+jwt"), "app1");
+  ASSERT_TRUE(std::holds_alternative<LogoutToken>(one)) << refusal(one);
+  EXPECT_FALSE(std::get<LogoutToken>(one).subject.has_value());
+  EXPECT_EQ(std::get<LogoutToken>(one).sid, "s1");
+
+  session.erase("sid");
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(rig.a.sign(session, "logout+jwt"), "app1")), "neither a sub nor a sid");
+  // A sid that cannot be read is not taken for none, which would end every session of the person's.
+  auto unreadable = rig.a.logout_claims();
+  for (const boost::json::value& sid : {boost::json::value(7), boost::json::value(nullptr), boost::json::value("")}) {
+    unreadable["sid"] = sid;
+    EXPECT_EQ(refusal(rig.verifier.verify_logout(rig.a.sign(unreadable, "logout+jwt"), "app1")), "a sid that is not one") << sid;
+  }
+}
+
+TEST(ClientVerifier, ALogoutTokenIsRefusedForWhatTheClientMustCheck) {
+  Rig rig;
+  const auto& a = rig.a;
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(a.logout(), "app2")), "not for this client");
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(jws_sign(rig.b.key, "a1", "logout+jwt", a.logout_claims()), "app1")), "the signature does not verify");
+  // No other token of Lugh's is taken for one, nor one for another.
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(a.id(), "app1")), "not a logout token (typ is not logout+jwt)");
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(a.access(), "app1")), "not a logout token (typ is not logout+jwt)");
+  EXPECT_EQ(refusal(rig.verifier.verify_id(a.logout(), "app1")), "not an ID token (typ is not JWT)");
+  EXPECT_EQ(refusal(rig.verifier.verify_access(a.logout())), "not an access token (typ is not at+jwt)");
+
+  for (const auto* name : {"aud", "exp", "iat", "jti", "events"}) {
+    auto missing = a.logout_claims();
+    missing.erase(name);
+    EXPECT_NE(refusal(rig.verifier.verify_logout(a.sign(missing, "logout+jwt"), "app1")), "") << name;
+  }
+  // Section 2.4: a nonce is prohibited, whatever it holds.
+  auto nonce = a.logout_claims();
+  for (const boost::json::value& value : {boost::json::value("n-1"), boost::json::value(nullptr)}) {
+    nonce["nonce"] = value;
+    EXPECT_EQ(refusal(rig.verifier.verify_logout(a.sign(nonce, "logout+jwt"), "app1")), "it carries a nonce") << value;
+  }
+}
+
+// Section 2.4: events is an object with the logout event as a member, itself an object. Members the
+// client does not know are no matter.
+TEST(ClientVerifier, ALogoutTokenCarriesTheLogoutEvent) {
+  Rig rig;
+  auto claims = rig.a.logout_claims();
+  const boost::json::array refused{boost::json::object{}, boost::json::object{{"https://example.com/another-event", boost::json::object{}}},
+                                   boost::json::object{{kLogoutEvent, true}}, kLogoutEvent, boost::json::array{kLogoutEvent}};
+  for (const auto& events : refused) {
+    claims["events"] = events;
+    EXPECT_EQ(refusal(rig.verifier.verify_logout(rig.a.sign(claims, "logout+jwt"), "app1")), "not a logout event") << events;
+  }
+  claims["events"] = boost::json::object{{"https://example.com/another-event", boost::json::object{}}, {kLogoutEvent, boost::json::object{{"more", 1}}}};
+  const auto checked = rig.verifier.verify_logout(rig.a.sign(claims, "logout+jwt"), "app1");
+  EXPECT_TRUE(std::holds_alternative<LogoutToken>(checked)) << refusal(checked);
+}
+
+TEST(ClientVerifier, ALogoutTokensTimesAreTheWallClocks) {
+  Rig rig;
+  auto ahead = rig.a.logout_claims();
+  ahead["iat"] = kNow + kClockSkewSeconds + 1;
+  ahead["exp"] = kNow + kClockSkewSeconds + 121;
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(rig.a.sign(ahead, "logout+jwt"), "app1")), "issued in the future");
+
+  const auto token = rig.a.logout();
+  rig.wall.advance(seconds(120 + kClockSkewSeconds - 1));
+  EXPECT_TRUE(std::holds_alternative<LogoutToken>(rig.verifier.verify_logout(token, "app1")));
+  rig.wall.advance(seconds(1));
+  EXPECT_EQ(refusal(rig.verifier.verify_logout(token, "app1")), "expired");
 }
 
 // Tokens are checked on several threads while the keys are replaced on another; every answer is
