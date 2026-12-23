@@ -29,6 +29,14 @@ After it, from the coordinator (2026-12-23):
   against Dagda's `develop` in a private prefix, by the standing rule below, and stays off `develop` until Dagda's tag. Step 1 is
   the repin alone (the root builds the Suite, the clocks, the files and the environment; custody version 2; the TLS lists and
   their Relaxations), then Lugh's own crypto onto the Suite's ports, then ML-DSA-65 tokens, then the release's documents.
+  It also waits on Lir: `liblir` 0.2.1 is built on Dannan 0.14, so the prefix needs Lir built on 0.15.0 (its branch for that
+  exists) and the merge to `develop` needs Lir's release on it as well as Dagda's tag.
+  State of step 1 (written, uncommitted, not yet compiled anywhere): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
+  custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
+  as version 1. Left, in order: the root (`tools/lugh_node.cpp`: the Suite, the clocks, the file system, the environment, the
+  console sink, the key file loaded as both versions, Dagda's `WrapSuite` and its three new options); the two listeners and the
+  outbound connector with the clock and the TLS lists; `HttpsClient`'s constructor; the tests and the IoC check's names; the CI
+  pins and `debian/control`. Then one commit, the build in a prefix on an ordinary claim, and the keyring's re-seal, tests first.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
