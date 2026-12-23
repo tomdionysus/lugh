@@ -51,6 +51,10 @@ auto checked = verifier.verify_access(token, "my-api");   // std::variant<Access
   `azp` naming the client when there are several audiences or any `azp` at all, `exp`, and `iat` not in the future
   (a minute's skew on each), and the nonce the client sent. A relying party's clock is kept synchronised: one more than a
   minute behind refuses every new ID token.
+- A logout token (OpenID Connect Back-Channel Logout 1.0, section 2.6) is good for a client when it has `typ` `logout+jwt`, the
+  client among its audiences, `exp` and `iat` as an ID token's, a `jti`, the logout event, no `nonce`, and a `sid`, a `sub` or
+  both. `verify_logout(token, client_id)` answers them: with a `sid`, end that session; with a `sub` alone, all of that person's.
+  The same token may be delivered twice, so ending a session already ended is no error.
 - A refusal says why, in words a person can read. Two of them tell a key source to look again: "no keys yet for its issuer" and
   "no key with its kid". A token from an issuer not trusted is refused as "not from an issuer trusted".
 - What offline verification cannot see: a revocation. A token is honoured until its `exp`; Lugh's access tokens live 300 seconds

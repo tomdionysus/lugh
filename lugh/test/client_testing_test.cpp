@@ -36,5 +36,10 @@ TEST(ClientTesting, ItsTokensAreCheckedAsAnIssuersAre) {
     // Each only as itself.
     EXPECT_FALSE(std::holds_alternative<IdToken>(verifier.verify_id(access, "app1")));
     EXPECT_FALSE(std::holds_alternative<AccessToken>(verifier.verify_access(id)));
+    const boost::json::object event{{"http://schemas.openid.net/event/backchannel-logout", boost::json::object{}}};
+    const auto logout = lt::sign_logout_token(
+        key, "t1", {{"iss", kIssuer}, {"aud", "app1"}, {"iat", kNow}, {"exp", kNow + 60}, {"jti", "l1"}, {"sid", "s1"}, {"events", event}});
+    EXPECT_TRUE(std::holds_alternative<LogoutToken>(verifier.verify_logout(logout, "app1")));
+    EXPECT_FALSE(std::holds_alternative<LogoutToken>(verifier.verify_logout(id, "app1")));
   }
 }

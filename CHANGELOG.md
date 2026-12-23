@@ -13,6 +13,12 @@ code. Newest first. The tags are on `main`.
   once. Every other origin is answered as before, without the headers (`docs/oauth.md`, "From a page").
 - Those routes' answers carry `Vary: Origin`. The API sends no CORS header yet.
 
+### Added: the client library checks a back-channel logout token
+
+- `lugh::client::Verifier::verify_logout` answers whose session has ended, or why the token is refused, by OpenID Connect
+  Back-Channel Logout 1.0, section 2.6. A service that checks logout tokens with code of its own can use it instead.
+  `lugh::client::testing::sign_logout_token` makes one for a service's tests.
+
 ### Fixed: the dashboard's tables open from the keyboard
 
 - A row in Users, Groups or Applications could be opened only with a mouse. It takes the focus now, and Enter opens it.

@@ -7,8 +7,9 @@
 
 // What lugh_client reads from outside the process: a JWKS and a discovery document from the
 // network, and a token from whoever presents one. The first byte picks which. A JWKS goes to
-// Verifier::set_keys (refusing is fine, crashing is not), a token to verify_access and verify_id
-// against keys that include fuzzed ones, a discovery document to Endpoints::from_discovery.
+// Verifier::set_keys (refusing is fine, crashing is not), a token to verify_access, verify_id and
+// verify_logout against keys that include fuzzed ones, a discovery document to
+// Endpoints::from_discovery.
 
 #include <boost/json.hpp>
 #include <cstddef>
@@ -61,6 +62,7 @@ int run(const std::uint8_t* data, std::size_t size) {
     case 1:
       (void)verifier.verify_access(text, "lir");
       (void)verifier.verify_id(text, "app1", "n");
+      (void)verifier.verify_logout(text, "app1");
       return 0;
     default: {
       boost::system::error_code ec;
