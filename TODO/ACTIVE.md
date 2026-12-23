@@ -301,6 +301,23 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- The crypto update keeps what a live node holds (2026-12-23, from reading Dannan 0.15.0 and Dagda's 0.9.0 on `develop`; nothing is
+  written yet):
+  - The key Lugh gives Dagda for its stored state stays on the 0.8 derivation through 0.9.0, as Dagda's own does: the cluster key
+    file is loaded a second time under the version 1 labels with the SHA-256 adapters, and the storage key derived from that. The
+    version 2 cluster key would give another key and the state would not open; the move is one way. The cut goes with Dagda 0.10.0.
+  - The keyring's key moves to the version 2 derivation (HKDF-SHA384). Opening tries it, and when the keyring does not open under
+    it, the version 1 derivation, then seals the keyring again under version 2 at once: Dannan's version 1 derivation leaves in
+    0.16.0, so the re-sealing has to happen in Lugh's release on 0.15.0. Tests first.
+  - A version 1 custody file is refused at open until the operator runs `dannan-custody upgrade` with the service stopped: the
+    release notes and the upgrade document say so, and the package does not start a node whose custody is version 1 silently.
+  - The browser and LDAP listeners serve an operator's ECDSA certificate and classical groups only under named Relaxations, each
+    with its `refuse` setting; TLS 1.2 for LDAP only under its own (ruled 2026-12-10). Outbound calls to WebPKI servers the same.
+  - `lugh::client::HttpsClient` takes a clock and the TLS tuning from its caller: a change to the shipped client library's
+    constructor, to be said in `CHANGELOG.md` and `docs/client.md`, and told to its users through the coordinator when it lands.
+  - Dannan 0.15.0 keeps `identity/crypto.h` and `identity/signing.h` unchanged, so the repin (step 1) and the move of Lugh's own
+    crypto onto the Suite's ports (step 2) stay separate commits.
+
 - A gate includes one run with `char` signed (2026-12-11). The build nodes are arm64, where `char` is unsigned, and x86-64 is served
   too: a comparison of a `char` with a byte of 0x80 or more differs between them, and no node build shows it. Lugh's own code was read
   for it that day and nothing was found. Dannan 0.9.0 to 0.14.2 has such a fault in moving a slot between replica sets, on machines
