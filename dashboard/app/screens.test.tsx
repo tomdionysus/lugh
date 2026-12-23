@@ -170,7 +170,7 @@ describe.each([standalone, mounted])("The screens $name", form => {
 		await waitFor(() => expect(heading(root)).toBe("Signing keys"));
 		fireEvent.click(button(root, "Rotate ES256"));
 		const dialog = await waitFor(() => {
-			const found = root.querySelector("[role=dialog]");
+			const found = root.querySelector("dialog[open]");
 			expect(found).toBeTruthy();
 			return found!;
 		});
@@ -178,6 +178,6 @@ describe.each([standalone, mounted])("The screens $name", form => {
 		fireEvent.click(button(dialog, "Rotate"));
 		await waitFor(() => expect(root.querySelector(".page")!.textContent).toContain("k-es256-next"));
 		expect(lugh.asked.filter(one => one === "POST /api/v1/keys/rotate")).toHaveLength(1);
-		expect(root.querySelector("[role=dialog]")).toBeNull();
+		expect(root.querySelector("dialog[open]")).toBeNull();
 	});
 });

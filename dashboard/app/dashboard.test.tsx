@@ -99,7 +99,7 @@ describe("The dashboard below phr", () => {
 		expect((await screen.findByTitle("How you signed in")).textContent).toBe("Two factors");
 		expect(screen.getByText(/Administering needs a sign-in/)).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
-		expect(signIn).toHaveBeenCalledWith(PHR);
+		expect(signIn).toHaveBeenCalledWith(PHR, undefined);
 	});
 });
 
@@ -146,7 +146,7 @@ describe("The screens in the console", () => {
 		fireEvent.change(name, { target: { value: "operators" } });
 		fireEvent.click(screen.getByRole("button", { name: "Add group" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
-		expect(signIn).toHaveBeenCalledWith(PHR);
+		expect(signIn).toHaveBeenCalledWith(PHR, undefined);
 		expect(name.value).toBe("operators");
 	});
 });
