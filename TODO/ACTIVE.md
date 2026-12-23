@@ -29,8 +29,8 @@ and test counts.
   a board note. Not started yet: after the verifier's prefix.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
   `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
-  its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `keys_unread` when
-  the issuer is trusted and none of its keys are read yet), so "cannot say yet" is never told from a refusal's text; a
+  its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `no_keys` when
+  the issuer is trusted and the verifier holds no key of its, read or not), so "cannot say yet" is never told from a refusal's text; a
   kid the issuer's keys do not hold stays a refusal (401) and still cues the key source. `acr` and `auth_time` are read
   from the claims, absent when of the wrong type. Its test file joins `lugh_tests` when the node builds on Dannan
   0.16.0; ahead of that it is compiled by a scratch project outside the repository against the installed prefix
