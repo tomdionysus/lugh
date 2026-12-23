@@ -697,6 +697,10 @@ documentation:
     path: docs/client.md
     kind: guide
     authority: reference
+  - title: Sign-on for a service with its own accounts
+    path: docs/sign-on-plugin.md
+    kind: guide
+    authority: reference
   - title: Threat model
     path: docs/threat-model.md
     kind: design

@@ -1,5 +1,7 @@
 # lugh_client
 
+For a service that keeps its own accounts and offers sign-on through Lugh, read [sign-on-plugin.md](sign-on-plugin.md) first.
+
 `lugh_client` is the C++ library a relying party links to trust Lugh's tokens and to speak to a Lugh issuer: it verifies access
 and ID tokens offline, keeps each issuer's signing keys fresh over HTTPS, runs the OAuth 2 and OpenID Connect flows, and calls
 the management API.

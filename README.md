@@ -160,6 +160,7 @@ The dashboard: `npm ci && npm run build` at the top of the repository. The Debia
 | [docs/api.md](docs/api.md) | The management API |
 | [docs/ldap.md](docs/ldap.md) | The LDAP front end |
 | [docs/client.md](docs/client.md) | The C++ relying-party library |
+| [docs/sign-on-plugin.md](docs/sign-on-plugin.md) | Sign-on through Lugh for a service with its own accounts |
 | [docs/architecture.md](docs/architecture.md) | How Lugh works |
 | [docs/threat-model.md](docs/threat-model.md) | What Lugh defends against, and how |
 | [docs/packaging.md](docs/packaging.md) | Building and what the package installs |

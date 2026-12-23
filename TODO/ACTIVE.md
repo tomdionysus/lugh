@@ -25,10 +25,9 @@ After it, from the coordinator (2026-12-23):
   Passed on the build nodes: the audit (0 before and after), typecheck, web tests and web build. Left: the release
   build and one run of the suite, in a trixie container against the packaged pins (the nodes have Dagda 0.8.6 installed and Lugh
   takes 0.8.2 exactly), queued on a build node with 0.8.1 merged in; then hosted CI and the squash.
-- The sign-on contract, asked for by Epona for itself and Hearth (after the dependency update): `docs/sign-on-plugin.md`.
-  Sign-in in the browser by the code flow with PKCE, the service keeping its own accounts and linking a principal to one; and
-  the C ABI plugin, only where a service is handed a password itself. Tell the coordinator when it is there. Owed with it:
-  `lugh::client` checks a back-channel logout token (it cannot today), tests first.
+- The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
+  the coordinator once `develop` is pushed. Owed with it: `lugh::client` checks a back-channel logout token (it cannot today),
+  tests first.
 - The stack's web and API standard (the maintainer, 2026-12-23; `../CLAUDE-STYLE-2026-web-and-api.md`, section 7), low priority,
   each in the change that touches it and no release for it alone: route objects with `createBrowserRouter` in place of framework
   mode, a browser IoC test, Dannan's `StaticSite`, and the COOP, CORP and Permissions-Policy headers. The dashboard keeps its
