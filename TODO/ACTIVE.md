@@ -10,6 +10,13 @@ and test counts.
 1. Done 2026-12-23: the package is on the four live nodes, installed one at a time after a simulated install, Lugh disabled, no
    other package changed and no service restarted. Starting a directory there is a later question to the maintainer: the plan, the
    issuer's name and the proxy's change together.
+   Starting it, state 2026-12-24: Tir Admin asked what must be answered first. 0.8.1 sends no CORS header, so a console on
+   another host cannot call the token endpoint from its page: either one host serves both, or Lugh keeps the issuer's own host
+   and the proxy also presents `POST /oauth2/token` under the console's (Tir Admin prefers the second, and would add a token
+   address apart from the issuer). The issuer's name has no DNS record yet. The coordinator allows a read-only look at the
+   proxy's configuration on the one node; the session that has been changing the proxy is asked how a front-end is added, where
+   TLS ends and where certificates come from. Then the plan is written (how the issuer is reached when that node is away
+   included), sent to the coordinator first, and put to the maintainer as the one question.
 2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
    `gh workflow run install-test.yml --ref main -f version=0.8.1`.
 3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
@@ -38,10 +45,14 @@ After it, from the coordinator (2026-12-23):
   TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists; the nine
   Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
   Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
-  two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. Left, in
-  order: the keyring's re-seal, tests first (a keyring sealed under the earlier derivation opens once more and is sealed again);
-  the build in a private prefix on an ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on
-  Dannan 0.15.0 once built, which Lugh copies; Lir gave the commit of its branch on Dannan 0.15.0 to build meanwhile, its client and MQTT libraries only; its release has no number yet, so the Lir pins stay as they are until it has one; Lugh uses only its MQTT library, which did not change).
+  two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. The
+  keyring's re-seal: the port's earlier derivation, both custodies and five tests are committed (three fail until the
+  manager's change, which is in hand: open falls back to the earlier key, seals again, saves, and fails the start if it
+  cannot save). Left after it: the changelog and the upgrade step in `docs/packaging.md`; the build in a private prefix on an
+  ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on Dannan 0.15.0 once built, which Lugh
+  copies; Lir's branch on Dannan 0.15.0 is built into it, client and MQTT libraries only); an upgrade journey from a real
+  0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
+  `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
@@ -314,6 +325,17 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- The keyring's re-seal (2026-12-24):
+  - A sealing again that cannot be saved fails the start. Going on with the keyring in memory would leave the file for a
+    release that no longer has the earlier derivation (it leaves Dannan at 0.16.0), where it would not open at all.
+  - No copy of the earlier file is kept beside it: the file is replaced whole, the data keys are the same, and a custody
+    already upgraded cannot go back to the release that sealed it.
+  - So every install starts once on 0.9 before any release on Dannan 0.16.0; the changelog and the packaging document say so.
+- Lir's pins are written when its branch carries 0.3.0, not before (2026-12-24): until then `find_package` at that number
+  would not match the private prefix the branch is built into.
+- For the first console on the live nodes Lugh recommends its own issuer host with the token endpoint also presented under
+  the console's host by the proxy, over one host for both (2026-12-24): the issuer and the host the passkeys bind to outlive
+  the console's address, and Lugh's own dashboard is at `/` of the issuer's host. The maintainer chooses; both are put.
 - The crypto update keeps what a live node holds (2026-12-23, from reading Dannan 0.15.0 and Dagda's 0.9.0 on `develop`; nothing is
   written yet):
   - The key Lugh gives Dagda for its stored state stays on the 0.8 derivation through 0.9.0, as Dagda's own does: the cluster key
