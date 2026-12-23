@@ -49,6 +49,21 @@ and test counts.
 - Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
   without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
   own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
+- CORS, the design (2026-12-24; branch `feature/cors` off develop, nothing written yet, tests come first). It is part of
+  declaring a route, as a scope is: the router gains `add_open_cross_origin`, and is handed a port, `http::Origins`
+  (`allowed(origin, executor, done)`), answered by `oauth::SpaOrigins` from the applications: the origin of a redirect
+  URI of an enabled `spa` application, host in lower case, port 443 left out, compared exactly. On such a route the
+  answer always carries `Vary: Origin`; a request with an allowed `Origin` also gets `Access-Control-Allow-Origin`
+  (that origin, never `*`) and `Access-Control-Expose-Headers: WWW-Authenticate, Retry-After`; any other origin's request is
+  answered as before, without them, since CORS is the browser's rule and not Lugh's access check. A preflight (OPTIONS
+  with `Origin` and `Access-Control-Request-Method`) is answered 204 with the path's methods, the headers
+  `Authorization, Content-Type, DPoP` and a ten-minute `Access-Control-Max-Age`, or 403 for an origin not allowed; an
+  OPTIONS that is not a preflight stays 405. Never `Access-Control-Allow-Credentials`. The address limit is taken
+  before the applications are read, so a 429 carries no CORS header; and the applications are read on each such
+  request, not cached, so disabling an application closes its origin at once (a cache is a measured step, later). The
+  routes: token, revocation, userinfo (both methods), the two discovery paths and the keys. Not pushed authorisation
+  requests, introspection or the device endpoints: none is called from a page by the decision's list; PAR can be added
+  when a page needs it.
 
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
