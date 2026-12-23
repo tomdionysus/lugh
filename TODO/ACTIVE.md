@@ -14,9 +14,16 @@ and test counts.
    another host cannot call the token endpoint from its page: either one host serves both, or Lugh keeps the issuer's own host
    and the proxy also presents `POST /oauth2/token` under the console's (Tir Admin prefers the second, and would add a token
    address apart from the issuer). The issuer's name has no DNS record yet. The coordinator allows a read-only look at the
-   proxy's configuration on the one node; the session that has been changing the proxy is asked how a front-end is added, where
-   TLS ends and where certificates come from. Then the plan is written (how the issuer is reached when that node is away
-   included), sent to the coordinator first, and put to the maintainer as the one question.
+   proxy's configuration on the one node, and it is read: port 443 there is a TCP front-end that routes by SNI and ends no
+   TLS, passing some names through and handing others to HTTP front-ends where the proxy ends TLS. The session that has
+   changed it most answered: pass the issuer's name through to Lugh's own listener (one rule and one TCP back-end); the
+   PROXY protocol only if Lugh's listener reads it, or every client has the proxy's address; a rule by host, path and method
+   is possible only in an HTTP front-end, so the token endpoint under the console's host is re-encrypted to Lugh from there;
+   certificates are ECDSA, and a certbot `fullchain.pem` is not served as it stands (it can carry a cross-signature by an RSA
+   root). The change is made one node at a time, with a dated copy, a checked candidate, an armed revert and a reload. Left:
+   whether 0.8.1's listener reads the PROXY protocol, and what `proxy.trusted` gives without it; then the plan is written
+   (how the issuer is reached when that node is away included), sent to the coordinator first, and put to the maintainer as
+   the one question.
 2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
    `gh workflow run install-test.yml --ref main -f version=0.8.1`.
 3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
@@ -46,9 +53,9 @@ After it, from the coordinator (2026-12-23):
   Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
   Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
   two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. The
-  keyring's re-seal: the port's earlier derivation, both custodies and five tests are committed (three fail until the
-  manager's change, which is in hand: open falls back to the earlier key, seals again, saves, and fails the start if it
-  cannot save). Left after it: the changelog and the upgrade step in `docs/packaging.md`; the build in a private prefix on an
+  keyring's re-seal is committed there too, unbuilt: the port's earlier derivation, both custodies, five tests, and the
+  manager's change (open falls back to the earlier key, seals again, saves, and fails the start if it cannot save), with
+  the changelog's entry. Left after it: the upgrade step in `docs/packaging.md`; the build in a private prefix on an
   ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on Dannan 0.15.0 once built, which Lugh
   copies; Lir's branch on Dannan 0.15.0 is built into it, client and MQTT libraries only); an upgrade journey from a real
   0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
