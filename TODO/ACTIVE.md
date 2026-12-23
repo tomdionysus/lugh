@@ -63,7 +63,9 @@ and test counts.
   request, not cached, so disabling an application closes its origin at once (a cache is a measured step, later). The
   routes: token, revocation, userinfo (both methods), the two discovery paths and the keys. Not pushed authorisation
   requests, introspection or the device endpoints: none is called from a page by the decision's list; PAR can be added
-  when a page needs it.
+  when a page needs it. Decided while writing (2026-12-24): an origin that is not https is refused without reading the
+  applications, since no redirect URI of an `spa` has another; a redirect URI with port 0 has no origin; and the
+  real node gets one process test of the wiring (preflight, a refused token call, the metadata, another origin, the API).
 
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
