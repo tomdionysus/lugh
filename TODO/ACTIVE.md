@@ -5,6 +5,27 @@ and test counts.
 
 ## Resume here (2026-12-23)
 
+
+**Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
+and the question that starts the live directory stay first; then the verifier for the admin kit and Lugh's own plugin, ahead
+of everything else here.
+- **The verifier other services wait on** (Aonbharr, Hearth, Manannan and Mimir, each for its own admin plugin): an adapter
+  of Dannan 0.16.0's `dannan::admin::Verifier` port over `lugh::client::Verifier` and `HttpsKeySource`, in a package they
+  link, with the registration of each service's scopes and audience, and one page to follow. Owed to the coordinator and
+  Tir Admin: where it stands, which release carries it, what it needs of Dannan's `develop`, the page. Read so far: the port
+  takes the token's text alone and answers a `Verdict` (resolved with subject, name, the service's scopes, `acr`,
+  `auth_time`; unresolved; or failed, which is 503 and never 401) and the credential's expiry. Lugh's access tokens carry
+  all of it but a name. Proposed, not yet written: a token bound to a key or a certificate (`cnf`) is unresolved, since the
+  port sees no request to check the binding against; "no keys yet for its issuer" is failed, every other refusal
+  unresolved; only the scopes that begin with the service's name are handed on. It needs Dannan 0.16.0, so it cannot ship
+  in the release on Dannan 0.15.0; to look at next: whether the client library alone builds against Dannan's `develop`, so
+  a private prefix can be shared before the node itself has moved.
+- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. Next, on a branch over the dependency update: 0.1.7
+  (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the keyed confirmation), gated once
+  on a build node, and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
+  `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile (asked of Tir Admin: whether the
+  shared Overview and Dannan sections go into the table before then, and whether they need `lugh:read` and `lugh:admin`
+  by those names).
 **0.8.1 is released (2026-12-23):** on apt for arm64, `main` (6c80b86) and the tag on GitHub and the forge. Its record is in
 `COMPLETED.md`. What is left of it, in order:
 1. Done 2026-12-23: the package is on the four live nodes, installed one at a time after a simulated install, Lugh disabled, no
@@ -332,6 +353,12 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- The admin kit's parts are not written in Lugh ahead of Dannan 0.16.0 (2026-12-24, on the plugin's raised priority): CORS,
+  the manifest's route and the common routes are Dannan's, and code of Lugh's own for them would be duplicated and thrown
+  away at the repin. What can go ahead is built against Dannan's `develop` on a feature branch, as the standing rule allows.
+- Behind the live proxy the issuer's TLS ends at the proxy, which sends the client's address on and connects to Lugh again
+  over TLS (2026-12-24): 0.8.1 reads no PROXY protocol, so a connection passed through whole would give every client the
+  proxy's address, and the back-off and the limit by address would be shared by everyone.
 - The keyring's re-seal (2026-12-24):
   - A sealing again that cannot be saved fails the start. Going on with the keyring in memory would leave the file for a
     release that no longer has the earlier derivation (it leaves Dannan at 0.16.0), where it would not open at all.
