@@ -49,25 +49,26 @@ include(CheckPIESupported)
 find_package(Threads REQUIRED)
 
 # TLS, AEAD, Argon2id, signatures and randomness all come from OpenSSL 3, the same one
-# Dannan links: one process, one OpenSSL. On the laptop that is MacPorts', as everything is
-# (the presets say where).
-find_package(OpenSSL 3.0 REQUIRED)
+# Dannan links: one process, one OpenSSL. 3.5 is the first with ML-KEM and ML-DSA, which Dannan
+# 0.15.0's Suite needs. On the laptop that is MacPorts', as everything is (the presets say where).
+find_package(OpenSSL 3.5 REQUIRED)
 
 # Dannan, Dagda and Lir are linked, never copied in (the maintainer, 2026-12-07): the installed
 # packages (libdannan-dev, libdagda-dev, liblir-dev from the tomcully.com apt source), or a sibling's install
 # prefix named by CMAKE_PREFIX_PATH. Not cache variables: a moved pin takes effect in a build tree
 # that already exists.
 #
-# Dannan 0.14.1 (libdannan0.14), found by minor: the node-program helper, health checks, custody
-# adopted under the keyring's root (KeySource, KeyCustody::adopt), canonical decoding where a value
-# has one spelling, no RSA, and the stack's Boost 1.92.0.
-set(LUGH_DANNAN_REF "0.14.1")
-# Dagda 0.8.2, the store P8 moves Lugh onto, matched exactly (no release promises another's ABI
-# yet): the register map, the heads-only node, the caught-up signal, and the collector Dagda always
-# runs over the register spaces, so Lugh runs none. Only the node needs it; lugh_client never does.
-set(LUGH_DAGDA_REF "0.8.2")
-# Lir 0.2.1 (liblir-dev, on Dannan 0.14.1): its MQTT codec, the stack's one, for
-# lugh::client_topics.
+# Dannan 0.15.0 (libdannan0.15), found by minor: the crypto ports and the Suite the root builds
+# (X25519MLKEM768, ML-DSA-65, SHA-384), custody version 2, the clocks, disk and environment as
+# ports with no process-wide default, and TLS lists a root must state, with a named Relaxation for
+# each classical exception. One way: 0.14 cannot open what a node on 0.15.0 has written.
+set(LUGH_DANNAN_REF "0.15.0")
+# Dagda 0.9.0, on Dannan 0.15.0, found by minor (Dagda promises a minor's ABI from 0.9.0): the
+# node takes its wrap suite and storage key from the root, and its wall clock and files by port.
+# Only the node needs it; lugh_client never does.
+set(LUGH_DAGDA_REF "0.9.0")
+# Lir 0.2.1 (liblir-dev): its MQTT codec, the stack's one, for lugh::client_topics. It moves to
+# Lir's release on Dannan 0.15.0 when that is tagged.
 set(LUGH_LIR_REF "0.2.1")
 # A sanitizer or fuzz build instruments every library in the process, and the installed ones are
 # built without it, so until Dannan, Dagda and Lir ship sanitized -dev packages those builds clone
@@ -130,7 +131,7 @@ if (LUGH_BUILD_NODE AND NOT TARGET dagda::dagda)
         set(DAGDA_BUILD_TESTING OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(dagda)
     else()
-        find_package(dagda ${LUGH_DAGDA_REF} EXACT CONFIG REQUIRED)
+        find_package(dagda ${LUGH_DAGDA_REF} CONFIG REQUIRED)
     endif()
 endif()
 # Only the node and lugh::client_topics need Lir; lugh_client never does.

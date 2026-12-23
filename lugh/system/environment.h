@@ -7,13 +7,13 @@
 
 #pragma once
 
-#include "dannan/config/config.h"
+#include "dannan/config/environment.h"
 
 namespace lugh::system {
 
 // The process environment, from outside, so the configuration and the keyring are tested
 // without setting variables on the test process. Dannan's port; the process's own is
-// dannan::config::process_environment(), reached only from the composition root.
+// dannan::config::ProcessEnvironment, made only in the composition root.
 using Environment = dannan::config::Environment;
 
 }  // namespace lugh::system

@@ -16,6 +16,7 @@
 #include "lugh/test/fixtures/run.h"
 #include "lugh/test/fixtures/sealed_store_rig.h"
 #include "lugh/test/fixtures/temp_directory.h"
+#include "lugh/test/fixtures/test_host.h"
 
 using lugh::byte_span;
 using lugh::store::StoreError;
@@ -314,7 +315,8 @@ TEST(SealedStore, RefusesBadTableSpecs) {
 // filesystem that extended the file before writing it leaves.
 TEST(SealedStore, OnDiskATornTailIsCut) {
   TempDirectory dir;
-  auto files = std::make_shared<lugh::system::SystemFiles>(test_pool());
+  TestHost host;
+  auto files = std::make_shared<lugh::system::SystemFiles>(test_pool(), host.disk);
   auto logger = std::make_shared<RecordingSink>();
   // Custody unused: the store only saves the keyring.
   auto keyrings =

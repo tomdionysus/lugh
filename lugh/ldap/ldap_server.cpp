@@ -14,8 +14,15 @@ namespace lugh::ldap {
 
 namespace net = http::net;
 
-LdapServer::LdapServer(std::shared_ptr<dannan::status::LogSink> log, net::io_context& io_context, ConnectionParts parts, bool tls, std::size_t most_connections)
-    : _logger(std::move(log), "ldap"), _io_context(io_context), _parts(std::move(parts)), _tls(tls), _most_connections(most_connections) {}
+LdapServer::LdapServer(std::shared_ptr<dannan::status::LogSink> log, net::io_context& io_context, ConnectionParts parts, bool tls,
+                       const dannan::contract::TimeSource& time, dannan::listen::TlsTuning tuning, std::size_t most_connections)
+    : _logger(std::move(log), "ldap"),
+      _io_context(io_context),
+      _parts(std::move(parts)),
+      _tls(tls),
+      _time(time),
+      _tuning(std::move(tuning)),
+      _most_connections(most_connections) {}
 
 LdapServer::~LdapServer() = default;
 
@@ -33,6 +40,7 @@ Status LdapServer::listen(const std::string& address, std::uint16_t port, std::o
   // TLS 1.3 only, as LDAP has been (whether to allow 1.2 for old clients is an open question).
   config.tls.minimum = dannan::listen::TlsVersion::tls13;
   config.tls.client_certificates = dannan::listen::ClientCertificates::never;
+  config.tls.tuning = _tuning;
   // Plaintext until StartTLS: the upgrade is Dannan's, when Lugh hands it the answer.
   config.start_tls = !_tls;
   config.handshake_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(_parts.handshake);
@@ -40,7 +48,7 @@ Status LdapServer::listen(const std::string& address, std::uint16_t port, std::o
   config.max_connections = _most_connections;
   const auto where = address + ":" + std::to_string(port);
   try {
-    _listener = std::make_unique<dannan::listen::StreamListener>(_io_context, std::move(config));
+    _listener = std::make_unique<dannan::listen::StreamListener>(_io_context, std::move(config), &_time);
     _listener->start(_io_context.get_executor(), [weak = weak_from_this()](std::shared_ptr<dannan::listen::Stream> stream) {
       if (const auto self = weak.lock()) {
         self->_served(std::move(stream));

@@ -20,7 +20,11 @@ operator schema, no LDAP ACL and no replication over LDAP.
 | `ldap.posix.home`, `shell` | `homeDirectory`, with `{name}` for the user's, and `loginShell`: `/home/{name}` and `/bin/bash` by default. Neither is stored |
 
 TLS is the HTTPS listener's certificate, TLS 1.3 only. A client without TLS 1.3 needs a TLS
-proxy such as stunnel.
+proxy such as stunnel. The listener offers the post-quantum key exchange first; a client
+without it (OpenLDAP on OpenSSL older than 3.5, most appliances) is served a classical one
+under the Relaxation `ldap.groups`, and an ECDSA or Ed25519 certificate is served under
+`ldap.certificate`, each with a warning in the log for every connection
+([architecture.md](architecture.md), "In flight").
 
 ## The tree
 

@@ -24,21 +24,24 @@ SecureBuffer buffer_of(const Secret& secret) { return SecureBuffer(secret.reveal
 
 class DannanCustody final : public Custody {
  public:
-  explicit DannanCustody(std::filesystem::path state) : _state(std::move(state)) {}
+  DannanCustody(dannan::storage::FileSystem& files, std::filesystem::path state, const dannan::crypto::Suite& suite)
+      : _files(files), _state(std::move(state)), _suite(suite) {}
 
-  bool exists() const override { return KeyCustody::exists(_state); }
+  bool exists() const override { return KeyCustody::exists(_files, _state); }
 
   Made create(const Source& source) override {
-    auto [custody, root] = KeyCustody::create_and_open(_state, dannan_key_source(source));
+    auto [custody, root] = KeyCustody::create_and_open(_files, _state, dannan_key_source(source), _suite);
     Made made;
     made.keyring_key = buffer_of(custody.derive(kKeyringLabel));
     if (root) made.root = buffer_of(*root);
     return made;
   }
 
-  void adopt(const Source& source) override { KeyCustody::adopt(_state, dannan_key_source(source)); }
+  void adopt(const Source& source) override { KeyCustody::adopt(_files, _state, dannan_key_source(source), _suite); }
 
-  SecureBuffer open(const Source& source) const override { return buffer_of(KeyCustody::open(_state, dannan_key_source(source)).derive(kKeyringLabel)); }
+  SecureBuffer open(const Source& source) const override {
+    return buffer_of(KeyCustody::open(_files, _state, dannan_key_source(source), _suite).derive(kKeyringLabel));
+  }
 
   void remove() override {
     std::error_code ignored;
@@ -46,7 +49,9 @@ class DannanCustody final : public Custody {
   }
 
  private:
+  dannan::storage::FileSystem& _files;
   const std::filesystem::path _state;
+  const dannan::crypto::Suite& _suite;
 };
 
 }  // namespace
@@ -58,6 +63,8 @@ KeySource dannan_key_source(const Custody::Source& source) {
   return KeySource::typed_passphrase([held = source.passphrase] { return Secret(held->reveal()); });
 }
 
-std::shared_ptr<Custody> dannan_custody(std::string state_directory) { return std::make_shared<DannanCustody>(std::move(state_directory)); }
+std::shared_ptr<Custody> dannan_custody(dannan::storage::FileSystem& files, std::string state_directory, const dannan::crypto::Suite& suite) {
+  return std::make_shared<DannanCustody>(files, std::move(state_directory), suite);
+}
 
 }  // namespace lugh::keys

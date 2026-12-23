@@ -30,8 +30,8 @@ dagda::domain::Domain lugh_domain() {
   return domain;
 }
 
-std::shared_ptr<const dagda::domain::StorageKey> lugh_storage_key(const dannan::identity::ClusterKey& cluster) {
-  return std::make_shared<const dagda::domain::StorageKey>(dannan::identity::hkdf_sha256_secret(cluster.master, {}, bytes_of(kStorageKeyLabel)));
+std::shared_ptr<const dagda::domain::StorageKey> lugh_storage_key(const dannan::identity::ClusterKey& v1) {
+  return std::make_shared<const dagda::domain::StorageKey>(v1.derive(kStorageKeyLabel, 32));
 }
 
 }  // namespace lugh

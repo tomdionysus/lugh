@@ -16,6 +16,7 @@
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/temp_directory.h"
 #include "lugh/test/fixtures/test_certificate.h"
+#include "lugh/test/fixtures/test_host.h"
 
 namespace http = lugh::http;
 namespace net = lugh::http::net;
@@ -33,7 +34,7 @@ class OutboundTest : public ::testing::Test {
     const auto certificates = std::make_shared<dannan::listen::Certificates>(
         dannan::listen::CertificatePaths{dir.write("cert.pem", pair.certificate_pem), dir.write("key.pem", pair.key_pem), {}});
     server = std::make_shared<http::HttpServer>(std::make_shared<RecordingSink>(), server_io, certificates,
-                                                std::make_shared<http::ClientAddress>(std::vector<lugh::network::Prefix>{}));
+                                                std::make_shared<http::ClientAddress>(std::vector<lugh::network::Prefix>{}), host.time, TestHost::tls());
     server->middleware_add(
         [this](const http::HttpRequest& request, const std::string&, std::shared_ptr<http::HttpResponse> response, std::function<void(bool)> next) {
           std::lock_guard held(_seen_mutex);
@@ -56,13 +57,14 @@ class OutboundTest : public ::testing::Test {
 
   lugh::Outcome<unsigned> post(const std::string& url, const std::string& ca) {
     net::io_context client_io;
-    auto outbound = std::make_shared<http::HttpsOutbound>(client_io, ca);
+    auto outbound = std::make_shared<http::HttpsOutbound>(client_io, host.time, host.environment, TestHost::tls(), ca);
     std::optional<lugh::Outcome<unsigned>> out;
     outbound->post_form(url, "logout_token=abc", kDeadline, client_io.get_executor(), [&](lugh::Outcome<unsigned> answer) { out = std::move(answer); });
     client_io.run();
     return *out;
   }
 
+  TestHost host;
   TempDirectory dir;
   // Named for localhost alone, so an address is another name.
   TestCertificate pair{"DNS:localhost"};
@@ -131,5 +133,5 @@ TEST_F(OutboundTest, NotHttpsIsRefusedWithoutConnecting) {
 
 TEST_F(OutboundTest, RootsThatCannotBeReadAreAnErrorAtTheStart) {
   net::io_context client_io;
-  EXPECT_THROW(http::HttpsOutbound(client_io, (dir.path() / "nothing.pem").string()), std::runtime_error);
+  EXPECT_THROW(http::HttpsOutbound(client_io, host.time, host.environment, TestHost::tls(), (dir.path() / "nothing.pem").string()), std::runtime_error);
 }

@@ -15,11 +15,18 @@
 #include "lugh/test/fixtures/pools.h"
 #include "lugh/test/fixtures/run.h"
 #include "lugh/test/fixtures/temp_directory.h"
+#include "lugh/test/fixtures/test_host.h"
 
 using lugh::Bytes;
-using lugh::system::SystemFiles;
 
 namespace {
+
+// SystemFiles over the real disk, which outlives it. Named for the suite, so the tests keep their names.
+class SystemFiles : public ::testing::Test {
+ protected:
+  TestHost host;
+  lugh::system::SystemFiles files{test_pool(), host.disk};
+};
 
 Bytes bytes(const std::string& text) { return Bytes(text.begin(), text.end()); }
 
@@ -31,9 +38,8 @@ unsigned mode_of(const std::filesystem::path& path) {
 
 }  // namespace
 
-TEST(SystemFiles, WritesAndReads) {
+TEST_F(SystemFiles,WritesAndReads) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = (dir.path() / "keyring").string();
 
   EXPECT_FALSE(run(files.exists(path)));
@@ -48,9 +54,8 @@ TEST(SystemFiles, WritesAndReads) {
   EXPECT_EQ(std::string(secret.value.begin(), secret.value.end()), "one");
 }
 
-TEST(SystemFiles, ANewFileNeverReplacesOne) {
+TEST_F(SystemFiles,ANewFileNeverReplacesOne) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = (dir.path() / "keyring").string();
 
   ASSERT_TRUE(run(files.write(path, bytes("first"), false)).ok);
@@ -60,9 +65,8 @@ TEST(SystemFiles, ANewFileNeverReplacesOne) {
   EXPECT_EQ(run(files.read(path, 100)).value, bytes("first"));
 }
 
-TEST(SystemFiles, ReplaceReplaces) {
+TEST_F(SystemFiles,ReplaceReplaces) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = (dir.path() / "keyring").string();
 
   ASSERT_TRUE(run(files.write(path, bytes("first"), false)).ok);
@@ -71,18 +75,16 @@ TEST(SystemFiles, ReplaceReplaces) {
   EXPECT_FALSE(std::filesystem::exists(path + ".new"));
 }
 
-TEST(SystemFiles, AStaleTemporaryIsCleared) {
+TEST_F(SystemFiles,AStaleTemporaryIsCleared) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   dir.write("keyring.new", "left by a crash");
   const auto path = (dir.path() / "keyring").string();
   ASSERT_TRUE(run(files.write(path, bytes("fresh"), false)).ok);
   EXPECT_EQ(run(files.read(path, 100)).value, bytes("fresh"));
 }
 
-TEST(SystemFiles, RefusesWhatIsNotAPlainFile) {
+TEST_F(SystemFiles,RefusesWhatIsNotAPlainFile) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto target = dir.write("real", "content");
   const auto link = dir.path() / "link";
   std::filesystem::create_symlink(target, link);
@@ -95,9 +97,8 @@ TEST(SystemFiles, RefusesWhatIsNotAPlainFile) {
   EXPECT_FALSE(run(files.read((dir.path() / "missing").string(), 100)).ok);
 }
 
-TEST(SystemFiles, RefusesWhatIsTooLarge) {
+TEST_F(SystemFiles,RefusesWhatIsTooLarge) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = dir.write("big", std::string(101, 'x'));
   const auto read = run(files.read(path.string(), 100));
   EXPECT_FALSE(read.ok);
@@ -105,9 +106,8 @@ TEST(SystemFiles, RefusesWhatIsTooLarge) {
   EXPECT_TRUE(run(files.read(path.string(), 101)).ok);
 }
 
-TEST(SystemFiles, MakesDirectoriesPrivate) {
+TEST_F(SystemFiles,MakesDirectoriesPrivate) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = dir.path() / "state" / "lugh";
   ASSERT_TRUE(run(files.make_directory(path.string())).ok);
   EXPECT_TRUE(std::filesystem::is_directory(path));
@@ -118,9 +118,8 @@ TEST(SystemFiles, MakesDirectoriesPrivate) {
   EXPECT_FALSE(run(files.make_directory(file.string())).ok);
 }
 
-TEST(SystemFiles, AppendsTruncatesAndRemoves) {
+TEST_F(SystemFiles,AppendsTruncatesAndRemoves) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = (dir.path() / "users.log").string();
 
   EXPECT_FALSE(run(files.append(path, bytes("x"))).ok);
@@ -138,9 +137,8 @@ TEST(SystemFiles, AppendsTruncatesAndRemoves) {
   EXPECT_FALSE(run(files.truncate(path, 0)).ok);
 }
 
-TEST(SystemFiles, AppendDoesNotFollowSymlinks) {
+TEST_F(SystemFiles,AppendDoesNotFollowSymlinks) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto target = dir.write("real", "content");
   const auto link = dir.path() / "link";
   std::filesystem::create_symlink(target, link);
@@ -149,9 +147,8 @@ TEST(SystemFiles, AppendDoesNotFollowSymlinks) {
 }
 
 // Dannan's durable writes make the directories a file needs, owner-only, as the file is.
-TEST(SystemFiles, AWriteMakesTheDirectoriesItNeedsOwnerOnly) {
+TEST_F(SystemFiles,AWriteMakesTheDirectoriesItNeedsOwnerOnly) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto path = (dir.path() / "missing" / "deeper" / "keyring").string();
   ASSERT_TRUE(run(files.write(path, bytes("x"), false)).ok);
   EXPECT_EQ(run(files.read(path, 100)).value, bytes("x"));
@@ -163,9 +160,8 @@ TEST(SystemFiles, AWriteMakesTheDirectoriesItNeedsOwnerOnly) {
 
 // A secret is read under the same rules as any file: no symlink, nothing but a regular file,
 // nothing missing, and nothing past the limit.
-TEST(SystemFiles, ASecretIsReadUnderTheSameRules) {
+TEST_F(SystemFiles,ASecretIsReadUnderTheSameRules) {
   TempDirectory dir;
-  SystemFiles files(test_pool());
   const auto target = dir.write("real", "secret");
   const auto link = dir.path() / "link";
   std::filesystem::create_symlink(target, link);

@@ -28,8 +28,12 @@ inline constexpr std::string_view kStorageKeyLabel = "lugh/storage/v1";
 // this node a member. Waits on nothing.
 dagda::domain::Domain lugh_domain();
 
-// The domain's key: HKDF-SHA256 of the cluster key's master under "lugh/storage/v1", no salt, so
-// every node of the cluster derives the same one and no other cluster can. Waits on nothing.
-std::shared_ptr<const dagda::domain::StorageKey> lugh_storage_key(const dannan::identity::ClusterKey& cluster);
+// The domain's key: HKDF-SHA256 of the cluster key's version 1 master (the SHA-256 of the key file)
+// under "lugh/storage/v1", no salt, 32 bytes, so every node of the cluster derives the same one and
+// no other cluster can. `v1` is the key file loaded as version 1 (dannan::identity::cluster_key_v1
+// with the SHA-256 adapters), which only the root does: the version 2 key would give another key,
+// and a store written before Dannan 0.15.0 would not open. It stays so until Dagda's layout 20,
+// which seals everything again. Waits on nothing.
+std::shared_ptr<const dagda::domain::StorageKey> lugh_storage_key(const dannan::identity::ClusterKey& v1);
 
 }  // namespace lugh

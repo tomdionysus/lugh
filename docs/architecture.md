@@ -203,10 +203,22 @@ An LDAP simple bind cannot carry a second factor. So for any user whose policy r
 ### In flight
 
 - **Clients:** TLS 1.3 only on HTTPS and LDAPS, with HSTS. Certificates are files the operator supplies, renewed by whatever the host runs; `systemctl reload lugh` (SIGHUP) reads them again for the next handshake on every listener.
-- **No RSA:** the certificate chain served and the mTLS client CA must be ECDSA or Ed25519 throughout; one with an RSA key or signature stops the start, and a reload with one keeps the old certificates. A client certificate with an RSA key never reaches the routes.
+- **No RSA:** the certificate chain served and the mTLS client CA must be ML-DSA, ECDSA or Ed25519 throughout; one with an RSA key or signature stops the start, and a reload with one keeps the old certificates. A client certificate with an RSA key never reaches the routes.
 - **LDAP:** LDAPS, or StartTLS on a plaintext port that refuses everything else until TLS is up. A plaintext simple bind is never accepted.
 - **Outbound:** back-channel logout posts are TLS-verified with no option to turn verification off (`lugh/http/outbound.h`); a server with RSA anywhere in its verified chain is refused.
-- **Post-quantum:** neither Lugh nor Dannan 0.14.1 sets the TLS key exchange groups, so every listener and the outbound client use OpenSSL's defaults. With Debian 13's OpenSSL 3.5 those prefer the hybrid X25519MLKEM768 and still accept a classical group (X25519, P-256), without a warning. Signatures are classical throughout: tokens (ES256), passkeys (ES256, EdDSA) and certificates (ECDSA, Ed25519). Dannan's node protocol exchanges keys with X25519 alone.
+- **Post-quantum first:** every listener and the outbound client offer the Suite's lists first (Dannan 0.15.0): the hybrid key exchange X25519MLKEM768 and ML-DSA-65 signatures. After them come the classical ones a browser, an LDAP client or another server still needs (X25519 and P-256; ECDSA and Ed25519), and each is taken only under a named Relaxation of Dannan's, which logs one warning for every connection that uses it. A certificate authority that issues ML-DSA certificates to the public does not exist yet, so an operator's certificate is classical and the node says so at each handshake; the key exchange with a current browser is the hybrid. Dannan's node protocol is post-quantum throughout.
+
+Each Relaxation is a setting, `tls.relaxations.<name>.refuse`, off by default. Set, what it allowed is refused, and the log says so once instead of warning each time:
+
+| Name | Allows |
+|---|---|
+| `browser.certificate`, `mtls.certificate`, `ldap.certificate` | That listener's own certificate being ECDSA or Ed25519. Refused, a listener with such a certificate does not start |
+| `browser.groups`, `mtls.groups`, `ldap.groups` | A classical key exchange with a client that has no ML-KEM. Refused, the listener offers the hybrid alone |
+| `mtls.peer` | A client's ECDSA or Ed25519 certificate on the mTLS listener |
+| `outbound.peer` | The ECDSA or Ed25519 certificate of a server Lugh posts to |
+| `outbound.groups` | A classical key exchange with such a server |
+
+Tokens (ES256) and passkeys (ES256, EdDSA) are still signed classically; ML-DSA-65 tokens are the next step of the same work.
 - **The cluster port:** Dannan's node always listens. With neither `cluster.key` nor `cluster.bootstrap` set it is a cluster of one, on 127.0.0.1 at a port the system picks, and has no peers. Configured, it listens and joins as the `cluster.*` settings say. Dagda runs over it and holds nothing of Lugh's yet.
 
 ### OAuth profile

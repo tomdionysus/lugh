@@ -95,9 +95,9 @@ std::string directory_of(const std::string& path) {
 
 // Dannan's (dannan/identity/durable_file.h): what was created, renamed or removed in it, made
 // durable. Its error names the directory.
-Status sync_directory(const std::string& directory) {
+Status sync_directory(const std::string& directory, dannan::storage::FileSystem& disk) {
   try {
-    dannan::identity::durable_sync_directory(directory);
+    dannan::identity::durable_sync_directory(directory, disk);
     return Status::success();
   } catch (const std::exception& e) {
     return Status::failure(e.what());
@@ -112,13 +112,13 @@ bool exists_now(const std::string& path) {
 // Dannan's durable writes (dannan/identity/durable_file.h): a temporary beside the file,
 // synced, moved into place, the directory synced, owner-only. Creating refuses an existing
 // file atomically, so of two inits racing exactly one makes the keyring.
-Status write_now(const std::string& path, std::span<const unsigned char> data, bool replace) {
+Status write_now(const std::string& path, std::span<const unsigned char> data, bool replace, dannan::storage::FileSystem& disk) {
   const std::string_view contents(reinterpret_cast<const char*>(data.data()), data.size());
   try {
     if (replace) {
-      dannan::identity::durable_replace_file(path, contents);
+      dannan::identity::durable_replace_file(path, contents, disk);
     } else {
-      dannan::identity::durable_create_file(path, contents);
+      dannan::identity::durable_create_file(path, contents, disk);
     }
     return Status::success();
   } catch (const std::filesystem::filesystem_error& e) {
@@ -150,19 +150,19 @@ Status truncate_now(const std::string& path, std::uint64_t size) {
   return sync(fd.get(), path);
 }
 
-Status remove_now(const std::string& path) {
+Status remove_now(const std::string& path, dannan::storage::FileSystem& disk) {
   if (::unlink(path.c_str()) != 0) {
     if (errno == ENOENT) return Status::success();
     return Status::failure("cannot remove " + path + ": " + reason());
   }
-  return sync_directory(directory_of(path));
+  return sync_directory(directory_of(path), disk);
 }
 
 // Dannan's: each directory made owner-only, then its parent synced, so a crash cannot leave a
 // state file in a directory that was never written down. Those already there are left as they are.
-Status make_directory_now(const std::string& path) {
+Status make_directory_now(const std::string& path, dannan::storage::FileSystem& disk) {
   try {
-    dannan::identity::durable_create_directories(path, 0700);
+    dannan::identity::durable_create_directories(path, 0700, disk);
   } catch (const std::exception& e) {
     return Status::failure(e.what());
   }
@@ -189,7 +189,7 @@ Task<Result<SecureBuffer>> SystemFiles::read_secret(std::string path, std::size_
 }
 
 Task<Status> SystemFiles::write(std::string path, Bytes data, bool replace) {
-  co_return co_await offload(_blocking, [path = std::move(path), data = std::move(data), replace] { return write_now(path, data, replace); });
+  co_return co_await offload(_blocking, [path = std::move(path), data = std::move(data), replace, disk = _disk] { return write_now(path, data, replace, *disk); });
 }
 
 Task<Status> SystemFiles::append(std::string path, Bytes data) {
@@ -201,11 +201,11 @@ Task<Status> SystemFiles::truncate(std::string path, std::uint64_t size) {
 }
 
 Task<Status> SystemFiles::remove(std::string path) {
-  co_return co_await offload(_blocking, [path = std::move(path)] { return remove_now(path); });
+  co_return co_await offload(_blocking, [path = std::move(path), disk = _disk] { return remove_now(path, *disk); });
 }
 
 Task<Status> SystemFiles::make_directory(std::string path) {
-  co_return co_await offload(_blocking, [path = std::move(path)] { return make_directory_now(path); });
+  co_return co_await offload(_blocking, [path = std::move(path), disk = _disk] { return make_directory_now(path, *disk); });
 }
 
 }  // namespace lugh::system

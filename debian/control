@@ -8,14 +8,14 @@ Build-Depends:
  cmake,
  git,
  dannan-boost1.92-dev,
- libssl-dev,
+ libssl-dev (>= 3.5~),
  libyaml-cpp-dev,
- libdannan-dev (>= 0.14.1),
- libdannan-dev (<< 0.15~),
+ libdannan-dev (>= 0.15.0),
+ libdannan-dev (<< 0.16~),
  nodejs (>= 20),
  npm,
- libdagda-dev (>= 0.8.2),
- libdagda-dev (<< 0.8.3~),
+ libdagda-dev (>= 0.9.0),
+ libdagda-dev (<< 0.10~),
  liblir-dev (>= 0.2.1),
  liblir-dev (<< 0.3~),
  libgtest-dev <!nocheck>,
@@ -51,10 +51,10 @@ Section: libdevel
 Architecture: any
 Multi-Arch: same
 Depends:
- libdannan-dev (>= 0.14.1),
- libdannan-dev (<< 0.15~),
+ libdannan-dev (>= 0.15.0),
+ libdannan-dev (<< 0.16~),
  dannan-boost1.92-dev,
- libssl-dev,
+ libssl-dev (>= 3.5~),
  ${misc:Depends},
 Description: Lugh's client library for relying parties (development files)
  lugh_client verifies Lugh's access and ID tokens against the cluster's

@@ -11,10 +11,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "dannan/config/config.h"
+#include "dannan/crypto/relaxation.h"
 #include "lugh/core/status.h"
 #include "lugh/network/prefix.h"
 #include "lugh/version.h"
@@ -115,8 +117,20 @@ class ConfigLoader {
 
   // Lugh's own settings, as the reader takes them, the HTTPS listener's apart.
   static std::vector<dannan::config::Setting> settings();
-  // Adds Lugh's settings, the HTTPS listener's with them, to the helper's reader.
+  // Adds Lugh's settings, the HTTPS listener's and the Relaxations' with them, to the helper's reader.
   static void add_settings(dannan::config::Reader& reader);
+
+  // The classical TLS Lugh still takes beside the post-quantum lists, each a Relaxation of Dannan's
+  // that the operator may refuse (tls.relaxations.<name>.refuse): its name, and what it allows as
+  // the log says it each time it is used.
+  struct RelaxationName {
+    std::string name;
+    std::string allows;
+  };
+  static std::vector<RelaxationName> relaxations();
+  // The Relaxation `name` as the settings have it. Throws std::logic_error for a name that is not
+  // one of relaxations().
+  static dannan::crypto::Relaxation relaxation(const dannan::config::Settings& settings, std::string_view name);
 
   // Lugh's settings, checked and typed. A value that cannot be used is a failure naming the
   // setting and where it came from, never a silent default.

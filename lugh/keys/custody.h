@@ -11,7 +11,9 @@
 #include <optional>
 #include <string>
 
+#include "dannan/crypto/suite.h"
 #include "dannan/identity/key_custody.h"
+#include "dannan/storage/file_system.h"
 #include "lugh/core/secret.h"
 #include "lugh/core/secure_bytes.h"
 
@@ -70,8 +72,9 @@ class Custody {
   virtual void remove() = 0;
 };
 
-// The one in production: Dannan's KeyCustody in the node's state directory.
-std::shared_ptr<Custody> dannan_custody(std::string state_directory);
+// The one in production: Dannan's KeyCustody in the node's state directory, read and written through
+// `files` and sealed with `suite`'s algorithms. Both are the root's, and outlive it.
+std::shared_ptr<Custody> dannan_custody(dannan::storage::FileSystem& files, std::string state_directory, const dannan::crypto::Suite& suite);
 
 // The same source as Dannan names it, for the Dannan node's NodeConfig::custody, so that the node opens
 // the custody the keyring was opened under. A passphrase is the one already typed, never asked again.

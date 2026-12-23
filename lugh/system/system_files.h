@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "dannan/storage/file_system.h"
 #include "lugh/system/files.h"
 
 namespace lugh::system {
@@ -14,10 +15,11 @@ namespace lugh::system {
 // POSIX files: open with O_NOFOLLOW, fsync, rename, and link for a write that must not
 // replace. A regular file has no readiness to wait on, on macOS or on Linux short of
 // io_uring, so each call runs on `blocking`, a pool kept for it, while the caller is
-// suspended; it is the one place Lugh's threads wait on a disk.
+// suspended; it is the one place Lugh's threads wait on a disk. The durable writes go through
+// `disk`, Dannan's port, which the root makes and which outlives this.
 class SystemFiles : public Files {
  public:
-  explicit SystemFiles(Executor blocking) : _blocking(std::move(blocking)) {}
+  SystemFiles(Executor blocking, dannan::storage::FileSystem& disk) : _blocking(std::move(blocking)), _disk(&disk) {}
 
   Task<bool> exists(std::string path) const override;
   Task<Result<Bytes>> read(std::string path, std::size_t most) const override;
@@ -30,6 +32,7 @@ class SystemFiles : public Files {
 
  private:
   Executor _blocking;
+  dannan::storage::FileSystem* _disk;
 };
 
 }  // namespace lugh::system

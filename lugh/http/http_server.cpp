@@ -148,11 +148,14 @@ class HttpSession : public std::enable_shared_from_this<HttpSession> {
 }  // namespace
 
 HttpServer::HttpServer(std::shared_ptr<dannan::status::LogSink> log, net::io_context& io_context, std::shared_ptr<dannan::listen::Certificates> certificates,
-                       std::shared_ptr<ClientAddress> client_address, HttpPipeline::Limits limits, bool client_certificates)
+                       std::shared_ptr<ClientAddress> client_address, const dannan::contract::TimeSource& time, dannan::listen::TlsTuning tuning,
+                       HttpPipeline::Limits limits, bool client_certificates)
     : _logger(std::move(log), "http"),
       _io_context(io_context),
       _certificates(std::move(certificates)),
       _client_address(std::move(client_address)),
+      _time(time),
+      _tuning(std::move(tuning)),
       _limits(limits),
       _client_certificates(client_certificates) {}
 
@@ -174,11 +177,12 @@ Status HttpServer::listen(const std::string& address, std::uint16_t port, std::o
   config.tls.minimum = dannan::listen::TlsVersion::tls13;
   config.tls.client_certificates = _client_certificates ? dannan::listen::ClientCertificates::optional : dannan::listen::ClientCertificates::never;
   config.tls.alpn = {"http/1.1"};
+  config.tls.tuning = _tuning;
   config.handshake_timeout = _limits.handshake;
   config.max_connections = _limits.connections;
   const auto where = address + ":" + std::to_string(port);
   try {
-    _listener = std::make_unique<dannan::listen::StreamListener>(_io_context, std::move(config));
+    _listener = std::make_unique<dannan::listen::StreamListener>(_io_context, std::move(config), &_time);
     _listener->start(_io_context.get_executor(), [weak = weak_from_this()](std::shared_ptr<Stream> stream) {
       if (const auto self = weak.lock()) {
         self->_served(std::move(stream));

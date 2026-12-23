@@ -23,6 +23,7 @@
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/temp_directory.h"
 #include "lugh/test/fixtures/test_certificate.h"
+#include "lugh/test/fixtures/test_host.h"
 
 using lugh::http::ClientAddress;
 using lugh::http::HttpMiddleware;
@@ -40,6 +41,7 @@ namespace {
 // A real server on 127.0.0.1, on a port of its own, on a thread of its own, with a
 // certificate of its own.
 struct Running {
+  TestHost host;
   TempDirectory dir;
   net::io_context io_context;
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
@@ -53,8 +55,8 @@ struct Running {
         dannan::listen::CertificatePaths{dir.write("cert.pem", pair.certificate_pem), dir.write("key.pem", pair.key_pem),
                                          client_ca.empty() ? std::filesystem::path() : dir.write("ca.pem", client_ca)});
 
-    server =
-        std::make_shared<HttpServer>(logger, io_context, certificates, std::make_shared<ClientAddress>(std::vector<lugh::network::Prefix>{}), limits, mtls);
+    server = std::make_shared<HttpServer>(logger, io_context, certificates, std::make_shared<ClientAddress>(std::vector<lugh::network::Prefix>{}), host.time,
+                                          TestHost::tls(), limits, mtls);
     for (auto& middleware : middlewares) server->middleware_add(std::move(middleware));
 
     const auto listening = server->listen("127.0.0.1", 0);
@@ -261,10 +263,11 @@ std::shared_ptr<dannan::listen::Certificates> certificates_in(const TempDirector
 }  // namespace
 
 TEST(HttpServer, ListeningOnNonsenseFails) {
+  TestHost host;
   TempDirectory dir;
   net::io_context io_context;
   auto server = std::make_shared<HttpServer>(std::make_shared<RecordingSink>(), io_context, certificates_in(dir),
-                                             std::make_shared<ClientAddress>(std::vector<lugh::network::Prefix>{}));
+                                             std::make_shared<ClientAddress>(std::vector<lugh::network::Prefix>{}), host.time, TestHost::tls());
 
   const auto status = server->listen("not-an-address", 0);
   EXPECT_FALSE(status.ok);
@@ -274,10 +277,11 @@ TEST(HttpServer, ListeningOnNonsenseFails) {
 TEST(HttpServer, APortInUseFails) {
   Running running({});
 
+  TestHost host;
   TempDirectory dir;
   net::io_context io_context;
   auto second = std::make_shared<HttpServer>(std::make_shared<RecordingSink>(), io_context, certificates_in(dir),
-                                             std::make_shared<ClientAddress>(std::vector<lugh::network::Prefix>{}));
+                                             std::make_shared<ClientAddress>(std::vector<lugh::network::Prefix>{}), host.time, TestHost::tls());
 
   EXPECT_FALSE(second->listen("127.0.0.1", running.server->port()).ok);
 }

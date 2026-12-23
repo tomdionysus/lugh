@@ -79,12 +79,18 @@ const std::vector<Pattern>& patterns() {
        {"System", "ConsoleSink", "JsonSink", "console_sink"},
        std::regex(R"(\bSystem(?:Files|Console)\b|\b(?:ConsoleSink|JsonSink|console_sink)\b)"),
        "auto files = std::make_shared<SystemFiles>(pool);"},
-      // Dannan's clocks and environment are the process's: only the composition root reaches
-      // for them.
-      {"Dannan clock or environment",
-       {"SteadyTimeSource", "SystemWallClock", "steady_time_source", "system_wall_clock", "process_environment"},
-       std::regex(R"(\b(?:SteadyTimeSource|SystemWallClock|steady_time_source|system_wall_clock|process_environment)\b)"),
-       "const auto& wall = dannan::contract::system_wall_clock();"},
+      // Dannan's clocks, environment and disk are the process's: only the composition root makes
+      // them.
+      {"Dannan clock, environment or disk",
+       {"SteadyTimeSource", "SystemWallClock", "ProcessEnvironment", "PosixFileSystem", "PosixLocalStoreFiles"},
+       std::regex(R"(\b(?:SteadyTimeSource|SystemWallClock|ProcessEnvironment|PosixFileSystem|PosixLocalStoreFiles)\b)"),
+       "const dannan::contract::SystemWallClock wall;"},
+      // The cryptography is the Suite the root made: nothing else builds one, or an OpenSSL
+      // adapter of its own.
+      {"concrete cryptography",
+       {"StandardSuite", "Evp", "SystemEntropy"},
+       std::regex(R"(\b(?:StandardSuite|Evp(?:Hash|Hmac|Hkdf|Aead)|SystemEntropy)\b)"),
+       "const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha256);"},
       // Every lock is one of Dannan's (dannan/contract/thread_safety.h), so the thread-safety
       // analysis sees every one.
       {"unchecked lock",

@@ -140,8 +140,12 @@ std::optional<HttpsTarget> https_target(std::string_view url) {
   return out;
 }
 
-HttpsClient::HttpsClient(boost::asio::io_context& io_context, const std::string& ca_path, std::optional<Certificate> certificate)
-    : _io_context(io_context), _trust(std::make_shared<const dannan::listen::ClientTrust>(ca_path)) {
+HttpsClient::HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
+                         dannan::listen::TlsTuning tuning, const std::string& ca_path, std::optional<Certificate> certificate)
+    : _io_context(io_context),
+      _tuning(std::move(tuning)),
+      _trust(ca_path.empty() ? std::make_shared<const dannan::listen::ClientTrust>(environment)
+                             : std::make_shared<const dannan::listen::ClientTrust>(std::filesystem::path(ca_path))) {
   if (certificate) {
     _certificate = std::make_shared<dannan::listen::Certificates>(dannan::listen::CertificatePaths{certificate->chain_path, certificate->key_path, {}});
   }
@@ -149,7 +153,7 @@ HttpsClient::HttpsClient(boost::asio::io_context& io_context, const std::string&
   dannan::listen::ConnectorConfig config;
   config.name = "https-out";
   config.strand_per_stream = false;
-  _connector = std::make_unique<dannan::listen::StreamConnector>(io_context, std::move(config));
+  _connector = std::make_unique<dannan::listen::StreamConnector>(io_context, std::move(config), &time);
 }
 
 HttpsClient::~HttpsClient() = default;
@@ -179,6 +183,7 @@ void HttpsClient::send(HttpsRequest request, Deadline deadline, Executor executo
   dannan::listen::ClientTls tls;
   tls.trust = _trust;
   tls.certificate = _certificate;
+  tls.tuning = _tuning;
   tls.minimum = dannan::listen::TlsVersion::tls12;
   std::make_shared<Exchange>(_io_context, std::move(*where), *port, method, std::move(request), deadline, answer)->start(*_connector, std::move(tls));
 }

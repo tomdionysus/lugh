@@ -22,6 +22,7 @@
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/temp_directory.h"
 #include "lugh/test/fixtures/test_certificate.h"
+#include "lugh/test/fixtures/test_host.h"
 
 namespace http = lugh::http;
 namespace net = lugh::http::net;
@@ -45,9 +46,9 @@ class HttpsTest : public ::testing::Test {
     roots = dir.write("roots.pem", pair.certificate_pem).string();
     const auto certificates = std::make_shared<dannan::listen::Certificates>(
         dannan::listen::CertificatePaths{dir.write("cert.pem", pair.certificate_pem), dir.write("key.pem", pair.key_pem), {}});
-    server =
-        std::make_shared<http::HttpServer>(std::make_shared<RecordingSink>(), server_io, certificates,
-                                           std::make_shared<http::ClientAddress>(std::vector<lugh::network::Prefix>{}), http::HttpPipeline::Limits{}, mtls);
+    server = std::make_shared<http::HttpServer>(std::make_shared<RecordingSink>(), server_io, certificates,
+                                                std::make_shared<http::ClientAddress>(std::vector<lugh::network::Prefix>{}), host.time, TestHost::tls(),
+                                                http::HttpPipeline::Limits{}, mtls);
     server->middleware_add(
         [this](const http::HttpRequest& request, const std::string&, std::shared_ptr<http::HttpResponse> response, std::function<void(bool)> next) {
           std::lock_guard held(_mutex);
@@ -75,7 +76,7 @@ class HttpsTest : public ::testing::Test {
 
   lugh::Outcome<HttpsResponse> send(HttpsRequest request, std::optional<HttpsClient::Certificate> certificate = std::nullopt) {
     net::io_context client_io;
-    HttpsClient client(client_io, roots, std::move(certificate));
+    HttpsClient client(client_io, host.time, host.environment, TestHost::tls(), roots, std::move(certificate));
     std::optional<lugh::Outcome<HttpsResponse>> out;
     client.send(std::move(request), kDeadline, client_io.get_executor(), [&](lugh::Outcome<HttpsResponse> answer) { out = std::move(answer); });
     client_io.run();
@@ -98,6 +99,7 @@ class HttpsTest : public ::testing::Test {
     return _seen;
   }
 
+  TestHost host;
   TempDirectory dir;
   TestCertificate pair;
   std::string roots;
@@ -230,12 +232,14 @@ TEST_F(HttpsTest, ACertificateThatCannotBeUsedIsAnErrorAtTheStart) {
   TestCertificate other;
   const auto chain = dir.write("mine.pem", mine.certificate_pem).string();
   net::io_context client_io;
-  EXPECT_THROW(HttpsClient(client_io, roots, HttpsClient::Certificate{(dir.path() / "nothing.pem").string(), dir.write("k.pem", mine.key_pem).string()}),
-               std::runtime_error);
-  EXPECT_THROW(HttpsClient(client_io, roots, HttpsClient::Certificate{chain, (dir.path() / "nothing.key").string()}), std::runtime_error);
+  const auto client_with = [&](HttpsClient::Certificate certificate) {
+    HttpsClient client(client_io, host.time, host.environment, TestHost::tls(), roots, std::move(certificate));
+  };
+  EXPECT_THROW(client_with(HttpsClient::Certificate{(dir.path() / "nothing.pem").string(), dir.write("k.pem", mine.key_pem).string()}), std::runtime_error);
+  EXPECT_THROW(client_with(HttpsClient::Certificate{chain, (dir.path() / "nothing.key").string()}), std::runtime_error);
   // Another certificate's key is not this one's.
-  EXPECT_THROW(HttpsClient(client_io, roots, HttpsClient::Certificate{chain, dir.write("other.key", other.key_pem).string()}), std::runtime_error);
-  EXPECT_NO_THROW(HttpsClient(client_io, roots, HttpsClient::Certificate{chain, dir.write("mine.key", mine.key_pem).string()}));
+  EXPECT_THROW(client_with(HttpsClient::Certificate{chain, dir.write("other.key", other.key_pem).string()}), std::runtime_error);
+  EXPECT_NO_THROW(client_with(HttpsClient::Certificate{chain, dir.write("mine.key", mine.key_pem).string()}));
 }
 
 // The methods the API takes beyond GET and POST each go as themselves.
@@ -260,10 +264,11 @@ TEST(HttpsDeadline, ASilentServerIsGivenUpOnAtTheDeadline) {
   acceptor.async_accept(held, [](boost::system::error_code) {});
   std::thread silent([&] { silent_io.run(); });
 
+  TestHost host;
   TempDirectory dir;
   TestCertificate pair;
   net::io_context client_io;
-  HttpsClient client(client_io, dir.write("roots.pem", pair.certificate_pem).string());
+  HttpsClient client(client_io, host.time, host.environment, TestHost::tls(), dir.write("roots.pem", pair.certificate_pem).string());
   HttpsRequest request;
   request.url = "https://localhost:" + std::to_string(acceptor.local_endpoint().port()) + "/";
   std::optional<lugh::Outcome<HttpsResponse>> out;

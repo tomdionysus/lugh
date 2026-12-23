@@ -61,7 +61,7 @@ auto checked = verifier.verify_access(token, "my-api");   // std::variant<Access
 `HttpsKeySource` (`key_source.h`) fills a verifier's keys:
 
 ```cpp
-lugh::client::HttpsClient https(io_context);                    // the system's roots, or a CA bundle
+lugh::client::HttpsClient https(io_context, steady_time, environment, tls);   // "HTTPS" below; the system's roots, or a CA bundle
 auto keys = lugh::client::HttpsKeySource::make(verifier, https, executor, steady_time, {});
 keys->start();
 ```
@@ -92,9 +92,37 @@ keys->start();
 status, type, caching, ETag and a body of at most 64 KiB. The server's certificate and name are always verified, with no way to
 turn that off; a redirect is an answer, never followed. It speaks TLS 1.2 or later, and refuses a server with RSA anywhere in its
 certificate chain, root included, with no setting to allow it. Given a certificate chain and key, it presents them when a server
-asks (RFC 8705); for Lugh's mTLS endpoints it must be ECDSA or Ed25519, since Lugh takes no RSA one. Each request is one
-connection made by Dannan's `StreamConnector`. The roots (a PEM bundle, or the system's bundle file) and the client's
-certificate are read once when the client is made, so a bad path is an error then, not at the first request.
+asks (RFC 8705); for Lugh's mTLS endpoints it must be ML-DSA, ECDSA or Ed25519, since Lugh takes no RSA one. Each request is one
+connection made by Dannan's `StreamConnector`. The roots (a PEM bundle, or the system's, found through the environment it is
+given) and the client's certificate are read once when the client is made, so a bad path is an error then, not at the first
+request.
+
+The client makes none of what it depends on; the program's composition root hands it in:
+
+| Argument | What it is |
+|---|---|
+| `time` | Dannan's `contract::TimeSource`, which bounds a connection's close. It outlives the client |
+| `environment` | Dannan's `config::Environment`: where the system's roots are (`SSL_CERT_FILE`, `SSL_CERT_DIR`), read when no bundle is named |
+| `tuning` | Dannan's `listen::TlsTuning`: the key exchange groups and signature algorithms every connection offers |
+
+The lists in `tuning` are required, and are the root's Suite's (`suite.tls.groups`, `suite.tls.signature_algorithms`: the
+hybrid ML-KEM exchange and ML-DSA). That alone reaches a Lugh node whose certificate is ML-DSA. An issuer with an ECDSA or
+Ed25519 certificate, which is every certificate a public authority issues today, also needs the classical signature algorithms
+after the Suite's and a `classical.peer` Relaxation; one whose TLS has no ML-KEM needs the classical groups and a
+`classical.groups` Relaxation; a client certificate of its own that is ECDSA or Ed25519 needs `classical.certificate`; each
+needs `classical.logger`. Each connection that uses one logs a warning naming it, and a
+Relaxation set to refuse turns the connection away instead. `RelyingParty` takes the same three: `time` and `environment` as
+arguments, the tuning as `Settings::tls`.
+
+```cpp
+dannan::listen::TlsTuning tls;
+tls.groups = suite.tls.groups + ":X25519:P-256";
+tls.signature_algorithms = suite.tls.signature_algorithms + ":ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:ed25519";
+tls.classical.logger.emplace(log, "tls");
+tls.classical.groups = dannan::crypto::Relaxation{"issuer.groups", "a classical key exchange with the issuer"};
+tls.classical.peer = dannan::crypto::Relaxation{"issuer.peer", "the issuer's ECDSA certificate"};
+lugh::client::HttpsClient https(io_context, steady_time, environment, tls);
+```
 
 ## The flows
 

@@ -13,6 +13,8 @@
 #include <optional>
 #include <string>
 
+#include "dannan/contract/time_source.h"
+#include "dannan/listen/certificates.h"
 #include "dannan/listen/listener.h"
 #include "dannan/status/log.h"
 #include "lugh/core/status.h"
@@ -29,9 +31,10 @@ class LdapServer : public std::enable_shared_from_this<LdapServer> {
  public:
   static constexpr std::size_t kMostConnections = 4096;
 
-  // `tls` says which of the two this listener is.
+  // `tls` says which of the two this listener is. `time` bounds the listener's handshakes and closes
+  // and outlives the server; `tuning` is the TLS lists and their Relaxations, the root's choice.
   LdapServer(std::shared_ptr<dannan::status::LogSink> log, http::net::io_context& io_context, ConnectionParts parts, bool tls,
-             std::size_t most_connections = kMostConnections);
+             const dannan::contract::TimeSource& time, dannan::listen::TlsTuning tuning, std::size_t most_connections = kMostConnections);
   ~LdapServer();
 
   // Binds and listens, or adopts `inherited`, a listening socket systemd passed. A failure is the
@@ -52,6 +55,8 @@ class LdapServer : public std::enable_shared_from_this<LdapServer> {
   http::net::io_context& _io_context;
   ConnectionParts _parts;
   bool _tls = false;
+  const dannan::contract::TimeSource& _time;
+  dannan::listen::TlsTuning _tuning;
   std::size_t _most_connections;
   std::unique_ptr<dannan::listen::StreamListener> _listener;
   std::atomic<bool> _started{false};

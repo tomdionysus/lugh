@@ -11,9 +11,11 @@
 #include <algorithm>
 #include <random>
 
+#include "dannan/crypto/openssl/standard.h"
 #include "lugh/keys/custody.h"
 #include "lugh/keys/keyring.h"
 #include "lugh/test/fixtures/node_process.h"
+#include "lugh/test/fixtures/test_host.h"
 
 // `lugh-node init`, and the start that needs what it made.
 //
@@ -132,7 +134,9 @@ TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
   // Back to before custody: the keyring under the credential itself, and no custody.
   {
     using lugh::keys::Custody;
-    const auto key = lugh::keys::dannan_custody(state.string())->open(Custody::Source::credential(credentials.string()));
+    TestHost host;
+    const dannan::crypto::openssl::StandardSuite crypto;
+    const auto key = lugh::keys::dannan_custody(host.disk, state.string(), crypto.suite())->open(Custody::Source::credential(credentials.string()));
     const auto file = read_file(state / "keyring");
     auto keyring = lugh::keys::Keyring::open(lugh::byte_span(file), key);
     ASSERT_TRUE(keyring.ok) << keyring.error;

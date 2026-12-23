@@ -34,12 +34,22 @@
 #include <utility>
 #include <vector>
 
+#include "dagda/domain/storage_key.h"
+#include "dagda/domain/wrap.h"
 #include "dagda/node.h"
+#include "dagda/store/local_store_files.h"
+#include "dannan/config/environment.h"
+#include "dannan/contract/time_source.h"
+#include "dannan/crypto/algorithm.h"
+#include "dannan/crypto/openssl/adapters.h"
+#include "dannan/crypto/openssl/standard.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/node_identity.h"
 #include "dannan/identity/secure_memory.h"
+#include "dannan/listen/certificates.h"
 #include "dannan/status/log.h"
+#include "dannan/storage/file_system.h"
 #include "dannan/supervise/node_program.h"
 #include "lugh/api/app_password_routes.h"
 #include "lugh/api/app_routes.h"
@@ -161,6 +171,51 @@ std::vector<store::TableSpec> all_tables() {
     tables.push_back(std::move(spec));
   }
   return tables;
+}
+
+// What main makes once and everything here is handed: the process's own adapters of Dannan's ports.
+struct Host {
+  const dannan::crypto::Suite& suite;
+  const dannan::contract::TimeSource& time;
+  const dannan::contract::WallClock& wall;
+  dannan::storage::FileSystem& disk;
+  const dannan::config::Environment& environment;
+
+  // The environment as the keyring takes it: shared, and never freed, since main holds it.
+  std::shared_ptr<const system::Environment> shared_environment() const {
+    return std::shared_ptr<const system::Environment>(&environment, [](const system::Environment*) {});
+  }
+};
+
+// A listener's TLS lists: the Suite's, and after them what a client without the post-quantum ones can
+// still use, each under its Relaxation (tls.relaxations.<which>.certificate and .groups). A refused
+// groups Relaxation offers the Suite's groups alone; a refused certificate Relaxation stops a listener
+// whose certificate is classical when it is built.
+dannan::listen::TlsTuning tls_tuning(const dannan::crypto::Suite& suite, const dannan::config::Settings& settings, const dannan::status::ScopedLogger& logger,
+                                     const std::string& which) {
+  dannan::listen::TlsTuning tuning;
+  auto groups = ConfigLoader::relaxation(settings, which + ".groups");
+  tuning.groups = suite.tls.groups;
+  if (!groups.refuse) tuning.groups += ":X25519:P-256";
+  tuning.signature_algorithms = suite.tls.signature_algorithms + ":ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:ed25519";
+  tuning.classical.logger.emplace(logger);
+  tuning.classical.groups = std::move(groups);
+  tuning.classical.certificate = ConfigLoader::relaxation(settings, which + ".certificate");
+  return tuning;
+}
+
+// The same for a call Lugh makes to another server, whose certificate is whatever its owner chose.
+dannan::listen::TlsTuning outbound_tuning(const dannan::crypto::Suite& suite, const dannan::config::Settings& settings,
+                                          const dannan::status::ScopedLogger& logger) {
+  dannan::listen::TlsTuning tuning;
+  auto groups = ConfigLoader::relaxation(settings, "outbound.groups");
+  tuning.groups = suite.tls.groups;
+  if (!groups.refuse) tuning.groups += ":X25519:P-256";
+  tuning.signature_algorithms = suite.tls.signature_algorithms + ":ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:ed25519";
+  tuning.classical.logger.emplace(logger);
+  tuning.classical.groups = std::move(groups);
+  tuning.classical.peer = ConfigLoader::relaxation(settings, "outbound.peer");
+  return tuning;
 }
 
 struct Ports {
@@ -377,7 +432,7 @@ Task<int> run_recover(Ports ports, Config config, std::string name) {
 // Its key is the node's own, made at the first start in the state directory (0600); the node listens
 // on loopback, on a port of its own choosing, since there is no peer to reach it. Naming a cluster
 // later is a configuration change (the maintainer, 2026-11-24).
-void cluster_of_one(const dannan::config::Settings& settings, dannan::NodeConfig& node, const std::filesystem::path& state) {
+void cluster_of_one(const Host& host, const dannan::config::Settings& settings, dannan::NodeConfig& node, const std::filesystem::path& state) {
   if (settings.text("cluster.key") || !settings.list("cluster.bootstrap").empty()) return;
   namespace fs = std::filesystem;
   const auto key = state / "cluster.key";
@@ -398,7 +453,10 @@ void cluster_of_one(const dannan::config::Settings& settings, dannan::NodeConfig
     }
     fs::permissions(key, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace);
   }
-  node.key = dannan::identity::load_cluster_key(key);
+  // As the helper reads a key the operator names: version 2, under SHA-384.
+  const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
+  node.key = dannan::identity::load_cluster_key(host.disk, key, hash, std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha384),
+                                                dannan::identity::cluster_key_v2);
   node.listen_host = "127.0.0.1";
   node.advertise_host = "127.0.0.1";
   node.port = 0;
@@ -410,8 +468,9 @@ void cluster_of_one(const dannan::config::Settings& settings, dannan::NodeConfig
 class Serving : public std::enable_shared_from_this<Serving> {
  public:
   // `keyring`: opened before the node was built, and handed to the store at start().
-  Serving(dannan::supervise::Program& program, Config config, std::shared_ptr<dannan::status::LogSink> log, keys::Keyring keyring)
-      : _program(program),
+  Serving(const Host& host, dannan::supervise::Program& program, Config config, std::shared_ptr<dannan::status::LogSink> log, keys::Keyring keyring)
+      : _host(host),
+        _program(program),
         _io(program.io()),
         _config(std::move(config)),
         _keyring(std::move(keyring)),
@@ -441,6 +500,7 @@ class Serving : public std::enable_shared_from_this<Serving> {
   void refresh_sessions();
   void deliver_logouts();
 
+  const Host& _host;
   dannan::supervise::Program& _program;
   boost::asio::io_context& _io;
   const Config _config;
@@ -494,13 +554,14 @@ class Serving : public std::enable_shared_from_this<Serving> {
 
 void Serving::start() {
   const auto& time = _program.context().time().source();
-  const auto& wall = dannan::contract::system_wall_clock();
-  const std::shared_ptr<const system::Environment> environment(&dannan::config::process_environment(), [](const system::Environment*) {});
+  const auto& wall = _host.wall;
+  const auto environment = _host.shared_environment();
+  const auto browser_tls = tls_tuning(_host.suite, _program.settings(), _program.logger("tls"), "browser");
 
-  auto files = std::make_shared<system::SystemFiles>(_blocking.get_executor());
+  auto files = std::make_shared<system::SystemFiles>(_blocking.get_executor(), _host.disk);
   auto console = std::make_shared<system::SystemConsole>(_blocking.get_executor());
   auto keyrings = std::make_shared<keys::KeyringManager>(_log, files, console, environment, _config.state_directory, _hashing.get_executor(),
-                                                         keys::dannan_custody(_config.state_directory));
+                                                         keys::dannan_custody(_host.disk, _config.state_directory, _host.suite));
   const Ports ports{_log, time, wall, files, console, keyrings, _blocking.get_executor(), _hashing.get_executor()};
 
   // The store and the services, before anything is served: a node that cannot read its tables whole
@@ -592,7 +653,7 @@ void Serving::start() {
     _flow_routes->register_routes(router);
     _logout_routes = std::make_unique<oauth::LogoutRoutes>(services.apps, services.sessions, _token_issuer);
     _logout_routes->register_routes(router);
-    _backchannel = std::make_shared<oauth::BackchannelLogout>(services.apps, _token_issuer, std::make_shared<http::HttpsOutbound>(_io, _config.outbound_ca),
+    _backchannel = std::make_shared<oauth::BackchannelLogout>(services.apps, _token_issuer, std::make_shared<http::HttpsOutbound>(_io, time, _host.environment, outbound_tuning(_host.suite, _program.settings(), _program.logger("tls")), _config.outbound_ca),
                                                               services.audit, time, oauth::BackchannelLogout::Settings{});
     services.sessions->on_end([backchannel = _backchannel](const session::Session& session, const std::string&) { backchannel->session_ended(session); });
   }
@@ -608,7 +669,7 @@ void Serving::start() {
 
   http::HttpPipeline::Limits limits;
   limits.connections = _config.https_most_connections;
-  _server = std::make_shared<http::HttpServer>(_log, _io, _certificates, _client_address, limits);
+  _server = std::make_shared<http::HttpServer>(_log, _io, _certificates, _client_address, time, browser_tls, limits);
   // The router first, under the paths it owns; then the dashboard, when there is one, for every
   // other path; anything left is a 404.
   for (const auto* prefix : {"/health", "/ready", "/api", "/oauth2", "/.well-known", "/signin", "/signout"}) _server->middleware_add(router.middleware(prefix));
@@ -624,7 +685,11 @@ void Serving::start() {
   // The mTLS listener, when there is one: the same routes, and every connection asked for a client
   // certificate (RFC 8705).
   if (_config.mtls_port != 0) {
-    _mtls_server = std::make_shared<http::HttpServer>(_log, _io, _mtls_certificates, _client_address, limits, true);
+    // A client's own certificate is whatever its owner made, so the mTLS listener takes a classical one
+    // under a Relaxation of its own.
+    auto mtls_tls = tls_tuning(_host.suite, _program.settings(), _program.logger("tls"), "mtls");
+    mtls_tls.classical.peer = ConfigLoader::relaxation(_program.settings(), "mtls.peer");
+    _mtls_server = std::make_shared<http::HttpServer>(_log, _io, _mtls_certificates, _client_address, time, mtls_tls, limits, true);
     for (const auto* prefix : {"/health", "/ready", "/api", "/oauth2"}) _mtls_server->middleware_add(router.middleware(prefix));
     if (const auto listening = _mtls_server->listen(_config.address, _config.mtls_port); !listening.ok) throw std::runtime_error(listening.error);
   }
@@ -650,9 +715,10 @@ void Serving::start() {
     parts.anonymous_bind = _config.ldap_anonymous_bind;
     parts.most_pending = _config.ldap_most_pending;
     parts.idle = std::chrono::seconds(_config.ldap_idle_seconds);
+    const auto ldap_tls = tls_tuning(_host.suite, _program.settings(), _program.logger("tls"), "ldap");
     for (const auto& [port, with_tls] : {std::pair{_config.ldap_port, true}, std::pair{_config.ldap_starttls_port, false}}) {
       if (port == 0) continue;
-      auto listener = std::make_shared<ldap::LdapServer>(_log, _io, parts, with_tls);
+      auto listener = std::make_shared<ldap::LdapServer>(_log, _io, parts, with_tls, time, ldap_tls);
       if (const auto listening = listener->listen(_config.address, port); !listening.ok) throw std::runtime_error(listening.error);
       _ldap_servers.push_back(std::move(listener));
     }
@@ -739,46 +805,43 @@ void Serving::reload() {
 }
 
 // The log for a command word, which runs before any node: the helper's settings, read the same way.
-std::shared_ptr<dannan::status::LogSink> command_log(const dannan::config::Settings& settings) {
+// The node's own sink is the helper's, which it keeps to itself, so Lugh's components write through this
+// one, made from the same two settings. Each writes a whole line to stderr in one write.
+std::shared_ptr<dannan::status::LogSink> command_log(const Host& host, const dannan::config::Settings& settings) {
   return dannan::status::console_sink(dannan::status::parse_log_format(settings.text("log.format").value_or("text")),
-                                      dannan::status::parse_log_level(settings.text("log.level").value_or("info")));
+                                      dannan::status::parse_log_level(settings.text("log.level").value_or("info")), host.wall);
 }
 
 // A command word's work, before any node: its own io_context and pools, as it needs nothing else.
-int on_the_host(const Config& config, const std::shared_ptr<dannan::status::LogSink>& log, const std::function<Task<int>(Ports)>& work) {
-  const std::shared_ptr<const system::Environment> environment(&dannan::config::process_environment(), [](const system::Environment*) {});
-
+int on_the_host(const Host& host, const Config& config, const std::shared_ptr<dannan::status::LogSink>& log, const std::function<Task<int>(Ports)>& work) {
   boost::asio::io_context io_context;
   boost::asio::thread_pool blocking(kBlockingThreads);
   boost::asio::thread_pool hashing(kHashingThreads);
   const JoinPools join_pools{blocking, hashing};
 
-  auto files = std::make_shared<system::SystemFiles>(blocking.get_executor());
+  auto files = std::make_shared<system::SystemFiles>(blocking.get_executor(), host.disk);
   auto console = std::make_shared<system::SystemConsole>(blocking.get_executor());
-  auto keyrings = std::make_shared<keys::KeyringManager>(log, files, console, environment, config.state_directory, hashing.get_executor(),
-                                                         keys::dannan_custody(config.state_directory));
-  const Ports ports{log,
-                    dannan::contract::steady_time_source(),
-                    dannan::contract::system_wall_clock(),
-                    files,
-                    console,
-                    keyrings,
-                    blocking.get_executor(),
-                    hashing.get_executor()};
+  auto keyrings = std::make_shared<keys::KeyringManager>(log, files, console, host.shared_environment(), config.state_directory, hashing.get_executor(),
+                                                         keys::dannan_custody(host.disk, config.state_directory, host.suite));
+  const Ports ports{log, host.time, host.wall, files, console, keyrings, blocking.get_executor(), hashing.get_executor()};
   return run_until(io_context, work(ports));
 }
 
 // `lugh-node init`.
-int init(const dannan::config::Settings& settings) {
+int init(const Host& host, const dannan::config::Settings& settings) {
   const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::init);
   if (!loaded.ok) throw std::runtime_error(loaded.error);
   const auto& config = loaded.value;
-  return on_the_host(config, command_log(settings), [&](Ports ports) { return run_init(config.passphrase, std::move(ports), config.state_directory); });
+  return on_the_host(host, config, command_log(host, settings),
+                     [&](Ports ports) { return run_init(config.passphrase, std::move(ports), config.state_directory); });
 }
+
+// The name of the lock a Dannan node takes on its state directory.
+constexpr std::string_view kNodeStateLock = ".dannan.lock";
 
 // `lugh-node recover <name>`. The state directory's lock is the one the node holds while it runs, so
 // this refuses while the service is up, and the service does not start under it.
-int recover(const dannan::config::Settings& settings) {
+int recover(const Host& host, const dannan::config::Settings& settings) {
   const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::recover);
   if (!loaded.ok) throw std::runtime_error(loaded.error);
   const auto& config = loaded.value;
@@ -789,37 +852,46 @@ int recover(const dannan::config::Settings& settings) {
   if (::stat(config.state_directory.c_str(), &state) != 0) throw std::runtime_error("there is no state directory " + config.state_directory);
   if (state.st_uid != ::geteuid()) throw std::runtime_error("run recover as the user who owns " + config.state_directory + ", as the service runs");
 
-  const auto log = command_log(settings);
+  const auto log = command_log(host, settings);
   std::unique_ptr<dannan::identity::StateLock> lock;
   try {
-    lock = std::make_unique<dannan::identity::StateLock>(config.state_directory);
+    lock = std::make_unique<dannan::identity::StateLock>(config.state_directory, kNodeStateLock, host.disk);
   } catch (const std::runtime_error& held) {
     dannan::status::ScopedLogger(log, "node").error(std::string("Stop the service first: ") + held.what());
     return 1;
   }
-  return on_the_host(config, log, [&](Ports ports) { return run_recover(std::move(ports), config, settings.positional[1]); });
+  return on_the_host(host, config, log, [&](Ports ports) { return run_recover(std::move(ports), config, settings.positional[1]); });
 }
 
 // At a start, before the Dannan node is built, on pools of its own as init's: the keyring, opened under
 // the node's key custody. A keyring from before custody is moved under it here, so custody exists when
 // the node opens it, and a passphrase is typed once, for both.
-Result<keys::KeyringManager::Opened> open_keyring(const Config& config, std::shared_ptr<dannan::status::LogSink> log) {
-  const std::shared_ptr<const system::Environment> environment(&dannan::config::process_environment(), [](const system::Environment*) {});
+Result<keys::KeyringManager::Opened> open_keyring(const Host& host, const Config& config, std::shared_ptr<dannan::status::LogSink> log) {
   boost::asio::io_context io_context;
   boost::asio::thread_pool blocking(kBlockingThreads);
   boost::asio::thread_pool hashing(kHashingThreads);
   const JoinPools join_pools{blocking, hashing};
 
-  keys::KeyringManager keyrings(std::move(log), std::make_shared<system::SystemFiles>(blocking.get_executor()),
-                                std::make_shared<system::SystemConsole>(blocking.get_executor()), environment, config.state_directory, hashing.get_executor(),
-                                keys::dannan_custody(config.state_directory));
+  keys::KeyringManager keyrings(std::move(log), std::make_shared<system::SystemFiles>(blocking.get_executor(), host.disk),
+                                std::make_shared<system::SystemConsole>(blocking.get_executor()), host.shared_environment(), config.state_directory,
+                                hashing.get_executor(), keys::dannan_custody(host.disk, config.state_directory, host.suite));
   return run_until(io_context, keyrings.open());
 }
 
 // Lugh's store key is the cluster key's: a node that proves itself by certificate alone has none to
 // derive it from.
-bool holds_cluster_key(const dannan::identity::ClusterKey& key) {
-  return std::any_of(key.master.begin(), key.master.end(), [](uint8_t byte) { return byte != 0; });
+bool holds_cluster_key(const std::optional<dannan::identity::ClusterKey>& key) {
+  if (!key) return false;
+  const auto master = key->master().reveal();
+  return std::any_of(master.begin(), master.end(), [](uint8_t byte) { return byte != 0; });
+}
+
+// The key file again, as every release before the post-quantum one derived from it (SHA-256 and the
+// version 1 labels): the store's key stays the one its data is sealed under, until the store moves it.
+dannan::identity::ClusterKey earlier_cluster_key(const Host& host, const std::filesystem::path& file) {
+  const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha256);
+  return dannan::identity::load_cluster_key(host.disk, file, hash, std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha256),
+                                            dannan::identity::cluster_key_v1);
 }
 
 }  // namespace
@@ -830,6 +902,16 @@ int main(int argc, char* argv[]) {
   if (const auto hardening = dannan::identity::harden_process(); !hardening.core_dumps_disabled || !hardening.attach_refused) {
     std::cerr << "warning: the process is not fully hardened: " << hardening.detail << "\n";
   }
+
+  // The process's own adapters, made here and nowhere else, and alive until main returns.
+  const dannan::crypto::openssl::StandardSuite crypto;
+  const dannan::contract::SteadyTimeSource steady;
+  const dannan::contract::SystemWallClock wall;
+  dannan::storage::PosixFileSystem disk;
+  const dannan::config::ProcessEnvironment environment;
+  dagda::store::PosixLocalStoreFiles store_files;
+  const Host host{crypto.suite(), steady, wall, disk, environment};
+  const dagda::domain::WrapSuite wrap{host.suite.exchange, host.suite.kdf, host.suite.frames, host.suite.entropy, host.suite.verifier, host.suite.hash};
 
   dannan::supervise::ProgramSpec spec;
   spec.name = "lugh-node";
@@ -843,20 +925,25 @@ int main(int argc, char* argv[]) {
   Config config;
   std::shared_ptr<dannan::status::LogSink> log;
   std::filesystem::path state;
-  dannan::identity::ClusterKey cluster;
+  std::optional<dannan::identity::ClusterKey> earlier;
   spec.configure = [&](const dannan::config::Settings& settings, dannan::NodeConfig& node) {
     auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::serve);
     if (!loaded.ok) throw std::runtime_error(loaded.error);
     config = std::move(loaded.value);
     if (node.state_path.empty()) node.state_path = config.state_directory;
-    cluster_of_one(settings, node, node.state_path);
+    cluster_of_one(host, settings, node, node.state_path);
     if (!holds_cluster_key(node.key)) throw std::runtime_error("cluster.key is required: Lugh's store key is derived from it");
-    log = node.log;
+    log = command_log(host, settings);
     state = node.state_path;
-    cluster = node.key;
+    // The operator's file, or the cluster of one's in the state directory.
+    const auto named = settings.path_of("cluster.key");
+    earlier = earlier_cluster_key(host, named ? std::filesystem::path(*named) : node.state_path / "cluster.key");
+    dannan::status::ScopedLogger(log, "node")
+        .warn("The store's key is still the cluster key's version 1 derivation (HKDF-SHA256), which keeps " + (state / "dagda").string() +
+              " readable; it moves to version 2 when the store can re-seal");
   };
-  spec.commands["init"] = init;
-  spec.commands["recover"] = recover;
+  spec.commands["init"] = [&host](const dannan::config::Settings& settings) { return init(host, settings); };
+  spec.commands["recover"] = [&host](const dannan::config::Settings& settings) { return recover(host, settings); };
 
   // Before the node is built: the keyring, under custody, and custody's source the node's too, unless
   // the operator named one (cluster.custody.*). A keyring that cannot be opened fails the start, exit 1.
@@ -865,7 +952,7 @@ int main(int argc, char* argv[]) {
     const dannan::status::ScopedLogger logger(log, "node");
     logger.info(std::string("Lugh ") + LUGH_VERSION);
     logger.info(config.path.empty() ? "No configuration file; defaults, environment and command line only" : "Configuration " + config.path);
-    auto opened = open_keyring(config, log);
+    auto opened = open_keyring(host, config, log);
     if (!opened.ok) {
       logger.error(opened.error);
       return 1;
@@ -882,13 +969,15 @@ int main(int argc, char* argv[]) {
     dagda::NodeOptions options;
     options.state = state / "dagda";
     options.domain = lugh_domain();
-    options.key = lugh_storage_key(cluster);
-    store = std::make_unique<dagda::Node>(node.context(), std::move(options), dagda::Node::OpenLater{});
+    options.wall = &wall;
+    options.files = &disk;
+    options.store_files = &store_files;
+    store = std::make_unique<dagda::Node>(node.context(), wrap, lugh_storage_key(*earlier), std::move(options), dagda::Node::OpenLater{});
   };
 
   std::shared_ptr<Serving> serving;
-  const auto code = dannan::supervise::run_node_program(argc, argv, std::move(spec), [&](dannan::supervise::Program& program) {
-    serving = std::make_shared<Serving>(program, config, log, std::move(keyring));
+  const auto code = dannan::supervise::run_node_program(argc, argv, host.suite, std::move(spec), [&](dannan::supervise::Program& program) {
+    serving = std::make_shared<Serving>(host, program, config, log, std::move(keyring));
     program.on_drain([&](dannan::contract::Deadline, std::function<void()> done) {
       if (serving) serving->drain();
       done();

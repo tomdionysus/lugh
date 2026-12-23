@@ -54,6 +54,30 @@ std::vector<dannan::config::Setting> ConfigLoader::settings() {
 void ConfigLoader::add_settings(dannan::config::Reader& reader) {
   for (auto& setting : settings()) reader.settings.push_back(std::move(setting));
   dannan::supervise::add_listener_settings(reader, "LUGH", "https", kHttpsPort);
+  for (const auto& one : relaxations()) dannan::supervise::add_relaxation_setting(reader, "LUGH", one.name, one.allows);
+}
+
+std::vector<ConfigLoader::RelaxationName> ConfigLoader::relaxations() {
+  const std::string certificate = "an ECDSA or Ed25519 certificate of the operator's";
+  const std::string groups = "a classical key exchange with a client that has no ML-KEM";
+  return {
+      {"browser.certificate", certificate},
+      {"browser.groups", groups},
+      {"mtls.certificate", certificate},
+      {"mtls.groups", groups},
+      {"mtls.peer", "a client's ECDSA or Ed25519 certificate"},
+      {"ldap.certificate", certificate},
+      {"ldap.groups", groups},
+      {"outbound.peer", "a server's ECDSA or Ed25519 certificate"},
+      {"outbound.groups", "a classical key exchange with a server that has no ML-KEM"},
+  };
+}
+
+dannan::crypto::Relaxation ConfigLoader::relaxation(const dannan::config::Settings& settings, std::string_view name) {
+  for (const auto& one : relaxations()) {
+    if (one.name == name) return dannan::supervise::relaxation_setting(settings, one.name, one.allows);
+  }
+  throw std::logic_error("no Relaxation is named " + std::string(name));
 }
 
 Result<Config> ConfigLoader::read(const dannan::config::Settings& read, Purpose purpose) {

@@ -9,7 +9,9 @@
 
 namespace lugh::http {
 
-HttpsOutbound::HttpsOutbound(net::io_context& io_context, const std::string& ca_path) : _https(io_context, ca_path) {}
+HttpsOutbound::HttpsOutbound(net::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
+                             dannan::listen::TlsTuning tuning, const std::string& ca_path)
+    : _https(io_context, time, environment, std::move(tuning), ca_path) {}
 
 void HttpsOutbound::post_form(std::string url, std::string body, Deadline deadline, Executor executor, Done<Outcome<unsigned>> done) {
   client::HttpsRequest request;

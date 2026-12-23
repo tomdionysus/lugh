@@ -5,6 +5,28 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
+### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first
+
+Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of a cluster stops and starts again together
+(Dannan's wire version 3), and there is no way back: read Dannan's `docs/upgrading.md`, "To 0.15.0", before the outage.
+
+- **With the node stopped and the new packages installed**, on each node: `dannan-custody upgrade --state <cluster.state>`,
+  given the credential or the passphrase the node already has (step 3 there), moves its key custody to version 2. A node
+  whose custody is still version 1 does not start, and says to run this.
+- **TLS** offers the hybrid key exchange X25519MLKEM768 and ML-DSA-65 first on every listener and outbound call. What a
+  browser, an LDAP client or another server still needs (X25519, P-256, ECDSA, Ed25519) comes after, each under a named
+  Relaxation that logs one warning for every connection using it. An operator's ECDSA certificate therefore warns at each
+  handshake until a certificate authority issues ML-DSA ones. `tls.relaxations.<name>.refuse` refuses one instead:
+  `browser.certificate`, `browser.groups`, `mtls.certificate`, `mtls.groups`, `mtls.peer`, `ldap.certificate`, `ldap.groups`,
+  `outbound.peer`, `outbound.groups` (`docs/architecture.md`, "In flight").
+- **The store's key** stays on the cluster key's earlier derivation (HKDF-SHA256), so `<state>/dagda` written by 0.8 stays
+  readable; the node warns once at start. It moves when the store can re-seal.
+- **`lugh_client`**: `HttpsClient` and `RelyingParty` no longer reach for a clock, the environment or TLS defaults of their
+  own. `HttpsClient(io, time, environment, tuning, ca_path, certificate)`, `RelyingParty(io, settings, time, wall, environment)`
+  with the tuning in `Settings::tls`. A program built on the library passes its root's (`docs/client.md`, "HTTPS"), and is
+  rebuilt.
+- The packages need `libdannan0.15` and `libdagda0.9`.
+
 ### Fixed: the dashboard's tables open from the keyboard
 
 - A row in Users, Groups or Applications could be opened only with a mouse. It takes the focus now, and Enter opens it.

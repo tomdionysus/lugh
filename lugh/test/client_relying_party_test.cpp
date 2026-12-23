@@ -20,6 +20,7 @@
 #include "lugh/client/relying_party.h"
 #include "lugh/client/testing.h"
 #include "lugh/core/secret.h"
+#include "lugh/test/fixtures/test_host.h"
 
 using namespace lugh::client;
 using std::chrono::seconds;
@@ -350,7 +351,9 @@ TEST_F(RelyingPartyTest, ARelyingPartyMayOwnItsHttpsClient) {
   RelyingParty::Settings settings;
   settings.issuers = {kSiteA};
   settings.audience = "louhi";
-  RelyingParty party(io, settings, time, wall);
+  settings.tls = TestHost::tls();
+  TestHost host;
+  RelyingParty party(io, settings, time, wall, host.environment);
   const auto status = party.status();
   ASSERT_EQ(status.size(), 1u);
   EXPECT_EQ(status[0].issuer, kSiteA);

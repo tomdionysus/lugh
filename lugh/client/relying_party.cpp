@@ -72,9 +72,10 @@ std::optional<std::string_view> bearer_token(std::string_view authorization) {
   return rest;
 }
 
-RelyingParty::RelyingParty(boost::asio::io_context& io, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall)
+RelyingParty::RelyingParty(boost::asio::io_context& io, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
+                           const dannan::config::Environment& environment)
     : _settings(checked(settings)),
-      _owned(std::make_unique<HttpsClient>(io, _settings.ca_path)),
+      _owned(std::make_unique<HttpsClient>(io, time, environment, _settings.tls, _settings.ca_path)),
       _verifier(_settings.issuers, wall),
       _keys(HttpsKeySource::make(_verifier, *_owned, io.get_executor(), time, _settings.keys)) {}
 

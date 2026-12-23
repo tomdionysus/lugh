@@ -31,8 +31,9 @@ class Outbound {
 class HttpsOutbound : public Outbound {
  public:
   // The roots outbound certificates are checked against: `ca_path` if given, otherwise the
-  // system's.
-  HttpsOutbound(net::io_context& io_context, const std::string& ca_path = "");
+  // system's, found through `environment`. `time` and `tuning` are HttpsClient's.
+  HttpsOutbound(net::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
+                dannan::listen::TlsTuning tuning, const std::string& ca_path = "");
 
   void post_form(std::string url, std::string body, Deadline deadline, Executor executor, Done<Outcome<unsigned>> done) override;
 

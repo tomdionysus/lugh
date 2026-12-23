@@ -61,12 +61,18 @@ class RelyingParty {
     std::string audience;
     // The roots the issuers' HTTPS certificates chain to; empty: the system's.
     std::string ca_path;
+    // The TLS lists the calls to the issuers are made with, HttpsClient's `tuning`: the host root's
+    // Suite's, and what an issuer's classical certificate needs under the root's Relaxations. Used
+    // by the first constructor only.
+    dannan::listen::TlsTuning tls;
     HttpsKeySource::Settings keys;
   };
 
-  // The io context and clocks outlive this. Throws std::invalid_argument for no issuers or no
-  // audience, and std::runtime_error for roots that cannot be read.
-  RelyingParty(boost::asio::io_context& io, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall);
+  // The io context and clocks outlive this; `environment` is read here, for the system's roots.
+  // Throws std::invalid_argument for no issuers or no audience, and std::runtime_error for roots
+  // that cannot be read.
+  RelyingParty(boost::asio::io_context& io, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
+               const dannan::config::Environment& environment);
   // As above, over an Https a test or a host supplies, which outlives this.
   RelyingParty(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall);
   ~RelyingParty();

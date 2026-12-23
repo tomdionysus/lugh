@@ -16,6 +16,7 @@
 #include "lugh/test/fixtures/ldap_client.h"
 #include "lugh/test/fixtures/temp_directory.h"
 #include "lugh/test/fixtures/test_certificate.h"
+#include "lugh/test/fixtures/test_host.h"
 
 using namespace lugh::ldap;
 using ldap_client::Client;
@@ -75,8 +76,8 @@ class LdapConnectionTest : public ::testing::Test {
     parts.anonymous_bind = anonymous_bind;
     parts.idle = idle;
     parts.most_pending = most_pending;
-    ldaps = std::make_shared<LdapServer>(rig.logger, io, parts, true, most_connections);
-    plain = std::make_shared<LdapServer>(rig.logger, io, parts, false, most_connections);
+    ldaps = std::make_shared<LdapServer>(rig.logger, io, parts, true, host.time, TestHost::tls(), most_connections);
+    plain = std::make_shared<LdapServer>(rig.logger, io, parts, false, host.time, TestHost::tls(), most_connections);
     ASSERT_TRUE(ldaps->listen("127.0.0.1", 0).ok);
     ASSERT_TRUE(plain->listen("127.0.0.1", 0).ok);
     ldaps_port = ldaps->port();
@@ -97,6 +98,7 @@ class LdapConnectionTest : public ::testing::Test {
   Client secure() { return Client(ldaps_port, Client::Mode::ldaps); }
   Client plaintext() { return Client(plain_port, Client::Mode::plaintext); }
 
+  TestHost host;
   AuthnRig rig;
   lugh::directory::User alice;
   TempDirectory dir;

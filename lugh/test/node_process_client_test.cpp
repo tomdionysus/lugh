@@ -26,6 +26,7 @@
 #include "lugh/client/verifier.h"
 #include "lugh/test/fixtures/node_browser.h"
 #include "lugh/test/fixtures/node_process.h"
+#include "lugh/test/fixtures/test_host.h"
 
 using namespace node_process;
 namespace http = boost::beast::http;
@@ -103,19 +104,20 @@ class NodeProcessClient : public ::testing::Test {
   std::shared_ptr<const dannan::identity::SigningKey> service_key =
       std::make_shared<dannan::identity::SigningKey>(dannan::identity::SigningKey::generate(dannan::identity::SigningAlgorithm::es256));
 
+  TestHost host;
   boost::asio::io_context io;
   // The relying party trusts the workspace's certificate, which says "localhost".
-  client::HttpsClient https{io, workspace.certificate.string()};
+  client::HttpsClient https{io, host.time, host.environment, TestHost::tls(), workspace.certificate.string()};
 };
 
 }  // namespace
 
 TEST_F(NodeProcessClient, ARelyingPartyAgainstTheRealNode) {
-  const auto& wall = dannan::contract::system_wall_clock();
+  const auto& wall = host.wall;
 
   // The key source reads the node's discovery and JWKS.
   client::Verifier verifier({issuer}, wall);
-  auto keys = client::HttpsKeySource::make(verifier, https, io.get_executor(), dannan::contract::steady_time_source(), {});
+  auto keys = client::HttpsKeySource::make(verifier, https, io.get_executor(), host.time, {});
   keys->start();
   ASSERT_TRUE(pump([&] { return keys->status().front().state == client::HttpsKeySource::State::fresh; })) << keys->status().front().last_error;
   EXPECT_GE(keys->status().front().keys, 1u);
@@ -180,9 +182,9 @@ TEST_F(NodeProcessClient, ARelyingPartyAgainstTheRealNode) {
 // every token signed before still verifies against what the node publishes, and a restart changes
 // none of it.
 TEST_F(NodeProcessClient, ARotationLosesNoToken) {
-  const auto& wall = dannan::contract::system_wall_clock();
+  const auto& wall = host.wall;
   client::Verifier verifier({issuer}, wall);
-  auto keys = client::HttpsKeySource::make(verifier, https, io.get_executor(), dannan::contract::steady_time_source(), {});
+  auto keys = client::HttpsKeySource::make(verifier, https, io.get_executor(), host.time, {});
   keys->start();
   ASSERT_TRUE(pump([&] { return keys->status().front().state == client::HttpsKeySource::State::fresh; })) << keys->status().front().last_error;
   const auto published_before = keys->status().front().keys;

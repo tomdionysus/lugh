@@ -16,6 +16,9 @@
 #include <utility>
 #include <vector>
 
+#include "dannan/config/environment.h"
+#include "dannan/contract/time_source.h"
+#include "dannan/listen/certificates.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
 
@@ -24,7 +27,6 @@
 // way to turn that off (docs/architecture.md, "Outbound"); a redirect is an answer, never
 // followed; an answer's body is bounded. One request per connection, made by Dannan's connector.
 namespace dannan::listen {
-class Certificates;
 class ClientTrust;
 class StreamConnector;
 }  // namespace dannan::listen
@@ -83,10 +85,17 @@ class HttpsClient final : public Https {
   };
 
   // The roots servers' certificates are checked against: the PEM bundle `ca_path` if given,
-  // otherwise the system's bundle file; and the client's own certificate, if it has one. All are
+  // otherwise the system's, found through `environment` (SSL_CERT_FILE, SSL_CERT_DIR, or the
+  // system's default); and the client's own certificate, if it has one. All are
   // read here, once. Throws std::runtime_error for roots, a chain or a key that cannot be read, or
   // a key that is not the certificate's, naming the path.
-  explicit HttpsClient(boost::asio::io_context& io_context, const std::string& ca_path = "", std::optional<Certificate> certificate = std::nullopt);
+  //
+  // `time` bounds the connector's closes and outlives the client. `tuning` is the TLS lists every
+  // connection is made with, the host root's choice: its Suite's groups and signature algorithms,
+  // and after them what a server without the post-quantum ones needs, each under a Relaxation of
+  // the root's (dannan::listen::TlsTuning). Empty lists are refused at the first request.
+  HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
+              dannan::listen::TlsTuning tuning, const std::string& ca_path = "", std::optional<Certificate> certificate = std::nullopt);
   // Closes any connection still open.
   ~HttpsClient() override;
   HttpsClient(const HttpsClient&) = delete;
@@ -96,6 +105,7 @@ class HttpsClient final : public Https {
 
  private:
   boost::asio::io_context& _io_context;
+  dannan::listen::TlsTuning _tuning;
   std::shared_ptr<const dannan::listen::ClientTrust> _trust;
   std::shared_ptr<dannan::listen::Certificates> _certificate;
   std::unique_ptr<dannan::listen::StreamConnector> _connector;

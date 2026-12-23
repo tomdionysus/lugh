@@ -30,6 +30,16 @@ https:
     certificate: "config/dev/cert.pem"
     key: "config/dev/key.pem"
 
+# tls:
+  # The classical TLS a browser, an LDAP client or another server still needs is taken under a
+  # named Relaxation, with a warning for each connection that uses it; `refuse` turns one away
+  # instead (deploy/config.yaml.in has the names). The development certificate is ECDSA, so
+  # browser.certificate stays as it is here.
+#   relaxations:
+#     browser:
+#       groups:
+#         refuse: true
+
 node:
   # The threads that serve every listener.
   io_threads: 2

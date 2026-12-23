@@ -17,6 +17,7 @@
 #include "lugh/http/http_server.h"
 #include "lugh/test/fixtures/node_browser.h"
 #include "lugh/test/fixtures/recording_sink.h"
+#include "lugh/test/fixtures/test_host.h"
 
 // The whole of OAuth on the real binary, over TLS: root signs in and enrols; registers an
 // application through the API; the application is consented to, gets a code, redeems it, reads
@@ -59,7 +60,7 @@ class Receiver {
   explicit Receiver(const Workspace& workspace) {
     const auto certificates = std::make_shared<dannan::listen::Certificates>(dannan::listen::CertificatePaths{workspace.certificate, workspace.key, {}});
     _server = std::make_shared<lhttp::HttpServer>(std::make_shared<RecordingSink>(), _io, certificates,
-                                                  std::make_shared<lhttp::ClientAddress>(std::vector<lugh::network::Prefix>{}));
+                                                  std::make_shared<lhttp::ClientAddress>(std::vector<lugh::network::Prefix>{}), _host.time, TestHost::tls());
     _server->middleware_add(
         [this](const lhttp::HttpRequest& request, const std::string&, std::shared_ptr<lhttp::HttpResponse> response, std::function<void(bool)> next) {
           {
@@ -92,6 +93,7 @@ class Receiver {
   }
 
  private:
+  TestHost _host;
   boost::asio::io_context _io;
   std::shared_ptr<lhttp::HttpServer> _server;
   std::thread _thread;
