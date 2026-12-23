@@ -396,3 +396,26 @@ TEST(App, ARecordWithAFieldOutOfRangeIsRefused) {
   costly[36] = 0x7f;  // the hash's memory_kib, far past the bound
   EXPECT_FALSE(decode(costly));
 }
+
+// RFC 6454, section 6.2: an origin is the scheme, the host in lower case and the port, the
+// scheme's own port left out. It is what a browser puts in an Origin header.
+TEST(App, TheOriginOfARedirectUri) {
+  EXPECT_EQ(origin_of("https://app.example.com/callback"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://app.example.com"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://app.example.com?x=1"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://App.Example.COM/Callback"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://app.example.com:443/callback"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://app.example.com:/callback"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://app.example.com:8443/callback"), "https://app.example.com:8443");
+  EXPECT_EQ(origin_of("https://app.example.com:0443/callback"), "https://app.example.com");
+  EXPECT_EQ(origin_of("https://[2001:DB8::1]:8443/callback"), "https://[2001:db8::1]:8443");
+}
+
+// Only an https URI has an origin a page of a registered application can be served from: a native
+// application's loopback address is nobody's page.
+TEST(App, WhatHasNoOrigin) {
+  for (const auto* none : {"", "http://127.0.0.1:51004/cb", "http://app.example.com/cb", "com.example.app:/cb", "https:///cb", "https://user@app.example.com/",
+                           "https://app.example.com:80x/", "https://app.example.com/cb#frag", "https://a b/cb", "null"}) {
+    EXPECT_FALSE(origin_of(none).has_value()) << none;
+  }
+}

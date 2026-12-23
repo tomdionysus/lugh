@@ -27,6 +27,7 @@
 #include "lugh/oauth/issuer.h"
 #include "lugh/oauth/logout_routes.h"
 #include "lugh/oauth/refresh_tokens.h"
+#include "lugh/oauth/spa_origins.h"
 #include "lugh/session/pre_sessions.h"
 #include "lugh/session/reauthentications.h"
 #include "lugh/session/session_callers.h"
@@ -107,7 +108,8 @@ class SigninRig : public AuthnRig {
     router = std::make_shared<lugh::http::Router>(
         io.get_executor(), std::make_shared<lugh::http::Throttle>(time, lugh::http::RateLimits{{1000, 1000}, {1000, 1000}}),
         std::make_shared<lugh::session::SessionCallers>(
-            sessions, [issuer = issuer, dpop = dpop](const lugh::http::HttpRequest& request) { return lugh::oauth::api_caller(*issuer, *dpop, request); }));
+            sessions, [issuer = issuer, dpop = dpop](const lugh::http::HttpRequest& request) { return lugh::oauth::api_caller(*issuer, *dpop, request); }),
+        lugh::http::Router::kMostInFlight, std::make_shared<lugh::oauth::SpaOrigins>(apps));
     pages = std::make_unique<lugh::signin::Pages>(authenticator, directory, sessions, pre);
     challenges = std::make_shared<lugh::authn::Challenges>(time);
     pages->webauthn({kRpId, {kIssuer}, "Lugh", challenges, factors});

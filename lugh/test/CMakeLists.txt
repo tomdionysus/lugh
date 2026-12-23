@@ -74,6 +74,7 @@ add_executable(lugh_tests
     keys_keyring_manager_test.cpp
     keys_keyring_test.cpp
     network_prefix_test.cpp
+    oauth_cross_origin_test.cpp
     oauth_device_grants_test.cpp
     oauth_dpop_test.cpp
     oauth_flow_test.cpp
@@ -82,6 +83,7 @@ add_executable(lugh_tests
     oauth_issuer_test.cpp
     oauth_refresh_tokens_test.cpp
     oauth_request_test.cpp
+    oauth_spa_origins_test.cpp
     scopes_grants_test.cpp
     scopes_scope_test.cpp
     node_config_test.cpp

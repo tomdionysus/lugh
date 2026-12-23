@@ -10,8 +10,12 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/json.hpp>
+#include <set>
+#include <stdexcept>
 
 #include "dannan/test/fixtures/stepped_time.h"
+#include "lugh/http/api_json.h"
+#include "lugh/http/origins.h"
 #include "lugh/http/router.h"
 #include "lugh/test/fixtures/fixed_callers.h"
 #include "lugh/test/fixtures/route_call.h"
@@ -368,4 +372,184 @@ TEST(Router, TheStepUpChallengeIsInTheTokensScheme) {
   Router::write_phr_required(request, caller, response, "sign in again");
   EXPECT_EQ(response->result(), http::status::unauthorized);
   EXPECT_EQ(response->base()[http::field::www_authenticate], "DPoP error=\"insufficient_user_authentication\", acr_values=\"urn:lugh:acr:phr\"");
+}
+
+namespace {
+
+const std::string kPage = "https://app.example.com";
+
+// Allows the origins it was given, and counts how often it was asked.
+class FixedOrigins : public http::Origins {
+ public:
+  explicit FixedOrigins(std::set<std::string> allowed) : _allowed(std::move(allowed)) {}
+
+  void allowed(std::string origin, lugh::Executor executor, lugh::Done<bool> done) const override {
+    ++asked;
+    lugh::answer_now<bool>(executor, std::move(done), _allowed.count(origin) != 0);
+  }
+
+  mutable std::size_t asked = 0;
+
+ private:
+  std::set<std::string> _allowed;
+};
+
+// A router whose cross-origin routes are /oauth2/keys (GET) and /oauth2/userinfo (GET and POST), beside an
+// ordinary open route, with kPage the one origin allowed.
+struct CrossOrigin {
+  boost::asio::io_context io;
+  dannan::test::SteppedTime time;
+  std::shared_ptr<FixedOrigins> origins = std::make_shared<FixedOrigins>(std::set<std::string>{kPage});
+  std::shared_ptr<Router> router;
+  std::size_t handled = 0;
+
+  explicit CrossOrigin(RateLimits limits = {{1000, 1000}}, bool with_origins = true) {
+    router = std::make_shared<Router>(io.get_executor(), std::make_shared<Throttle>(time, limits), nullptr, Router::kMostInFlight,
+                                      with_origins ? origins : nullptr);
+    const auto answer = [this](RouteContext context) {
+      ++handled;
+      http::write_json(context.response, http::status::ok, boost::json::object{{"ok", true}});
+      context.done();
+    };
+    router->add_open_cross_origin(http::verb::get, "/oauth2/keys", answer);
+    router->add_open_cross_origin(http::verb::get, "/oauth2/userinfo", answer);
+    router->add_open_cross_origin(http::verb::post, "/oauth2/userinfo", answer);
+    router->add_open(http::verb::get, "/oauth2/authorize", answer);
+  }
+
+  RouteCall from(const std::string& origin, http::verb method, const std::string& target) {
+    return call(io, router->middleware("/oauth2"), method, target, "203.0.113.7", "", {{http::field::origin, origin}});
+  }
+
+  RouteCall preflight(const std::string& origin, const std::string& target, const std::string& method = "POST") {
+    return call(io, router->middleware("/oauth2"), http::verb::options, target, "203.0.113.7", "",
+                {{http::field::origin, origin}, {http::field::access_control_request_method, method}});
+  }
+};
+
+std::string header(const RouteCall& result, http::field name) { return std::string(result.response->base()[name]); }
+
+}  // namespace
+
+// CORS (the Fetch standard, "CORS protocol"): a page of a registered application's origin may read
+// the answer; the origin is named exactly, never "*", and credentials are never allowed.
+TEST(Router, ACrossOriginRouteLetsAnAllowedOriginsPageReadTheAnswer) {
+  CrossOrigin f;
+  const auto result = f.from(kPage, http::verb::get, "/oauth2/keys");
+  ASSERT_EQ(result.response->result(), http::status::ok);
+  EXPECT_EQ(result.response->body(), R"({"ok":true})");
+  EXPECT_EQ(header(result, http::field::access_control_allow_origin), kPage);
+  EXPECT_EQ(header(result, http::field::vary), "Origin");
+  EXPECT_EQ(header(result, http::field::access_control_expose_headers), "WWW-Authenticate, Retry-After");
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_credentials), 0u);
+}
+
+// CORS is the browser's rule, not Lugh's access check: another origin's request is answered as it
+// always was, without the headers, and the browser keeps the answer from its page.
+TEST(Router, AnotherOriginsRequestIsAnsweredWithoutTheHeaders) {
+  CrossOrigin f;
+  for (const auto* origin : {"https://elsewhere.example.com", "https://app.example.com:8443", "http://app.example.com", "null"}) {
+    const auto result = f.from(origin, http::verb::get, "/oauth2/keys");
+    EXPECT_EQ(result.response->result(), http::status::ok) << origin;
+    EXPECT_EQ(result.response->count(http::field::access_control_allow_origin), 0u) << origin;
+    EXPECT_EQ(result.response->count(http::field::access_control_expose_headers), 0u) << origin;
+    EXPECT_EQ(header(result, http::field::vary), "Origin") << origin;
+  }
+  EXPECT_EQ(f.handled, 4u);
+}
+
+// The answer differs by Origin, so a cache is told so even when the request named none.
+TEST(Router, WithoutAnOriginNothingIsAskedAndTheAnswerStillVaries) {
+  CrossOrigin f;
+  const auto result = call(f.io, f.router->middleware("/oauth2"), http::verb::get, "/oauth2/keys");
+  EXPECT_EQ(result.response->result(), http::status::ok);
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_origin), 0u);
+  EXPECT_EQ(header(result, http::field::vary), "Origin");
+  EXPECT_EQ(f.origins->asked, 0u);
+}
+
+TEST(Router, AnOrdinaryOpenRouteIsNeverCrossOrigin) {
+  CrossOrigin f;
+  const auto result = f.from(kPage, http::verb::get, "/oauth2/authorize");
+  EXPECT_EQ(result.response->result(), http::status::ok);
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_origin), 0u);
+  EXPECT_EQ(result.response->count(http::field::vary), 0u);
+  EXPECT_EQ(f.preflight(kPage, "/oauth2/authorize", "GET").response->result(), http::status::method_not_allowed);
+  EXPECT_EQ(f.origins->asked, 0u);
+}
+
+// The preflight names the path's own methods and the headers a page sends to these routes.
+TEST(Router, APreflightFromAnAllowedOriginIsAnswered) {
+  CrossOrigin f;
+  const auto result = f.preflight(kPage, "/oauth2/userinfo");
+  ASSERT_EQ(result.response->result(), http::status::no_content);
+  EXPECT_TRUE(result.response->body().empty());
+  EXPECT_EQ(header(result, http::field::access_control_allow_origin), kPage);
+  EXPECT_EQ(header(result, http::field::access_control_allow_methods), "GET, POST");
+  EXPECT_EQ(header(result, http::field::access_control_allow_headers), "Authorization, Content-Type, DPoP");
+  EXPECT_EQ(header(result, http::field::access_control_max_age), "600");
+  EXPECT_EQ(header(result, http::field::vary), "Origin");
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_credentials), 0u);
+  EXPECT_EQ(f.handled, 0u) << "a preflight never runs the route";
+
+  EXPECT_EQ(header(f.preflight(kPage, "/oauth2/keys", "GET"), http::field::access_control_allow_methods), "GET");
+}
+
+TEST(Router, APreflightFromAnotherOriginIsRefused) {
+  CrossOrigin f;
+  const auto result = f.preflight("https://elsewhere.example.com", "/oauth2/userinfo");
+  EXPECT_EQ(result.response->result(), http::status::forbidden);
+  EXPECT_EQ(error_code(result), "forbidden");
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_origin), 0u);
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_methods), 0u);
+  EXPECT_EQ(header(result, http::field::vary), "Origin");
+}
+
+// OPTIONS is a preflight only with an Origin and the method asked about; anything else is the
+// wrong method for the path, as before.
+TEST(Router, OptionsThatIsNotAPreflightIsTheWrongMethod) {
+  CrossOrigin f;
+  const auto middleware = f.router->middleware("/oauth2");
+  EXPECT_EQ(call(f.io, middleware, http::verb::options, "/oauth2/userinfo").response->result(), http::status::method_not_allowed);
+  EXPECT_EQ(f.from(kPage, http::verb::options, "/oauth2/userinfo").response->result(), http::status::method_not_allowed);
+  EXPECT_EQ(call(f.io, middleware, http::verb::options, "/oauth2/userinfo", "203.0.113.7", "", {{http::field::access_control_request_method, "POST"}})
+                .response->result(),
+            http::status::method_not_allowed);
+  EXPECT_EQ(f.preflight(kPage, "/oauth2/nothing").response->result(), http::status::not_found);
+  EXPECT_EQ(f.origins->asked, 0u);
+}
+
+// The applications are read only for a request the address limit let through, a preflight included.
+TEST(Router, TheAddressLimitIsTakenBeforeTheOriginIsLookedUp) {
+  CrossOrigin f(RateLimits{{2, 1}});
+  EXPECT_EQ(f.from(kPage, http::verb::get, "/oauth2/keys").response->result(), http::status::ok);
+  EXPECT_EQ(f.preflight(kPage, "/oauth2/userinfo").response->result(), http::status::no_content);
+  EXPECT_EQ(f.origins->asked, 2u);
+
+  for (const auto& refused : {f.from(kPage, http::verb::get, "/oauth2/keys"), f.preflight(kPage, "/oauth2/userinfo")}) {
+    EXPECT_EQ(refused.response->result(), http::status::too_many_requests);
+    EXPECT_EQ(refused.response->count(http::field::access_control_allow_origin), 0u);
+  }
+  EXPECT_EQ(f.origins->asked, 2u);
+}
+
+TEST(Router, WithoutOriginsNoPageIsAllowed) {
+  CrossOrigin f(RateLimits{{1000, 1000}}, false);
+  const auto result = f.from(kPage, http::verb::get, "/oauth2/keys");
+  EXPECT_EQ(result.response->result(), http::status::ok);
+  EXPECT_EQ(result.response->count(http::field::access_control_allow_origin), 0u);
+  EXPECT_EQ(header(result, http::field::vary), "Origin");
+  EXPECT_EQ(f.preflight(kPage, "/oauth2/userinfo").response->result(), http::status::forbidden);
+}
+
+// The route runs after the origin's answer, no longer where the router started it: a handler that
+// throws there is still a 500, and one the page may read.
+TEST(Router, ACrossOriginHandlerThatThrowsIsStillA500) {
+  CrossOrigin f;
+  f.router->add_open_cross_origin(http::verb::post, "/oauth2/token", [](RouteContext) { throw std::runtime_error("broken"); });
+  const auto result = f.from(kPage, http::verb::post, "/oauth2/token");
+  ASSERT_TRUE(result.answered);
+  EXPECT_EQ(result.response->result(), http::status::internal_server_error);
+  EXPECT_EQ(error_code(result), "failed");
+  EXPECT_EQ(header(result, http::field::access_control_allow_origin), kPage);
 }
