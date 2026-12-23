@@ -49,7 +49,7 @@ and test counts.
 - Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
   without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
   own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
-- CORS, the design (2026-12-24; branch `feature/cors` off develop: the tests are committed; of the code, the port, the router and `origin_of` are written, and `SpaOrigins`, marking the routes, the wiring in the root, its process test and the docs are not; nothing is compiled). It is part of
+- CORS, the design (2026-12-24; branch `feature/cors` off develop: the tests, the code, a process test of the wiring in the root and the docs are committed there; nothing is compiled or run yet, which waits on cores). It is part of
   declaring a route, as a scope is: the router gains `add_open_cross_origin`, and is handed a port, `http::Origins`
   (`allowed(origin, executor, done)`), answered by `oauth::SpaOrigins` from the applications: the origin of a redirect
   URI of an enabled `spa` application, host in lower case, port 443 left out, compared exactly. On such a route the
@@ -94,7 +94,7 @@ follow P0 directly, since the live directory waits on them.
   answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
   routes need) and `lugh:admin` (which includes every other scope of the service, applied by the service) and keeps its
   own names beside them. The console's registration: kind `spa`, redirect `<console>/signed-on`, post-logout `/`.
-- **CORS** (the maintainer, 2026-12-24): tests first on `develop`. The token, revocation and userinfo endpoints, and
+- **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim), then merge to `develop`. The token, revocation and userinfo endpoints, and
   discovery and the keys, answer a page whose `Origin` is exactly the origin of a redirect URI of an enabled application
   of kind `spa`: no wildcard, no list in the configuration, `Vary: Origin`, the preflight answered, no credentials
   allowed (the session cookie is never read on these routes). Any other origin gets no CORS header. Which release
