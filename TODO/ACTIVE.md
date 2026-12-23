@@ -23,6 +23,18 @@ and test counts.
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
   console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
+- **A test issuer on the build nodes** (the coordinator, 2026-12-24): Lugh keeps one issuer up there for the other
+  services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
+  and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
+  a board note. Not started yet: after the verifier's prefix.
+- The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
+  `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
+  its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `keys_unread` when
+  the issuer is trusted and none of its keys are read yet), so "cannot say yet" is never told from a refusal's text; a
+  kid the issuer's keys do not hold stays a refusal (401) and still cues the key source. `acr` and `auth_time` are read
+  from the claims, absent when of the wrong type. Its test file joins `lugh_tests` when the node builds on Dannan
+  0.16.0; ahead of that it is compiled by a scratch project outside the repository against the installed prefix
+  (`find_package(lugh)`, as a consumer does), because the tests are built only with the node.
 
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
