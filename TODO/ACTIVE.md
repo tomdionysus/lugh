@@ -25,6 +25,10 @@ After it, from the coordinator (2026-12-23):
   Passed on the build nodes: the audit (0 before and after), typecheck, web tests and web build. Left: the release
   build and one run of the suite, in a trixie container against the packaged pins (the nodes have Dagda 0.8.6 installed and Lugh
   takes 0.8.2 exactly), queued on a build node with 0.8.1 merged in; then hosted CI and the squash.
+- The crypto update has begun (2026-12-23): Dannan 0.15.0 is tagged, Dagda 0.9.0 is not, so it is on `feature/crypto-update`
+  against Dagda's `develop` in a private prefix, by the standing rule below, and stays off `develop` until Dagda's tag. Step 1 is
+  the repin alone (the root builds the Suite, the clocks, the files and the environment; custody version 2; the TLS lists and
+  their Relaxations), then Lugh's own crypto onto the Suite's ports, then ML-DSA-65 tokens, then the release's documents.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
