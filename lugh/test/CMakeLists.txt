@@ -35,6 +35,7 @@ add_executable(lugh_tests
     authn_policy_test.cpp
     authn_totp_test.cpp
     client_access_token_test.cpp
+    client_admin_verifier_test.cpp
     client_api_test.cpp
     client_dpop_test.cpp
     client_https_test.cpp

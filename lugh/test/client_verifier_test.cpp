@@ -103,6 +103,45 @@ TEST(ClientVerifier, EachSitesTokensAreCheckedWithThatSitesKeys) {
   EXPECT_EQ(refusal(rig.verifier.verify_access(rig.a.sign(claimed, "at+jwt"))), "no key with its kid");
 }
 
+TEST(ClientVerifier, ARefusalSaysWhenItIsOnlyForWantOfKeys) {
+  // resolve_access is verify_access with the refusal typed: a caller that must answer "cannot say
+  // yet" apart from "no" (an API's 503 apart from its 401) reads no_keys, never the text.
+  dannan::test::SteppedWall wall{kNow * 1000};
+  const Site a{kSiteA, "a1"};
+  Verifier verifier({kSiteA}, wall);
+  const auto refused = [&](const std::string& token, std::optional<std::string_view> audience = std::nullopt) {
+    const auto checked = verifier.resolve_access(token, audience);
+    EXPECT_TRUE(std::holds_alternative<Refusal>(checked));
+    return std::holds_alternative<Refusal>(checked) ? std::get<Refusal>(checked) : Refusal{};
+  };
+
+  // A trusted issuer whose keys have not been read: not the token's fault.
+  auto said = refused(a.access());
+  EXPECT_TRUE(said.no_keys);
+  EXPECT_EQ(said.why, "no keys yet for its issuer");
+  // No keys, and still plainly refused: not a token, or not from an issuer trusted.
+  EXPECT_FALSE(refused("not-a-token").no_keys);
+  auto elsewhere = a.access_claims();
+  elsewhere["iss"] = kSiteB;
+  EXPECT_FALSE(refused(a.sign(elsewhere, "at+jwt")).no_keys);
+
+  verifier.set_keys(kSiteA, a.jwks());
+  const auto checked = verifier.resolve_access(a.access(), "lir");
+  ASSERT_TRUE(std::holds_alternative<AccessToken>(checked));
+  EXPECT_EQ(std::get<AccessToken>(checked).subject, "u1");
+  // Keys read: every refusal is the token's own, a kid they do not hold included.
+  said = refused(Site{kSiteA, "a2"}.access());
+  EXPECT_FALSE(said.no_keys);
+  EXPECT_EQ(said.why, "no key with its kid");
+  said = refused(a.access(), "hearth");
+  EXPECT_FALSE(said.no_keys);
+  EXPECT_EQ(said.why, "not for this audience");
+
+  // A JWKS read that held no key Lugh takes leaves as little to check with as none read.
+  verifier.set_keys(kSiteA, boost::json::object{{"keys", boost::json::array{}}});
+  EXPECT_TRUE(refused(a.access()).no_keys);
+}
+
 TEST(ClientVerifier, RefusalsSayWhenTheKeysShouldBeLookedForAgain) {
   dannan::test::SteppedWall wall{kNow * 1000};
   const Site a{kSiteA, "a1"};
