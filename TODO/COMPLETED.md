@@ -2,6 +2,34 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-23: 0.8.1, the security release
+
+Released on apt for arm64 on 2026-12-23 (tag 0.8.1, 6c80b86); the amd64 packages are built from the tag by the `deb` workflow
+(run 51444424077) and wait to be signed. Two faults, both in `CHANGELOG.md`: a writing scope could be turned into an
+administrator's, and a token meant for another service opened a person's own routes. With them: the refusal of what a fast clock
+stored, `lugh-node recover`, and `https.most_connections`. It was held from 2026-12-11 to 2026-12-23 by the maintainer's order to
+stop work, not by a finding.
+
+- **Red first**: of 73 tests over the three suites touched, 14 failed on 0.8.0's code, each for its own fault. The two tests of
+  the last second factor failed on the first form of the mend. Three guards that had never been seen red were each taken out once,
+  and each one's own test failed.
+- **Green**: 1130 of 1130, once each, in the release build, under ASan with UBSan, under TSan, and with `-fsigned-char`; no
+  sanitizer report. 0.8.0 had 1087.
+- **Hosted CI** on `main` at the tag: all six jobs (run 51444301549) and CodeQL (run 51444301493) passed.
+- **The packages**, installed under systemd in a container: the only administrator locked out, `recover` refused while the service
+  ran, the account taken back by the command `docs/packaging.md` gives, and the link in neither the journal nor the state
+  directory.
+- **Correction to that trial's first pass (2026-12-11)**: it never tested locked memory. The container capped every process at
+  8 MiB and refused `mlock`, so the service and the recovery ran with no key material locked, and the warning in the log went
+  unchecked. The trial of 2026-12-23, on the tag's packages, is the first that tested it: a limit of 16 MiB in the process, its
+  memory locked, no warning. Between the two the documented command gained the unit's `LimitMEMLOCK=16M`, which it lacked.
+- **Live nodes**: the package is installed on four, one at a time after a simulated install, and left disabled. No other package
+  changed and no running service restarted.
+
+Decided on the way: `recover` replaces the password by a random one nobody sees, since the store uses no key twice; it runs only as
+the state directory's owner, since root would leave files the service cannot open; and what roles mean in other services is
+documented, not enforced (the maintainer, 2026-12-11).
+
 ## 2026-12-11: Hosted CI names the stack's libraries beside their pinned packages
 
 The install lines name each library with its pinned `-dev` package (351cf42), merged to `main` at e6f149d. CI (six jobs) and

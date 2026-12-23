@@ -3,18 +3,37 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-11)
+## Resume here (2026-12-23)
 
-**Stopped 2026-12-11, 15:37Z, on the maintainer's order to all sessions; resumed 2026-12-23 on the maintainer's word.** The
-coordinator confirmed the plan (2026-12-23): the release in hand first; staging, the tag's push and the live install each wait for
-the maintainer's fresh yes. The private plan has the next step.
+**0.8.1 is released (2026-12-23):** on apt for arm64, `main` (6c80b86) and the tag on GitHub and the forge. Its record is in
+`COMPLETED.md`. What is left of it, in order:
+1. Done 2026-12-23: the package is on the four live nodes, installed one at a time after a simulated install, Lugh disabled, no
+   other package changed and no service restarted. Starting a directory there is a later question to the maintainer: the plan, the
+   issuer's name and the proxy's change together.
+2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
+   `gh workflow run install-test.yml --ref main -f version=0.8.1`.
+3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
+   on the branch, prove both; then the branch is squashed onto `develop` and `develop` is pushed.
 
 After it, from the coordinator (2026-12-23):
 - The maintainer's order (low priority, after the release in hand): third-party dependencies to their latest releases (npm
   lockfiles and overrides, GitHub Actions versions, CI container images), audit before and after with the CVEs fixed recorded;
   Dannan, Dagda and Lir stay pinned; a feature branch, the suite on a claimed Pi, CI green, squash onto develop; no tag without
   the maintainer's yes; report to the coordinator. The release's own lockfile audits clean (0 vulnerabilities, 2026-12-23).
-- corvus-mars joins Lugh's cluster as a node (the maintainer's word): plan it, a board note first, tell the coordinator when done.
+  In progress on `feature/deps-update`: Vite 8, TypeScript 7, React 19.3; react-router stays on 7 (8 needs Node 22.22 and a
+  tir-admin-ui on 8) and Vitest on 4 (5 needs Node 22, and Debian trixie has 20); the workflow actions to their newest majors.
+  Passed on the build nodes: the audit (0 before and after), typecheck, web tests and web build. Left: the release
+  build and one run of the suite, in a trixie container against the packaged pins (the nodes have Dagda 0.8.6 installed and Lugh
+  takes 0.8.2 exactly), queued on a build node with 0.8.1 merged in; then hosted CI and the squash.
+- The sign-on contract, asked for by Epona for itself and Hearth (after the dependency update): `docs/sign-on-plugin.md`.
+  Sign-in in the browser by the code flow with PKCE, the service keeping its own accounts and linking a principal to one; and
+  the C ABI plugin, only where a service is handed a password itself. Tell the coordinator when it is there. Owed with it:
+  `lugh::client` checks a back-channel logout token (it cannot today), tests first.
+- The stack's web and API standard (the maintainer, 2026-12-23; `../CLAUDE-STYLE-2026-web-and-api.md`, section 7), low priority,
+  each in the change that touches it and no release for it alone: route objects with `createBrowserRouter` in place of framework
+  mode, a browser IoC test, Dannan's `StaticSite`, and the COOP, CORP and Permissions-Policy headers. The dashboard keeps its
+  session cookie and CSRF token: Lugh is the identity provider.
+- The new build node joins Lugh's cluster as a node (the maintainer's word): plan it, a board note first, tell the coordinator when done.
 - Units order themselves `After=time-sync.target` without `Wants=` (systemd.special(7)): Lugh's already does (checked 2026-12-23).
 - Versions: Dagda 0.9.0 is on Dannan 0.15.0 and Dagda 0.10.0 on Dannan 0.16.0, both one-way; the per-client bound is Dannan 0.17.0's.
 - Interim collector rule until Dagda 0.10.0: a Dagda object named from a Dannan agreement register is also named from a Dagda
@@ -22,26 +41,26 @@ After it, from the coordinator (2026-12-23):
 - Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
   principal-change events in place of polling; settle whether its plugin needs `lugh::client` on Dannan 0.16.0. Ruling: Lugh is
   a run-time plugin behind a C ABI, in its own package.
-- Tir Admin's plugin is on the shared shape, on tir-admin-ui 0.1.7.
+- Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
+  `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
+  dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
+  bearer tokens still wait on Dannan 0.16.0.
+- Standing rule (the maintainer, 2026-12-23): while waiting on an upstream release, build and test against the upstream's
+  `develop` in a private prefix, on a feature branch, behind the critical path and on ordinary claims. It merges to `develop`
+  only after the upstream's tag, and nothing is packaged, released or deployed on an untagged pin. An integration fault goes to
+  the upstream's session and the coordinator at once. For Lugh: the Dagda 0.9.0 move (on Dannan 0.15.0, with item 4 below)
+  against Dagda's `develop`.
 
-Released: 0.8.0, tagged at d32e055, on apt for arm64 and amd64, the install test passed on both.
-`main` and the tag are on GitHub and the forge. Lugh steps run at -j2 or less.
+Lugh steps run at -j2 or less.
 
-DO NOT PUSH local `develop` to GitHub or the forge until 0.8.1 is released: 4ecf16f and what follows describe the
-`/api/v1/me` gap, which is in 0.8.0, and that repository is public. The forge can be read by anyone too (found 2026-12-11), so `develop` goes to neither until
-the release. GitHub's `develop` is the branch
+Local `develop` goes to GitHub and the forge once the suite has passed; until then GitHub's `develop` is the branch
 `feature/hosted-ci` (`main`, the x86-64 CI job and the install test). What GitHub needs sooner, a CI fix say, goes on that branch
 (`git push origin feature/hosted-ci:develop`) and is merged to `main` and to local `develop`. Push by name, never `--all`.
 
-The rule for a person's token (decided below) is released with 0.8.1.
-
 Every gate from now on has one run with `-fsigned-char` on a build node, or a hosted x86-64 job whose failures are read (the
-coordinator, 2026-12-11; the reason is under "Standing decisions"). 0.8.1's is on a node: no hosted run before that release.
+coordinator, 2026-12-11; the reason is under "Standing decisions").
 
 Next, in order:
-0. A patch release, 0.8.1, before the crypto update (the maintainer, 2026-12-11; it replaces the earlier "no 0.8.1"). Its notes are
-   outside the repository, `build/privilege-question.md`, "0.8.1: resume here". Worktree `build/wt-081`, branch `feature/0.8.1`,
-   on this machine only, with a bundle in `../backups`.
 1. Hosted CI's standing parts (the mend itself is done, `COMPLETED.md`). At each repin its install lines change with the pins, and
    Dannan's library package changes its name at a minor release (`libdannan0.15`).
    Hosted CI in general: a run that fails is fixed the same day, and switching one off needs the maintainer's yes. After each release,
