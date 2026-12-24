@@ -460,6 +460,9 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     port's `derive` and a constant-time compare, never through its PHC `hash` and `verify`, whose stored form is another. The
     ceiling on a record's costs stays Lugh's (`Argon2Costs::valid()`), held before any work. A password's salt is the entropy port's.
     `Challenges`, `PreSessions` and `Sessions` take a `Mac` (HMAC-SHA256, named by the root); TOTP alone takes HMAC-SHA1, under its Relaxation.
+    `KeyringManager` is handed Argon2id by itself and not in `AtRest`, because the store never stretches a passphrase;
+    `ClientAuthenticator`, which only checks secrets, takes Argon2id alone. A session's form token is made by the `Sessions`
+    object and no longer by a static function, since the MAC is the object's.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
   `Entropy` port lets it forbid). B3 goes with the move onto Dannan's `StaticSite` (above).
