@@ -136,7 +136,7 @@ TEST(NodeProcess, SighupReloadsTheCertificates) {
   write_file(workspace.certificate, rsa.certificate_pem);
   write_file(workspace.key, rsa.key_pem);
   node.signal(SIGHUP);
-  EXPECT_TRUE(within_five_seconds([&] { return read_file(log).find("a certificate with an RSA key or signature") != std::string::npos; })) << read_file(log);
+  EXPECT_TRUE(within_five_seconds([&] { return read_file(log).find(workspace.certificate.string() + ": certificate 1 has an RSA key") !=std::string::npos; })) << read_file(log);
   EXPECT_EQ(presented(port), second);
   EXPECT_EQ(read_file(log).find("BEGIN"), std::string::npos) << "no key or certificate is ever logged";
 
@@ -231,8 +231,7 @@ TEST(NodeProcess, StartRefusesCertificatesThatWillNotServe) {
   write_file(key, rsa.key_pem);
   const auto rsa_refused = serve();
   EXPECT_NE(rsa_refused.status, 0);
-  EXPECT_NE(rsa_refused.err.find(workspace.certificate.string() + ": a certificate with an RSA key or signature (certificate 1)"), std::string::npos)
-      << rsa_refused.err;
+  EXPECT_NE(rsa_refused.err.find(workspace.certificate.string() + ": certificate 1 has an RSA key"), std::string::npos) << rsa_refused.err;
 
   for (const auto* err : {&mismatched.err, &garbled.err, &missing.err, &rsa_refused.err})
     EXPECT_EQ(err->find("BEGIN"), std::string::npos) << "no key is ever logged";
