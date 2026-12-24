@@ -7,7 +7,8 @@ What shipped, newest first, with the date and why.
 - On `develop`. Under `lir` and `aonbharr` Lugh also takes `read`, `admin` and `<area>.write`, the names every service's admin
   API uses, once an api is registered with the prefix; the client library's parsers pass over them (`docs/api.md`).
 - **Red**: the 4 new tests failed on the code without the change. **Green**: 1164 of 1164, once, in the release build, no
-  compiler warning. The formatter's changes (layout only, two files) went in after the run.
+  compiler warning. The formatter's changes (layout only, two files) went in after the run; hosted CI built the
+  text as it stands, all six jobs green (run 51611535835).
 
 ## 2026-12-24: a shared test issuer on the build nodes
 
