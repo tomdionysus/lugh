@@ -150,7 +150,8 @@ When every node has been through that, `sudo systemctl start lugh` on each, in a
 - That earlier derivation leaves with the release that moves to Dannan 0.16.0, so every install starts once on 0.9
   before it goes past it.
 - The store in `/var/lib/lugh/dagda` stays under its earlier key, and each start warns of it in two lines: one from `node`,
-  one from `dagda.node`. Lugh moves the store itself in a later release.
+  one from `dagda.node`. There is nothing to run for it on 0.9.0: the store moves to its new key in a later release, whose
+  notes will say how.
 - A TLS certificate from today's certificate authorities is classical, so the node warns at each handshake that takes
   it. `tls.relaxations.<name>.refuse` refuses a case instead ([architecture.md](architecture.md), "In flight").
 
