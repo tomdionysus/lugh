@@ -6,9 +6,13 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`): its first build is running in a private prefix, about three quarters done, with no error so far. Next, in
-   order: mend what does not compile; the new TLS test red with its fix undone, then green; the whole suite once; the
-   upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
+1. P0, the post-quantum update (`feature/crypto-update`): it builds in a private prefix with no warning (2026-12-24). The new
+   TLS test failed with its fix undone (all four listeners took X25519) and passes with it. The whole suite, once: 1134 of
+   1136. The two failures are one cause: an RSA certificate is still refused with its file named, in Dannan 0.15.0's new
+   words, which `SighupReloadsTheCertificates` and `StartRefusesCertificatesThatWillNotServe` spell in the old ones. Next, in
+   order: see that Dannan 0.15.0 still refuses an RSA signature on a certificate as well as an RSA key, then mend the
+   two; the upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's
+   and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. Beside the P0 build: the services' admin scopes (`feature/admin-scopes`, below), test first, then to `develop`.
 
@@ -38,7 +42,7 @@ asked when one is proposed.
   sign-on against `develop`'s code passed 11 of 11 in Chromium (2026-12-24): password and passkey, exchange and refresh
   across origins, silent sign-on after a reload, an ended session, logout with return; another origin's preflight got
   403. Untried: Firefox, WebKit, a step-up.
-- **Lir's and Aonbharr's admin scopes can be granted** (`feature/admin-scopes`, not built yet). Tir Admin found that Lugh
+- **Lir's and Aonbharr's admin scopes can be granted** (`feature/admin-scopes`, written tests first, its gate queued). Tir Admin found that Lugh
   refuses `lir:admin`: under `lir` only topic scopes were taken, and under `aonbharr` only path scopes, so neither
   service's admin API could be used with a token of Lugh's. Decided: under those two prefixes Lugh also takes the
   names the web and API standard rules for every service, `read`, `admin` and `<area>.write`, as application scopes, so
