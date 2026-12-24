@@ -10,9 +10,10 @@ and test counts.
    passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build (the first
    build of the formatted tree), the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-2. P8.3 next, while P0 waits: its design first (from `2026-11-13-p8-plan.md`, "Steps", and what P8.3 takes from keep-both, below),
-   then code on a branch off `feature/crypto-update`, against Dagda's `develop` in a private prefix, on Dagda 0.9.0's tag after
-   that. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+2. P8.3, while P0 waits: designed (`2026-12-24-p83-directory.md`), nothing built. Next: read what its "Open" names, then its
+   step 1 (the records and the per-field merge, tests first) on `feature/p8-directory` off `feature/crypto-update`, against
+   Dagda's development line in a private prefix, on Dagda 0.9.0's tag after that. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on
+   Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
@@ -595,6 +596,10 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- P8.3's design (2026-12-24, `2026-12-24-p83-directory.md`, with the reasons): fields carry stamps and merge one by one; disabled
+  and enrolled are pairs of stamps, so an enable undoes only the disabling it saw; the API's version is a digest of the
+  record; POSIX numbers and genesis are given under a short majority lease, because a register's condition binds one node's
+  view only; a change short of a majority is answered as made but not yet safe.
 - P8.3 goes before P8.2 (2026-12-24): P8.2 puts codes, device grants and replay caches in a node-local space, redeemable only where
   they were issued, and whether that stays is with the maintainer. Built first, it may be thrown away. P8.3 depends on nothing
   of it, and the live directory waits on P8.3.
