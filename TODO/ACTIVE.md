@@ -10,7 +10,10 @@ and test counts.
    passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build (the first
    build of the formatted tree), the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+2. P8.3 next, while P0 waits: its design first (from `2026-11-13-p8-plan.md`, "Steps", and what P8.3 takes from keep-both, below),
+   then code on a branch off `feature/crypto-update`, against Dagda's `develop` in a private prefix, on Dagda 0.9.0's tag after
+   that. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
 issuer runs on the released 0.8.1 (`COMPLETED.md`). Done and waiting on another's tag: the admin verifier (Dannan 0.16.0).
@@ -592,6 +595,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- P8.3 goes before P8.2 (2026-12-24): P8.2 puts codes, device grants and replay caches in a node-local space, redeemable only where
+  they were issued, and whether that stays is with the maintainer. Built first, it may be thrown away. P8.3 depends on nothing
+  of it, and the live directory waits on P8.3.
 - The admin kit's parts are not written in Lugh ahead of Dannan 0.16.0 (2026-12-24, on the plugin's raised priority): CORS,
   the manifest's route and the common routes are Dannan's, and code of Lugh's own for them would be duplicated and thrown
   away at the repin. What can go ahead is built against Dannan's `develop` on a feature branch, as the standing rule allows.
@@ -761,4 +767,4 @@ finished phases, cited by source comments. `docs/` holds the design (`architectu
 ## Phases
 
 P1 to P7, P9 to P12 done. P8 (the cluster on the stack): P8.0 done, P8.1 done (ships in
-0.8.0), P8.2 after P0 and Dagda 0.8.5, P8.3 and P8.4 after Dagda 0.8.6, P8.5 to P8.7 wait on Dagda. P13 (SSO rollout: the maintainer's own services, T.O.M.S, AthenaSIP admin, Macha) not started.
+0.8.0), P8.3, P8.4 and P8.6 on Dagda 0.9.0, P8.5 on 0.10.0, P8.2 after the answer on codes, P8.7 waits on Dagda. P13 (SSO rollout: the maintainer's own services, T.O.M.S, AthenaSIP admin, Macha) not started.
