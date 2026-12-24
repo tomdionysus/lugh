@@ -10,7 +10,7 @@ and test counts.
    order: step 2, Lugh's own crypto onto the Suite's ports (slice 1, the data at rest, is on the branch, `COMPLETED.md`; slice 2,
    passwords and MACs, is building on a node in the same job; slice 3, random ids and tokens, is written in its own worktree and not
    yet compiled: a class that draws takes `Entropy&` after its clock, and `Expiring::put` takes it as an argument, since most of its
-   users bring their own handle; slices 4, signatures, and 5, the IoC check, are not begun); step 3, ML-DSA-65 tokens; step 4, the
+   users bring their own handle; slice 4, signatures, is being written; slice 5, the IoC check, is not begun); step 3, ML-DSA-65 tokens; step 4, the
    release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
@@ -469,7 +469,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     same way). Refused, a right code is answered as a wrong one, at sign-in and at enrolment, so passkeys and recovery codes remain.
     `KeyringManager` is handed Argon2id by itself and not in `AtRest`, because the store never stretches a passphrase;
     `ClientAuthenticator`, which only checks secrets, takes Argon2id alone. A session's form token is made by the `Sessions`
-  - Slice (4), as designed (2026-12-24, not begun): the JOSE algorithm is Lugh's own enum in the client library, with the values the
+  - Slice (4), as designed (2026-12-24, being written in its own worktree): the JOSE algorithm is Lugh's own enum in the client library, with the values the
     stored signing keys already hold (0 ES256, 1 EdDSA), because Dannan's has no ML-DSA and step 3 adds it there. The client
     library's `SigningKey` becomes its own value over Dannan's `Signer` port: made by `generate(signer)` or
     `from_pkcs8(signer, der)`, and it signs, gives its public key and its PKCS#8 as now, so only the places that make a key
