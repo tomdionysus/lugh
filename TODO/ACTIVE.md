@@ -422,7 +422,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - The root builds `crypto::openssl::EvpSigner` and `EvpVerifier` for es256, ed25519 and ml_dsa_65; ES256 signatures
     are raw r||s. `EvpHash(sha256)` serves PKCE and DPoP.
   - Custody v1 to v2 by `dannan-custody upgrade`; `kdf_v1` stays through 0.15.x.
-  - The JOSE "alg" map is Lugh's own (ML-DSA-65 per the COSE/JOSE draft).
+  - The JOSE "alg" map is Lugh's own (ML-DSA-65 per RFC 9964).
   - TOTP: `EvpHmac(sha1)`, wrapped by Lugh in `Relaxation::admit`.
   - TLS for browsers and LDAP clients: step (3) landed on `feature/crypto-ports` (ba71d8a, 2026-12-07, untagged).
     `listen::TlsTuning::groups` and `signature_algorithms` are required, set from `suite.tls` (X25519MLKEM768,
@@ -481,6 +481,20 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Slice (5) (2026-12-24, written, not yet run): the IoC check refuses Dannan's free functions (random bytes, MACs, HKDF, AES-GCM,
     X25519, Argon2id, signatures) and OpenSSL's own calls outside the root and the adapters. A plain SHA-256, a comparison in constant
     time and the public key parser stay free: they keep no secret and take no choice. The install test's program is its own root.
+  Step 3, ML-DSA-65 tokens, as designed on 2026-12-24 (RFC 9964, May 2026; nothing written yet). Two slices:
+  - Slice 6, keys and checks: `SigningAlgorithm::ml_dsa_65 = 2`; JOSE `ML-DSA-65`; the JWK is `kty` AKP with `alg` (required) and
+    `pub` (1952 bytes), a `priv` refused; its thumbprint is over `alg`, `kty`, `pub`; the signature is 3309 bytes, so each
+    algorithm's length is checked by its name. The verifiers, client assertions and DPoP proofs take it; `jwks` of an
+    app may hold AKP keys. The store's cap on a private key (4096 bytes) rises, since OpenSSL's PKCS#8 may hold the seed and the
+    4032-byte key. The HTTP server's request head cap goes from Beast's 8 KiB to 32 KiB, Dannan's own default: a token and its
+    proof both signed so are over 12 KiB. WebAuthn stays on ES256 and EdDSA.
+  - Slice 7, what signs: ML-DSA-65 by default. An app record says when its verifier takes only ES256. ID and logout tokens
+    follow the app; an access token follows its audiences, classical if any of them is. Metadata, the console's Keys and
+    app pages, and `rotate` follow.
+  - **Lugh signs with ML-DSA-65 by default; ES256 is for an external verifier only** (2026-12-24, from the maintainer's recorded
+    rulings on post-quantum crypto: classical for external systems only, each a named Relaxation, logged, with a refuse
+    setting). ES256 signing is the Relaxation `tokens.es256`. An app registered before the change keeps ES256 until an administrator
+    changes it, because its verifier may not know ML-DSA-65; a new one gets ML-DSA-65 unless told otherwise.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gap (file reads; slice 5 closes
   the free `random_bytes`). B3 goes with the move onto Dannan's `StaticSite` (above).
