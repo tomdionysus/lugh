@@ -52,7 +52,8 @@ Lugh token.
 An administrator of Lugh registers the application, of kind `web` ([api.md](api.md)), with:
 
 - its exact `redirect_uri`, on the service's origin;
-- `private_key_jwt` as its authentication, with an ES256 or EdDSA key;
+- `private_key_jwt` as its authentication, with an ML-DSA-65, ES256 or EdDSA key;
+- `token_signing_alg` as `ES256` only if what checks its ID tokens cannot check ML-DSA-65 (a build on `lugh_client` 0.8 cannot);
 - the scopes `openid`, and `profile` or `email` only if the service shows them;
 - the groups allowed to use it, and `acr` as `urn:lugh:acr:phr` if it needs a passkey or security key;
 - a `backchannel_logout_uri`, so the service learns when a session ends. Lugh refuses a server with RSA anywhere in its

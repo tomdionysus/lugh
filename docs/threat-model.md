@@ -32,7 +32,7 @@ own sealed store. Where a defence is planned rather than built, it says so.
 ### HTTPS (`lugh/http`)
 
 - **Trusts**: nothing before a credential resolves. TLS 1.3 only, no plaintext listener.
-- **No RSA**: the certificates served, client certificates and the servers Lugh calls are ECDSA or EdDSA only; a certificate
+- **No RSA**: the certificates served, client certificates and the servers Lugh calls are ML-DSA, ECDSA or EdDSA only; a certificate
   chain with an RSA key or signature is refused at start and at reload, and an RSA client certificate never reaches the routes.
 - **Defences**: request size and time limits; a bounded number of requests in flight (`503 busy`); per-address limits on open
   routes and per-caller limits on authenticated ones; one JSON error shape that never carries a secret or what a caller typed;
@@ -151,7 +151,7 @@ node that issued them, and fail closed when it cannot be reached.
 | Back-off and the re-authentication window are per node | Across a cluster a guesser gets N times the limit; a window opened on one node is not open on another (which fails closed) | P8, summed by gossip |
 | The audit chain is tamper-evident, not tamper-proof | Someone with the master key and the disk can rewrite it from a point onwards; `/api/v1/audit/verify` finds a break, not a consistent rewrite | Shipping it off the node (not planned) |
 | Notifying a person of a change to their factors | Not yet: a stolen session that proved a factor could change factors unseen until the audit log is read | Principal events over Lir |
-| Post-quantum protection is partial | TLS prefers a hybrid key exchange but accepts a classical one, so traffic recorded from a classical client could be read by a future quantum computer; every signature is classical | Dannan 0.15.0's crypto: hybrid required, with each classical exception named and logged; ML-DSA-65 |
+| Post-quantum protection is partial | TLS offers the hybrid key exchange first but takes a classical one from a client without it, so that client's traffic, recorded, could be read by a future quantum computer. ECDSA and Ed25519 certificates, passkeys (ES256 and EdDSA), and tokens for an application registered for ES256 are classical signatures | Each classical case in TLS, and each ES256 token, is a named Relaxation that warns and can be refused (`tls.relaxations.<name>.refuse`, [architecture.md](architecture.md), "In flight"). Passkeys follow when authenticators have ML-DSA |
 | A check of what a target holds and the write after it are two steps in the store | They are kept together by a lock in the process. A write that passed its deadline may land after its turn, when what was checked has changed | P8.3: one commit for both, which several nodes need anyway |
 | What a group or role means in another service is not known to Lugh | `lugh:directory.write` and `lugh:apps.write` can give a person rights in services that read Lugh's groups and roles | Not planned; documented in [api.md](api.md) |
 | Fuzzing has run for minutes, not hours | Campaigns of five to ten minutes a target (the latest, for 0.8.0, five minutes on each of 13 targets, 27.9 million runs, nothing found); earlier campaigns found two bugs, both fixed | Hour-long campaigns, and binary seeds for the record and protocol targets |

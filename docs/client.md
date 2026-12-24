@@ -9,7 +9,7 @@ the management API.
 ## Linking it
 
 The library is `lugh::client`, a static library in the `lugh-dev` package (from 0.8.0). It depends on Dannan, Boost and
-OpenSSL 3, and on nothing of the node's. A consumer links it, never copies Lugh's sources into its build:
+OpenSSL 3.5, and on nothing of the node's. A consumer links it, never copies Lugh's sources into its build:
 
 ```cmake
 find_package(lugh 0.8.0 CONFIG REQUIRED)

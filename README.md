@@ -35,8 +35,8 @@ certificate and a keyring before it can start. On another system, build it from 
 ## First use
 
 1. **The certificate.** Put the node's TLS certificate chain and key in `/etc/lugh/tls/` as
-   `cert.pem` and `key.pem`, readable by the `lugh` group. The chain must be ECDSA (P-256) or
-   Ed25519 from leaf to root: Lugh refuses a certificate with an RSA key or signature. Lugh
+   `cert.pem` and `key.pem`, readable by the `lugh` group. The chain must be ML-DSA, ECDSA (P-256)
+   or Ed25519 from leaf to root: Lugh refuses a certificate with an RSA key or signature. Lugh
    serves TLS 1.3 only, with no plaintext listener.
 
 2. **The issuer.** In `/etc/lugh/config.yaml`, set `oauth.issuer` to the https URL people and
@@ -129,7 +129,7 @@ start.
 
 ## Build from source
 
-Debian 13 or similar, with a C++20 compiler, CMake 3.24 or later, Ninja, OpenSSL 3, yaml-cpp,
+Debian 13 or similar, with a C++20 compiler, CMake 3.24 or later, Ninja, OpenSSL 3.5, yaml-cpp,
 GoogleTest and libldap (the last two for the tests), and Node 20 for the dashboard. Lugh links the
 stack's packages from the tomcully.com apt source: [Dannan](https://github.com/tomdionysus/dannan)
 (`libdannan-dev`, which brings its Boost) and [Dagda](https://github.com/tomdionysus/dagda)

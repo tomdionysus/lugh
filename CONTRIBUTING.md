@@ -104,7 +104,7 @@ current behaviour.
 
 ## Dependencies
 
-Dannan, Boost (Asio, Beast, JSON), OpenSSL 3 (the one Dannan links: one process,
+Dannan, Boost (Asio, Beast, JSON), OpenSSL 3.5 (the one Dannan links: one process,
 one OpenSSL) and yaml-cpp; for the tests GoogleTest and GoogleMock, libldap,
 Dagda and Lir's MQTT codec; Node 20 and npm for the dashboard. Prefer writing
 something by hand over adding a library, and say so if a dependency really is
