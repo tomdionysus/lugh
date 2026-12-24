@@ -237,6 +237,11 @@ After it, from the coordinator (2026-12-23):
   does not include. Advised: step-up at `urn:lugh:acr:phr` alone, since Lugh aims for the highest level named; step-up too for
   what moves where mail goes, since that takes accounts over; a local password session as a way round the passkey is an
   operator's setting, its default not Lugh's to choose.
+- Groups in access tokens (asked 2026-12-24 for the DNS service's administration): there are none, nor roles, by design; both
+  are in the ID token and userinfo only, `groups` as names and unbounded. Advised: grant the group a scope and check that.
+  Putting groups in access tokens would be the maintainer's decision; not planned.
+- To mend, test first: `client/scopes.h` says a token over its cap is refused when issued, and no such check was found in
+  `oauth/issuer.cpp`. A person with very many scopes could be given a token that `jws_parse` (`kMostJws`) then refuses.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
