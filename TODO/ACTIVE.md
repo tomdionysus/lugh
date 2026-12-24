@@ -687,6 +687,15 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   spaces, then are deleted.
 - Lugh's domains are `lugh/scope` (every node) and `lugh/secrets` (Lugh nodes); TOTP and recovery codes become agreement
   registers, failing closed on a minority side (2026-11-15).
+- **Any number of nodes** (the maintainer, 2026-12-24, relayed by the coordinator): "All projects that store data need to be: any
+  number of nodes. nodes can come and go. nodes add redundancy and capacity. No node special, no (permanent) role special."
+  Lugh's audit, from the code: one node today, so none of it holds yet; P8.2 to P8.6 bring all but the two points below.
+  - P8.6's agreement registers take Dannan's `Admission` (0.15.0), so the nodes that vote follow joins and leaves.
+  - Open, with the maintainer through the coordinator; P8's design does not change until the answer, and nothing before P8.5
+    waits on it. (1) Capacity: P8 keeps every space whole on every node that holds it, so a node adds copies and no room.
+    Suggested: names of spaces and keys that can be partitioned later, and no wait for placement. (2) Codes, refresh token
+    rotation, device codes and challenges are redeemed only where they were issued, so a node that leaves takes them with
+    it. Suggested: change that design before P8.5.
 - `lugh_client` links Dannan and knows nothing of Lir; Lir's MQTT permissions are Lugh topic scopes.
 - WebAuthn is offered only when `oauth.issuer` is set, whose host is the RP ID.
 - Passwords carry no promise about their characters, ever.
