@@ -438,7 +438,20 @@ coordinator).
     keep-both suits its merge rules (`docs/architecture.md`, "The stack (P8)"), and what P8.3 needs to know once the
     shape is settled: how the owner reads a conflicted key's versions and names the outcome, whether a merged value
     that is none of the versions may be named (a per-field merge is one), what a read of a conflicted key answers, and
-    whether "Kept, not yet safe" reaches the writer.
+    whether "Kept, not yet safe" reaches the writer. Dagda's second design (its `TODO/2026-12-24-keep-both-design-2.md`,
+    accepted by the coordinator) answers the first three: a read answers one value, the entry's greatest register, with
+    its siblings beside it; a write to an entry of more than one register is refused with every register shown, and is
+    settled by a write naming their tokens, whose value may be none of them; one commit may settle some keys and put
+    others, all or nothing. A space founded before 0.9.0 stays later-write-wins until its owner reforms it; one founded
+    by 0.9.0 keeps both. Lugh's row, as confirmed to Dagda (2026-12-24): nothing to reform, since 0.8.1 opens a store
+    and keeps nothing in it; every space is founded on 0.9.0 or later in the domains `lugh/scope` and `lugh/secrets`;
+    writes are versioned, never blind, from every node; keep-both as founded; settled by a fixed rule per kind of
+    record, so two nodes settling alike write equal bytes.
+  - What P8.3 takes from that (decided 2026-12-24, with the reply): Lugh never acts on a read's value alone where
+    siblings are present, because the greatest register may be the one that is not the removal; it applies on a read
+    the merge its settle would write. Removed, disabled and revoked stay live values that win over any sibling, so no
+    space of Lugh's is `tombstone_wins`. A credential change settles its key and revokes the losing branches' sessions
+    in one commit.
   - D9 (P8.7): not scheduled; after the rest of Dagda's plan.
   - Sanitized debs `libdagda-asan-dev` (`/opt/dagda/asan`) and `libdagda-tsan-dev` (`/opt/dagda/tsan`), with CMake
     configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
