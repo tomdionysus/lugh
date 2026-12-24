@@ -81,7 +81,7 @@ and test counts.
   session; it was stopped and the claim released, its tree kept there, and Lugh waits in line again. No result yet.
   The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on that one node (seven packages, the
   three CMake configurations found, nothing missing from the system); three nodes to go.
-- Dannan's admin scope rule (told 2026-12-24, before it lands on its develop): a principal holding `<service>:admin`
+- Dannan's admin scope rule (2026-12-24, on its develop at 57a7fb25): a principal holding `<service>:admin`
   passes every route of that service's API whatever scope the route names; another service's admin scope counts for
   nothing. The port, `Verdict` and `Principal` do not change. It crosses nothing in the adapter, which hands the kit
   the token's scopes whole (`<service>:<name>`) and only this service's. For Lugh's own API on the kit it means
