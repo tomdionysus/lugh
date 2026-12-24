@@ -6,13 +6,15 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. The logout token's check in the client library is on `develop` (`COMPLETED.md`), hosted CI green.
-2. The shared test issuer runs on a build node (`COMPLETED.md`); the other sessions register against it by the board note.
-3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
-   tags to merge; P8.3 to P8.6 directly after it.
+1. P0, the post-quantum update (`feature/crypto-update`): its first build is running on a build node, in a private prefix. Next, in
+   order: mend what does not compile; the new TLS test red with its fix undone, then green; the whole suite once; the
+   upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
+2. P8.3 to P8.6 directly after it: the live directory waits on them.
 
-Done and waiting on another's tag: the admin verifier (Dannan 0.16.0). Waiting on others: the signing of the amd64 packages.
-Nothing waits on the maintainer; which release carries CORS will be asked when one is proposed.
+On `develop` and in no release: CORS, the plugin's new shape, the logout token's check (hosted CI green). The shared test
+issuer runs on the released 0.8.1 (`COMPLETED.md`). Done and waiting on another's tag: the admin verifier (Dannan 0.16.0).
+Waiting on others: the signing of the amd64 packages. Nothing waits on the maintainer; which release carries CORS will be
+asked when one is proposed.
 
 **Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
 - **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
@@ -51,8 +53,7 @@ Nothing waits on the maintainer; which release carries CORS will be asked when o
   no distribution `nodejs`), so the web half is gated on a newer Node than hosted CI's and the package build's 20, which
   those two still cover. A package found missing on one node goes on all four, inside a claim, its name to the
   coordinator. The prefix is on all four nodes since 2026-12-24 and its path is with the coordinator; the
-  dependency update's gate was the first to run on it, and passed. Until the three gates have run there, the container stays where
-  it is. What is lost against the container is a clean system, which the package build and
+  three gates have run on it and passed. What is lost against the container is a clean system, which the package build and
   its install test still give a release.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
   `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
@@ -160,15 +161,15 @@ After it, from the coordinator (2026-12-23):
   their Relaxations), then Lugh's own crypto onto the Suite's ports, then ML-DSA-65 tokens, then the release's documents.
   It also waits on Lir: `liblir` 0.2.1 is built on Dannan 0.14, so the prefix needs Lir built on 0.15.0 (its branch for that
   exists) and the merge to `develop` needs Lir's release on it as well as Dagda's tag.
-  State of step 1 (written, uncommitted, not yet compiled anywhere): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
+  State of step 1 (written and committed; its first build is running): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
   custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
   as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
   as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
   TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists; the nine
   Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
   Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
-  two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. The
-  keyring's re-seal is committed there too, unbuilt: the port's earlier derivation, both custodies, five tests, and the
+  two sample configurations and the changelog; the tests' call sites. The
+  keyring's re-seal is committed there too: the port's earlier derivation, both custodies, five tests, and the
   manager's change (open falls back to the earlier key, seals again, saves, and fails the start if it cannot save), with
   the changelog's entry. The upgrade step is written there too (`docs/packaging.md`, "Upgrading from 0.8 to 0.9.0",
   2026-12-24): unrun, so the upgrade journey runs its commands exactly as printed, the passphrase form and the read of
@@ -204,6 +205,9 @@ After it, from the coordinator (2026-12-23):
 - Containers (2026-12-24): the build and test gates need none any more. A package's install test in a clean Debian before a
   release stays in docker on the one build node that has it, under a claim (the maintainer's ruling, 2026-12-24, through
   the coordinator).
+- **The build cluster's order** (the maintainer, 2026-12-24, through the coordinator: "Add Lugh after Dannan and Dagda"): Dannan,
+  Dagda, Lugh, then the others. A claim can still be asked to yield, and an idle session does not see the request, so
+  every detached job is watched for its claim as well as its end, and stopped when the claim has gone.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
@@ -556,7 +560,7 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   with signed `char`: nothing of Lugh's 0.8.x proposes a slot, but P8 puts UTF-8 names and binary ids there, so P8 needs a Dannan
   release with the mend.
 
-- P0 outranks everything. The build cluster's priority (the maintainer, 2026-12-07): Dannan (0.15.0 first), Ilmarinen,
+- P0 outranks everything. The build cluster's priority (the maintainer, 2026-12-07; superseded by 2026-12-24's above): Dannan (0.15.0 first), Ilmarinen,
   Dagda, Manannan. Lugh is not a priority session. Tir ML keeps 1 core per node.
 - A minor or patch release is tagged as soon as its full gate passes, without asking (the maintainer, 2026-12-07); the
   tag is reported to the coordinator and the debs staged to the apt repository's `incoming`.
