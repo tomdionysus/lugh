@@ -7,8 +7,8 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
-   order: step 2, Lugh's own crypto onto the Suite's ports (its vectors for a sealed log and a keyring, 9aa0002, run once on the unmoved
-   code, then slices 1, the data at rest, and 2, passwords and MACs, build and run their tests, each only if the one before passed: one job,
+   order: step 2, Lugh's own crypto onto the Suite's ports (its vectors for a sealed log and a keyring, 9aa0002, passed on the unmoved
+   code, 30 of 30 once; slices 1, the data at rest, and 2, passwords and MACs, build and run their tests after it, in the same job,
    started 2026-12-24 17:08Z; slice 3, random ids and tokens, is being written in its own worktree: a class that draws takes `Entropy&`
    after its clock, and `Expiring::put` takes it as an argument, since most of its users bring their own handle); step 3, ML-DSA-65 tokens;
    step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
