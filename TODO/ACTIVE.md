@@ -452,6 +452,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     store's log format, with the root and the test rig; (2) passwords and the MACs (sign-in, sessions, TOTP); (3) random ids and
     tokens everywhere else; (4) signatures, with the client library; (5) the IoC check forbids the free functions. Data at rest
     first, because the vectors guard it and a mistake there is the one that cannot be undone.
+  - Decided while writing slice (1) (2026-12-24, in the worktree, uncommitted until the vectors pass on the unmoved code):
+    `lugh::crypto::AtRest` is entropy, AES-256-GCM and HKDF-SHA256, built in the root and not taken from the Suite, because what
+    is on disk fixes them and the Suite moves with the wire. `Keyring` is a value that is copied, so it holds no port and each
+    call is given one; `KeyringManager` and `SealedStore` hold it. A coroutine takes it by value: a reference would dangle.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
   `Entropy` port lets it forbid). B3 goes with the move onto Dannan's `StaticSite` (above).
