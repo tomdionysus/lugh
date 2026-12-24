@@ -73,6 +73,15 @@ and test counts.
   built there with `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once (the scratch
   project and its script are written, outside the repository); the prefix at one path on all four build nodes; then
   the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
+  **In progress (2026-12-24): that build is running on a build node** under a two-core claim, against Dannan's develop
+  at eb23c57; no result yet. Its claim is released the moment its result file ends.
+- Dannan's admin scope rule (told 2026-12-24, before it lands on its develop): a principal holding `<service>:admin`
+  passes every route of that service's API whatever scope the route names; another service's admin scope counts for
+  nothing. The port, `Verdict` and `Principal` do not change. It crosses nothing in the adapter, which hands the kit
+  the token's scopes whole (`<service>:<name>`) and only this service's. For Lugh's own API on the kit it means
+  `lugh:admin` is every scope of Lugh's at once: who may grant it, and that it does not stand in for a passkey
+  sign-in, are settled when that work starts (owed with Dannan 0.16.0). Dannan's develop has moved four landings
+  past eb23c57 with the port untouched, so the prefix stays at eb23c57 until the tag's packages replace it.
 - Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
   without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
   own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
