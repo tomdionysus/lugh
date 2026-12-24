@@ -482,6 +482,10 @@ coordinator).
     the merge its settle would write. Removed, disabled and revoked stay live values that win over any sibling, so no
     space of Lugh's is `tombstone_wins`. A credential change settles its key and revokes the losing branches' sessions
     in one commit. Dagda corrected the row as written and confirmed the reading of a read (its 3dccd8509).
+  - Leases from 0.9.0 (Dagda's notice, 2026-12-24): `Leases::standing` and `release` hold only for the exact lease the
+    claim answered with (holder, epoch and claim time), never one built by hand or kept from an earlier claim. Lugh
+    calls neither today (read 2026-12-24); what P8 claims keeps the lease from each `acquire` or `take_over` and
+    drops the one before.
   - D9 (P8.7): not scheduled; after the rest of Dagda's plan.
   - Sanitized debs `libdagda-asan-dev` (`/opt/dagda/asan`) and `libdagda-tsan-dev` (`/opt/dagda/tsan`), with CMake
     configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
