@@ -19,6 +19,7 @@
 
 using lugh::Fault;
 using lugh::Outcome;
+using lugh::client::SigningAlgorithm;
 using lugh::oauth::CodeGrant;
 using lugh::oauth::Issued;
 
@@ -31,7 +32,8 @@ class IssuerTest : public ::testing::Test {
         [&](lugh::Executor executor, auto done) { rig.issuer->person_claims(user_id, scopes, through, kTestDeadline, executor, done); });
   }
   Outcome<Issued> for_person(const CodeGrant& grant) {
-    return wait_for<Outcome<Issued>>([&](lugh::Executor executor, auto done) { rig.issuer->for_person(app, grant, kTestDeadline, executor, done); });
+    return wait_for<Outcome<Issued>>(
+        [&](lugh::Executor executor, auto done) { rig.issuer->for_person(app, app.signing, grant, kTestDeadline, executor, done); });
   }
   void disable(const std::string& user_id) {
     ASSERT_TRUE(wait_for<Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
@@ -125,7 +127,7 @@ TEST_F(IssuerTest, TokensForAPerson) {
 // client and a subject.
 TEST_F(IssuerTest, AnIdTokenHintIsThisIssuersOwn) {
   EXPECT_FALSE(rig.issuer->id_token_hint("not a token"));
-  const auto signer = rig.keys->signer();
+  const auto signer = rig.keys->signer(SigningAlgorithm::ml_dsa_65);
   ASSERT_TRUE(signer);
   const auto sign = [&](const std::string& typ, const boost::json::object& claims) { return lugh::client::jws_sign(*signer->key, signer->kid, typ, claims); };
   const boost::json::object good{{"iss", SigninRig::kIssuer}, {"aud", "app_client"}, {"sub", "u1"}, {"sid", "s1"}};
@@ -154,7 +156,7 @@ TEST_F(IssuerTest, RevokedAndUnknownTokens) {
   auto opaque = app;
   opaque.client_scopes = {"lugh:directory.read"};
   opaque.opaque_access_tokens = true;
-  const auto issued = rig.issuer->for_client(opaque, {}, std::nullopt);
+  const auto issued = rig.issuer->for_client(opaque, opaque.signing, {}, std::nullopt);
   ASSERT_TRUE(issued.ok()) << issued.message;
   const auto bearer = rig.issuer->verify(issued.value.access_token, std::nullopt);
   ASSERT_TRUE(bearer);
@@ -167,7 +169,57 @@ TEST_F(IssuerTest, RevokedAndUnknownTokens) {
   EXPECT_TRUE(rig.issuer->verify(issued.value.access_token, std::nullopt));
   rig.issuer->revoke_access(*bearer);
   EXPECT_FALSE(rig.issuer->verify(issued.value.access_token, std::nullopt));
-  EXPECT_EQ(rig.issuer->for_client(opaque, {"lugh:directory.write"}, std::nullopt).fault, Fault::invalid);
+  EXPECT_EQ(rig.issuer->for_client(opaque, opaque.signing, {"lugh:directory.write"}, std::nullopt).fault, Fault::invalid);
+}
+
+// Each token is signed with what reads it: the access token as its caller found, the ID token and
+// the logout token as the application's record says. Each one signed with ES256 is a use of the
+// Relaxation, written once, naming the application; ML-DSA-65 writes nothing.
+TEST_F(IssuerTest, EachTokenIsSignedForItsReader) {
+  const auto alice = rig.enrolled("alice");
+  CodeGrant grant;
+  grant.client_id = app.client_id;
+  grant.user_id = alice.id;
+  grant.scopes = {"openid"};
+  const auto warned = [&] { return rig.logger->count(dannan::status::LogLevel::warn, "tokens.es256"); };
+  const auto algorithm = [](const std::string& token) { return lugh::client::jws_parse(token)->algorithm; };
+
+  const auto newer = for_person(grant);
+  ASSERT_TRUE(newer.ok()) << newer.message;
+  EXPECT_EQ(algorithm(newer.value.access_token), SigningAlgorithm::ml_dsa_65);
+  EXPECT_EQ(algorithm(*newer.value.id_token), SigningAlgorithm::ml_dsa_65);
+  EXPECT_EQ(algorithm(rig.issuer->logout_token(app, alice.id, "s1").value), SigningAlgorithm::ml_dsa_65);
+  EXPECT_EQ(warned(), 0u);
+
+  app.signing = SigningAlgorithm::es256;
+  EXPECT_TRUE(rig.issuer->signs(app, SigningAlgorithm::es256));
+  EXPECT_EQ(warned(), 0u) << "asking is no use of it";
+  const auto mixed = wait_for<Outcome<Issued>>(
+      [&](lugh::Executor executor, auto done) { rig.issuer->for_person(app, SigningAlgorithm::ml_dsa_65, grant, kTestDeadline, executor, done); });
+  ASSERT_TRUE(mixed.ok()) << mixed.message;
+  EXPECT_EQ(algorithm(mixed.value.access_token), SigningAlgorithm::ml_dsa_65);
+  EXPECT_EQ(algorithm(*mixed.value.id_token), SigningAlgorithm::es256);
+  EXPECT_EQ(warned(), 1u);
+  EXPECT_EQ(algorithm(rig.issuer->logout_token(app, alice.id, "s1").value), SigningAlgorithm::es256);
+  EXPECT_EQ(warned(), 2u);
+  EXPECT_EQ(rig.logger->count(dannan::status::LogLevel::warn, app.client_id), 2u) << "each names the application";
+}
+
+// Refused, ES256 signs nothing and ML-DSA-65 still does.
+TEST(Issuer, ARefusedEs256SignsNothing) {
+  SigninRig rig(true);
+  lugh::apps::App app;
+  app.client_id = "app_client";
+  EXPECT_TRUE(rig.issuer->signs(app, SigningAlgorithm::ml_dsa_65));
+  EXPECT_TRUE(rig.issuer->for_client(app, SigningAlgorithm::ml_dsa_65, {}).ok());
+
+  app.signing = SigningAlgorithm::es256;
+  EXPECT_FALSE(rig.issuer->signs(app, SigningAlgorithm::es256));
+  const auto refused = rig.issuer->for_client(app, SigningAlgorithm::es256, {});
+  EXPECT_EQ(refused.fault, Fault::failed);
+  EXPECT_NE(refused.message.find("tls.relaxations.tokens.es256.refuse"), std::string::npos) << refused.message;
+  EXPECT_EQ(rig.issuer->logout_token(app, "u1", "s1").fault, Fault::failed);
+  EXPECT_EQ(rig.logger->count(dannan::status::LogLevel::warn, "tokens.es256"), 0u);
 }
 
 // Before a key signs, nothing is signed: tokens fail, and there is no logout token.
@@ -175,12 +227,16 @@ TEST(Issuer, NothingIsSignedBeforeAKeySigns) {
   AuthnRig rig;
   auto& entropy = password_ports().entropy;
   const auto unopened = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, entropy, signers(), rig.audit, lugh::tokens::SigningKeys::Settings{});
-  const auto issuer =
-      std::make_shared<lugh::oauth::TokenIssuer>(unopened, "https://id.example.com", rig.wall, rig.time, entropy, verifiers(), rig.directory, rig.grants);
+  const auto issuer = std::make_shared<lugh::oauth::TokenIssuer>(
+      unopened, "https://id.example.com", rig.wall, rig.time, entropy, verifiers(), rig.directory, rig.grants,
+      lugh::oauth::Es256Signing{{"tokens.es256", "a token signed with ES256", false}, dannan::status::ScopedLogger(rig.logger, "tokens")});
   lugh::apps::App app;
   app.client_id = "app_client";
-  EXPECT_EQ(issuer->for_client(app, {}, std::nullopt).fault, Fault::failed);
-  EXPECT_EQ(wait_for<Outcome<Issued>>([&](lugh::Executor executor, auto done) { issuer->for_person(app, CodeGrant{}, kTestDeadline, executor, done); }).fault,
+  EXPECT_FALSE(issuer->signs(app, app.signing));
+  EXPECT_EQ(issuer->for_client(app, app.signing, {}, std::nullopt).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Outcome<Issued>>([&](lugh::Executor executor, auto done) {
+              issuer->for_person(app, app.signing, CodeGrant{}, kTestDeadline, executor, done);
+            }).fault,
             Fault::failed);
-  EXPECT_FALSE(issuer->logout_token("app_client", "u1", "s1"));
+  EXPECT_EQ(issuer->logout_token(app, "u1", "s1").fault, Fault::failed);
 }

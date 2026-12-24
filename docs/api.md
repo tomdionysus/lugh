@@ -227,6 +227,7 @@ and every answer shows them:
 | `client_scopes` | What it holds itself, calling with `client_credentials` (and only with it), at most 256 |
 | `access`, `roles` | Set through their own routes, above |
 | `acr`, `max_age` | The least assurance it needs (a full `urn:lugh:acr:*`, or null), and how old a sign-in may be (seconds, at most a year; 0 for any) |
+| `token_signing_alg` | What the tokens it reads are signed with: `ML-DSA-65`, the default, or `ES256` for a verifier that has no ML-DSA-65. An `api`'s is for the access tokens with it as an audience. An application registered before 0.9.0 has `ES256` |
 | `first_party`, `opaque_access_tokens`, `sender_constraint` | Skip consent; opaque handles rather than JWTs; `none`, `dpop` or `mtls` |
 | `lifetimes` | `{access_token, id_token, refresh_idle, refresh_absolute}` in seconds: 300, 300, a day and 30 days unless set. Access and ID tokens live 60 to 3600 seconds; `refresh_idle` is at least 300 and within `refresh_absolute`, which is at most a year |
 | `enabled` | False refuses it everywhere |

@@ -35,6 +35,8 @@ constexpr std::array<std::pair<std::uint8_t, const char*>, 4> kGrants{{{apps::kA
                                                                        {apps::kClientCredentials, "client_credentials"}}};
 constexpr std::array<std::pair<apps::SenderConstraint, const char*>, 3> kSenders{
     {{apps::SenderConstraint::none, "none"}, {apps::SenderConstraint::dpop, "dpop"}, {apps::SenderConstraint::mtls, "mtls"}}};
+constexpr std::array<std::pair<client::SigningAlgorithm, const char*>, 2> kSignings{
+    {{client::SigningAlgorithm::ml_dsa_65, "ML-DSA-65"}, {client::SigningAlgorithm::es256, "ES256"}}};
 
 template <typename E, std::size_t N>
 const char* name_of(const std::array<std::pair<E, const char*>, N>& names, E value) {
@@ -157,6 +159,7 @@ boost::json::object app_json(const App& app) {
   out["max_age"] = app.max_age;
   out["first_party"] = app.first_party;
   out["opaque_access_tokens"] = app.opaque_access_tokens;
+  out["token_signing_alg"] = name_of(kSignings, app.signing);
   out["sender_constraint"] = name_of(kSenders, app.sender);
   out["lifetimes"] = {{"access_token", app.access_seconds},
                       {"id_token", app.id_seconds},
@@ -235,6 +238,8 @@ Outcome<> app_from_json(const boost::json::object& body, bool creating, App& app
       ok = bool_of(value, "first_party", app.first_party);
     } else if (key == "opaque_access_tokens") {
       ok = bool_of(value, "opaque_access_tokens", app.opaque_access_tokens);
+    } else if (key == "token_signing_alg") {
+      ok = choice_of(value, "token_signing_alg", kSignings, app.signing);
     } else if (key == "sender_constraint") {
       ok = choice_of(value, "sender_constraint", kSenders, app.sender);
     } else if (key == "lifetimes") {

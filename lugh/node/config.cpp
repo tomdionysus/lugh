@@ -71,6 +71,7 @@ std::vector<ConfigLoader::RelaxationName> ConfigLoader::relaxations() {
       {"outbound.peer", "a server's ECDSA or Ed25519 certificate"},
       {"outbound.groups", "a classical key exchange with a server that has no ML-KEM"},
       {"totp.sha1", "a TOTP code, which authenticator apps make with HMAC-SHA1"},
+      {"tokens.es256", "a token signed with ES256, for an application whose verifier has no ML-DSA-65"},
   };
 }
 

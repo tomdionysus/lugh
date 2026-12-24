@@ -66,13 +66,15 @@ void BackchannelLogout::_attempt(std::uint64_t id, Delivery delivery, Executor e
       self->_forget(id);
       return then();
     }
-    const auto token = self->_issuer->logout_token(delivery.client_id, delivery.user_id, delivery.sid);
-    if (!token) return self->_failed(id, delivery, "no key signs yet", executor, then);
-    self->_outbound->post_form(app.value->backchannel_logout_uri, "logout_token=" + *token, self->_settings.attempt, executor, [=](Outcome<unsigned> posted) {
-      if (!posted.ok()) return self->_failed(id, delivery, posted.message, executor, then);
-      if (posted.value < 200 || posted.value >= 300) return self->_failed(id, delivery, "it answered " + std::to_string(posted.value), executor, then);
-      self->_delivered(id, delivery, executor, then);
-    });
+    const auto token = self->_issuer->logout_token(*app.value, delivery.user_id, delivery.sid);
+    if (!token.ok()) return self->_failed(id, delivery, token.message, executor, then);
+    self->_outbound->post_form(app.value->backchannel_logout_uri, "logout_token=" + token.value, self->_settings.attempt, executor,
+                               [=](Outcome<unsigned> posted) {
+                                 if (!posted.ok()) return self->_failed(id, delivery, posted.message, executor, then);
+                                 if (posted.value < 200 || posted.value >= 300)
+                                   return self->_failed(id, delivery, "it answered " + std::to_string(posted.value), executor, then);
+                                 self->_delivered(id, delivery, executor, then);
+                               });
   });
 }
 

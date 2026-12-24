@@ -218,8 +218,9 @@ Each Relaxation is a setting, `tls.relaxations.<name>.refuse`, off by default. S
 | `outbound.peer` | The ECDSA or Ed25519 certificate of a server Lugh posts to |
 | `outbound.groups` | A classical key exchange with such a server |
 | `totp.sha1` | A TOTP code, which authenticator apps make with HMAC-SHA1. Not TLS, but named and refused the same way: one warning for each right code taken. Refused, a right code is answered as a wrong one, at sign-in and at enrolment; passkeys and recovery codes are not touched |
+| `tokens.es256` | A token signed with ES256, for an application whose record says its verifier has no ML-DSA-65. Not TLS either: one warning for each token. Refused, that application gets no tokens, and the metadata lists ML-DSA-65 alone |
 
-Tokens are still signed with ES256, and passkeys with ES256 or EdDSA; signing tokens with ML-DSA-65, whose key is made and published, is the next step of the same work.
+Tokens are signed with ML-DSA-65 (`docs/oauth.md`, "Tokens"). Passkeys are ES256 or EdDSA, which is what authenticators have.
 - **The cluster port:** Dannan's node always listens. With neither `cluster.key` nor `cluster.bootstrap` set it is a cluster of one, on 127.0.0.1 at a port the system picks, and has no peers. Configured, it listens and joins as the `cluster.*` settings say. Dagda runs over it and holds nothing of Lugh's yet.
 
 ### OAuth profile
@@ -233,7 +234,7 @@ The profile follows the OAuth 2.1 draft and the OAuth 2.0 Security BCP (RFC 9700
 | Requests | Pushed authorisation requests (RFC 9126) supported, never required. No request objects |
 | Token binding | DPoP (RFC 9449) or mTLS (RFC 8705) per application |
 | Refresh tokens | Rotated on every use. Reusing an old one revokes the whole family |
-| Access tokens | Short-lived JWTs (RFC 9068), or opaque handles per client, signed with ES256. An ML-DSA-65 key (RFC 9964) and an EdDSA key are also kept and published in JWKS, but nothing is signed with them |
+| Access tokens | Short-lived JWTs (RFC 9068), or opaque handles per client, signed with ML-DSA-65 (RFC 9964), or with ES256 for a verifier whose application's record asks for it. An EdDSA key is also kept and published in JWKS, but nothing is signed with it |
 | Other endpoints | Introspection (RFC 7662), revocation (RFC 7009), discovery (RFC 8414 and OIDC Discovery), JWKS |
 | OIDC | Core: ID token, userinfo, `nonce`, `acr` and `amr`, `max_age`. RP-initiated logout and back-channel logout |
 | Client authentication | `private_key_jwt` or `tls_client_auth`, with `client_secret_basic` only by policy. Public clients have no secret and must use PKCE |

@@ -21,6 +21,7 @@ const WIKI: App = {
 	access: [],
 	roles: {},
 	acr: null,
+	token_signing_alg: "ES256",
 	enabled: true,
 	first_party: false,
 	created_at: NOW,
@@ -72,7 +73,7 @@ export class FakeLugh {
 		if (api !== "api" || v1 !== "v1") return missing();
 		// Users and groups are named by id (/users/:id/groups, /groups/:id/members/:sub); every other
 		// path is literal (/me/factors, /audit/verify).
-		const named = what === "users" || what === "groups";
+		const named = what === "users" || what === "groups" || (what === "apps" && id !== undefined);
 		const route = named
 			? `${method} ${what}${id === undefined ? "" : "/:id"}${sub === undefined ? "" : "/" + sub}${subId === undefined ? "" : "/:sub"}`
 			: `${method} ${path.slice(3).join("/")}`;
@@ -132,10 +133,19 @@ export class FakeLugh {
 			case "GET apps":
 				return ok({ apps: this.apps });
 			case "POST apps": {
-				const app: App = { ...WIKI, ...body, client_id: `app${this._next++}` };
+				const app: App = { ...WIKI, token_signing_alg: "ML-DSA-65", ...body, client_id: `app${this._next++}` };
 				this.apps.push(app);
 				this._record("app.create", app.client_id);
 				return { status: 201, body: app.client_authentication === "client_secret_basic" ? { ...app, client_secret: "s3cret" } : app, etag: '"1"' };
+			}
+			case "GET apps/:id":
+			case "PATCH apps/:id": {
+				const found = this.apps.find(one => one.client_id === id);
+				if (!found) return missing();
+				const app: App = { ...found, ...body };
+				this.apps = this.apps.map(one => (one === found ? app : one));
+				if (method === "PATCH") this._record("app.update", id);
+				return { status: 200, body: app, etag: '"1"' };
 			}
 			case "GET keys":
 				return ok({ keys: this.keys });

@@ -45,6 +45,7 @@ TEST_F(AppRoutesTest, RegisterThenRead) {
   EXPECT_EQ(made.body.at("jwks").at("keys").as_array().size(), 1u);
   EXPECT_EQ(made.body.at("lifetimes").at("access_token"), 600);
   EXPECT_EQ(made.body.at("lifetimes").at("id_token"), 300);
+  EXPECT_EQ(made.body.at("token_signing_alg"), "ML-DSA-65") << "unless told otherwise";
   EXPECT_EQ(made.body.at("enabled"), true);
   EXPECT_FALSE(made.body.as_object().contains("client_secret"));
 
@@ -75,13 +76,14 @@ TEST_F(AppRoutesTest, ASecretIsShownOnce) {
 }
 
 TEST_F(AppRoutesTest, RefusesWhatIsNotAnApplication) {
-  for (const auto* body : {R"({"name":"x","kind":"desktop"})", R"({"name":"x","kind":"web","colour":"red"})", R"({"name":7})",
-                           R"({"name":"x","kind":"web","grant_types":["password"]})", R"({"name":"x","kind":"web","grant_types":["implicit"]})",
-                           R"({"name":"x","kind":"spa","grant_types":["authorization_code"],"redirect_uris":["http://a.example.com/cb"]})",
-                           R"({"name":"x","kind":"api","scope_prefix":"lugh"})", "[]",
-                           R"({"name":"x","kind":"service","client_authentication":"client_secret_basic","grant_types":["client_credentials"],
+  for (const auto* body :
+       {R"({"name":"x","kind":"desktop"})", R"({"name":"x","kind":"web","colour":"red"})", R"({"name":7})",
+        R"({"name":"x","kind":"web","grant_types":["password"]})", R"({"name":"x","kind":"web","grant_types":["implicit"]})",
+        R"({"name":"x","kind":"spa","grant_types":["authorization_code"],"redirect_uris":["http://a.example.com/cb"]})",
+        R"({"name":"x","kind":"api","scope_prefix":"lugh"})", "[]", R"({"name":"x","kind":"api","scope_prefix":"x","token_signing_alg":"EdDSA"})",
+        R"({"name":"x","kind":"service","client_authentication":"client_secret_basic","grant_types":["client_credentials"],
                                "jwks":{"keys":[]}})",
-                           R"({"name":"x","kind":"service","client_authentication":"client_secret_basic","grant_types":["client_credentials"],
+        R"({"name":"x","kind":"service","client_authentication":"client_secret_basic","grant_types":["client_credentials"],
                                "tls_client_auth_subject_dn":"CN=x"})"}) {
     const auto answer = rig.post("/api/v1/apps", body);
     EXPECT_EQ(answer.status, 400u) << body;
@@ -145,6 +147,7 @@ TEST_F(AppRoutesTest, EveryFieldReadsBackAsSet) {
     "home_uri": "https://admin.example.com/",
     "max_age": 3600,
     "opaque_access_tokens": true,
+    "token_signing_alg": "ES256",
     "sender_constraint": "dpop",
     "lifetimes": {"access_token": 120, "id_token": 240, "refresh_idle": 86400, "refresh_absolute": 604800}
   })",
@@ -155,6 +158,7 @@ TEST_F(AppRoutesTest, EveryFieldReadsBackAsSet) {
   EXPECT_EQ(body.at("home_uri"), "https://admin.example.com/");
   EXPECT_EQ(body.at("max_age"), 3600);
   EXPECT_EQ(body.at("opaque_access_tokens"), true);
+  EXPECT_EQ(body.at("token_signing_alg"), "ES256");
   EXPECT_EQ(body.at("sender_constraint"), "dpop");
   EXPECT_EQ(body.at("lifetimes"), (boost::json::object{{"access_token", 120}, {"id_token", 240}, {"refresh_idle", 86400}, {"refresh_absolute", 604800}}));
 

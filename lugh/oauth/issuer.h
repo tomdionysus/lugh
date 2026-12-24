@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/relaxation.h"
+#include "dannan/status/log.h"
 #include "lugh/apps/app.h"
 #include "lugh/authn/policy.h"
 #include "lugh/core/completion.h"
@@ -75,9 +77,18 @@ struct IdTokenHint {
   std::string sid;
 };
 
+// Signing with ES256, for an application whose verifier has no ML-DSA-65: each token signed so is
+// a use of the Relaxation, and WARNs through `logger`.
+struct Es256Signing {
+  dannan::crypto::Relaxation relaxation;
+  dannan::status::ScopedLogger logger;
+};
+
 // Makes and checks Lugh's tokens (TODO/2026-11-04-oauth.md, "Tokens"). An access token is a
-// JWT of RFC 9068 (`typ` at+jwt), signed ES256: iss, sub, aud, client_id, exp, iat, nbf, jti,
-// scope, and for a person acr, amr, auth_time and sid. Its audiences are the application's,
+// JWT of RFC 9068 (`typ` at+jwt): iss, sub, aud, client_id, exp, iat, nbf, jti, scope, and for a
+// person acr, amr, auth_time and sid. It is signed with what its audiences read
+// (Apps::access_signing); an ID token and a logout token are the application's own to read, and
+// signed as its record says. Its audiences are the application's,
 // and its scopes are cut to what those audiences can use. An ID token (OIDC Core 2) is made
 // when openid was granted: iss, sub, aud (the client), exp, iat, auth_time, nonce, acr, amr,
 // azp, sid, at_hash, and the claims profile, email and groups allow, with the application's
@@ -89,27 +100,33 @@ class TokenIssuer : public std::enable_shared_from_this<TokenIssuer> {
  public:
   TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::string issuer, const dannan::contract::WallClock& wall,
               const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const client::Verifiers& verifiers,
-              std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants);
+              std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants, Es256Signing es256);
 
   static constexpr const char* kOpaquePrefix = "lo_";
 
   const std::string& issuer() const { return _issuer; }
 
-  // Tokens for the person in `grant`, through `app`; an ID token too when openid is granted
+  // Whether a token for `app` can be signed with `algorithm` now: a key of it signs, and ES256 is
+  // not refused. Asked before a code or a refresh token is spent on one that could not be made.
+  bool signs(const apps::App& app, client::SigningAlgorithm algorithm) const;
+
+  // Tokens for the person in `grant`, through `app`, the access token signed with `access`
+  // (Apps::access_signing); an ID token too when openid is granted
   // and `id_token` is asked for (a refresh asks for none). refused when the person can no
   // longer have them: removed, disabled, or not enrolled.
   // `cnf`, when given, binds the access token: to a DPoP key ({"jkt"}, RFC 9449) or a client
   // certificate ({"x5t#S256"}, RFC 8705).
-  void for_person(apps::App app, CodeGrant grant, Deadline deadline, Executor executor, Done<Outcome<Issued>> done, bool id_token = true,
-                  std::optional<boost::json::object> cnf = std::nullopt);
+  void for_person(apps::App app, client::SigningAlgorithm access, CodeGrant grant, Deadline deadline, Executor executor, Done<Outcome<Issued>> done,
+                  bool id_token = true, std::optional<boost::json::object> cnf = std::nullopt);
 
   // An access token stopped before it expires (RFC 7009): its jti refused until then. Held
   // in memory on this node.
   void revoke_access(const Bearer& bearer);
 
-  // An access token for `app` acting as itself, with `asked` of its client scopes (all of them
-  // when it asks for none). invalid for a scope it does not hold.
-  Outcome<Issued> for_client(const apps::App& app, const std::vector<std::string>& asked, std::optional<boost::json::object> cnf = std::nullopt) const;
+  // An access token for `app` acting as itself, signed with `access`, with `asked` of its client
+  // scopes (all of them when it asks for none). invalid for a scope it does not hold.
+  Outcome<Issued> for_client(const apps::App& app, client::SigningAlgorithm access, const std::vector<std::string>& asked,
+                             std::optional<boost::json::object> cnf = std::nullopt) const;
 
   // The claims userinfo answers for a person with `scopes` through `app`, as the ID token
   // carries them.
@@ -125,12 +142,14 @@ class TokenIssuer : public std::enable_shared_from_this<TokenIssuer> {
   // Its lifetime is not checked: a person may sign out after their ID token has expired.
   std::optional<IdTokenHint> id_token_hint(std::string_view token) const;
 
-  // A logout token for `client_id` (OIDC Back-Channel Logout 1.0, section 2.4), `typ`
-  // logout+jwt, good for two minutes. Nothing when no key signs yet.
-  std::optional<std::string> logout_token(const std::string& client_id, const std::string& user_id, const std::string& sid) const;
+  // A logout token for `app` (OIDC Back-Channel Logout 1.0, section 2.4), `typ` logout+jwt,
+  // good for two minutes. failed when it cannot be signed.
+  Outcome<std::string> logout_token(const apps::App& app, const std::string& user_id, const std::string& sid) const;
 
  private:
   std::uint64_t _now() const { return _wall.unix_ms() / 1000; }
+  // The key of `algorithm` that signs now, for a token of `app`'s. failed when there is none, or ES256 is refused.
+  Outcome<tokens::Signer> _signer(const apps::App& app, client::SigningAlgorithm algorithm) const;
   // What the application is given for this signed access token.
   std::string _as_issued(const apps::App& app, std::string signed_token) const;
 
@@ -141,6 +160,7 @@ class TokenIssuer : public std::enable_shared_from_this<TokenIssuer> {
   const client::Verifiers _verifiers;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<scopes::Grants> _grants;
+  const Es256Signing _es256;
   // The jti of each access token revoked, kept as long as any access token lives.
   std::shared_ptr<Expiring<bool>> _revoked;
   // The signed token behind each opaque handle, kept as long as any access token lives.

@@ -129,7 +129,7 @@ integration:
     requirements:
       - An administrator registers the application. There is no dynamic registration.
       - PKCE with S256 and a state on every authorisation request, and a nonce with the openid scope.
-      - Token verification with ES256.
+      - Token verification with ML-DSA-65, or with ES256 where the application is registered for it.
   - kind: package
     name: lugh-dev
     description: >-
@@ -329,7 +329,8 @@ standards:
     url: https://openid.net/specs/openid-connect-core-1_0.html
     relationship: implements
     conformance: >-
-      The authorisation code flow only, with ID tokens signed with ES256.
+      The authorisation code flow only, with ID tokens signed with ML-DSA-65, or
+      with ES256 for an application registered for it.
       Request objects and the claims parameter are not supported. Not certified.
     deviations:
       - description: RS256, which the specification requires of a provider, is not offered.
@@ -397,7 +398,9 @@ standards:
     identifier: RFC 9068
     url: https://www.rfc-editor.org/rfc/rfc9068
     relationship: implements
-    conformance: Signed with ES256. An application may be registered for opaque tokens instead.
+    conformance: >-
+      Signed with ML-DSA-65, or with ES256 for a verifier registered for it. An application may be
+      registered for opaque tokens instead.
     deviations:
       - description: RS256, which the profile requires support for, is not offered.
         reason: Lugh uses RSA in nothing it serves.
@@ -557,7 +560,7 @@ standards:
     url: https://www.rfc-editor.org/rfc/rfc8037
     relationship: implements
     conformance: >-
-      Ed25519 signatures are verified, and an EdDSA key is published. Lugh signs its own tokens with ES256.
+      Ed25519 signatures are verified, and an EdDSA key is published. Lugh signs no token with it.
   - name: ML-DSA in JOSE and COSE
     title: "ML-DSA for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)"
     publisher: IETF
@@ -565,8 +568,8 @@ standards:
     url: https://www.rfc-editor.org/rfc/rfc9964
     relationship: implements
     conformance: >-
-      ML-DSA-65 in JOSE: a key is published, and client assertions and DPoP proofs signed with it are verified.
-      Lugh does not yet sign its own tokens with it. COSE is not used: passkeys are ES256 and EdDSA.
+      ML-DSA-65 in JOSE: Lugh signs its tokens with it by default, and verifies client assertions and DPoP
+      proofs signed with it. COSE is not used: passkeys are ES256 and EdDSA.
 
 distribution:
   packages:

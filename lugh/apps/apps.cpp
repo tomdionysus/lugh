@@ -169,6 +169,31 @@ void Apps::prefixes(Deadline deadline, Executor executor, Done<Outcome<std::vect
   });
 }
 
+void Apps::access_signing(const App& app, Deadline deadline, Executor executor, Done<Outcome<client::SigningAlgorithm>> done) const {
+  using client::SigningAlgorithm;
+  using Answer = Outcome<SigningAlgorithm>;
+  auto answer = answering<SigningAlgorithm>(deadline, executor, std::move(done), kReadLate);
+  std::vector<std::string> apis;
+  bool own = app.audiences.empty();
+  for (const auto& audience : app.audiences) {
+    if (audience == scopes::kLughPrefix)
+      own = true;
+    else
+      apis.push_back(audience);
+  }
+  if (own && app.signing != SigningAlgorithm::ml_dsa_65) return answer->finish(Answer::success(SigningAlgorithm::es256));
+  if (apis.empty()) return answer->finish(Answer::success(SigningAlgorithm::ml_dsa_65));
+  _all(executor, [answer, apis = std::move(apis)](Outcome<std::vector<App>> all) {
+    if (!all.ok()) return answer->finish(Answer::from(all));
+    const auto reads_ml_dsa = [&](const std::string& prefix) {
+      return std::any_of(all.value.begin(), all.value.end(), [&](const App& one) {
+        return one.kind == Kind::api && one.state != State::removed && one.prefix == prefix && one.signing == SigningAlgorithm::ml_dsa_65;
+      });
+    };
+    answer->finish(Answer::success(std::all_of(apis.begin(), apis.end(), reads_ml_dsa) ? SigningAlgorithm::ml_dsa_65 : SigningAlgorithm::es256));
+  });
+}
+
 void Apps::_change(audit::Actor actor, std::string client_id, std::optional<std::uint64_t> expected, std::string action,
                    std::function<Outcome<bool>(App&, std::string& detail)> change, Executor executor, Done<Outcome<App>> done) {
   using Answer = Outcome<App>;

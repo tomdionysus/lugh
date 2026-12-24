@@ -91,6 +91,12 @@ class Apps : public std::enable_shared_from_this<Apps> {
   // application's scopes may have.
   void prefixes(Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const;
 
+  // What signs an access token made for `app`. Whoever checks one is its audience, so each
+  // registered api it names says by its own record, and the application's record says for the
+  // audience lugh, or for one with no audience. ES256 when any of them needs it, or is an api
+  // no longer registered.
+  void access_signing(const App& app, Deadline deadline, Executor executor, Done<Outcome<client::SigningAlgorithm>> done) const;
+
   // Whether every application scope in `scopes` belongs to an api not removed (`own`, an
   // api's prefix being registered with them, counting as one), and every audience is lugh or
   // such an api's. invalid, naming the first that is not.

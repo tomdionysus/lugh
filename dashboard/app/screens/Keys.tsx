@@ -4,7 +4,8 @@ import useAPI from "../hooks/useAPI";
 import type { KeyAlgorithm } from "../lib/API";
 
 // The keys Lugh signs tokens with, never their private parts, and rotating one by hand. They also
-// rotate by themselves after 90 days.
+// rotate by themselves after 90 days. ML-DSA-65 signs unless an application's record says ES256;
+// EdDSA signs nothing.
 export default function Keys() {
 	const api = useAPI();
 	const { value: keys, error: loadError, reload } = useLoad(api.keys);

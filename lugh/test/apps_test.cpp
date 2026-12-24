@@ -96,6 +96,40 @@ TEST_F(AppsTest, CreatingGivesARandomClientIdAndASecretShownOnce) {
   EXPECT_TRUE(api.value.app.secrets.empty());
 }
 
+// An access token is signed with what every one of its audiences reads: an api by its own record,
+// and Lugh, or an application that is its own audience, by the application's. An api that is no
+// longer registered says nothing of what it reads, so ES256.
+TEST_F(AppsTest, WhatAnAccessTokenIsSignedWith) {
+  using lugh::client::SigningAlgorithm;
+  const auto signing = [&](std::vector<std::string> audiences, SigningAlgorithm own) {
+    auto app = service_draft();
+    app.audiences = std::move(audiences);
+    app.signing = own;
+    return wait_for<Outcome<SigningAlgorithm>>([&](lugh::Executor executor, auto done) { rig.apps->access_signing(app, kTestDeadline, executor, done); });
+  };
+  constexpr auto kNew = SigningAlgorithm::ml_dsa_65;
+  constexpr auto kOld = SigningAlgorithm::es256;
+  const auto newer = create(api_draft("newer"));
+  auto draft = api_draft("older");
+  draft.signing = kOld;
+  ASSERT_TRUE(newer.ok() && create(draft).ok());
+
+  for (const auto& own : {std::vector<std::string>{}, std::vector<std::string>{"lugh"}, std::vector<std::string>{"lugh", "newer"}}) {
+    EXPECT_EQ(signing(own, kNew).value, kNew) << own.size();
+    EXPECT_EQ(signing(own, kOld).value, kOld) << own.size();
+  }
+  EXPECT_EQ(signing({"newer"}, kOld).value, kNew) << "the api reads it, not the application";
+  EXPECT_EQ(signing({"older"}, kNew).value, kOld);
+  EXPECT_EQ(signing({"newer", "older"}, kNew).value, kOld);
+  EXPECT_EQ(signing({"never-registered"}, kNew).value, kOld);
+
+  rig.store->fail_reads(kTable);
+  EXPECT_EQ(signing({"newer"}, kNew).fault, Fault::failed);
+  EXPECT_EQ(signing({"lugh"}, kNew).value, kNew) << "nothing to read";
+  ASSERT_TRUE(remove(newer.value.app.client_id).ok());
+  EXPECT_EQ(signing({"newer"}, kNew).value, kOld);
+}
+
 TEST_F(AppsTest, ClientSecretsOnlyWherePolicyAllows) {
   auto strict = std::make_shared<Apps>(rig.store, rig.wall, rig.directory, rig.audit, test_pool(), password_ports(), Apps::Settings{});
   EXPECT_EQ(create(service_draft(), strict).fault, Fault::invalid);

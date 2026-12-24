@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "lugh/authn/password_hash.h"
+#include "lugh/client/signing.h"
 #include "lugh/core/outcome.h"
 #include "lugh/core/secure_bytes.h"
 #include "lugh/store/store.h"
@@ -111,6 +112,9 @@ struct App {
   std::uint32_t max_age = 0;
   bool first_party = false;
   bool opaque_access_tokens = false;
+  // What signs the tokens made for it: ES256 only where what checks them has no ML-DSA-65, which
+  // is what a record from before there was a choice says.
+  client::SigningAlgorithm signing = client::SigningAlgorithm::ml_dsa_65;
   SenderConstraint sender = SenderConstraint::none;
 
   // Token lifetimes, in seconds.

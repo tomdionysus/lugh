@@ -367,6 +367,26 @@ TEST(Config, TheMtlsListener) {
   EXPECT_NE(https_ca.error.find("mtls.tls.ca"), std::string::npos) << https_ca.error;
 }
 
+// Each is accepted until its own setting refuses it, and the installed configuration names it.
+TEST(Config, EveryRelaxationIsRefusedByItsOwnSetting) {
+  std::ifstream in(std::string(LUGH_SOURCE_DIR) + "/deploy/config.yaml.in");
+  const std::string installed((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  dannan::config::Reader reader;
+  dannan::supervise::add_program_settings(reader, "LUGH");
+  ConfigLoader::add_settings(reader);
+  MapEnvironment environment(std::map<std::string, std::string>{{"LUGH_TLS_RELAXATIONS_TOKENS_ES256_REFUSE", "true"}});
+  reader.environment = &environment;
+  const auto settings = reader.read(with_tls());
+  bool listed = false;
+  for (const auto& one : ConfigLoader::relaxations()) {
+    listed = listed || one.name == "tokens.es256";
+    EXPECT_EQ(ConfigLoader::relaxation(settings, one.name).refuse, one.name == "tokens.es256") << one.name;
+    EXPECT_NE(installed.find(one.name), std::string::npos) << one.name;
+  }
+  EXPECT_TRUE(listed);
+  EXPECT_THROW(ConfigLoader::relaxation(settings, "tokens.rs256"), std::logic_error);
+}
+
 // The configuration a package installs (deploy/config.yaml.in, its paths the Debian layout's):
 // complete for a production node, so neither the unit nor init needs a flag, and refused, naming
 // the setting, until the operator sets the issuer.

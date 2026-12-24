@@ -71,8 +71,10 @@ boost::json::object MetadataRoutes::metadata() const {
   out["grant_types_supported"] = strings({"authorization_code", "refresh_token", "client_credentials", "urn:ietf:params:oauth:grant-type:device_code"});
   out["code_challenge_methods_supported"] = strings({"S256"});
   out["subject_types_supported"] = strings({"public"});
-  // What Lugh signs with; its other keys are published, and sign nothing yet.
-  out["id_token_signing_alg_values_supported"] = strings({"ES256"});
+  // What an application's record may ask for; the EdDSA key is published, and signs nothing yet.
+  auto signs = strings({"ML-DSA-65"});
+  if (_settings.signs_es256) signs.push_back("ES256");
+  out["id_token_signing_alg_values_supported"] = std::move(signs);
   boost::json::array methods = strings({"private_key_jwt", "none"});
   if (_settings.mtls_port != 0) methods.push_back("tls_client_auth");
   if (_settings.allow_client_secrets) methods.push_back("client_secret_basic");

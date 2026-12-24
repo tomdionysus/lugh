@@ -35,7 +35,9 @@ bool has(const std::vector<std::string>& list, std::string_view item) { return s
 
 std::string random_id(dannan::crypto::Entropy& entropy) { return encoding::base64url(random_bytes(entropy, 16)); }
 
-// OIDC Core 3.1.3.6: the left half of the SHA-256 of the access token, base64url.
+// OIDC Core 3.1.3.6: the left half of the access token's hash, base64url. The hash is the one the
+// ID token's algorithm uses, which is SHA-256 for ES256; ML-DSA-65 names none that a relying party
+// could be expected to know, so it is SHA-256 there too (docs/oauth.md).
 std::string at_hash(const std::string& access_token) {
   const auto hash = dannan::identity::sha256(byte_span(access_token));
   return encoding::base64url(std::span<const unsigned char>(hash.bytes).first(16));
@@ -47,7 +49,7 @@ std::vector<std::string> audiences_of(const apps::App& app) { return app.audienc
 
 TokenIssuer::TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::string issuer, const dannan::contract::WallClock& wall,
                          const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const client::Verifiers& verifiers,
-                         std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants)
+                         std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants, Es256Signing es256)
     : _keys(std::move(keys)),
       _issuer(std::move(issuer)),
       _wall(wall),
@@ -55,9 +57,25 @@ TokenIssuer::TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::s
       _verifiers(verifiers),
       _directory(std::move(directory)),
       _grants(std::move(grants)),
+      _es256(std::move(es256)),
       // An access token lives an hour at most, and a minute's skew after.
       _revoked(std::make_shared<Expiring<bool>>(time, std::chrono::seconds(3600 + 120), 100000)),
       _opaque(std::make_shared<Expiring<std::string>>(time, std::chrono::seconds(3600 + 120), 100000)) {}
+
+Outcome<tokens::Signer> TokenIssuer::_signer(const apps::App& app, client::SigningAlgorithm algorithm) const {
+  using Answer = Outcome<tokens::Signer>;
+  auto signer = _keys->signer(algorithm);
+  if (!signer) return Answer::failure(Fault::failed, "no key signs yet");
+  if (algorithm == client::SigningAlgorithm::es256 && !_es256.relaxation.admit(_es256.logger, app.client_id, "a token signed with ES256"))
+    return Answer::failure(Fault::failed, "its verifier needs ES256, which tls.relaxations." + _es256.relaxation.name + ".refuse refuses");
+  return Answer::success(std::move(*signer));
+}
+
+bool TokenIssuer::signs(const apps::App& app, client::SigningAlgorithm algorithm) const {
+  // Only a refusal is written down here: a use is, when the token is signed.
+  if (algorithm == client::SigningAlgorithm::es256 && _es256.relaxation.refuse) return _signer(app, algorithm).ok();
+  return _keys->signer(algorithm).has_value();
+}
 
 std::string TokenIssuer::_as_issued(const apps::App& app, std::string signed_token) const {
   if (!app.opaque_access_tokens) return signed_token;
@@ -116,12 +134,19 @@ void TokenIssuer::person_claims(std::string user_id, std::vector<std::string> sc
   });
 }
 
-void TokenIssuer::for_person(apps::App app, CodeGrant grant, Deadline deadline, Executor executor, Done<Outcome<Issued>> done, bool id_token,
-                             std::optional<boost::json::object> cnf) {
+void TokenIssuer::for_person(apps::App app, client::SigningAlgorithm access_algorithm, CodeGrant grant, Deadline deadline, Executor executor,
+                             Done<Outcome<Issued>> done, bool id_token, std::optional<boost::json::object> cnf) {
   using Answer = Outcome<Issued>;
   auto answer = answering<Issued>(deadline, executor, std::move(done), "no tokens were made within the deadline");
-  const auto signer = _keys->signer();
-  if (!signer) return answer->finish(Answer::failure(Fault::failed, "no key signs yet"));
+  const auto access_signer = _signer(app, access_algorithm);
+  if (!access_signer.ok()) return answer->finish(Answer::from(access_signer));
+  auto id_signer = access_signer;
+  // openid is never cut from what was granted, so this is whether an ID token will be made.
+  id_token = id_token && has(grant.scopes, "openid");
+  if (id_token && app.signing != access_algorithm) {
+    id_signer = _signer(app, app.signing);
+    if (!id_signer.ok()) return answer->finish(Answer::from(id_signer));
+  }
   auto self = shared_from_this();
   _grants->effective(grant.user_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> held) {
     if (!held.ok()) return answer->finish(Answer::from(held));
@@ -147,7 +172,7 @@ void TokenIssuer::for_person(apps::App app, CodeGrant grant, Deadline deadline, 
       if (cnf) access["cnf"] = *cnf;
 
       Issued issued;
-      issued.access_token = self->_as_issued(app, client::jws_sign(*signer->key, signer->kid, "at+jwt", access));
+      issued.access_token = self->_as_issued(app, client::jws_sign(*access_signer.value.key, access_signer.value.kid, "at+jwt", access));
       if (cnf && cnf->contains("jkt")) issued.token_type = "DPoP";
       issued.expires_in = app.access_seconds;
       issued.scopes = scopes;
@@ -164,20 +189,21 @@ void TokenIssuer::for_person(apps::App app, CodeGrant grant, Deadline deadline, 
         id["amr"] = strings(grant.amr);
         id["sid"] = grant.sid;
         id["at_hash"] = at_hash(issued.access_token);
-        issued.id_token = client::jws_sign(*signer->key, signer->kid, "JWT", id);
+        issued.id_token = client::jws_sign(*id_signer.value.key, id_signer.value.kid, "JWT", id);
       }
       answer->finish(Answer::success(std::move(issued)));
     });
   });
 }
 
-Outcome<Issued> TokenIssuer::for_client(const apps::App& app, const std::vector<std::string>& asked, std::optional<boost::json::object> cnf) const {
+Outcome<Issued> TokenIssuer::for_client(const apps::App& app, client::SigningAlgorithm access_algorithm, const std::vector<std::string>& asked,
+                                        std::optional<boost::json::object> cnf) const {
   using Answer = Outcome<Issued>;
-  const auto signer = _keys->signer();
-  if (!signer) return Answer::failure(Fault::failed, "no key signs yet");
   for (const auto& scope : asked) {
     if (!has(app.client_scopes, scope)) return Answer::failure(Fault::invalid, "this client does not hold " + scope);
   }
+  const auto signer = _signer(app, access_algorithm);
+  if (!signer.ok()) return Answer::from(signer);
   const auto audiences = audiences_of(app);
   const auto scopes = granted_scopes(asked.empty() ? app.client_scopes : asked, app.client_scopes, audiences);
   const auto now = _now();
@@ -193,7 +219,7 @@ Outcome<Issued> TokenIssuer::for_client(const apps::App& app, const std::vector<
   access["scope"] = scopes::join(scopes);
   if (cnf) access["cnf"] = *cnf;
   Issued issued;
-  issued.access_token = _as_issued(app, client::jws_sign(*signer->key, signer->kid, "at+jwt", access));
+  issued.access_token = _as_issued(app, client::jws_sign(*signer.value.key, signer.value.kid, "at+jwt", access));
   if (cnf && cnf->contains("jkt")) issued.token_type = "DPoP";
   issued.expires_in = app.access_seconds;
   issued.scopes = scopes;
@@ -212,20 +238,21 @@ std::optional<IdTokenHint> TokenIssuer::id_token_hint(std::string_view token) co
   return hint;
 }
 
-std::optional<std::string> TokenIssuer::logout_token(const std::string& client_id, const std::string& user_id, const std::string& sid) const {
-  const auto signer = _keys->signer();
-  if (!signer) return std::nullopt;
+Outcome<std::string> TokenIssuer::logout_token(const apps::App& app, const std::string& user_id, const std::string& sid) const {
+  using Answer = Outcome<std::string>;
+  const auto signer = _signer(app, app.signing);
+  if (!signer.ok()) return Answer::from(signer);
   const auto now = _now();
   boost::json::object claims;
   claims["iss"] = _issuer;
   claims["sub"] = user_id;
-  claims["aud"] = client_id;
+  claims["aud"] = app.client_id;
   claims["iat"] = now;
   claims["exp"] = now + kLogoutTokenSeconds;
   claims["jti"] = random_id(_entropy);
   claims["sid"] = sid;
   claims["events"] = boost::json::object{{"http://schemas.openid.net/event/backchannel-logout", boost::json::object{}}};
-  return client::jws_sign(*signer->key, signer->kid, "logout+jwt", claims);
+  return Answer::success(client::jws_sign(*signer.value.key, signer.value.kid, "logout+jwt", claims));
 }
 
 std::optional<Bearer> TokenIssuer::verify(std::string_view token, std::optional<std::string_view> audience) const {

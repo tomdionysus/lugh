@@ -625,9 +625,10 @@ void Serving::start() {
   // A caller is a signed-in session; with an issuer, Lugh's own access tokens are callers too.
   // There is no other way in: the one credential Lugh is born with is root's password, made at
   // genesis, and it opens a session only through the sign-in pages.
+  const auto es256 = ConfigLoader::relaxation(_program.settings(), "tokens.es256");
   if (!_config.issuer.empty()) {
     _token_issuer = std::make_shared<oauth::TokenIssuer>(services.keys, _config.issuer, wall, time, _host.suite.entropy, _host.verifiers, services.directory,
-                                                         services.grants);
+                                                         services.grants, oauth::Es256Signing{es256, _program.logger("tokens")});
   }
   session::SessionCallers::BearerCheck bearer;
   _dpop = std::make_shared<oauth::DpopChecker>(time, wall, _host.verifiers);
@@ -684,8 +685,8 @@ void Serving::start() {
   }
   _pages->register_routes(router);
   _factor_routes->register_routes(router);
-  _metadata_routes =
-      std::make_unique<oauth::MetadataRoutes>(services.keys, oauth::MetadataRoutes::Settings{_config.issuer, _config.allow_client_secrets, _config.mtls_port});
+  _metadata_routes = std::make_unique<oauth::MetadataRoutes>(
+      services.keys, oauth::MetadataRoutes::Settings{_config.issuer, _config.allow_client_secrets, _config.mtls_port, !es256.refuse});
   _metadata_routes->register_routes(router);
   if (_config.issuer.empty()) _logger.warn("No oauth.issuer: the OAuth metadata, the code flow and the token endpoint are not served");
   if (_token_issuer) {

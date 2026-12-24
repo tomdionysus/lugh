@@ -176,9 +176,11 @@ TEST_F(LogoutTest, AHintThatIsNotOneOfLughsIsRefused) {
 // Lugh's own tokens of other kinds, however good, are not ID tokens.
 TEST_F(LogoutTest, OtherTokensAreNotHints) {
   EXPECT_EQ(rig.get(logout_target(access_token)).status, 400u);
-  const auto logout_token = rig.issuer->logout_token(client.id, alice.id, "sid");
-  ASSERT_TRUE(logout_token);
-  EXPECT_EQ(rig.get(logout_target(*logout_token)).status, 400u);
+  lugh::apps::App app;
+  app.client_id = client.id;
+  const auto logout_token = rig.issuer->logout_token(app, alice.id, "sid");
+  ASSERT_TRUE(logout_token.ok()) << logout_token.message;
+  EXPECT_EQ(rig.get(logout_target(logout_token.value)).status, 400u);
   EXPECT_TRUE(signed_in());
 }
 

@@ -84,7 +84,7 @@ class SigningKeys : public std::enable_shared_from_this<SigningKeys> {
 
   // The key to sign with now; nothing before open(), or if no key of that algorithm signs
   // yet. Never waits.
-  std::optional<Signer> signer(SigningAlgorithm algorithm = SigningAlgorithm::es256) const;
+  std::optional<Signer> signer(SigningAlgorithm algorithm) const;
 
   // Every key published now, those not yet signing among them, by kid: what verifies a
   // token.

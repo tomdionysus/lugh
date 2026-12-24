@@ -245,6 +245,30 @@ TEST(App, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   EXPECT_FALSE(decode(format));
 }
 
+// ML-DSA-65 unless the record says ES256, and nothing else. A record written before there was the
+// choice carries no flag, and is ES256: its verifier may know nothing newer.
+TEST(App, WhatItsTokensAreSignedWith) {
+  using lugh::client::SigningAlgorithm;
+  App app = web();
+  app.name = "n";
+  EXPECT_EQ(app.signing, SigningAlgorithm::ml_dsa_65);
+  EXPECT_EQ(decode(encode(app))->signing, SigningAlgorithm::ml_dsa_65);
+  app.signing = SigningAlgorithm::es256;
+  EXPECT_TRUE(validate(app, false).ok());
+  EXPECT_EQ(decode(encode(app))->signing, SigningAlgorithm::es256);
+  app.signing = SigningAlgorithm::ed25519;
+  EXPECT_EQ(fault_of(app), Fault::invalid);
+
+  App plain;
+  plain.name = "n";
+  auto before = encode(plain);
+  ASSERT_EQ(before[77], 4) << "the flags of a record with a one-byte name (below)";
+  before[77] = 0;
+  const auto old = decode(before);
+  ASSERT_TRUE(old);
+  EXPECT_EQ(old->signing, SigningAlgorithm::es256);
+}
+
 namespace {
 
 // Whether `app` is refused for the rule whose message holds `rule`, and not for another.
@@ -380,7 +404,7 @@ TEST(App, ARecordWithAFieldOutOfRangeIsRefused) {
       {35, 1},  // one client secret, and no hash where it would be
       {38, 1},  // 256 + n redirect URIs, with the next byte
       {67, 1},  // 256 + n role mappings, with the next byte
-      {77, 4},  // a flag beyond first_party and opaque_access_tokens
+      {77, 8},  // a flag beyond first_party, opaque_access_tokens and ML-DSA-65
       {78, 0},  // sender constraint below none
       {78, 4},  // sender constraint beyond mtls
       {95, 4},  // state beyond removed

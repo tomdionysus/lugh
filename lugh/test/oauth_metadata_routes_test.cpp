@@ -69,7 +69,7 @@ TEST_F(MetadataTest, TheMetadataDocument) {
     EXPECT_EQ(body.at("response_types_supported"), (boost::json::array{"code"}));
     EXPECT_EQ(body.at("code_challenge_methods_supported"), (boost::json::array{"S256"}));
     EXPECT_EQ(body.at("subject_types_supported"), (boost::json::array{"public"}));
-    EXPECT_EQ(body.at("id_token_signing_alg_values_supported"), (boost::json::array{"ES256"}));
+    EXPECT_EQ(body.at("id_token_signing_alg_values_supported"), (boost::json::array{"ML-DSA-65", "ES256"}));
     const boost::json::array taken{"ML-DSA-65", "ES256", "EdDSA"};
     EXPECT_EQ(body.at("token_endpoint_auth_signing_alg_values_supported"), taken);
     EXPECT_EQ(body.at("dpop_signing_alg_values_supported"), taken);
@@ -82,6 +82,17 @@ TEST_F(MetadataTest, TheMetadataDocument) {
   const auto with_secrets = boost::json::parse(get("/.well-known/openid-configuration", {"https://id.example.com", true})->body());
   const auto methods = with_secrets.at("token_endpoint_auth_methods_supported").as_array();
   EXPECT_NE(std::find(methods.begin(), methods.end(), boost::json::value("client_secret_basic")), methods.end());
+}
+
+// A directory that refuses ES256 does not offer it.
+TEST_F(MetadataTest, Es256IsNotOfferedWhereItIsRefused) {
+  auto settings = kIssued;
+  settings.signs_es256 = false;
+  const auto body = boost::json::parse(get("/.well-known/openid-configuration", settings)->body());
+  // Built by hand: an array of one string in braces would be read as a copy of it.
+  boost::json::array only;
+  only.push_back("ML-DSA-65");
+  EXPECT_EQ(body.at("id_token_signing_alg_values_supported").as_array(), only);
 }
 
 // Without an issuer there is nothing true to say: no metadata, and the JWKS still served.

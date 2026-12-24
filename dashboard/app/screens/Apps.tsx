@@ -129,9 +129,21 @@ function AppSettings({
 			await api.updateApp(app.client_id, fields, current.etag);
 		}, done);
 
+	const other = app.token_signing_alg === "ES256" ? "ML-DSA-65" : "ES256";
+	const signWith = () =>
+		ask(
+			`Sign with ${other}?`,
+			<p>{other === "ES256" ? "ES256 is not post-quantum: choose it only for an application that cannot check ML-DSA-65." : `${app.name} must be able to check ML-DSA-65, or it refuses every token it is given.`}</p>,
+			`Sign with ${other}`,
+			() => change({ token_signing_alg: other }, `Signed with ${other} from now on`),
+			false,
+		);
+
 	return (
 		<div className="panel">
-			<p className="muted">Registered {when(app.created_at)}. Redirects to: {app.redirect_uris.join(", ") || "none"}.</p>
+			<p className="muted">
+				Registered {when(app.created_at)}. Redirects to: {app.redirect_uris.join(", ") || "none"}. Its tokens are signed with {app.token_signing_alg}.
+			</p>
 			<h3>Who may use it</h3>
 			<div className="chips">
 				{groups.map(group => (
@@ -148,6 +160,9 @@ function AppSettings({
 			<div className="form-actions">
 				<button type="button" className="btn" onClick={() => change({ enabled: !app.enabled }, app.enabled ? "Disabled" : "Enabled")}>
 					{app.enabled ? "Disable" : "Enable"}
+				</button>
+				<button type="button" className="btn" onClick={signWith}>
+					Sign with {other}
 				</button>
 				{app.client_authentication === "client_secret_basic" && (
 					<button

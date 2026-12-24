@@ -39,6 +39,8 @@ https:
   # instead, set its `refuse`. The names: browser.certificate, browser.groups, mtls.certificate,
   # mtls.groups, mtls.peer, ldap.certificate, ldap.groups, outbound.peer, outbound.groups. A
   # refused certificate Relaxation stops a listener whose certificate is ECDSA or Ed25519.
+  # Two more are not TLS but are refused the same way: totp.sha1, the codes of authenticator
+  # apps, and tokens.es256, tokens for an application that cannot check ML-DSA-65.
 #   relaxations:
 #     browser:
 #       groups:

@@ -94,11 +94,16 @@ class SigninRig : public AuthnRig {
   // WebAuthn's RP ID: the issuer's host.
   static constexpr const char* kRpId = "id.example.com";
 
-  SigninRig() {
+  // The Relaxation tokens.es256, as the root builds it, logging to the rig's sink.
+  lugh::oauth::Es256Signing es256_signing(bool refuse) const {
+    return {{"tokens.es256", "a token signed with ES256", refuse}, dannan::status::ScopedLogger(logger, "tokens")};
+  }
+
+  explicit SigninRig(bool refuse_es256 = false) {
     auto& entropy = password_ports().entropy;
     keys = std::make_shared<lugh::tokens::SigningKeys>(store, wall, entropy, signers(), audit, lugh::tokens::SigningKeys::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); }).ok);
-    issuer = std::make_shared<lugh::oauth::TokenIssuer>(keys, kIssuer, wall, time, entropy, verifiers(), directory, grants);
+    issuer = std::make_shared<lugh::oauth::TokenIssuer>(keys, kIssuer, wall, time, entropy, verifiers(), directory, grants, es256_signing(refuse_es256));
     consents = std::make_shared<lugh::oauth::Consents>(store, audit);
     dpop = std::make_shared<lugh::oauth::DpopChecker>(time, wall, verifiers());
     devices = std::make_shared<lugh::oauth::DeviceGrants>(time, entropy);

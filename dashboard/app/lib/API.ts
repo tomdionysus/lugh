@@ -111,6 +111,8 @@ export type App = {
 	roles: Record<string, string[]>;
 	// The least assurance it needs; null: the person's policy alone.
 	acr: string | null;
+	// What the tokens it reads are signed with: ES256 only where its verifier has no ML-DSA-65.
+	token_signing_alg: "ML-DSA-65" | "ES256";
 	enabled: boolean;
 	first_party: boolean;
 	created_at: string;

@@ -233,6 +233,9 @@ Outcome<> validate(const App& app, bool allow_client_secrets) {
     }
   }
 
+  if (app.signing != client::SigningAlgorithm::ml_dsa_65 && app.signing != client::SigningAlgorithm::es256)
+    return refused("token_signing_alg is ML-DSA-65, or ES256 for a verifier that has no ML-DSA-65");
+
   // How sure, and how long.
   if (!app.acr.empty() && !authn::assurance_from_acr(app.acr)) return refused("acr is urn:lugh:acr:pwd, urn:lugh:acr:mfa or urn:lugh:acr:phr");
   if (app.max_age > kYear) return refused("max_age is at most a year");
@@ -275,7 +278,8 @@ SecureBuffer encode(const App& app) {
   }
   writer.string(app.acr);
   writer.u32(app.max_age);
-  writer.u8(static_cast<std::uint8_t>((app.first_party ? 1 : 0) | (app.opaque_access_tokens ? 2 : 0)));
+  writer.u8(
+      static_cast<std::uint8_t>((app.first_party ? 1 : 0) | (app.opaque_access_tokens ? 2 : 0) | (app.signing == client::SigningAlgorithm::ml_dsa_65 ? 4 : 0)));
   writer.u8(static_cast<std::uint8_t>(app.sender));
   writer.u32(app.access_seconds);
   writer.u32(app.id_seconds);
@@ -329,9 +333,10 @@ std::optional<App> decode(std::span<const unsigned char> value) {
     app.acr = reader.string(kMostFieldBytes);
     app.max_age = reader.u32();
     const auto flags = reader.u8();
-    if ((flags & ~3) != 0) return std::nullopt;
+    if ((flags & ~7) != 0) return std::nullopt;
     app.first_party = (flags & 1) != 0;
     app.opaque_access_tokens = (flags & 2) != 0;
+    app.signing = (flags & 4) != 0 ? client::SigningAlgorithm::ml_dsa_65 : client::SigningAlgorithm::es256;
     const auto sender = enum_of<SenderConstraint>(reader.u8(), 1, 3);
     if (!sender) return std::nullopt;
     app.sender = *sender;

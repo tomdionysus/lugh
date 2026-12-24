@@ -168,7 +168,7 @@ TEST_F(SessionRoutesTest, APasswordChangeIsTheOwnersAndComplete) {
         app.audiences = {"lugh"};
         return app;
       }(),
-      {"lugh:directory.read"}, std::nullopt);
+      lugh::client::SigningAlgorithm::ml_dsa_65, {"lugh:directory.read"}, std::nullopt);
   ASSERT_TRUE(issued.ok()) << issued.message;
   const auto by_token = rig.send(verb::post, "/api/v1/me/password", R"({"current":"correct horse battery","new":"a much better passphrase"})",
                                  {{"Content-Type", "application/json"}, {"Authorization", "Bearer " + issued.value.access_token}});

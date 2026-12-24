@@ -41,10 +41,24 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
 - The packages need `libdannan0.15` and `libdagda0.9`, and `lugh` now depends on `dannan-tools`, so `dannan-custody` is there
   when the upgrade asks for it. The steps for a packaged node are in `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0".
 
+### Changed: tokens are signed with ML-DSA-65
+
+- Access, ID and logout tokens for an application registered from now on are signed with ML-DSA-65. **What reads them must
+  be able to check it**: a relying party or service built on `lugh_client` 0.8 cannot, and refuses them, so rebuild it on
+  0.9.0 or register it with `token_signing_alg` `ES256`.
+- An application registered before the upgrade stays on ES256 until an administrator changes `token_signing_alg`, in the
+  API or on the dashboard's Applications page.
+- An access token for several `api`s is ES256 if any one of them is, and so is one for an `api` since removed.
+- ES256 is the Relaxation `tokens.es256`: one warning for each token signed with it. `tls.relaxations.tokens.es256.refuse`
+  refuses it, and an application on ES256 then gets no tokens.
+- The metadata lists `ML-DSA-65` and `ES256` in `id_token_signing_alg_values_supported`, or `ML-DSA-65` alone where ES256 is
+  refused.
+- The installed configuration names `totp.sha1` and `tokens.es256` among the Relaxations.
+
 ### Added: ML-DSA-65 keys, assertions and DPoP proofs (RFC 9964)
 
 - Lugh makes and publishes an ML-DSA-65 signing key beside the ES256 and EdDSA ones, and `POST /api/v1/keys/rotate` takes
-  `ML-DSA-65`. An upgraded directory makes it at its first start on this release. No token is signed with it yet.
+  `ML-DSA-65`. An upgraded directory makes it at its first start on this release.
 - A client may sign its assertions and DPoP proofs with ML-DSA-65, and register such a key (`kty` `AKP`) in `jwks`.
 - **There is no way back**: an earlier Lugh does not read the stored key, and does not start on that store.
 - `lugh_client`: `SigningAlgorithm::ml_dsa_65`, and `Signers` and `Verifiers` hold a third reference, so a program names

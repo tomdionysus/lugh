@@ -31,6 +31,9 @@ class MetadataRoutes {
     // The mTLS listener's port (mtls.listen.port); zero for none. With one, the metadata names
     // its endpoints there (RFC 8705 section 5) and offers tls_client_auth.
     std::uint16_t mtls_port = 0;
+    // Whether an application may still have its tokens signed with ES256 (the Relaxation
+    // tokens.es256, not refused).
+    bool signs_es256 = true;
   };
 
   // `issuer` on another port: `https://id.example.com/x` on 8444 is

@@ -439,7 +439,7 @@ TEST_F(FactorRoutesTest, NoRouteTakesAnApplicationsToken) {
   app.client_id = "app_hub";
   app.client_scopes = {"lugh:directory.read"};
   app.audiences = {"lugh"};
-  const auto issued = rig.issuer->for_client(app, {"lugh:directory.read"}, std::nullopt);
+  const auto issued = rig.issuer->for_client(app, app.signing, {"lugh:directory.read"}, std::nullopt);
   ASSERT_TRUE(issued.ok()) << issued.message;
   const std::vector<std::pair<verb, std::string>> routes{
       {verb::get, "/api/v1/me/factors"},

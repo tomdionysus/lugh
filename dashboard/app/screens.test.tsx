@@ -165,6 +165,26 @@ describe.each([standalone, mounted])("The screens $name", form => {
 		await waitFor(() => expect(root.querySelector(".secret-once")).toBeNull());
 	});
 
+	it("say what an application's tokens are signed with, and change it once confirmed", async () => {
+		const root = at("/apps");
+		fireEvent.keyDown(await focusedRow(root, "Wiki"), { key: "Enter" });
+		const settings = await waitFor(() => {
+			const found = root.querySelector("tr.expanded");
+			expect(found?.textContent).toContain("Its tokens are signed with ES256.");
+			return found!;
+		});
+		fireEvent.click(button(settings, "Sign with ML-DSA-65"));
+		const dialog = await waitFor(() => {
+			const found = root.querySelector("[role=dialog]");
+			expect(found).toBeTruthy();
+			return found!;
+		});
+		expect(lugh.asked).not.toContain("PATCH /api/v1/apps/wiki");
+		fireEvent.click(button(dialog, "Sign with ML-DSA-65"));
+		await waitFor(() => expect(root.querySelector("tr.expanded")?.textContent).toContain("Its tokens are signed with ML-DSA-65."));
+		expect(lugh.asked.filter(one => one === "PATCH /api/v1/apps/wiki")).toHaveLength(1);
+	});
+
 	it("ask before a change inside their own root, and make it once confirmed", async () => {
 		const root = at("/keys");
 		await waitFor(() => expect(heading(root)).toBe("Signing keys"));

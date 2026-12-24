@@ -69,8 +69,21 @@ Codes live 60 seconds, are redeemed once, and only on the node that made them.
 
 ## Tokens
 
-Lugh signs its tokens with ES256. An ML-DSA-65 key (RFC 9964: `kty` `AKP`) and an EdDSA key are also
-kept and published in the JWKS, but sign nothing. A client's own assertions and its DPoP proofs may
+Lugh signs its tokens with ML-DSA-65 (RFC 9964: `kty` `AKP` in the JWKS), unless the application that
+reads the token is registered with `token_signing_alg` `ES256`, because its verifier has no ML-DSA-65:
+
+- ID tokens and logout tokens go by the record of the application they are for.
+- An access token goes by the record of each registered `api` among its audiences, and is ES256 if any of
+  them says so, or is no longer registered. With no audience, or for the audience `lugh`, it goes by the
+  record of the application that asked.
+
+An application registered before 0.9.0 is on ES256 until an administrator changes it; a new one is on
+ML-DSA-65. Each ES256 token is taken under the Relaxation `tokens.es256`, with one warning in the log.
+Where `tls.relaxations.tokens.es256.refuse` is set, such an application gets no tokens, no code or refresh
+token of its is spent in finding that out, and the metadata lists ML-DSA-65 alone. An ML-DSA-65 signature
+is 3309 bytes, so a token is about 5 KiB: a proxy or a server that limits a header must allow for it.
+
+An EdDSA key is also kept and published, but signs nothing. A client's own assertions and its DPoP proofs may
 be signed with any of the three. A new key is published an hour before it signs, and the one it replaces stays
 published two hours after. Keys rotate by themselves after 90 days.
 
@@ -88,7 +101,8 @@ answers the same claims; it is good at userinfo, and it is bound, revoked and ex
 
 **ID tokens** (`typ` `JWT`): `iss`, `sub`, `aud`, `azp`, `exp`, `iat`, `auth_time`, `nonce`, `acr`,
 `amr`, `sid`, `at_hash`, the claims `profile`, `email` and `groups` allow, and the application's
-roles for the person's groups. Role mappings appear in the ID token and userinfo, not in access
+roles for the person's groups. `at_hash` is over SHA-256 whichever key signs: no document names a hash
+for ML-DSA-65 there. Role mappings appear in the ID token and userinfo, not in access
 tokens. `email_verified` is always false: Lugh has not proved the person reads the address.
 
 **Refresh tokens** go to an application registered with the `refresh_token` grant, from the code

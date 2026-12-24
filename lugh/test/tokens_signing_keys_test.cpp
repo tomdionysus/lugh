@@ -78,12 +78,12 @@ TEST_F(SigningKeysTest, AnUpgradeAddsTheAlgorithmThereWasNoKeyOf) {
 // The keys are the store's: a restart signs with the same ones and makes no more.
 TEST_F(SigningKeysTest, AStartReadsTheKeysThereAre) {
   const auto first = opened();
-  const auto kid = first->signer()->kid;
-  const auto token = jws_sign(*first->signer()->key, kid, "at+jwt", boost::json::object{{"sub", "u"}});
+  const auto kid = first->signer(SigningAlgorithm::es256)->kid;
+  const auto token = jws_sign(*first->signer(SigningAlgorithm::es256)->key, kid, "at+jwt", boost::json::object{{"sub", "u"}});
 
   const auto again = opened();
   EXPECT_EQ(again->keys().size(), 3u);
-  EXPECT_EQ(again->signer()->kid, kid);
+  EXPECT_EQ(again->signer(SigningAlgorithm::es256)->kid, kid);
   EXPECT_TRUE(jws_verify(verifiers(), *jws_parse(token), again->published()));
 }
 
@@ -92,18 +92,18 @@ TEST_F(SigningKeysTest, AStartReadsTheKeysThereAre) {
 // with them").
 TEST_F(SigningKeysTest, RotationPublishesFirstAndRetiresLater) {
   const auto keys = opened();
-  const auto old_kid = keys->signer()->kid;
-  const auto old_token = jws_sign(*keys->signer()->key, old_kid, "at+jwt", boost::json::object{{"sub", "u"}});
+  const auto old_kid = keys->signer(SigningAlgorithm::es256)->kid;
+  const auto old_token = jws_sign(*keys->signer(SigningAlgorithm::es256)->key, old_kid, "at+jwt", boost::json::object{{"sub", "u"}});
 
   const auto made = rotate(keys, SigningAlgorithm::es256);
   ASSERT_TRUE(made.ok()) << made.message;
   EXPECT_TRUE(rig.audited("key.rotate"));
   // Published, not yet signing.
   EXPECT_EQ(keys->published().size(), 4u);
-  EXPECT_EQ(keys->signer()->kid, old_kid);
+  EXPECT_EQ(keys->signer(SigningAlgorithm::es256)->kid, old_kid);
 
   rig.advance(hours(1));
-  EXPECT_EQ(keys->signer()->kid, made.value.kid);
+  EXPECT_EQ(keys->signer(SigningAlgorithm::es256)->kid, made.value.kid);
   EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::es256));
   EXPECT_TRUE(jws_verify(verifiers(), *jws_parse(old_token), keys->published()));
 
@@ -114,7 +114,7 @@ TEST_F(SigningKeysTest, RotationPublishesFirstAndRetiresLater) {
   EXPECT_EQ(keys->keys().size(), 4u);
   // And a restart agrees.
   const auto again = opened();
-  EXPECT_EQ(again->signer()->kid, made.value.kid);
+  EXPECT_EQ(again->signer(SigningAlgorithm::es256)->kid, made.value.kid);
   EXPECT_EQ(again->published().size(), 3u);
   // The other algorithm was not touched.
   EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::ed25519));

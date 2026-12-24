@@ -60,6 +60,8 @@ boost::json::object claims_of(const std::string& token) { return lugh::client::j
 
 class OAuthFlowTest : public ::testing::Test {
  protected:
+  explicit OAuthFlowTest(bool refuse_es256 = false) : rig(refuse_es256) {}
+
   void SetUp() override {
     alice = rig.enrolled("alice");
     staff = wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
@@ -148,7 +150,76 @@ class OAuthFlowTest : public ::testing::Test {
   lugh::directory::Group staff;
 };
 
+// The same, on a directory that refuses to sign with ES256.
+class OAuthFlowWithoutEs256Test : public OAuthFlowTest {
+ protected:
+  OAuthFlowWithoutEs256Test() : OAuthFlowTest(true) {}
+};
+
+std::string error_of(const SigninRig::Page& page) { return std::string(boost::json::parse(page.body).at("error").as_string()); }
+
+lugh::client::SigningAlgorithm algorithm_of(const std::string& token) { return lugh::client::jws_parse(token)->algorithm; }
+
 }  // namespace
+
+// The access token is signed with what its audiences read, the ID token with what the application
+// does: ML-DSA-65, until a record says ES256.
+TEST_F(OAuthFlowTest, TokensAreSignedAsTheRecordsSay) {
+  using lugh::client::SigningAlgorithm;
+  const auto [app, secret] = register_web();
+  sign_in_alice();
+  const auto tokens = [&, id = app.client_id, secret = secret] {
+    const auto answer = redeem(id, secret, query_value(rig.get(authorize_target(id)).location(), "code"));
+    EXPECT_EQ(answer.status, 200u) << answer.body;
+    const auto body = boost::json::parse(answer.body);
+    return std::pair(algorithm_of(std::string(body.at("access_token").as_string())), algorithm_of(std::string(body.at("id_token").as_string())));
+  };
+  EXPECT_EQ(tokens(), std::pair(SigningAlgorithm::ml_dsa_65, SigningAlgorithm::ml_dsa_65));
+
+  lugh::apps::App api;
+  api.name = "toms";
+  api.kind = lugh::apps::Kind::api;
+  api.prefix = "toms";
+  api.signing = SigningAlgorithm::es256;
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::apps::Apps::Made>>([&](lugh::Executor executor, auto done) {
+                rig.apps->create(rig.admin, api, kTestDeadline, executor, done);
+              }).ok());
+  change_app(app.client_id, [](lugh::apps::App& changed) { changed.audiences = {"lugh", "toms"}; });
+  EXPECT_EQ(tokens(), std::pair(SigningAlgorithm::es256, SigningAlgorithm::ml_dsa_65)) << "one of its audiences reads only ES256";
+
+  change_app(app.client_id, [](lugh::apps::App& changed) {
+    changed.audiences = {"lugh"};
+    changed.signing = SigningAlgorithm::es256;
+  });
+  EXPECT_EQ(tokens(), std::pair(SigningAlgorithm::es256, SigningAlgorithm::es256));
+}
+
+// Refused before anything is spent: once the record is put right, the same code and the same
+// refresh token are still good.
+TEST_F(OAuthFlowWithoutEs256Test, ARefusalSpendsNoCodeAndNoRefreshToken) {
+  using lugh::client::SigningAlgorithm;
+  const auto [app, secret] = register_web(true, lugh::apps::kAuthorizationCode | lugh::apps::kRefreshToken);
+  const auto reads = [&, id = app.client_id](SigningAlgorithm algorithm) { change_app(id, [&](lugh::apps::App& changed) { changed.signing = algorithm; }); };
+  sign_in_alice();
+  reads(SigningAlgorithm::es256);
+  const auto code = query_value(rig.get(authorize_target(app.client_id, "", kOfflineScope)).location(), "code");
+  const auto refused = redeem(app.client_id, secret, code);
+  EXPECT_EQ(refused.status, 500u) << refused.body;
+  EXPECT_EQ(error_of(refused), "server_error");
+
+  reads(SigningAlgorithm::ml_dsa_65);
+  const auto tokens = redeem(app.client_id, secret, code);
+  ASSERT_EQ(tokens.status, 200u) << tokens.body;
+  const auto refresh_token = std::string(boost::json::parse(tokens.body).at("refresh_token").as_string());
+  const auto refresh = [&, id = app.client_id, secret = secret] {
+    return rig.request(verb::post, "/oauth2/token", {{"grant_type", "refresh_token"}, {"refresh_token", refresh_token}},
+                       {{"Authorization", basic(id, secret)}});
+  };
+  reads(SigningAlgorithm::es256);
+  EXPECT_EQ(refresh().status, 500u);
+  reads(SigningAlgorithm::ml_dsa_65);
+  EXPECT_EQ(refresh().status, 200u);
+}
 
 // The whole of it: no session, so to sign-in; back with a code; the code for tokens.
 TEST_F(OAuthFlowTest, TheCodeFlowWithPkce) {

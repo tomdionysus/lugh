@@ -245,109 +245,119 @@ void token(const std::shared_ptr<Shared>& shared, RouteContext context) {
         } else if (jkt) {
           cnf = boost::json::object{{"jkt", *jkt}};
         }
-        const auto value_of = [&](const char* name) { return form.count(name) ? form.at(name) : std::string(); };
+        // What signs is settled before a code or a refresh token is spent.
+        shared->parts.apps->access_signing(app, kStepDeadline, context.executor, [=](Outcome<client::SigningAlgorithm> signing) {
+          if (!signing.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
+          const auto access = signing.value;
+          const bool id_token = grant_type != "refresh_token" && grant_type != "client_credentials";
+          if (!shared->parts.issuer->signs(app, access) || (id_token && !shared->parts.issuer->signs(app, app.signing)))
+            return token_error(context, http::status::internal_server_error, "server_error",
+                               "this directory does not sign what the application's verifier reads");
+          const auto value_of = [&](const char* name) { return form.count(name) ? form.at(name) : std::string(); };
 
-        if (grant_type == "authorization_code") {
-          if (!(app.grants & apps::kAuthorizationCode))
-            return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
-          const auto grant = shared->codes.take(value_of("code"));
-          if (!grant || grant->client_id != app.client_id) return token_error(context, http::status::bad_request, "invalid_grant", "the code is not good");
-          if (value_of("redirect_uri") != grant->redirect_uri)
-            return token_error(context, http::status::bad_request, "invalid_grant", "redirect_uri is not the one the code was given to");
-          if (!pkce_ok(value_of("code_verifier"), grant->code_challenge))
-            return token_error(context, http::status::bad_request, "invalid_grant", "the code_verifier does not match");
-          return shared->parts.issuer->for_person(
-              app, *grant, kStepDeadline, context.executor,
-              [shared, context, app, grant = *grant, jkt, cnf](Outcome<Issued> issued) {
-                if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
-                if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
-                if (!refreshes(app, grant)) return token_answer(context, issued.value);
-                shared->parts.refresh->issue(app, grant, issued.value.scopes, jkt.value_or(""), kStepDeadline, context.executor,
-                                             [context, issued = issued.value](Outcome<std::string> refresh) mutable {
-                                               if (!refresh.ok())
-                                                 return token_error(context, http::status::internal_server_error, "server_error",
-                                                                    "no refresh token could be made");
-                                               issued.refresh_token = refresh.value;
-                                               token_answer(context, issued);
-                                             });
-              },
-              true, cnf);
-        }
-        if (grant_type == "refresh_token") {
-          if (!(app.grants & apps::kRefreshToken)) return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
-          const auto asked = scopes::split(value_of("scope"));
-          if (!asked) return token_error(context, http::status::bad_request, "invalid_scope", "scope is a space-separated list of scopes");
-          return shared->parts.refresh->rotate(
-              value_of("refresh_token"), app.client_id, jkt, kStepDeadline, context.executor,
-              [shared, context, app, asked = *asked, cnf](Outcome<RefreshTokens::Rotated> rotated) {
-                if (rotated.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", rotated.message);
-                if (rotated.fault == Fault::invalid) return token_error(context, http::status::bad_request, "invalid_dpop_proof", rotated.message);
-                if (!rotated.ok()) return token_error(context, http::status::internal_server_error, "server_error", "the refresh token could not be read");
-                const auto& family = rotated.value.family;
-                // A refresh may narrow what it asks for, never widen it.
-                for (const auto& scope : asked) {
-                  if (!has(family.scopes, scope)) return token_error(context, http::status::bad_request, "invalid_scope", "this grant does not hold " + scope);
-                }
-                CodeGrant grant{family.client_id, {}, asked.empty() ? family.scopes : asked, {}, {}, family.user_id, family.sid, family.acr, family.amr,
-                                family.auth_time};
-                shared->parts.issuer->for_person(
-                    app, grant, kStepDeadline, context.executor,
-                    [context, token = rotated.value.token](Outcome<Issued> issued) {
-                      if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
-                      if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
-                      auto answer = issued.value;
-                      answer.refresh_token = token;
-                      token_answer(context, answer);
-                    },
-                    false, cnf);
-              });
-        }
-        if (grant_type == "urn:ietf:params:oauth:grant-type:device_code") {
-          if (!(app.grants & apps::kDeviceCode)) return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
-          auto polled = shared->parts.devices->poll(value_of("device_code"), app.client_id);
-          switch (polled.state) {
-            case DeviceGrants::Poll::pending:
-              return token_error(context, http::status::bad_request, "authorization_pending", "the user has not answered yet");
-            case DeviceGrants::Poll::slow_down:
-              return token_error(context, http::status::bad_request, "slow_down", "poll less often");
-            case DeviceGrants::Poll::denied:
-              return token_error(context, http::status::bad_request, "access_denied", "the user did not allow it");
-            case DeviceGrants::Poll::expired:
-              return token_error(context, http::status::bad_request, "expired_token", "the code expired before the user answered");
-            case DeviceGrants::Poll::unknown:
-              return token_error(context, http::status::bad_request, "invalid_grant", "the device code is not good");
-            case DeviceGrants::Poll::approved:
-              break;
+          if (grant_type == "authorization_code") {
+            if (!(app.grants & apps::kAuthorizationCode))
+              return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
+            const auto grant = shared->codes.take(value_of("code"));
+            if (!grant || grant->client_id != app.client_id) return token_error(context, http::status::bad_request, "invalid_grant", "the code is not good");
+            if (value_of("redirect_uri") != grant->redirect_uri)
+              return token_error(context, http::status::bad_request, "invalid_grant", "redirect_uri is not the one the code was given to");
+            if (!pkce_ok(value_of("code_verifier"), grant->code_challenge))
+              return token_error(context, http::status::bad_request, "invalid_grant", "the code_verifier does not match");
+            return shared->parts.issuer->for_person(
+                app, access, *grant, kStepDeadline, context.executor,
+                [shared, context, app, grant = *grant, jkt, cnf](Outcome<Issued> issued) {
+                  if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
+                  if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
+                  if (!refreshes(app, grant)) return token_answer(context, issued.value);
+                  shared->parts.refresh->issue(app, grant, issued.value.scopes, jkt.value_or(""), kStepDeadline, context.executor,
+                                               [context, issued = issued.value](Outcome<std::string> refresh) mutable {
+                                                 if (!refresh.ok())
+                                                   return token_error(context, http::status::internal_server_error, "server_error",
+                                                                      "no refresh token could be made");
+                                                 issued.refresh_token = refresh.value;
+                                                 token_answer(context, issued);
+                                               });
+                },
+                true, cnf);
           }
-          return shared->parts.issuer->for_person(
-              app, *polled.grant, kStepDeadline, context.executor,
-              [shared, context, app, grant = *polled.grant, jkt](Outcome<Issued> issued) {
-                if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
-                if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
-                if (!refreshes(app, grant)) return token_answer(context, issued.value);
-                shared->parts.refresh->issue(app, grant, issued.value.scopes, jkt.value_or(""), kStepDeadline, context.executor,
-                                             [context, issued = issued.value](Outcome<std::string> refresh) mutable {
-                                               if (!refresh.ok())
-                                                 return token_error(context, http::status::internal_server_error, "server_error",
-                                                                    "no refresh token could be made");
-                                               issued.refresh_token = refresh.value;
-                                               token_answer(context, issued);
-                                             });
-              },
-              true, cnf);
-        }
-        if (grant_type == "client_credentials") {
-          if (!(app.grants & apps::kClientCredentials) || app.auth == apps::ClientAuth::none)
-            return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
-          const auto asked = scopes::split(value_of("scope"));
-          if (!asked) return token_error(context, http::status::bad_request, "invalid_scope", "scope is a space-separated list of scopes");
-          const auto issued = shared->parts.issuer->for_client(app, *asked, cnf);
-          if (issued.fault == Fault::invalid) return token_error(context, http::status::bad_request, "invalid_scope", issued.message);
-          if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no token could be made");
-          return token_answer(context, issued.value);
-        }
-        token_error(context, http::status::bad_request, "unsupported_grant_type",
-                    "grant_type is authorization_code, refresh_token, the device code or client_credentials");
+          if (grant_type == "refresh_token") {
+            if (!(app.grants & apps::kRefreshToken)) return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
+            const auto asked = scopes::split(value_of("scope"));
+            if (!asked) return token_error(context, http::status::bad_request, "invalid_scope", "scope is a space-separated list of scopes");
+            return shared->parts.refresh->rotate(
+                value_of("refresh_token"), app.client_id, jkt, kStepDeadline, context.executor,
+                [shared, context, app, access, asked = *asked, cnf](Outcome<RefreshTokens::Rotated> rotated) {
+                  if (rotated.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", rotated.message);
+                  if (rotated.fault == Fault::invalid) return token_error(context, http::status::bad_request, "invalid_dpop_proof", rotated.message);
+                  if (!rotated.ok()) return token_error(context, http::status::internal_server_error, "server_error", "the refresh token could not be read");
+                  const auto& family = rotated.value.family;
+                  // A refresh may narrow what it asks for, never widen it.
+                  for (const auto& scope : asked) {
+                    if (!has(family.scopes, scope))
+                      return token_error(context, http::status::bad_request, "invalid_scope", "this grant does not hold " + scope);
+                  }
+                  CodeGrant grant{family.client_id, {}, asked.empty() ? family.scopes : asked, {}, {}, family.user_id, family.sid, family.acr, family.amr,
+                                  family.auth_time};
+                  shared->parts.issuer->for_person(
+                      app, access, grant, kStepDeadline, context.executor,
+                      [context, token = rotated.value.token](Outcome<Issued> issued) {
+                        if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
+                        if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
+                        auto answer = issued.value;
+                        answer.refresh_token = token;
+                        token_answer(context, answer);
+                      },
+                      false, cnf);
+                });
+          }
+          if (grant_type == "urn:ietf:params:oauth:grant-type:device_code") {
+            if (!(app.grants & apps::kDeviceCode)) return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
+            auto polled = shared->parts.devices->poll(value_of("device_code"), app.client_id);
+            switch (polled.state) {
+              case DeviceGrants::Poll::pending:
+                return token_error(context, http::status::bad_request, "authorization_pending", "the user has not answered yet");
+              case DeviceGrants::Poll::slow_down:
+                return token_error(context, http::status::bad_request, "slow_down", "poll less often");
+              case DeviceGrants::Poll::denied:
+                return token_error(context, http::status::bad_request, "access_denied", "the user did not allow it");
+              case DeviceGrants::Poll::expired:
+                return token_error(context, http::status::bad_request, "expired_token", "the code expired before the user answered");
+              case DeviceGrants::Poll::unknown:
+                return token_error(context, http::status::bad_request, "invalid_grant", "the device code is not good");
+              case DeviceGrants::Poll::approved:
+                break;
+            }
+            return shared->parts.issuer->for_person(
+                app, access, *polled.grant, kStepDeadline, context.executor,
+                [shared, context, app, grant = *polled.grant, jkt](Outcome<Issued> issued) {
+                  if (issued.fault == Fault::refused) return token_error(context, http::status::bad_request, "invalid_grant", issued.message);
+                  if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no tokens could be made");
+                  if (!refreshes(app, grant)) return token_answer(context, issued.value);
+                  shared->parts.refresh->issue(app, grant, issued.value.scopes, jkt.value_or(""), kStepDeadline, context.executor,
+                                               [context, issued = issued.value](Outcome<std::string> refresh) mutable {
+                                                 if (!refresh.ok())
+                                                   return token_error(context, http::status::internal_server_error, "server_error",
+                                                                      "no refresh token could be made");
+                                                 issued.refresh_token = refresh.value;
+                                                 token_answer(context, issued);
+                                               });
+                },
+                true, cnf);
+          }
+          if (grant_type == "client_credentials") {
+            if (!(app.grants & apps::kClientCredentials) || app.auth == apps::ClientAuth::none)
+              return token_error(context, http::status::bad_request, "unauthorized_client", "not this client's grant");
+            const auto asked = scopes::split(value_of("scope"));
+            if (!asked) return token_error(context, http::status::bad_request, "invalid_scope", "scope is a space-separated list of scopes");
+            const auto issued = shared->parts.issuer->for_client(app, access, *asked, cnf);
+            if (issued.fault == Fault::invalid) return token_error(context, http::status::bad_request, "invalid_scope", issued.message);
+            if (!issued.ok()) return token_error(context, http::status::internal_server_error, "server_error", "no token could be made");
+            return token_answer(context, issued.value);
+          }
+          token_error(context, http::status::bad_request, "unsupported_grant_type",
+                      "grant_type is authorization_code, refresh_token, the device code or client_credentials");
+        });
       });
 }
 

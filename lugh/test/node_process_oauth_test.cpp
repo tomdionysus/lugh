@@ -199,6 +199,7 @@ class NodeProcessOAuth : public ::testing::Test {
     const auto token = lugh::client::jws_parse(posted.substr(13));
     ASSERT_TRUE(token);
     EXPECT_EQ(token->typ, "logout+jwt");
+    EXPECT_EQ(token->algorithm, lugh::client::SigningAlgorithm::ml_dsa_65) << "a new application's record says nothing else";
 
     const auto published = send(serving->port(), http::verb::get, "/oauth2/jwks");
     ASSERT_TRUE(published);
@@ -209,6 +210,7 @@ class NodeProcessOAuth : public ::testing::Test {
 
     const auto id = lugh::client::jws_parse(id_token);
     ASSERT_TRUE(id);
+    EXPECT_EQ(id->algorithm, lugh::client::SigningAlgorithm::ml_dsa_65);
     EXPECT_EQ(token->claims.at("iss"), kIssuer);
     EXPECT_EQ(token->claims.at("aud"), boost::json::value(client_id));
     EXPECT_EQ(token->claims.at("sub"), boost::json::value(root.root_id));
