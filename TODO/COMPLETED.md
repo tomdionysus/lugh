@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the post-quantum update, step 2, slice 3: every random id and token from the root's entropy
+
+- On `feature/crypto-update` (64b5b6d), not on `develop`. Session ids, codes, tokens, links and challenges draw from the entropy
+  port the root hands in. 252 of 252 of the slice's named tests, once, no compiler warnings. The first build stopped at one member not
+  declared, mended. The formatter's diff (36 files, layout only) went in after the run, and is first built with the whole
+  suite at the step's end.
+
 ## 2026-12-24: the post-quantum update, step 2, slice 2: passwords and MACs through the root's ports
 
 - On `feature/crypto-update` (aa8dd06), not on `develop`. Argon2id, HMAC-SHA256 and TOTP's HMAC-SHA1 come from

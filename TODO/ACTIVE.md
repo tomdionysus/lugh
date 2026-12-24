@@ -7,9 +7,10 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
-   order: step 2, Lugh's own crypto onto the Suite's ports (slices 1 and 2, the data at rest, passwords and MACs, are on the branch, `COMPLETED.md`; slices 3
-   to 5, random ids and tokens, signatures, and the IoC check, are written, each a commit on the one before,
-   and building in turn on a node in one job, each one's named tests once); step 3, ML-DSA-65 tokens (slices 6 and 7 are written, tests, dashboard and docs with them, neither compiled); step 4, the
+   order: step 2, Lugh's own crypto onto the Suite's ports (slices 1 to 3, the data at rest, passwords and MACs, random ids and
+   tokens, are on the branch, `COMPLETED.md`; slices 4 and 5, signatures and the IoC check, are written and building on a node), then the
+   whole suite once; step 3, ML-DSA-65 tokens (slices 6 and 7 are written, tests, dashboard and docs with them, and build in the
+   same job after slice 5; the dashboard's tests and type check are still to run); step 4, the
    release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
@@ -469,7 +470,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     `KeyringManager` is handed Argon2id by itself and not in `AtRest`, because the store never stretches a passphrase;
     `ClientAuthenticator`, which only checks secrets, takes Argon2id alone. A session's form token is made by the `Sessions`
     object and no longer by a static function, since the MAC is the object's.
-  - Slice (4), as designed (2026-12-24, written in its own worktree, not yet compiled): the JOSE algorithm is Lugh's own enum in the client library, with the values the
+  - Slice (4), as designed (2026-12-24, written, being built): the JOSE algorithm is Lugh's own enum in the client library, with the values the
     stored signing keys already hold (0 ES256, 1 EdDSA), because Dannan's has no ML-DSA and step 3 adds it there. The client
     library's `SigningKey` becomes its own value over Dannan's `Signer` port: made by `generate(signer)` or
     `from_pkcs8(signer, der)`, and it signs, gives its public key and its PKCS#8 as now, so only the places that make a key
@@ -478,10 +479,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     algorithm a SubjectPublicKeyInfo is for stays a free function: a parser, not a choice. The store's key keeps
     HKDF-SHA256 through the version 1 cluster key the root loads, as step 1 left it. `Signers` and `Verifiers` are kept by value, a pair of
     references each; a free function takes them first and a constructor after its other cryptography or its clock.
-  - Slice (5) (2026-12-24, written, not yet run): the IoC check refuses Dannan's free functions (random bytes, MACs, HKDF, AES-GCM,
+  - Slice (5) (2026-12-24, written, being built): the IoC check refuses Dannan's free functions (random bytes, MACs, HKDF, AES-GCM,
     X25519, Argon2id, signatures) and OpenSSL's own calls outside the root and the adapters. A plain SHA-256, a comparison in constant
     time and the public key parser stay free: they keep no secret and take no choice. The install test's program is its own root.
-  Step 3, ML-DSA-65 tokens, as designed on 2026-12-24 (RFC 9964, May 2026; slice 6 is written, never compiled). Two slices:
+  Step 3, ML-DSA-65 tokens, as designed on 2026-12-24 (RFC 9964, May 2026; both slices are written, being built). Two slices:
   - Slice 6, keys and checks: `SigningAlgorithm::ml_dsa_65 = 2`; JOSE `ML-DSA-65`; the JWK is `kty` AKP with `alg` (required) and
     `pub` (1952 bytes), a `priv` refused; its thumbprint is over `alg`, `kty`, `pub`; the signature is 3309 bytes, so each
     algorithm's length is checked by its name. The verifiers, client assertions and DPoP proofs take it; `jwks` of an
