@@ -36,7 +36,10 @@ and test counts.
   from their tags: their CMake configurations find themselves by their own place, so they work unpacked; it is what
   the release is built against, byte for byte, and it costs no cores. Boost is the stack's own, already a system
   package on the nodes; everything else is the node's Debian, the same release the container was. Lugh is configured
-  with the prefix first in `CMAKE_PREFIX_PATH`. In hand: the packages gathered with their checksums, one script for
+  with the prefix first in `CMAKE_PREFIX_PATH`. Node is the cluster's own on every node (24; the coordinator: use it, install
+  no distribution `nodejs`), so the web half is gated on a newer Node than hosted CI's and the package build's 20, which
+  those two still cover. A package found missing on one node goes on all four, inside a claim, its name to the
+  coordinator. In hand: the packages gathered with their checksums, one script for
   the prefix and one for a branch's gate, both scratch; nothing run. Order (the coordinator): after the verifier's
   prefix and the plugin's web gate; the one node stays the only place until the prefix is on all four; its path goes
   to the coordinator for the tally. What is lost against the container is a clean system, which the package build and
