@@ -8,7 +8,7 @@ What shipped, newest first, with the date and why.
   enabled `spa` applications, by the exact origin of a redirect URI, never with credentials (`docs/oauth.md`, "From a page").
 - **Green**: 1155 of 1155, once, in the release build, no compiler warning; 25 new tests. The tests were written first, but could not
   build without the code, so they were never seen red. The formatter's changes (layout, one include's place) went in after
-  the run; hosted CI builds the text as it stands.
+  the run; hosted CI built the text as it stands, all six jobs green.
 
 ## 2026-12-24: the web dependencies and the workflow actions, and the plugin on tir-admin-ui 0.1.7
 

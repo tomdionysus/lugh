@@ -6,14 +6,13 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. The logout token (`feature/logout-gate`, 6d31d6a: its two commits over `develop`): its gate is running on a build node, the red run
-   first (4 or 5 tests must fail), then the build and the suite once. If green: `develop` takes it with this plan and the record,
-   push by name, read hosted CI. Then the coordinator is told that the three gates run without a container, and that
-   `docs/sign-on-plugin.md` is on the pushed `develop` for Epona and Hearth.
-2. Hosted CI on the pushed `develop` (631b9e8: CORS, and the plugin on `tir-admin-ui` 0.1.7) is running; when it is read, the
-   coordinator and Tir Admin are told.
-3. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
-4. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
+1. The logout token (`feature/logout-gate`, 6d31d6a: its two commits over `develop`): its gate was stopped in the red build, no test
+   run yet, when its cores passed to another session; it is queued to resume on its kept tree, the red run first (4 or 5 tests
+   must fail), then the build and the suite once. If green: `develop` takes it with this plan and the record, push by name,
+   read hosted CI. Then the coordinator is told that the three gates run without a container, and that
+   `docs/sign-on-plugin.md` carries the logout text for Epona and Hearth.
+2. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
 
 Done and waiting on another's tag: the admin verifier (Dannan 0.16.0). Waiting on others: the signing of the amd64 packages.
@@ -233,7 +232,7 @@ After it, from the coordinator (2026-12-23):
 - Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
   principal-change events in place of polling; settle whether its plugin needs `lugh::client` on Dannan 0.16.0. Ruling: Lugh is
   a run-time plugin behind a C ABI, in its own package.
-- Anghammarad's scopes for its admin API (2026-12-24, Lugh's side confirmed; the coordinator's yes is its own): `read`,
+- Anghammarad's scopes for its admin API (2026-12-24, agreed with it; the coordinator's yes is its own): `read`,
   `accounts.write`, `domains.write`, `aliases.write`, `queue.write` and `admin`, with `mail` for app passwords, which `admin`
   does not include. Advised: step-up at `urn:lugh:acr:phr` alone, since Lugh aims for the highest level named; step-up too for
   what moves where mail goes, since that takes accounts over; a local password session as a way round the passkey is an
