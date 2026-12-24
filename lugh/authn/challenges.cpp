@@ -26,8 +26,9 @@ std::int64_t ticks(dannan::contract::TimePoint at) { return std::chrono::duratio
 
 }  // namespace
 
-Challenges::Challenges(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime, std::size_t most)
-    : _time(time), _hmac(mac), _lifetime(lifetime), _most(most), _key(secure_random(32)) {}
+Challenges::Challenges(const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const dannan::crypto::Mac& mac,
+                       std::chrono::seconds lifetime, std::size_t most)
+    : _time(time), _entropy(entropy), _hmac(mac), _lifetime(lifetime), _most(most), _key(random_secret(entropy, 32)) {}
 
 std::string Challenges::_mac(std::string_view body, std::string_view binding) const {
   // The binding's length first, so no two (body, binding) pairs make one input.
@@ -42,7 +43,7 @@ std::string Challenges::_mac(std::string_view body, std::string_view binding) co
 }
 
 std::string Challenges::issue(std::string_view binding) const {
-  const auto random = dannan::identity::random_bytes(kRandomBytes);
+  const auto random = random_bytes(_entropy, kRandomBytes);
   std::string body(random.begin(), random.end());
   const auto expires = static_cast<std::uint64_t>(ticks(_time.now() + _lifetime));
   for (int shift = 56; shift >= 0; shift -= 8) body.push_back(static_cast<char>(expires >> shift));

@@ -200,9 +200,9 @@ std::string message(const std::string& title, const std::string& text, const std
 }
 
 // The visitor's handle: the cookie's, or a new one, set on the response.
-std::string visitor(const RouteContext& context) {
+std::string visitor(const RouteContext& context, const PreSessions& pre) {
   if (const auto handle = http::cookie(*context.request, PreSessions::kCookie); handle && PreSessions::handle_ok(*handle)) return *handle;
-  auto fresh = PreSessions::new_handle();
+  auto fresh = pre.new_handle();
   context.response->insert(http::field::set_cookie, http::host_cookie(PreSessions::kCookie, fresh, kVisitorSeconds));
   return fresh;
 }
@@ -341,7 +341,7 @@ void answer_json_error(const RouteContext& context, http::status status, std::st
 void webauthn_options(const std::shared_ptr<Pages::Shared>& shared, const RouteContext& context) {
   if (!shared->webauthn) return answer_json_error(context, http::status::not_found, "not_found", "WebAuthn is not offered here");
   const auto& settings = *shared->webauthn;
-  const auto handle = visitor(context);
+  const auto handle = visitor(context, *shared->pre);
   if (!shared->pre->csrf_ok(handle, std::string((*context.request)["X-CSRF-Token"])))
     return answer_json_error(context, http::status::forbidden, "forbidden", "start again: the sign-in has expired or came from another site");
   const auto body = http::parse_object(context.body());
@@ -404,7 +404,7 @@ void webauthn_options(const std::shared_ptr<Pages::Shared>& shared, const RouteC
 // A ceremony's result, posted by the script as a form: the challenge claimed for this visitor,
 // the authenticator's step, and the page it leads to. A step that fails gives the challenge back.
 void webauthn_result(const std::shared_ptr<Pages::Shared>& shared, const RouteContext& context) {
-  const auto handle = visitor(context);
+  const auto handle = visitor(context, *shared->pre);
   const auto form = posted(context, *shared->pre, handle);
   if (!form) return;
   if (!shared->webauthn) return answer_page(context, http::status::not_found, message("Not here", "WebAuthn is not offered here."));
@@ -515,7 +515,7 @@ void Pages::register_routes(http::Router& router) {
     if (const auto handle = http::cookie(*context.request, Sessions::kCookie); resume.empty() && handle && shared->sessions->find(*handle)) {
       return answer_redirect(context, "/signin/done");
     }
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const bool webauthn = shared->webauthn.has_value();
     const auto wanted = wanted_of(context.query.count("acr") ? context.query.at("acr") : "");
     answer_page(context, http::status::ok,
@@ -523,7 +523,7 @@ void Pages::register_routes(http::Router& router) {
   });
 
   router.add_open(verb::post, "/signin", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const auto form = posted(context, *shared->pre, handle);
     if (!form) return;
     const auto login = field(*form, "login");
@@ -544,7 +544,7 @@ void Pages::register_routes(http::Router& router) {
   });
 
   router.add_open(verb::get, "/signin/factor", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const auto pre = shared->pre->find(handle);
     if (!pre || pre->sign_in.stage != SignIn::Stage::second_factor) return answer_redirect(context, "/signin");
     const bool webauthn = shared->webauthn.has_value();
@@ -553,7 +553,7 @@ void Pages::register_routes(http::Router& router) {
   });
 
   router.add_open(verb::post, "/signin/factor", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const auto form = posted(context, *shared->pre, handle);
     if (!form) return;
     const auto pre = shared->pre->find(handle);
@@ -578,7 +578,7 @@ void Pages::register_routes(http::Router& router) {
 
   // Before /signin/enrol/{token}, so "totp" is never taken for a token.
   router.add_open(verb::get, "/signin/enrol/totp", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const auto pre = shared->pre->find(handle);
     if (!pre || pre->sign_in.stage != SignIn::Stage::enrolment) return answer_redirect(context, "/signin");
     shared->authenticator->enrol_begin(
@@ -595,7 +595,7 @@ void Pages::register_routes(http::Router& router) {
   });
 
   router.add_open(verb::post, "/signin/enrol/totp", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const auto form = posted(context, *shared->pre, handle);
     if (!form) return;
     const auto pre = shared->pre->find(handle);
@@ -616,12 +616,12 @@ void Pages::register_routes(http::Router& router) {
   });
 
   router.add_open(verb::get, "/signin/enrol/{token}", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     answer_page(context, http::status::ok, page("Set your password", set_password_form(shared->pre->csrf_token(handle), context.parameter("token"), "")));
   });
 
   router.add_open(verb::post, "/signin/enrol/{token}", [shared](RouteContext context) {
-    const auto handle = visitor(context);
+    const auto handle = visitor(context, *shared->pre);
     const auto form = posted(context, *shared->pre, handle);
     if (!form) return;
     const auto token = context.parameter("token");

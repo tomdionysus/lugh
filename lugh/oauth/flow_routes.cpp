@@ -83,7 +83,7 @@ void issue_code(const std::shared_ptr<Shared>& shared, const RouteContext& conte
   shared->parts.sessions->note_app(session.key, request.client_id, kStepDeadline, context.executor,
                                    [shared, context, request, grant = std::move(grant)](Outcome<> noted) mutable {
                                      if (!noted.ok()) return error_back(*shared, context, request, "server_error", "the session could not be kept");
-                                     const auto code = shared->codes.put(std::move(grant));
+                                     const auto code = shared->codes.put(*shared->parts.entropy, std::move(grant));
                                      std::vector<std::pair<std::string, std::string>> parameters{{"code", code}};
                                      if (!request.state.empty()) parameters.emplace_back("state", request.state);
                                      parameters.emplace_back("iss", shared->parts.issuer->issuer());
@@ -132,7 +132,7 @@ void decide(const std::shared_ptr<Shared>& shared, const RouteContext& context, 
         !session || session->acr < required || (login_asked && session->auth_time <= pending.asked_at) || (aged && now > session->auth_time + max_age);
     if (needs_sign_in) {
       if (request.prompt == "none") return error_back(*shared, context, request, "login_required", "signing in is needed");
-      const auto id = shared->pending.put(pending);
+      const auto id = shared->pending.put(*shared->parts.entropy, pending);
       // The level wanted goes with it, so the sign-in asks for what will meet it (P11, W5b).
       const auto wanted = required > authn::Assurance::pwd ? "&acr=" + encoded(std::string(authn::acr(required))) : std::string();
       signin::write_redirect(context.response, "/signin?continue=" + encoded(id) + wanted);
@@ -157,7 +157,7 @@ void decide(const std::shared_ptr<Shared>& shared, const RouteContext& context, 
                   return issue_code(shared, context, wanted, *session);
                 }
                 if (wanted.prompt == "none") return error_back(*shared, context, wanted, "consent_required", "consent is needed");
-                const auto id = shared->pending.put(pending);
+                const auto id = shared->pending.put(*shared->parts.entropy, pending);
                 signin::write_redirect(context.response, "/oauth2/consent?id=" + encoded(id));
                 context.done();
               });
@@ -569,7 +569,7 @@ void par(const std::shared_ptr<Shared>& shared, RouteContext context) {
     parameters["client_id"] = client.value.client_id;
     auto checked = check_request(client.value, parameters);
     if (const auto* error = std::get_if<RequestError>(&checked)) return token_error(context, http::status::bad_request, error->error, error->description);
-    const auto handle = shared->pushed.put(Pushed{client.value.client_id, parameters});
+    const auto handle = shared->pushed.put(*shared->parts.entropy, Pushed{client.value.client_id, parameters});
     http::write_json(context.response, http::status::created,
                      boost::json::object{{"request_uri", std::string(kRequestUriPrefix) + handle}, {"expires_in", shared->pushed.lifetime().count()}});
     context.done();

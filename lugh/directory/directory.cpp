@@ -13,6 +13,7 @@
 #include "dannan/identity/random_id.h"
 #include "lugh/core/awaited.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::directory {
@@ -65,8 +66,8 @@ Fault fault_of(store::StoreError error) {
 }
 
 Directory::Directory(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-                     std::shared_ptr<audit::AuditLog> audit)
-    : _logger(std::move(log), "directory"), _calls(std::move(store)), _wall(wall), _audit_log(std::move(audit)) {}
+                     dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit)
+    : _logger(std::move(log), "directory"), _calls(std::move(store)), _wall(wall), _entropy(entropy), _audit_log(std::move(audit)) {}
 
 void Directory::dependent_add(const std::shared_ptr<Dependent>& dependent) { _dependents.push_back(dependent); }
 
@@ -106,7 +107,7 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
   _free(kUsers, "name", *name, "the name " + *name + " is taken", executor, refusing(answer), [=]() mutable {
     self->_free(kUsers, "email", email, "the address " + email + " is taken", executor, refusing(answer), [=]() mutable {
       User user;
-      user.id = _new_id();
+      user.id = self->_new_id();
       user.kind = fresh.kind;
       user.enrolled = fresh.kind == Kind::service;
       user.name = *name;
@@ -328,7 +329,7 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
   auto self = shared_from_this();
   _free(kGroups, "name", *normal, "the name " + *normal + " is taken", executor, refusing(answer), [=]() mutable {
     Group group;
-    group.id = _new_id();
+    group.id = self->_new_id();
     group.name = *normal;
     group.description = description;
     group.created = group.updated = (self->_wall.unix_ms() / 1000);
@@ -450,7 +451,7 @@ void Directory::add_member(audit::Actor actor, std::string group_id, std::string
           if (membership.group_id == group_id && membership.user_id == user_id) return answer->finish(Answer::success());
         }
 
-        const auto instance = dannan::identity::random_bytes(8);
+        const auto instance = random_bytes(self->_entropy, 8);
         Membership membership;
         membership.group_id = group_id;
         membership.user_id = user_id;
@@ -606,7 +607,7 @@ void Directory::groups_of(std::string user_id, Deadline deadline, Executor execu
 // ---------------------------------------------------------------- steps
 
 // Thirty-two hex digits, as every user and group id has always been spelled.
-std::string Directory::_new_id() { return dannan::identity::to_string(dannan::identity::RandomId<RecordIdTag>::random()); }
+std::string Directory::_new_id() const { return dannan::identity::to_string(dannan::identity::RandomId<RecordIdTag>::random(_entropy)); }
 
 void Directory::_user(std::string id, Executor executor, Done<Outcome<std::optional<User>>> done) const {
   using Answer = Outcome<std::optional<User>>;

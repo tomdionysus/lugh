@@ -55,7 +55,7 @@ class ApiRig : public AuthnRig {
         app_password_routes(app_passwords, reach),
         // Not opened: a test about keys opens them, so the audit log holds only what the
         // other tests make.
-        keys(std::make_shared<lugh::tokens::SigningKeys>(store, wall, audit, lugh::tokens::SigningKeys::Settings{})),
+        keys(std::make_shared<lugh::tokens::SigningKeys>(store, wall, password_ports().entropy, audit, lugh::tokens::SigningKeys::Settings{})),
         key_routes(keys),
         audit_routes(audit) {
     users.register_routes(*router);

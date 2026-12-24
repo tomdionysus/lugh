@@ -49,11 +49,12 @@ class PreSessions {
   static constexpr const char* kCookie = "__Host-lugh_signin";
   static constexpr std::size_t kHandleBytes = 32;
 
-  // `mac` makes the CSRF tokens: HMAC-SHA256.
-  PreSessions(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime, std::size_t most = 10000);
+  // `entropy` draws the handles and the process's key; `mac` makes the CSRF tokens: HMAC-SHA256.
+  PreSessions(const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime,
+              std::size_t most = 10000);
 
   // A new handle, for a visitor without one.
-  static std::string new_handle();
+  std::string new_handle() const;
   // Whether a handle is one this could have made: so a cookie of any other shape is replaced.
   static bool handle_ok(std::string_view handle);
 
@@ -72,6 +73,7 @@ class PreSessions {
   };
 
   const dannan::contract::TimeSource& _time;
+  dannan::crypto::Entropy& _entropy;
   const dannan::crypto::Mac& _mac;
   std::chrono::seconds _lifetime;
   std::size_t _most;

@@ -18,6 +18,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/completion.h"
@@ -74,7 +75,8 @@ class SigningKeys : public std::enable_shared_from_this<SigningKeys> {
     std::chrono::seconds rotate_every{std::chrono::hours(24 * 90)};
   };
 
-  SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<audit::AuditLog> audit, Settings settings);
+  SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+              std::shared_ptr<audit::AuditLog> audit, Settings settings);
 
   // Reads every key into memory, and makes one of each algorithm, signing at once, where
   // there is none: on a new cluster's first start.
@@ -125,6 +127,7 @@ class SigningKeys : public std::enable_shared_from_this<SigningKeys> {
 
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   std::shared_ptr<audit::AuditLog> _audit;
   Settings _settings;
 

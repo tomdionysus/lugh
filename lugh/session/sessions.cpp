@@ -13,6 +13,7 @@
 #include "lugh/core/clock_skew.h"
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 #include "lugh/scopes/scope.h"
 
@@ -35,11 +36,12 @@ bool gone(const store::Write& removed) { return removed.ok() || removed.error ==
 
 }  // namespace
 
-Sessions::Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, const dannan::crypto::Mac& mac,
-                   std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit,
-                   Settings settings)
+Sessions::Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+                   const dannan::crypto::Mac& mac, std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants,
+                   std::shared_ptr<audit::AuditLog> audit, Settings settings)
     : _calls(std::move(store)),
       _wall(wall),
+      _entropy(entropy),
       _mac(mac),
       _directory(std::move(directory)),
       _grants(std::move(grants)),
@@ -143,15 +145,15 @@ void Sessions::create(audit::Actor actor, std::string user_id, authn::Assurance 
                       Done<Outcome<Created>> done) {
   using Answer = Outcome<Created>;
   auto answer = answering<Created>(deadline, executor, std::move(done), kChangeLate);
-  auto handle = std::make_shared<Secret>(text_secret(encoding::base64url(secure_random(kHandleBytes))));
+  auto handle = std::make_shared<Secret>(text_secret(encoding::base64url(random_secret(_entropy, kHandleBytes))));
   auto session = std::make_shared<Session>();
   session->key = key_of(secret_text(*handle));
   session->user_id = user_id;
-  session->sid = encoding::base64url(dannan::identity::random_bytes(kSidBytes));
+  session->sid = encoding::base64url(random_bytes(_entropy, kSidBytes));
   session->acr = acr;
   session->amr = std::move(amr);
   session->auth_time = session->created = session->last_seen = _now();
-  session->csrf = secure_random(kCsrfBytes);
+  session->csrf = random_secret(_entropy, kCsrfBytes);
 
   auto self = shared_from_this();
   _grants->effective(user_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> scopes) {

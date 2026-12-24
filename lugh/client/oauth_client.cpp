@@ -18,6 +18,7 @@
 #include "lugh/client/dpop.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 
 namespace lugh::client {
 
@@ -29,7 +30,7 @@ using dannan::identity::Secret;
 constexpr std::uint64_t kAssertionSeconds = 60;
 constexpr const char* kAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
-std::string random_text(std::size_t bytes) { return encoding::base64url(dannan::identity::random_bytes(bytes)); }
+std::string random_text(dannan::crypto::Entropy& entropy, std::size_t bytes) { return encoding::base64url(random_bytes(entropy, bytes)); }
 
 std::string encoded(std::string_view value) { return dannan::encoding::percent_encode(value, dannan::encoding::PercentSet::form()); }
 
@@ -106,8 +107,9 @@ std::variant<Endpoints, std::string> Endpoints::from_discovery(const boost::json
   return out;
 }
 
-OAuthClient::OAuthClient(Endpoints endpoints, ClientIdentity identity, Https& https, const Verifier& verifier, const dannan::contract::WallClock& wall)
-    : _endpoints(std::move(endpoints)), _identity(std::move(identity)), _https(https), _verifier(verifier), _wall(wall) {
+OAuthClient::OAuthClient(Endpoints endpoints, ClientIdentity identity, Https& https, const Verifier& verifier, const dannan::contract::WallClock& wall,
+                         dannan::crypto::Entropy& entropy)
+    : _endpoints(std::move(endpoints)), _identity(std::move(identity)), _https(https), _verifier(verifier), _wall(wall), _entropy(entropy) {
   if (_identity.client_id.empty()) throw std::invalid_argument("a client needs a client_id");
   if (_identity.method == ClientIdentity::Method::private_key_jwt && (!_identity.key || _identity.kid.empty())) {
     throw std::invalid_argument("private_key_jwt needs a signing key and its kid");
@@ -120,10 +122,10 @@ OAuthClient::OAuthClient(Endpoints endpoints, ClientIdentity identity, Https& ht
 AuthorizationRequest OAuthClient::authorization(const std::string& redirect_uri, const std::vector<std::string>& scopes) const {
   AuthorizationRequest request;
   request.redirect_uri = redirect_uri;
-  request.state = random_text(16);
-  request.nonce = random_text(16);
+  request.state = random_text(_entropy, 16);
+  request.nonce = random_text(_entropy, 16);
   // RFC 7636 section 4.1: 32 random bytes make a verifier of 43 unreserved characters.
-  const auto verifier = random_text(32);
+  const auto verifier = random_text(_entropy, 32);
   request.code_verifier = std::make_shared<const Secret>(byte_span(verifier));
   const auto challenge = encoding::base64url(dannan::identity::sha256(request.code_verifier->reveal()).bytes);
   const Form parameters{{"response_type", "code"}, {"client_id", _identity.client_id}, {"redirect_uri", redirect_uri}, {"scope", joined(scopes)},
@@ -383,7 +385,7 @@ void OAuthClient::revoke(const Secret& token, Deadline deadline, Executor execut
 
 std::optional<std::string> OAuthClient::dpop_proof_for(std::string_view method, std::string_view url, std::string_view access_token) const {
   if (!_identity.dpop_key) return std::nullopt;
-  return dpop_proof(*_identity.dpop_key, method, url, _wall.unix_ms() / 1000, access_token);
+  return dpop_proof(_entropy, *_identity.dpop_key, method, url, _wall.unix_ms() / 1000, access_token);
 }
 
 void OAuthClient::_authenticate(Form& form, HttpsRequest& request) const {
@@ -402,7 +404,7 @@ void OAuthClient::_authenticate(Form& form, HttpsRequest& request) const {
     case ClientIdentity::Method::private_key_jwt: {
       const auto now = _wall.unix_ms() / 1000;
       const boost::json::object claims{
-          {"iss", _identity.client_id},    {"sub", _identity.client_id}, {"aud", _endpoints.token}, {"jti", random_text(16)}, {"iat", now},
+          {"iss", _identity.client_id},    {"sub", _identity.client_id}, {"aud", _endpoints.token}, {"jti", random_text(_entropy, 16)}, {"iat", now},
           {"exp", now + kAssertionSeconds}};
       form.emplace_back("client_id", _identity.client_id);
       form.emplace_back("client_assertion_type", kAssertionType);
@@ -420,7 +422,7 @@ void OAuthClient::_token(Form form, std::optional<std::string> nonce, Deadline d
   post.url = _identity.presents_certificate() && !_endpoints.mtls.token.empty() ? _endpoints.mtls.token : _endpoints.token;
   post.content_type = "application/x-www-form-urlencoded";
   post.headers.emplace_back("Accept", "application/json");
-  if (_identity.dpop_key) post.headers.emplace_back("DPoP", dpop_proof(*_identity.dpop_key, "POST", post.url, _wall.unix_ms() / 1000));
+  if (_identity.dpop_key) post.headers.emplace_back("DPoP", dpop_proof(_entropy, *_identity.dpop_key, "POST", post.url, _wall.unix_ms() / 1000));
   _authenticate(form, post);
   post.body = form_body(form);
   _https.send(std::move(post), deadline, executor, [this, done = std::move(done), nonce = std::move(nonce)](Outcome<HttpsResponse> answered) {

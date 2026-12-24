@@ -28,26 +28,26 @@ PreSession at(const std::string& user_id) {
 
 TEST(PreSessions, HandlesAndTheirTokens) {
   dannan::test::SteppedTime time;
-  PreSessions pre(time, hmac_sha256(), minutes(15));
-  const auto handle = PreSessions::new_handle();
+  PreSessions pre(time, password_ports().entropy, hmac_sha256(), minutes(15));
+  const auto handle = pre.new_handle();
   EXPECT_TRUE(PreSessions::handle_ok(handle));
-  EXPECT_NE(PreSessions::new_handle(), handle);
+  EXPECT_NE(pre.new_handle(), handle);
   EXPECT_FALSE(PreSessions::handle_ok("short"));
   EXPECT_FALSE(PreSessions::handle_ok(handle + "A"));
 
   const auto token = pre.csrf_token(handle);
   EXPECT_TRUE(pre.csrf_ok(handle, token));
-  EXPECT_FALSE(pre.csrf_ok(PreSessions::new_handle(), token));
+  EXPECT_FALSE(pre.csrf_ok(pre.new_handle(), token));
   EXPECT_FALSE(pre.csrf_ok(handle, token + "x"));
   // Another process's key makes other tokens: a token is no good anywhere but where it was made.
-  PreSessions other(time, hmac_sha256(), minutes(15));
+  PreSessions other(time, password_ports().entropy, hmac_sha256(), minutes(15));
   EXPECT_FALSE(other.csrf_ok(handle, token));
 }
 
 TEST(PreSessions, HeldForTheLifetimeOfASignIn) {
   dannan::test::SteppedTime time;
-  PreSessions pre(time, hmac_sha256(), minutes(15));
-  const auto handle = PreSessions::new_handle();
+  PreSessions pre(time, password_ports().entropy, hmac_sha256(), minutes(15));
+  const auto handle = pre.new_handle();
   EXPECT_FALSE(pre.find(handle));
   pre.put(handle, at("u1"));
   EXPECT_EQ(pre.find(handle)->sign_in.user_id, "u1");
@@ -57,7 +57,7 @@ TEST(PreSessions, HeldForTheLifetimeOfASignIn) {
   time.advance(minutes(6));
   EXPECT_FALSE(pre.find(handle));
 
-  const auto another = PreSessions::new_handle();
+  const auto another = pre.new_handle();
   pre.put(another, at("u2"));
   pre.end(another);
   EXPECT_FALSE(pre.find(another));
@@ -67,10 +67,10 @@ TEST(PreSessions, HeldForTheLifetimeOfASignIn) {
 
 TEST(PreSessions, PastTheLimitTheOldestGoes) {
   dannan::test::SteppedTime time;
-  PreSessions pre(time, hmac_sha256(), minutes(15), 3);
+  PreSessions pre(time, password_ports().entropy, hmac_sha256(), minutes(15), 3);
   std::vector<std::string> handles;
   for (int i = 0; i < 4; ++i) {
-    handles.push_back(PreSessions::new_handle());
+    handles.push_back(pre.new_handle());
     pre.put(handles.back(), at("u" + std::to_string(i)));
     time.advance(std::chrono::seconds(1));
   }

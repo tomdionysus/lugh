@@ -9,6 +9,7 @@
 
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/oauth/device_grants.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using lugh::oauth::CodeGrant;
 using lugh::oauth::DeviceGrants;
@@ -18,7 +19,7 @@ using std::chrono::seconds;
 // RFC 8628 section 6.1: eight letters from twenty consonants, shown as XXXX-XXXX, typed any way.
 TEST(DeviceGrants, UserCodes) {
   dannan::test::SteppedTime time;
-  DeviceGrants devices(time);
+  DeviceGrants devices(time, password_ports().entropy);
   const auto started = devices.start("app_tv", {"openid"});
   ASSERT_EQ(started.user_code.size(), 9u);
   EXPECT_EQ(started.user_code[4], '-');
@@ -37,7 +38,7 @@ TEST(DeviceGrants, UserCodes) {
 
 TEST(DeviceGrants, PollingUntilAnswered) {
   dannan::test::SteppedTime time;
-  DeviceGrants devices(time);
+  DeviceGrants devices(time, password_ports().entropy);
   const auto started = devices.start("app_tv", {"openid"});
   EXPECT_EQ(devices.poll(started.device_code, "app_tv").state, Poll::pending);
   // Too soon: slow_down, and the interval grows to ten seconds.
@@ -66,7 +67,7 @@ TEST(DeviceGrants, PollingUntilAnswered) {
 
 TEST(DeviceGrants, DeniedAndExpired) {
   dannan::test::SteppedTime time;
-  DeviceGrants devices(time);
+  DeviceGrants devices(time, password_ports().entropy);
   const auto denied = devices.start("app_tv", {});
   EXPECT_TRUE(devices.deny(denied.user_code));
   EXPECT_EQ(devices.poll(denied.device_code, "app_tv").state, Poll::denied);
@@ -82,7 +83,7 @@ TEST(DeviceGrants, DeniedAndExpired) {
 // next start, and at the bound the oldest goes to make room, so a flood of starts never grows it.
 TEST(DeviceGrants, TheHeldAreBounded) {
   dannan::test::SteppedTime time;
-  DeviceGrants devices(time, 2);
+  DeviceGrants devices(time, password_ports().entropy, 2);
   const auto first = devices.start("app_tv", {});
   time.advance(seconds(1));
   const auto second = devices.start("app_tv", {});
@@ -105,7 +106,7 @@ TEST(DeviceGrants, TheHeldAreBounded) {
 // not one, not held, or expired changes nothing.
 TEST(DeviceGrants, ACodeIsAnsweredOnce) {
   dannan::test::SteppedTime time;
-  DeviceGrants devices(time);
+  DeviceGrants devices(time, password_ports().entropy);
   EXPECT_FALSE(devices.approve("not a code", CodeGrant{}));
   EXPECT_FALSE(devices.deny("not a code"));
   EXPECT_FALSE(devices.find("not a code"));
@@ -133,7 +134,7 @@ TEST(DeviceGrants, ACodeIsAnsweredOnce) {
 // Expired grants are dropped as new ones start, and past the most it holds, the oldest goes.
 TEST(DeviceGrants, AtMostItHolds) {
   dannan::test::SteppedTime time;
-  DeviceGrants devices(time, 2);
+  DeviceGrants devices(time, password_ports().entropy, 2);
   const auto first = devices.start("app_tv", {});
   time.advance(seconds(1));
   const auto second = devices.start("app_tv", {});

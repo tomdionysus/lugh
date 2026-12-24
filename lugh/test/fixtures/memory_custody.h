@@ -18,6 +18,7 @@
 #include "dannan/contract/thread_safety.h"
 #include "dannan/identity/crypto.h"
 #include "lugh/keys/custody.h"
+#include "lugh/test/fixtures/at_rest.h"
 #include "lugh/test/fixtures/memory_files.h"
 
 // Custody held in memory, for tests that hold their files in memory: its root, the credential's bytes
@@ -38,7 +39,7 @@ class MemoryCustody final : public lugh::keys::Custody {
     if (_root) throw std::runtime_error("key custody already exists: it is never replaced");
     Made made;
     if (source.kind == Source::Kind::credential) {
-      _root = lugh::secure_random(32);
+      _root = lugh::random_secret(at_rest().entropy, 32);
       made.root = *_root;
     } else {
       _root = passphrase_of(source);

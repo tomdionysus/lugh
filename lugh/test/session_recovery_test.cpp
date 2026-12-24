@@ -41,7 +41,7 @@ class RecoveryTest : public ::testing::Test {
 
   Outcome<Recovery::Recovered> recover(const std::string& name) {
     return wait_for<Outcome<Recovery::Recovered>>([&](lugh::Executor executor, auto done) {
-      Recovery(rig.directory, rig.passwords, rig.factors, rig.app_passwords, sessions, rig.links, rig.grants, rig.audit)
+      Recovery(password_ports().entropy, rig.directory, rig.passwords, rig.factors, rig.app_passwords, sessions, rig.links, rig.grants, rig.audit)
           .run(name, kTestDeadline, executor, done);
     });
   }
@@ -76,7 +76,7 @@ class RecoveryTest : public ::testing::Test {
 
   AuthnRig rig;
   std::shared_ptr<Sessions> sessions =
-      std::make_shared<Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+      std::make_shared<Sessions>(rig.store, rig.wall, password_ports().entropy, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
 };
 
 }  // namespace

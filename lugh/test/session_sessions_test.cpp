@@ -23,7 +23,8 @@ namespace {
 class SessionsTest : public ::testing::Test {
  protected:
   std::shared_ptr<Sessions> opened() {
-    auto made = std::make_shared<Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+    auto made =
+        std::make_shared<Sessions>(rig.store, rig.wall, password_ports().entropy, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
     EXPECT_TRUE(wait_for<Status>([&](lugh::Executor executor, auto done) { made->open(kTestDeadline, executor, done); }).ok);
     return made;
   }
@@ -324,7 +325,8 @@ TEST_F(SessionsTest, WhenTheStoreCannotAnswer) {
   EXPECT_TRUE(sessions->of_user(alice.id).empty());
 
   // Opening: the table unreadable, or a record in it that does not decode.
-  auto unopened = std::make_shared<Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+  auto unopened =
+      std::make_shared<Sessions>(rig.store, rig.wall, password_ports().entropy, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
   rig.store->fail_reads(Sessions::kTable);
   EXPECT_FALSE(wait_for<Status>([&](lugh::Executor executor, auto done) { unopened->open(kTestDeadline, executor, done); }).ok);
   ASSERT_TRUE(rig.store->put_now(Sessions::kTable, "garbled", std::vector<unsigned char>{9, 9, 9}).ok());

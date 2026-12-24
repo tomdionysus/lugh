@@ -12,6 +12,7 @@
 
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::tokens {
@@ -27,9 +28,9 @@ constexpr std::array kAlgorithms{SigningAlgorithm::es256, SigningAlgorithm::ed25
 
 }  // namespace
 
-SigningKeys::SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<audit::AuditLog> audit,
-                         Settings settings)
-    : _calls(std::move(store)), _wall(wall), _audit(std::move(audit)), _settings(settings) {}
+SigningKeys::SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+                         std::shared_ptr<audit::AuditLog> audit, Settings settings)
+    : _calls(std::move(store)), _wall(wall), _entropy(entropy), _audit(std::move(audit)), _settings(settings) {}
 
 SecureBuffer SigningKeys::encode(const Record& record) {
   SecureWriter writer;
@@ -161,15 +162,15 @@ void SigningKeys::_make(audit::Actor actor, SigningAlgorithm algorithm, std::uin
   using Answer = Outcome<KeyInfo>;
   std::shared_ptr<const SigningKey> key;
   Record record;
+  Bytes id;
   try {
     key = std::make_shared<const SigningKey>(SigningKey::generate(algorithm));
     const auto pkcs8 = key->to_pkcs8();
     record.pkcs8 = SecureBuffer(pkcs8.reveal().begin(), pkcs8.reveal().end());
+    id = random_bytes(_entropy, kKidBytes);
   } catch (const std::exception& e) {
     return done(Answer::failure(Fault::failed, std::string("no signing key could be made: ") + e.what()));
   }
-  const auto id = dannan::identity::random_bytes(kKidBytes);
-  if (id.empty()) return done(Answer::failure(Fault::failed, "no randomness for a kid"));
   record.algorithm = algorithm;
   record.created = _now();
   record.active_from = active_from;

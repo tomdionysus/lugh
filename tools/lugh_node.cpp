@@ -237,6 +237,7 @@ struct Ports {
   std::shared_ptr<dannan::status::LogSink> log;
   const dannan::contract::TimeSource& time;
   const dannan::contract::WallClock& wall;
+  dannan::crypto::Entropy& entropy;
   std::shared_ptr<system::Files> files;
   std::shared_ptr<system::Console> console;
   std::shared_ptr<keys::KeyringManager> keyrings;
@@ -284,14 +285,14 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   });
   if (!audit.ok) co_return failed(audit.error);
 
-  auto directory = std::make_shared<directory::Directory>(ports.log, opened.value, ports.wall, audit.value);
+  auto directory = std::make_shared<directory::Directory>(ports.log, opened.value, ports.wall, ports.entropy, audit.value);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, opened.value, ports.wall, audit.value, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, authn::BreachedPasswords{});
-  auto links = std::make_shared<authn::EnrolmentLinks>(opened.value, ports.wall, directory, audit.value);
+  auto links = std::make_shared<authn::EnrolmentLinks>(opened.value, ports.wall, ports.entropy, directory, audit.value);
   auto applications = std::make_shared<apps::Apps>(opened.value, ports.wall, directory, audit.value, ports.hashing, ports.passwords, apps::Apps::Settings{});
   auto grants = std::make_shared<scopes::Grants>(opened.value, directory, applications, audit.value);
   const auto password = co_await awaited<Outcome<Secret>>([&](Executor executor, Done<Outcome<Secret>> done) {
-    authn::Genesis(directory, passwords, links, grants, audit.value).run(kTransitionDeadline, std::move(executor), std::move(done));
+    authn::Genesis(ports.entropy, directory, passwords, links, grants, audit.value).run(kTransitionDeadline, std::move(executor), std::move(done));
   });
   if (!password.ok()) co_return failed(password.message);
 
@@ -375,7 +376,7 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   }
 
   const auto& store = services.store;
-  services.directory = std::make_shared<directory::Directory>(ports.log, store, ports.wall, services.audit);
+  services.directory = std::make_shared<directory::Directory>(ports.log, store, ports.wall, ports.entropy, services.audit);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, store, ports.wall, services.audit, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, std::move(breached));
   services.factors = std::make_shared<authn::Factors>(ports.log, store, ports.wall, services.audit, ports.hashing, ports.passwords, ports.totp);
@@ -385,19 +386,19 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   services.directory->dependent_add(services.app_passwords);
   services.consents = std::make_shared<oauth::Consents>(store, services.audit);
   services.policies = std::make_shared<authn::Policies>(store, services.directory, services.audit);
-  services.links = std::make_shared<authn::EnrolmentLinks>(store, ports.wall, services.directory, services.audit);
+  services.links = std::make_shared<authn::EnrolmentLinks>(store, ports.wall, ports.entropy, services.directory, services.audit);
   services.passwords = passwords;
   apps::Apps::Settings app_settings;
   app_settings.allow_client_secrets = config.allow_client_secrets;
   services.apps = std::make_shared<apps::Apps>(store, ports.wall, services.directory, services.audit, ports.hashing, ports.passwords, app_settings);
   services.grants = std::make_shared<scopes::Grants>(store, services.directory, services.apps, services.audit);
   services.reach = std::make_shared<scopes::Reach>(services.grants, services.directory, services.apps, services.factors, services.audit);
-  services.keys = std::make_shared<tokens::SigningKeys>(store, ports.wall, services.audit, tokens::SigningKeys::Settings{});
+  services.keys = std::make_shared<tokens::SigningKeys>(store, ports.wall, ports.entropy, services.audit, tokens::SigningKeys::Settings{});
   const auto keys_open =
       co_await awaited<Status>([&](Executor executor, Done<Status> done) { services.keys->open(kTransitionDeadline, std::move(executor), std::move(done)); });
   if (!keys_open.ok) co_return Answer::failure(keys_open.error);
-  services.sessions = std::make_shared<session::Sessions>(store, ports.wall, ports.hmac_sha256, services.directory, services.grants, services.audit,
-                                                          session::Sessions::Settings{});
+  services.sessions = std::make_shared<session::Sessions>(store, ports.wall, ports.entropy, ports.hmac_sha256, services.directory, services.grants,
+                                                          services.audit, session::Sessions::Settings{});
   const auto sessions_open = co_await awaited<Status>(
       [&](Executor executor, Done<Status> done) { services.sessions->open(kTransitionDeadline, std::move(executor), std::move(done)); });
   if (!sessions_open.ok) co_return Answer::failure(sessions_open.error);
@@ -433,7 +434,7 @@ Task<int> run_recover(Ports ports, Config config, std::string name) {
 
   const auto& up = services.value;
   const auto recovered = co_await awaited<Outcome<session::Recovery::Recovered>>([&](Executor executor, Done<Outcome<session::Recovery::Recovered>> done) {
-    session::Recovery(up.directory, up.passwords, up.factors, up.app_passwords, up.sessions, up.links, up.grants, up.audit)
+    session::Recovery(ports.entropy, up.directory, up.passwords, up.factors, up.app_passwords, up.sessions, up.links, up.grants, up.audit)
         .run(name, kTransitionDeadline, std::move(executor), std::move(done));
   });
   if (!recovered.ok()) {
@@ -459,7 +460,7 @@ void cluster_of_one(const Host& host, const dannan::config::Settings& settings, 
   if (!fs::exists(key)) {
     fs::create_directories(state);
     fs::permissions(state, fs::perms::owner_all, fs::perm_options::replace);
-    const auto secret = dannan::identity::random_bytes(32);
+    const auto secret = random_secret(host.suite.entropy, 32);
     std::string text;
     for (const auto byte : secret) {
       static constexpr char kHex[] = "0123456789abcdef";
@@ -586,6 +587,7 @@ void Serving::start() {
   const Ports ports{_log,
                     time,
                     wall,
+                    _host.suite.entropy,
                     files,
                     console,
                     keyrings,
@@ -615,7 +617,7 @@ void Serving::start() {
   // There is no other way in: the one credential Lugh is born with is root's password, made at
   // genesis, and it opens a session only through the sign-in pages.
   if (!_config.issuer.empty()) {
-    _token_issuer = std::make_shared<oauth::TokenIssuer>(services.keys, _config.issuer, wall, time, services.directory, services.grants);
+    _token_issuer = std::make_shared<oauth::TokenIssuer>(services.keys, _config.issuer, wall, time, _host.suite.entropy, services.directory, services.grants);
   }
   session::SessionCallers::BearerCheck bearer;
   _dpop = std::make_shared<oauth::DpopChecker>(time, wall);
@@ -654,7 +656,7 @@ void Serving::start() {
   _session_routes->register_routes(router);
   _app_password_routes = std::make_unique<api::AppPasswordRoutes>(services.app_passwords, services.reach);
   _app_password_routes->register_routes(router);
-  auto pre_sessions = std::make_shared<session::PreSessions>(time, _host.hmac_sha256, authn::Authenticator::Settings{}.lifetime);
+  auto pre_sessions = std::make_shared<session::PreSessions>(time, _host.suite.entropy, _host.hmac_sha256, authn::Authenticator::Settings{}.lifetime);
   _pages = std::make_unique<signin::Pages>(services.authenticator, services.directory, services.sessions, pre_sessions);
   // A person's own factors, behind the re-authentication window (TODO/2026-11-15-self-factors.md).
   _factor_routes = std::make_unique<api::FactorRoutes>(services.sessions, std::make_shared<session::Reauthentications>(time), services.directory,
@@ -664,7 +666,7 @@ void Serving::start() {
   // set of challenges.
   if (const auto where = _config.issuer.empty() ? std::nullopt : client::https_target(_config.issuer)) {
     const auto origin = "https://" + where->host + (where->port == "443" ? std::string() : ":" + where->port);
-    const auto challenges = std::make_shared<authn::Challenges>(time, _host.hmac_sha256);
+    const auto challenges = std::make_shared<authn::Challenges>(time, _host.suite.entropy, _host.hmac_sha256);
     _pages->webauthn({where->host, {origin}, "Lugh", challenges, services.factors});
     _factor_routes->webauthn({where->host, {origin}, "Lugh", challenges});
   } else {
@@ -678,10 +680,10 @@ void Serving::start() {
   if (_config.issuer.empty()) _logger.warn("No oauth.issuer: the OAuth metadata, the code flow and the token endpoint are not served");
   if (_token_issuer) {
     auto clients = std::make_shared<oauth::ClientAuthenticator>(services.apps, _hashing.get_executor(), _host.passwords.argon2id, wall, time, _config.issuer);
-    auto refresh = std::make_shared<oauth::RefreshTokens>(services.store, wall, services.sessions, services.audit);
-    _flow_routes =
-        std::make_unique<oauth::FlowRoutes>(oauth::FlowRoutes::Parts{services.apps, services.directory, services.sessions, services.consents, _token_issuer,
-                                                                     clients, refresh, _dpop, std::make_shared<oauth::DeviceGrants>(time), &time, &wall});
+    auto refresh = std::make_shared<oauth::RefreshTokens>(services.store, wall, _host.suite.entropy, services.sessions, services.audit);
+    _flow_routes = std::make_unique<oauth::FlowRoutes>(
+        oauth::FlowRoutes::Parts{services.apps, services.directory, services.sessions, services.consents, _token_issuer, clients, refresh, _dpop,
+                                 std::make_shared<oauth::DeviceGrants>(time, _host.suite.entropy), &time, &wall, &_host.suite.entropy});
     _flow_routes->register_routes(router);
     _logout_routes = std::make_unique<oauth::LogoutRoutes>(services.apps, services.sessions, _token_issuer);
     _logout_routes->register_routes(router);
@@ -860,18 +862,9 @@ int on_the_host(const Host& host, const dannan::config::Settings& settings, cons
   auto keyrings =
       std::make_shared<keys::KeyringManager>(log, files, console, host.shared_environment(), config.state_directory, hashing.get_executor(),
                                              keys::dannan_custody(host.disk, config.state_directory, host.suite), host.at_rest, host.passwords.argon2id);
-  const Ports ports{log,
-                    host.time,
-                    host.wall,
-                    files,
-                    console,
-                    keyrings,
-                    blocking.get_executor(),
-                    hashing.get_executor(),
-                    host.at_rest,
-                    host.passwords,
-                    host.hmac_sha256,
-                    totp_crypto(host, settings)};
+  const Ports ports{
+      log,          host.time,      host.wall,        host.suite.entropy,         files, console, keyrings, blocking.get_executor(), hashing.get_executor(),
+      host.at_rest, host.passwords, host.hmac_sha256, totp_crypto(host, settings)};
   return run_until(io_context, work(ports));
 }
 

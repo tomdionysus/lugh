@@ -17,6 +17,7 @@
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/client/api_client.h"
 #include "lugh/oauth/dpop.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/recording_https.h"
 
 using namespace lugh::client;
@@ -32,7 +33,7 @@ boost::json::object error(const char* code, const char* message) { return {{"err
 class ApiTest : public ::testing::Test {
  protected:
   ApiClient api(std::shared_ptr<const dannan::identity::SigningKey> key = nullptr) {
-    return ApiClient(kBase, std::make_shared<Secret>(lugh::byte_span("at-1")), https, wall, std::move(key));
+    return ApiClient(kBase, std::make_shared<Secret>(lugh::byte_span("at-1")), https, wall, password_ports().entropy, std::move(key));
   }
 
   lugh::Outcome<ApiAnswer> call(ApiClient& client, ApiCall one) {
@@ -53,8 +54,9 @@ class ApiTest : public ::testing::Test {
 }  // namespace
 
 TEST_F(ApiTest, AClientNeedsAnHttpsBaseAndAToken) {
-  EXPECT_THROW(ApiClient("http://lugh.example", std::make_shared<Secret>(lugh::byte_span("at-1")), https, wall), std::invalid_argument);
-  EXPECT_THROW(ApiClient(kBase, nullptr, https, wall), std::invalid_argument);
+  EXPECT_THROW(ApiClient("http://lugh.example", std::make_shared<Secret>(lugh::byte_span("at-1")), https, wall, password_ports().entropy),
+               std::invalid_argument);
+  EXPECT_THROW(ApiClient(kBase, nullptr, https, wall, password_ports().entropy), std::invalid_argument);
   auto client = api();
   EXPECT_THROW(client.use_token(nullptr), std::invalid_argument);
   EXPECT_EQ(call(client, {"GET", "users", std::nullopt, ""}).fault, lugh::Fault::invalid);

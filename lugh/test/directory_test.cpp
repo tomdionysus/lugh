@@ -396,7 +396,7 @@ class SlowStore : public lugh::store::Store {
 // A read past its deadline timed out, never "no such user": a timeout must not pass for
 // absence. A write past its deadline says it may yet be made.
 TEST_F(DirectoryTest, PastTheDeadlineIsATimeoutNeverAbsence) {
-  auto slow = std::make_shared<lugh::directory::Directory>(rig.logger, std::make_shared<SlowStore>(rig.store), rig.wall, rig.audit);
+  auto slow = std::make_shared<lugh::directory::Directory>(rig.logger, std::make_shared<SlowStore>(rig.store), rig.wall, password_ports().entropy, rig.audit);
   const auto read = wait_for<lugh::Outcome<std::optional<lugh::directory::User>>>(
       [&](lugh::Executor executor, auto done) { slow->user_by_name("alice", std::chrono::milliseconds(20), executor, done); });
   EXPECT_EQ(read.fault, Fault::timed_out);
@@ -515,9 +515,9 @@ TEST_F(DirectoryTest, AStoreThatCannotBeReadIsNeverTakenForAbsence) {
                   directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d);
                 }).ok()));
   for (const auto* table : {kGroups, kUsers, kMemberships}) {
-    EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(rig, table, [&](lugh::Executor e, auto d) {
-                    directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d);
-                  }).ok()))
+    EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(
+                      rig, table, [&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); })
+                      .ok()))
         << table;
   }
   EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(rig, kMemberships, [&](lugh::Executor e, auto d) {
@@ -537,13 +537,11 @@ TEST_F(DirectoryTest, AWriteTheStoreRefusesChangesNothing) {
       wait_for<lugh::Outcome<Group>>([&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "", kTestDeadline, executor, done); });
   ASSERT_TRUE(staff.ok());
   rig.store->fail_writes(kUsers, lugh::store::StoreError::failed);
-  EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
-              directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d);
-            }).fault,
-            Fault::failed);
+  EXPECT_EQ(
+      wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d); }).fault,
+      Fault::failed);
   rig.store->fail_writes(kMemberships, lugh::store::StoreError::failed);
-  EXPECT_FALSE(
-      wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+  EXPECT_FALSE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
   rig.store->fail_writes(kGroups, lugh::store::StoreError::failed);
   EXPECT_FALSE(
       wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d); }).ok());
@@ -560,18 +558,18 @@ TEST_F(DirectoryTest, AWriteTheStoreRefusesChangesNothing) {
 // what is already so is no change: the version stays, and nothing is audited for it.
 TEST_F(DirectoryTest, UnknownStaleAndUnchanged) {
   const auto alice = rig.person("alice");
-  const auto staff =
-      wait_for<lugh::Outcome<Group>>([&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "the staff", kTestDeadline, executor, done); });
+  const auto staff = wait_for<lugh::Outcome<Group>>(
+      [&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "the staff", kTestDeadline, executor, done); });
   ASSERT_TRUE(staff.ok());
-  EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, "nobody", true, std::nullopt, kTestDeadline, e, d); })
-                .fault,
-            Fault::not_found);
+  EXPECT_EQ(
+      wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, "nobody", true, std::nullopt, kTestDeadline, e, d); }).fault,
+      Fault::not_found);
   EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->enrolled_set(admin, "nobody", true, kTestDeadline, e, d); }).fault,
             Fault::not_found);
-  EXPECT_EQ(
-      wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->update_group(admin, "nobody", GroupChange{}, std::nullopt, kTestDeadline, e, d); })
-          .fault,
-      Fault::not_found);
+  EXPECT_EQ(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) {
+              directory->update_group(admin, "nobody", GroupChange{}, std::nullopt, kTestDeadline, e, d);
+            }).fault,
+            Fault::not_found);
   EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_group(admin, "nobody", std::nullopt, kTestDeadline, e, d); }).fault,
             Fault::not_found);
 
@@ -584,10 +582,12 @@ TEST_F(DirectoryTest, UnknownStaleAndUnchanged) {
             }).fault,
             Fault::conflict);
 
-  const auto still = wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, false, std::nullopt, kTestDeadline, e, d); });
+  const auto still =
+      wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, false, std::nullopt, kTestDeadline, e, d); });
   ASSERT_TRUE(still.ok());
   EXPECT_EQ(still.value.version, alice.version);
-  const auto enrolled = wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->enrolled_set(admin, alice.id, alice.enrolled, kTestDeadline, e, d); });
+  const auto enrolled =
+      wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->enrolled_set(admin, alice.id, alice.enrolled, kTestDeadline, e, d); });
   ASSERT_TRUE(enrolled.ok());
   EXPECT_EQ(enrolled.value.version, alice.version);
   UserChange same;

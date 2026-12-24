@@ -13,6 +13,7 @@
 #include "dannan/identity/crypto.h"
 #include "lugh/client/access_token.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 #include "lugh/oauth/request.h"
 #include "lugh/scopes/scope.h"
@@ -32,7 +33,7 @@ boost::json::array strings(const std::vector<std::string>& values) {
 
 bool has(const std::vector<std::string>& list, std::string_view item) { return std::find(list.begin(), list.end(), item) != list.end(); }
 
-std::string random_id() { return encoding::base64url(dannan::identity::random_bytes(16)); }
+std::string random_id(dannan::crypto::Entropy& entropy) { return encoding::base64url(random_bytes(entropy, 16)); }
 
 // OIDC Core 3.1.3.6: the left half of the SHA-256 of the access token, base64url.
 std::string at_hash(const std::string& access_token) {
@@ -45,10 +46,12 @@ std::string at_hash(const std::string& access_token) {
 std::vector<std::string> audiences_of(const apps::App& app) { return app.audiences.empty() ? std::vector<std::string>{app.client_id} : app.audiences; }
 
 TokenIssuer::TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::string issuer, const dannan::contract::WallClock& wall,
-                         const dannan::contract::TimeSource& time, std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants)
+                         const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory,
+                         std::shared_ptr<scopes::Grants> grants)
     : _keys(std::move(keys)),
       _issuer(std::move(issuer)),
       _wall(wall),
+      _entropy(entropy),
       _directory(std::move(directory)),
       _grants(std::move(grants)),
       // An access token lives an hour at most, and a minute's skew after.
@@ -57,7 +60,7 @@ TokenIssuer::TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::s
 
 std::string TokenIssuer::_as_issued(const apps::App& app, std::string signed_token) const {
   if (!app.opaque_access_tokens) return signed_token;
-  return kOpaquePrefix + _opaque->put(std::move(signed_token));
+  return kOpaquePrefix + _opaque->put(_entropy, std::move(signed_token));
 }
 
 void TokenIssuer::revoke_access(const Bearer& bearer) {
@@ -134,7 +137,7 @@ void TokenIssuer::for_person(apps::App app, CodeGrant grant, Deadline deadline, 
       access["iat"] = now;
       access["nbf"] = now;
       access["exp"] = now + app.access_seconds;
-      access["jti"] = random_id();
+      access["jti"] = random_id(self->_entropy);
       access["scope"] = scopes::join(scopes);
       access["acr"] = std::string(authn::acr(grant.acr));
       access["amr"] = strings(grant.amr);
@@ -185,7 +188,7 @@ Outcome<Issued> TokenIssuer::for_client(const apps::App& app, const std::vector<
   access["iat"] = now;
   access["nbf"] = now;
   access["exp"] = now + app.access_seconds;
-  access["jti"] = random_id();
+  access["jti"] = random_id(_entropy);
   access["scope"] = scopes::join(scopes);
   if (cnf) access["cnf"] = *cnf;
   Issued issued;
@@ -218,7 +221,7 @@ std::optional<std::string> TokenIssuer::logout_token(const std::string& client_i
   claims["aud"] = client_id;
   claims["iat"] = now;
   claims["exp"] = now + kLogoutTokenSeconds;
-  claims["jti"] = random_id();
+  claims["jti"] = random_id(_entropy);
   claims["sid"] = sid;
   claims["events"] = boost::json::object{{"http://schemas.openid.net/event/backchannel-logout", boost::json::object{}}};
   return client::jws_sign(*signer->key, signer->kid, "logout+jwt", claims);

@@ -129,7 +129,9 @@ lugh::client::HttpsClient https(io_context, steady_time, environment, tls);
 `OAuthClient` (`oauth_client.h`) is built from an issuer's endpoints, read from its discovery document
 (`Endpoints::from_discovery`, which refuses a document that is not the issuer's or lacks https authorization and token
 endpoints), and the client's identity. The constructor throws `std::invalid_argument` for an empty `client_id`, or a method
-without its key, secret or certificate.
+without its key, secret or certificate. Its last argument is Dannan's `crypto::Entropy`, from the root (`suite.entropy`), which
+its states, nonces, PKCE verifiers and `jti`s are drawn from; `TokenSource::make`, `ApiClient` (before its DPoP key) and
+`dpop_proof` (first) take the same one. It outlives them all.
 
 | How the client authenticates | `ClientIdentity::Method` |
 |---|---|

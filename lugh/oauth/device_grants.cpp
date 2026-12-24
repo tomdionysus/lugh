@@ -20,7 +20,8 @@ std::string key_of(std::string_view device_code) { return dannan::identity::hex(
 
 }  // namespace
 
-DeviceGrants::DeviceGrants(const dannan::contract::TimeSource& time, std::size_t most) : _time(time), _most(most) {}
+DeviceGrants::DeviceGrants(const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, std::size_t most)
+    : _time(time), _entropy(entropy), _most(most) {}
 
 std::optional<std::string> DeviceGrants::normal(std::string_view user_code) {
   std::string out;
@@ -35,7 +36,7 @@ std::optional<std::string> DeviceGrants::normal(std::string_view user_code) {
 }
 
 DeviceGrants::Started DeviceGrants::start(std::string client_id, std::vector<std::string> scopes) {
-  const auto device_code = encoding::base64url(secure_random(32));
+  const auto device_code = encoding::base64url(random_secret(_entropy, 32));
   const auto now = _time.now();
   dannan::contract::Lock state(_mutex);
   for (auto it = _held.begin(); it != _held.end();) {
@@ -57,7 +58,7 @@ DeviceGrants::Started DeviceGrants::start(std::string client_id, std::vector<std
     user_code.clear();
     while (user_code.size() < kUserCodeLength) {
       // Only bytes below 240, a multiple of 20, so every letter is as likely as the next.
-      for (const auto byte : secure_random(kUserCodeLength)) {
+      for (const auto byte : random_secret(_entropy, kUserCodeLength)) {
         if (byte < 240 && user_code.size() < kUserCodeLength) user_code.push_back(kAlphabet[byte % kAlphabet.size()]);
       }
     }

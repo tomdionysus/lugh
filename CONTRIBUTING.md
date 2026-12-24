@@ -185,7 +185,7 @@ message, and that stays.
   converts to nothing, so a log line, an error message or a JSON body cannot
   take one. Secrets compare with `==`, which is constant time.
 - Key material and records holding secrets are `SecureBuffer`, made where they
-  will live (`secure_random()`), never in ordinary memory and copied.
+  will live (`random_secret()`, from the root's entropy), never in ordinary memory and copied.
 - Error messages carry paths and settings, never values: a refusal says what
   was wanted, not what was given, where what was given might be a credential.
 - Core dumps and debugger attachment are refused (`harden_process()` in `main`,

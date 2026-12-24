@@ -59,7 +59,7 @@ class AuthnRig {
   explicit AuthnRig(lugh::authn::BreachedPasswords breached = {}, lugh::authn::Authenticator::Settings settings = {},
                     lugh::authn::TotpCrypto totp = totp_crypto()) {
     audit = audit_open(logger, store, wall).value;
-    directory = std::make_shared<lugh::directory::Directory>(logger, store, wall, audit);
+    directory = std::make_shared<lugh::directory::Directory>(logger, store, wall, password_ports().entropy, audit);
     passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
                                                          std::move(breached));
     factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), kTestArgon2);
@@ -68,7 +68,7 @@ class AuthnRig {
     app_passwords = std::make_shared<lugh::authn::AppPasswords>(store, wall, directory, audit, test_pool(), password_ports(), kTestArgon2);
     directory->dependent_add(app_passwords);
     policies = std::make_shared<lugh::authn::Policies>(store, directory, audit);
-    links = std::make_shared<lugh::authn::EnrolmentLinks>(store, wall, directory, audit);
+    links = std::make_shared<lugh::authn::EnrolmentLinks>(store, wall, password_ports().entropy, directory, audit);
     lugh::apps::Apps::Settings app_settings;
     app_settings.allow_client_secrets = true;
     app_settings.secret_costs = kTestArgon2;

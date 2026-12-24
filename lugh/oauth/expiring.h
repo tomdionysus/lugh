@@ -34,9 +34,10 @@ class Expiring {
  public:
   Expiring(const dannan::contract::TimeSource& time, std::chrono::seconds lifetime, std::size_t most = 10000) : _time(time), _lifetime(lifetime), _most(most) {}
 
-  // `value` under a new handle, which is answered: 256 random bits, base64url.
-  std::string put(T value) {
-    auto handle = encoding::base64url(secure_random(32));
+  // `value` under a new handle, which is answered: 256 bits of `entropy`, base64url. Asked for here
+  // and not at construction, since most of what is held comes with a handle (put_as).
+  std::string put(dannan::crypto::Entropy& entropy, T value) {
+    auto handle = encoding::base64url(random_secret(entropy, 32));
     const auto now = _time.now();
     dannan::contract::Lock state(_mutex);
     std::erase_if(_held, [&](const auto& one) { return now - one.second.made > _lifetime; });

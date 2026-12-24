@@ -11,6 +11,7 @@
 #include "lugh/core/clock_skew.h"
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::authn {
@@ -23,9 +24,9 @@ const std::string kFirstSignIn = "first-sign-in/";
 
 }  // namespace
 
-EnrolmentLinks::EnrolmentLinks(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-                               std::shared_ptr<audit::AuditLog> audit, std::chrono::seconds lifetime)
-    : _calls(std::move(store)), _wall(wall), _directory(std::move(directory)), _audit(std::move(audit)), _lifetime(lifetime) {}
+EnrolmentLinks::EnrolmentLinks(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+                               std::shared_ptr<directory::Directory> directory, std::shared_ptr<audit::AuditLog> audit, std::chrono::seconds lifetime)
+    : _calls(std::move(store)), _wall(wall), _entropy(entropy), _directory(std::move(directory)), _audit(std::move(audit)), _lifetime(lifetime) {}
 
 namespace {
 
@@ -62,7 +63,7 @@ void EnrolmentLinks::issue(audit::Actor actor, std::string user_id, Deadline dea
             self->_calls.remove_settled(kTable, record.key, record.version, executor, [next](store::Write) { next(); });
           },
           [=] {
-            const auto raw = secure_random(kTokenBytes);
+            const auto raw = random_secret(self->_entropy, kTokenBytes);
             // Held where every step can reach it: a Secret is not copied.
             auto token = std::make_shared<Secret>(text_secret(encoding::base64url(raw)));
             Link link;

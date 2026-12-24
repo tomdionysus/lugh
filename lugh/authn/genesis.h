@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "dannan/crypto/ports.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/enrolment_links.h"
 #include "lugh/authn/passwords.h"
@@ -36,14 +37,15 @@ class Genesis {
   // 144 bits, as 24 base64url characters.
   static constexpr std::size_t kPasswordBytes = 18;
 
-  Genesis(std::shared_ptr<directory::Directory> directory, std::shared_ptr<Passwords> passwords, std::shared_ptr<EnrolmentLinks> links,
-          std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit);
+  Genesis(dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory, std::shared_ptr<Passwords> passwords,
+          std::shared_ptr<EnrolmentLinks> links, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit);
 
   // Root's password. refused when the directory already has anyone in it: genesis happens
   // once. In Dannan's shape; the steps hold what they need, so the Genesis may go at once.
   void run(Deadline deadline, Executor executor, Done<Outcome<Secret>> done) const;
 
  private:
+  dannan::crypto::Entropy& _entropy;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<Passwords> _passwords;
   std::shared_ptr<EnrolmentLinks> _links;

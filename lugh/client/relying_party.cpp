@@ -100,7 +100,7 @@ std::variant<AccessToken, std::string> RelyingParty::verify_header(std::string_v
 }
 
 std::shared_ptr<TokenSource> TokenSource::make(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time,
-                                               const dannan::contract::WallClock& wall) {
+                                               const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy) {
   // Checked here, as the OAuth client would check them once discovery is read: by then a
   // refusal could only be thrown inside a handler.
   if (settings.issuers.empty()) throw std::invalid_argument("the token source needs at least one issuer");
@@ -113,14 +113,16 @@ std::shared_ptr<TokenSource> TokenSource::make(Https& https, Executor executor, 
   } else {
     throw std::invalid_argument("the token source needs a key (private_key_jwt) or a secret (client_secret_basic)");
   }
-  return std::shared_ptr<TokenSource>(new TokenSource(https, std::move(executor), std::move(settings), time, wall));
+  return std::shared_ptr<TokenSource>(new TokenSource(https, std::move(executor), std::move(settings), time, wall, entropy));
 }
 
-TokenSource::TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall)
+TokenSource::TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
+                         dannan::crypto::Entropy& entropy)
     : _https(https),
       _settings(std::move(settings)),
       _time(time),
       _wall(wall),
+      _entropy(entropy),
       _verifier(_settings.issuers, wall),
       _strand(boost::asio::make_strand(std::move(executor))),
       _timer(_strand) {
@@ -212,7 +214,7 @@ void TokenSource::_discovered(std::size_t index, Outcome<Endpoints> found) {
   if (!_running) return;
   if (!found.ok()) return _failed(found.message);
   try {
-    _clients[index] = std::make_unique<OAuthClient>(std::move(found.value), _settings.identity, _https, _verifier, _wall);
+    _clients[index] = std::make_unique<OAuthClient>(std::move(found.value), _settings.identity, _https, _verifier, _wall, _entropy);
   } catch (const std::exception& refused) {
     return _failed(_settings.issuers[index] + ": " + refused.what());
   }

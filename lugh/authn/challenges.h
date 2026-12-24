@@ -38,9 +38,10 @@ class Challenges {
  public:
   static constexpr std::size_t kBytes = 40;
 
-  // `mac` is HMAC-SHA256, or another whose tag is at least 16 bytes.
-  Challenges(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime = std::chrono::minutes(5),
-             std::size_t most = 10000);
+  // `entropy` draws the challenges and the process's key; `mac` is HMAC-SHA256, or another whose tag
+  // is at least 16 bytes.
+  Challenges(const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const dannan::crypto::Mac& mac,
+             std::chrono::seconds lifetime = std::chrono::minutes(5), std::size_t most = 10000);
 
   // A new challenge's bytes, for the ceremony's options.
   std::string issue(std::string_view binding) const;
@@ -52,6 +53,7 @@ class Challenges {
   std::string _mac(std::string_view body, std::string_view binding) const;
 
   const dannan::contract::TimeSource& _time;
+  dannan::crypto::Entropy& _entropy;
   const dannan::crypto::Mac& _hmac;
   std::chrono::seconds _lifetime;
   std::size_t _most;

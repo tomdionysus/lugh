@@ -17,6 +17,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/oauth/issuer.h"
 
 namespace lugh::oauth {
@@ -54,7 +55,8 @@ class DeviceGrants {
     std::optional<CodeGrant> grant;
   };
 
-  DeviceGrants(const dannan::contract::TimeSource& time, std::size_t most = 10000);
+  // `entropy` draws the device and user codes.
+  DeviceGrants(const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, std::size_t most = 10000);
 
   Started start(std::string client_id, std::vector<std::string> scopes);
 
@@ -86,6 +88,7 @@ class DeviceGrants {
   };
 
   const dannan::contract::TimeSource& _time;
+  dannan::crypto::Entropy& _entropy;
   std::size_t _most;
   mutable dannan::contract::Mutex _mutex;
   // By the SHA-256 of the device code; the user code finds its key.

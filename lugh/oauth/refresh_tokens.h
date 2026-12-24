@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/apps/app.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/completion.h"
@@ -70,8 +71,8 @@ class RefreshTokens : public std::enable_shared_from_this<RefreshTokens> {
     std::string token;
   };
 
-  RefreshTokens(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<session::Sessions> sessions,
-                std::shared_ptr<audit::AuditLog> audit);
+  RefreshTokens(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+                std::shared_ptr<session::Sessions> sessions, std::shared_ptr<audit::AuditLog> audit);
 
   // A new family for the person in `grant`, through `app`, with `scopes` as the access token
   // got: its first token.
@@ -107,6 +108,7 @@ class RefreshTokens : public std::enable_shared_from_this<RefreshTokens> {
 
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   std::shared_ptr<session::Sessions> _sessions;
   std::shared_ptr<audit::AuditLog> _audit;
 };

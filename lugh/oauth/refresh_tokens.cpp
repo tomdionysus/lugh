@@ -11,6 +11,7 @@
 #include "lugh/core/clock_skew.h"
 #include "lugh/core/codec.h"
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 #include "lugh/directory/directory.h"
 #include "lugh/scopes/scope.h"
@@ -47,9 +48,9 @@ std::vector<std::string> read_strings(dannan::net::Reader& reader) {
 
 }  // namespace
 
-RefreshTokens::RefreshTokens(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<session::Sessions> sessions,
-                             std::shared_ptr<audit::AuditLog> audit)
-    : _calls(std::move(store)), _wall(wall), _sessions(std::move(sessions)), _audit(std::move(audit)) {}
+RefreshTokens::RefreshTokens(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+                             std::shared_ptr<session::Sessions> sessions, std::shared_ptr<audit::AuditLog> audit)
+    : _calls(std::move(store)), _wall(wall), _entropy(entropy), _sessions(std::move(sessions)), _audit(std::move(audit)) {}
 
 SecureBuffer RefreshTokens::encode(const Family& family) {
   SecureWriter writer;
@@ -147,7 +148,7 @@ void RefreshTokens::issue(const apps::App& app, const CodeGrant& grant, std::vec
   auto answer = answering<std::string>(deadline, executor, std::move(done), kLate);
   const auto now = _wall.unix_ms() / 1000;
   Family family;
-  family.id = encoding::base64url(dannan::identity::random_bytes(kFamilyBytes));
+  family.id = encoding::base64url(random_bytes(_entropy, kFamilyBytes));
   family.client_id = app.client_id;
   family.user_id = grant.user_id;
   family.sid = grant.sid;
@@ -159,7 +160,7 @@ void RefreshTokens::issue(const apps::App& app, const CodeGrant& grant, std::vec
   family.idle_seconds = app.refresh_idle_seconds;
   family.absolute_seconds = app.refresh_absolute_seconds;
   family.jkt = std::move(jkt);
-  const auto secret = encoding::base64url(secure_random(kSecretBytes));
+  const auto secret = encoding::base64url(random_secret(_entropy, kSecretBytes));
   family.current = hash_of(secret);
   const auto token = std::string(kPrefix) + family.id + "." + secret;
   _calls.put_settled(kTable, key_of(family.id), encode(family), 0, executor, [answer, token](store::Write written) {
@@ -189,7 +190,7 @@ void RefreshTokens::rotate(std::string token, std::string client_id, std::option
     if (!family.jkt.empty() && jkt != family.jkt) return answer->finish(Answer::failure(Fault::invalid, "this refresh token is bound to another DPoP key"));
 
     const auto version = family.version;
-    const auto secret = encoding::base64url(secure_random(kSecretBytes));
+    const auto secret = encoding::base64url(random_secret(self->_entropy, kSecretBytes));
     family.current = hash_of(secret);
     family.last_used = self->_wall.unix_ms() / 1000;
     self->_calls.put_settled(kTable, key_of(family.id), encode(family), version, executor, [=](store::Write written) mutable {

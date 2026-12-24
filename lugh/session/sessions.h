@@ -89,7 +89,7 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
   };
 
   // `mac` makes the CSRF tokens: HMAC-SHA256.
-  Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, const dannan::crypto::Mac& mac,
+  Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, const dannan::crypto::Mac& mac,
            std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit, Settings settings);
 
   const Settings& settings() const { return _settings; }
@@ -157,6 +157,7 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
 
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   const dannan::crypto::Mac& _mac;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<scopes::Grants> _grants;

@@ -173,8 +173,9 @@ TEST_F(IssuerTest, RevokedAndUnknownTokens) {
 // Before a key signs, nothing is signed: tokens fail, and there is no logout token.
 TEST(Issuer, NothingIsSignedBeforeAKeySigns) {
   AuthnRig rig;
-  const auto unopened = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, rig.audit, lugh::tokens::SigningKeys::Settings{});
-  const auto issuer = std::make_shared<lugh::oauth::TokenIssuer>(unopened, "https://id.example.com", rig.wall, rig.time, rig.directory, rig.grants);
+  auto& entropy = password_ports().entropy;
+  const auto unopened = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, entropy, rig.audit, lugh::tokens::SigningKeys::Settings{});
+  const auto issuer = std::make_shared<lugh::oauth::TokenIssuer>(unopened, "https://id.example.com", rig.wall, rig.time, entropy, rig.directory, rig.grants);
   lugh::apps::App app;
   app.client_id = "app_client";
   EXPECT_EQ(issuer->for_client(app, {}, std::nullopt).fault, Fault::failed);

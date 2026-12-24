@@ -8,18 +8,25 @@
 #include "lugh/authn/genesis.h"
 
 #include "lugh/core/encoding.h"
+#include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::authn {
 
-Genesis::Genesis(std::shared_ptr<directory::Directory> directory, std::shared_ptr<Passwords> passwords, std::shared_ptr<EnrolmentLinks> links,
-                 std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit)
-    : _directory(std::move(directory)), _passwords(std::move(passwords)), _links(std::move(links)), _grants(std::move(grants)), _audit(std::move(audit)) {}
+Genesis::Genesis(dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory, std::shared_ptr<Passwords> passwords,
+                 std::shared_ptr<EnrolmentLinks> links, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit)
+    : _entropy(entropy),
+      _directory(std::move(directory)),
+      _passwords(std::move(passwords)),
+      _links(std::move(links)),
+      _grants(std::move(grants)),
+      _audit(std::move(audit)) {}
 
 void Genesis::run(Deadline deadline, Executor executor, Done<Outcome<Secret>> done) const {
   using Answer = Outcome<Secret>;
   auto answer = answering<Secret>(deadline, executor, std::move(done), "genesis did not finish within the deadline; it may have been partly done");
+  auto* const entropy = &_entropy;
   const auto directory = _directory;
   const auto passwords = _passwords;
   const auto links = _links;
@@ -42,7 +49,7 @@ void Genesis::run(Deadline deadline, Executor executor, Done<Outcome<Secret>> do
             if (!added.ok()) return answer->finish(Answer::from(added));
             grants->group_set(actor, administrators.value.id, scopes::lugh_scopes(), 0, kStep, executor, [=](Outcome<scopes::Granted> granted) {
               if (!granted.ok()) return answer->finish(Answer::from(granted));
-              const auto raw = secure_random(kPasswordBytes);
+              const auto raw = random_secret(*entropy, kPasswordBytes);
               // Held where every step can reach it: a Secret is not copied.
               auto password = std::make_shared<Secret>(text_secret(encoding::base64url(raw)));
               passwords->set(actor, root.value, Secret(password->reveal()), kStep, executor, [=](Outcome<> set) {

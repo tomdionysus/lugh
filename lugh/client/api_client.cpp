@@ -32,8 +32,8 @@ Fault fault_of(unsigned status, const std::string& code) {
 }  // namespace
 
 ApiClient::ApiClient(std::string base_url, std::shared_ptr<const dannan::identity::Secret> access_token, Https& https, const dannan::contract::WallClock& wall,
-                     std::shared_ptr<const dannan::identity::SigningKey> dpop_key)
-    : _base(std::move(base_url)), _token(std::move(access_token)), _https(https), _wall(wall), _dpop_key(std::move(dpop_key)) {
+                     dannan::crypto::Entropy& entropy, std::shared_ptr<const dannan::identity::SigningKey> dpop_key)
+    : _base(std::move(base_url)), _token(std::move(access_token)), _https(https), _wall(wall), _entropy(entropy), _dpop_key(std::move(dpop_key)) {
   if (!https_target(_base)) throw std::invalid_argument("the API's base is not an https URL: " + _base);
   if (!_token) throw std::invalid_argument("an API client needs an access token");
 }
@@ -56,7 +56,7 @@ void ApiClient::call(ApiCall call, Deadline deadline, Executor executor, Done<Ou
     // RFC 9449 section 4.2: htu without the query.
     const auto htu = request.url.substr(0, request.url.find('?'));
     request.headers.emplace_back("Authorization", "DPoP " + token);
-    request.headers.emplace_back("DPoP", dpop_proof(*_dpop_key, call.method, htu, _wall.unix_ms() / 1000, token));
+    request.headers.emplace_back("DPoP", dpop_proof(_entropy, *_dpop_key, call.method, htu, _wall.unix_ms() / 1000, token));
   } else {
     request.headers.emplace_back("Authorization", "Bearer " + token);
   }

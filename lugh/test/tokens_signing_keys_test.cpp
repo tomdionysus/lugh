@@ -21,7 +21,7 @@ namespace {
 class SigningKeysTest : public ::testing::Test {
  protected:
   std::shared_ptr<SigningKeys> opened() {
-    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, rig.audit, SigningKeys::Settings{});
+    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, SigningKeys::Settings{});
     const auto status = wait_for<Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); });
     EXPECT_TRUE(status.ok) << status.error;
     return keys;
@@ -143,7 +143,7 @@ TEST(SigningKeyRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
 TEST_F(SigningKeysTest, WhenTheStoreCannotAnswer) {
   using lugh::store::StoreError;
   const auto opening = [&] {
-    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, rig.audit, SigningKeys::Settings{});
+    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, SigningKeys::Settings{});
     return wait_for<Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); });
   };
   rig.store->fail_reads(SigningKeys::kTable);
@@ -176,7 +176,7 @@ TEST_F(SigningKeysTest, AStoredKeyThatCannotBeReadStopsTheOpen) {
   auto record = SigningKeys::decode(stored[0].value);
   ASSERT_TRUE(record);
   const auto opening = [&] {
-    auto again = std::make_shared<SigningKeys>(rig.store, rig.wall, rig.audit, SigningKeys::Settings{});
+    auto again = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, SigningKeys::Settings{});
     return wait_for<Status>([&](lugh::Executor executor, auto done) { again->open(kTestDeadline, executor, done); });
   };
 

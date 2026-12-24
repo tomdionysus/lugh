@@ -21,6 +21,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "dannan/sched/retry.h"
 #include "lugh/client/https.h"
 #include "lugh/client/key_source.h"
@@ -129,10 +130,11 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
     std::string last_error;
   };
 
-  // `https` and the clocks outlive this. Throws std::invalid_argument for no issuers, or an
-  // identity that cannot sign in by private_key_jwt or client_secret_basic.
+  // `https`, the clocks and `entropy`, which each assertion's jti is drawn from, outlive this. Throws
+  // std::invalid_argument for no issuers, or an identity that cannot sign in by private_key_jwt or
+  // client_secret_basic.
   static std::shared_ptr<TokenSource> make(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time,
-                                           const dannan::contract::WallClock& wall);
+                                           const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy);
 
   // Each waits on nothing. Nothing is asked of an issuer after stop(), and an answer that
   // comes after it is dropped.
@@ -143,7 +145,8 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
   Status status() const;
 
  private:
-  TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall);
+  TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
+              dannan::crypto::Entropy& entropy);
 
   // On the strand.
   void _fetch();
@@ -156,6 +159,7 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
   const Settings _settings;
   const dannan::contract::TimeSource& _time;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   Verifier _verifier;
   boost::asio::strand<Executor> _strand;
   boost::asio::steady_timer _timer;

@@ -160,10 +160,10 @@ void AppPasswords::create(audit::Actor actor, std::string user_id, std::string n
       if (!held.ok()) return answer->finish(Answer::from(held));
       if (held.value.size() >= kMostPerUser) return answer->finish(Answer::failure(Fault::refused, "a user has at most 32 app passwords"));
 
-      const auto raw = secure_random(kPasswordBytes);
+      const auto raw = random_secret(self->_crypto.entropy, kPasswordBytes);
       auto characters = std::make_shared<std::string>(encoding::base32(raw));
       characters->resize(kCharacters);
-      const auto instance = dannan::identity::hex(dannan::identity::random_bytes(kInstanceBytes));
+      const auto instance = dannan::identity::hex(random_bytes(self->_crypto.entropy, kInstanceBytes));
       on_pool(
           self->_hashing,
           [crypto = self->_crypto, characters, params = self->_params] { return hash_password(crypto, Secret(byte_span(*characters)), params); }, executor,

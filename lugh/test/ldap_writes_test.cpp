@@ -59,7 +59,7 @@ class LdapWritesTest : public ::testing::Test {
     Tree::Settings settings;
     settings.base_dn = kBase;
     tree = std::make_shared<Tree>(rig.directory, settings);
-    sessions = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit,
+    sessions = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, password_ports().entropy, hmac_sha256(), rig.directory, rig.grants, rig.audit,
                                                          lugh::session::Sessions::Settings{});
     ASSERT_TRUE(wait_for<lugh::Status>([&](Executor executor, auto done) { sessions->open(kTestDeadline, executor, done); }).ok);
     writes = std::make_shared<Writes>(tree, rig.directory, sessions, rig.passwords, rig.authenticator, rig.reach);

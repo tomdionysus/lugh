@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "dannan/identity/secure_memory.h"
 #include "dannan/identity/signing.h"
 #include "lugh/client/https.h"
@@ -139,9 +140,11 @@ class DevicePoll;
 // caller can act on the code.
 class OAuthClient {
  public:
-  // `https`, `verifier` and `wall` outlive this, and this outlives every call it is asked to make.
+  // `https`, `verifier`, `wall` and `entropy` outlive this, and this outlives every call it is asked
+  // to make. States, nonces, PKCE verifiers and jtis are drawn from `entropy`.
   // Throws std::invalid_argument for a client_id that is empty, or a method without what it needs.
-  OAuthClient(Endpoints endpoints, ClientIdentity identity, Https& https, const Verifier& verifier, const dannan::contract::WallClock& wall);
+  OAuthClient(Endpoints endpoints, ClientIdentity identity, Https& https, const Verifier& verifier, const dannan::contract::WallClock& wall,
+              dannan::crypto::Entropy& entropy);
 
   const Endpoints& endpoints() const noexcept { return _endpoints; }
 
@@ -209,6 +212,7 @@ class OAuthClient {
   Https& _https;
   const Verifier& _verifier;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
 };
 
 }  // namespace lugh::client

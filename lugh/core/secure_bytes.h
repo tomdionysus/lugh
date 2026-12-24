@@ -7,10 +7,11 @@
 
 #pragma once
 
+#include <cstddef>
 #include <span>
 #include <string_view>
 
-#include "dannan/identity/crypto.h"
+#include "dannan/crypto/ports.h"
 #include "dannan/identity/secure_memory.h"
 
 // Bytes are Dannan's, for the whole stack (dannan/identity): Bytes anyone may see, and
@@ -23,12 +24,18 @@ using SecureBuffer = dannan::identity::SecureBuffer;
 
 inline std::span<const unsigned char> byte_span(std::string_view text) { return {reinterpret_cast<const unsigned char*>(text.data()), text.size()}; }
 
-// `count` bytes from Dannan's generator, made in secure memory: a key, a token, a password.
-// Throws std::runtime_error if the generator fails. Bytes that are not secret (an id, a
-// salt) are dannan::identity::random_bytes.
-inline SecureBuffer secure_random(std::size_t count) {
-  const auto secret = dannan::identity::Secret::random(count);
-  return SecureBuffer(secret.reveal().begin(), secret.reveal().end());
+// `count` random bytes anyone may see: an id, a salt. Throws what the generator throws.
+inline Bytes random_bytes(dannan::crypto::Entropy& entropy, std::size_t count) {
+  Bytes out(count);
+  entropy.fill(out);
+  return out;
+}
+
+// `count` random bytes made in secure memory: a key, a token, a password.
+inline SecureBuffer random_secret(dannan::crypto::Entropy& entropy, std::size_t count) {
+  SecureBuffer out(count);
+  entropy.fill(out);
+  return out;
 }
 
 }  // namespace lugh

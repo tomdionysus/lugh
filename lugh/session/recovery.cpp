@@ -26,10 +26,11 @@ constexpr std::size_t kPasswordBytes = 32;
 
 }  // namespace
 
-Recovery::Recovery(std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Passwords> passwords, std::shared_ptr<authn::Factors> factors,
-                   std::shared_ptr<authn::AppPasswords> app_passwords, std::shared_ptr<Sessions> sessions, std::shared_ptr<authn::EnrolmentLinks> links,
-                   std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit)
-    : _directory(std::move(directory)),
+Recovery::Recovery(dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Passwords> passwords,
+                   std::shared_ptr<authn::Factors> factors, std::shared_ptr<authn::AppPasswords> app_passwords, std::shared_ptr<Sessions> sessions,
+                   std::shared_ptr<authn::EnrolmentLinks> links, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit)
+    : _entropy(entropy),
+      _directory(std::move(directory)),
       _passwords(std::move(passwords)),
       _factors(std::move(factors)),
       _app_passwords(std::move(app_passwords)),
@@ -41,6 +42,7 @@ Recovery::Recovery(std::shared_ptr<directory::Directory> directory, std::shared_
 void Recovery::run(std::string name, Deadline deadline, Executor executor, Done<Outcome<Recovered>> done) const {
   using Answer = Outcome<Recovered>;
   auto answer = answering<Recovered>(deadline, executor, std::move(done), "the recovery did not finish within the deadline; run it again");
+  auto* const entropy = &_entropy;
   const auto directory = _directory;
   const auto passwords = _passwords;
   const auto factors = _factors;
@@ -80,7 +82,7 @@ void Recovery::run(std::string name, Deadline deadline, Executor executor, Done<
     directory->enrolled_set(actor, user.id, false, kStep, executor, [=](Outcome<directory::User> unenrolled) {
       if (!unenrolled.ok()) return answer->finish(Answer::from(unenrolled));
       const auto person = unenrolled.value;
-      passwords->set(actor, person, text_secret(encoding::base64url(secure_random(kPasswordBytes))), kStep, executor, [=](Outcome<> password) {
+      passwords->set(actor, person, text_secret(encoding::base64url(random_secret(*entropy, kPasswordBytes))), kStep, executor, [=](Outcome<> password) {
         if (!password.ok()) return answer->finish(Answer::from(password));
         factors->forget(actor, person.id, kStep, executor, [=](Status second) {
           if (!second.ok) return failed(second.error);

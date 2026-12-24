@@ -23,10 +23,11 @@ std::string key_of(std::string_view handle) { return dannan::identity::hex(danna
 
 }  // namespace
 
-PreSessions::PreSessions(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime, std::size_t most)
-    : _time(time), _mac(mac), _lifetime(lifetime), _most(most), _key(secure_random(32)) {}
+PreSessions::PreSessions(const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const dannan::crypto::Mac& mac,
+                         std::chrono::seconds lifetime, std::size_t most)
+    : _time(time), _entropy(entropy), _mac(mac), _lifetime(lifetime), _most(most), _key(random_secret(entropy, 32)) {}
 
-std::string PreSessions::new_handle() { return encoding::base64url(secure_random(kHandleBytes)); }
+std::string PreSessions::new_handle() const { return encoding::base64url(random_secret(_entropy, kHandleBytes)); }
 
 bool PreSessions::handle_ok(std::string_view handle) {
   const auto bytes = encoding::base64url_decode(handle);

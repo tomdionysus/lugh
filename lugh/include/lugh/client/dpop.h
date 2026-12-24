@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 
+#include "dannan/crypto/ports.h"
 #include "dannan/identity/signing.h"
 
 // DPoP proofs as a client makes them (RFC 9449 section 4.2): a JWS whose header holds typ
@@ -26,8 +27,8 @@ namespace lugh::client {
 boost::json::object dpop_jwk(const dannan::identity::SigningKey& key);
 
 // A proof by `key` for `method` at `url` (no query or fragment, RFC 9449 section 4.2), made at
-// `iat` (Unix seconds), with `access_token`'s hash when one is given.
-std::string dpop_proof(const dannan::identity::SigningKey& key, std::string_view method, std::string_view url, std::uint64_t iat,
-                       std::optional<std::string_view> access_token = std::nullopt);
+// `iat` (Unix seconds), with `access_token`'s hash when one is given. Its jti is drawn from `entropy`.
+std::string dpop_proof(dannan::crypto::Entropy& entropy, const dannan::identity::SigningKey& key, std::string_view method, std::string_view url,
+                       std::uint64_t iat, std::optional<std::string_view> access_token = std::nullopt);
 
 }  // namespace lugh::client

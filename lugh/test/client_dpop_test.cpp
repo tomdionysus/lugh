@@ -15,6 +15,7 @@
 #include "lugh/client/dpop.h"
 #include "lugh/client/jose.h"
 #include "lugh/oauth/dpop.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using namespace lugh::client;
 
@@ -35,14 +36,14 @@ TEST(ClientDpop, AProofIsWhatTheIssuersCheckerTakes) {
   for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
     Checking checking;
     const auto key = SigningKey::generate(algorithm);
-    const auto checked = checking.checker.check(dpop_proof(key, "POST", kToken, kNow), "POST", kToken);
+    const auto checked = checking.checker.check(dpop_proof(password_ports().entropy, key, "POST", kToken, kNow), "POST", kToken);
     ASSERT_TRUE(checked.ok()) << checked.message;
     EXPECT_EQ(checked.value.jkt, lugh::oauth::jwk_thumbprint({"", algorithm, key.public_key()}));
     EXPECT_EQ(checked.value.htm, "POST");
     EXPECT_EQ(checked.value.htu, kToken);
     // For another method or URL it is no proof.
-    EXPECT_FALSE(checking.checker.check(dpop_proof(key, "POST", kToken, kNow), "GET", kToken).ok());
-    EXPECT_FALSE(checking.checker.check(dpop_proof(key, "POST", kToken, kNow), "POST", "https://lugh.example/oauth2/par").ok());
+    EXPECT_FALSE(checking.checker.check(dpop_proof(password_ports().entropy, key, "POST", kToken, kNow), "GET", kToken).ok());
+    EXPECT_FALSE(checking.checker.check(dpop_proof(password_ports().entropy, key, "POST", kToken, kNow), "POST", "https://lugh.example/oauth2/par").ok());
   }
 }
 
@@ -50,16 +51,16 @@ TEST(ClientDpop, AProofForAResourceCarriesTheTokensHash) {
   Checking checking;
   const auto key = SigningKey::generate(SigningAlgorithm::es256);
   const std::string userinfo = "https://lugh.example/oauth2/userinfo";
-  EXPECT_TRUE(checking.checker.check(dpop_proof(key, "GET", userinfo, kNow, "at-1"), "GET", userinfo, "at-1").ok());
-  EXPECT_FALSE(checking.checker.check(dpop_proof(key, "GET", userinfo, kNow, "at-1"), "GET", userinfo, "at-2").ok());
-  EXPECT_FALSE(checking.checker.check(dpop_proof(key, "GET", userinfo, kNow), "GET", userinfo, "at-1").ok());
+  EXPECT_TRUE(checking.checker.check(dpop_proof(password_ports().entropy, key, "GET", userinfo, kNow, "at-1"), "GET", userinfo, "at-1").ok());
+  EXPECT_FALSE(checking.checker.check(dpop_proof(password_ports().entropy, key, "GET", userinfo, kNow, "at-1"), "GET", userinfo, "at-2").ok());
+  EXPECT_FALSE(checking.checker.check(dpop_proof(password_ports().entropy, key, "GET", userinfo, kNow), "GET", userinfo, "at-1").ok());
 }
 
 TEST(ClientDpop, EachProofIsFreshAndCarriesOnlyThePublicKey) {
   Checking checking;
   const auto key = SigningKey::generate(SigningAlgorithm::es256);
-  const auto first = dpop_proof(key, "POST", kToken, kNow);
-  const auto second = dpop_proof(key, "POST", kToken, kNow);
+  const auto first = dpop_proof(password_ports().entropy, key, "POST", kToken, kNow);
+  const auto second = dpop_proof(password_ports().entropy, key, "POST", kToken, kNow);
   EXPECT_NE(first, second);
   EXPECT_TRUE(checking.checker.check(first, "POST", kToken).ok());
   // The issuer refuses a proof it has seen.

@@ -27,6 +27,7 @@
 #include "lugh/client/oauth_client.h"
 #include "lugh/core/encoding.h"
 #include "lugh/oauth/dpop.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/recording_https.h"
 
 using namespace lugh::client;
@@ -65,7 +66,8 @@ class OAuthTest : public ::testing::Test {
   }
 
   OAuthClient client(ClientIdentity identity) {
-    return OAuthClient(std::get<Endpoints>(Endpoints::from_discovery(discovery(), kIssuer)), std::move(identity), https, verifier, wall);
+    return OAuthClient(std::get<Endpoints>(Endpoints::from_discovery(discovery(), kIssuer)), std::move(identity), https, verifier, wall,
+                       password_ports().entropy);
   }
 
   static ClientIdentity public_client() {
@@ -496,7 +498,7 @@ TEST_F(OAuthTest, AClientPresentingItsCertificateCallsTheMtlsAliases) {
   // An issuer with no aliases: the endpoints as they are.
   auto plain = discovery();
   plain.erase("mtls_endpoint_aliases");
-  OAuthClient without(std::get<Endpoints>(Endpoints::from_discovery(plain, kIssuer)), tls, https, verifier, wall);
+  OAuthClient without(std::get<Endpoints>(Endpoints::from_discovery(plain, kIssuer)), tls, https, verifier, wall, password_ports().entropy);
   https.answer(token_url(), 200, {{"access_token", "at-2"}, {"token_type", "Bearer"}});
   ASSERT_TRUE(wait<TokenSet>([&](auto done) { without.client_credentials({}, std::chrono::seconds(5), io.get_executor(), done); }).ok());
   EXPECT_EQ(https.sent()[2].url, token_url());
@@ -566,7 +568,7 @@ TEST_F(OAuthTest, AnEndpointTheIssuerDoesNotPublishIsNotCalled) {
   auto identity = public_client();
   identity.method = ClientIdentity::Method::client_secret_basic;
   identity.secret = std::make_shared<Secret>(lugh::byte_span("s1"));
-  OAuthClient oauth(std::get<Endpoints>(Endpoints::from_discovery(published, kIssuer)), identity, https, verifier, wall);
+  OAuthClient oauth(std::get<Endpoints>(Endpoints::from_discovery(published, kIssuer)), identity, https, verifier, wall, password_ports().entropy);
   const Secret token(lugh::byte_span("t"));
   EXPECT_EQ(
       wait<AuthorizationRequest>([&](auto done) { oauth.pushed_authorization(kRedirect, {"openid"}, std::chrono::seconds(5), io.get_executor(), done); }).fault,
@@ -727,7 +729,7 @@ TEST_F(OAuthTest, IntrospectionAndRevocationByTheMtlsAliases) {
                                                          {"revocation_endpoint", "https://lugh.example:8443/oauth2/revoke"}};
   auto identity = public_client();
   identity.method = ClientIdentity::Method::tls_client_auth;
-  OAuthClient oauth(std::get<Endpoints>(Endpoints::from_discovery(aliased, kIssuer)), identity, https, verifier, wall);
+  OAuthClient oauth(std::get<Endpoints>(Endpoints::from_discovery(aliased, kIssuer)), identity, https, verifier, wall, password_ports().entropy);
   https.answer("https://lugh.example:8443/oauth2/introspect", 200, {{"active", false}});
   https.answer("https://lugh.example:8443/oauth2/revoke", 200, {});
   const Secret token(lugh::byte_span("t"));

@@ -86,8 +86,7 @@ void Apps::_all(Executor executor, Done<Outcome<std::vector<App>>> done) const {
 
 void Apps::_new_secret(Executor executor, Done<Outcome<std::pair<Secret, ClientSecret>>> done) const {
   using Answer = Outcome<std::pair<Secret, ClientSecret>>;
-  const auto raw = secure_random(kSecretBytes);
-  if (raw.empty()) return done(Answer::failure(Fault::failed, "no randomness for a client secret"));
+  const auto raw = random_secret(_crypto.entropy, kSecretBytes);
   auto secret = std::make_shared<Secret>(text_secret(encoding::base64url(raw)));
   on_pool(
       _hashing, [crypto = _crypto, secret, costs = _settings.secret_costs] { return authn::hash_password(crypto, *secret, costs); }, executor,
@@ -119,9 +118,7 @@ void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor exe
     if (const auto ok = references_ok(registered, app->prefix, scopes_and_own, app->audiences); !ok.ok()) return answer->finish(Answer::from(ok));
 
     // Not a secret: public, random so it cannot be guessed or reused.
-    const auto id = dannan::identity::random_bytes(kIdBytes);
-    if (id.empty()) return answer->finish(Answer::failure(Fault::failed, "no randomness for a client_id"));
-    app->client_id = "app_" + encoding::base64url(id);
+    app->client_id = "app_" + encoding::base64url(random_bytes(self->_crypto.entropy, kIdBytes));
     app->created = app->updated = self->_wall.unix_ms() / 1000;
 
     const auto write = [=](std::optional<Secret> secret) {

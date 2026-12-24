@@ -27,7 +27,7 @@ class GenesisTest : public ::testing::Test {
  protected:
   lugh::Outcome<Secret> genesis() {
     return wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
-      Genesis(rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
+      Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
     });
   }
 
@@ -83,9 +83,10 @@ TEST_F(GenesisTest, EachGenesisAPasswordOfItsOwn) {
   const auto first = genesis().value;
   // Another cluster.
   AuthnRig other;
-  const auto second = wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
-                        Genesis(other.directory, other.passwords, other.links, other.grants, other.audit).run(kTestDeadline, executor, done);
-                      }).value;
+  const auto second =
+      wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
+        Genesis(password_ports().entropy, other.directory, other.passwords, other.links, other.grants, other.audit).run(kTestDeadline, executor, done);
+      }).value;
   EXPECT_FALSE(first == second);
 }
 
@@ -159,7 +160,7 @@ TEST(GenesisSteps, EachStepTheStoreRefuses) {
   using lugh::store::StoreError;
   const auto run_genesis = [](AuthnRig& rig) {
     return wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
-      lugh::authn::Genesis(rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
+      lugh::authn::Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
     });
   };
   for (const char* table : {lugh::directory::kUsers, lugh::directory::kGroups}) {

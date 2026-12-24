@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/apps/apps.h"
 #include "lugh/directory/directory.h"
 #include "lugh/http/router.h"
@@ -71,6 +72,7 @@ class FlowRoutes {
     std::shared_ptr<DeviceGrants> devices;
     const dannan::contract::TimeSource* time = nullptr;
     const dannan::contract::WallClock* wall = nullptr;
+    dannan::crypto::Entropy* entropy = nullptr;
   };
 
   explicit FlowRoutes(Parts parts);

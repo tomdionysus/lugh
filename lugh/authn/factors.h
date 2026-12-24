@@ -154,7 +154,7 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
   };
 
   void _records(std::string user_id, std::optional<FactorKind> kind, Executor executor, Done<Outcome<std::vector<Stored>>> done) const;
-  std::optional<std::string> _new_key(std::string_view user_id, FactorKind kind);
+  std::string _new_key(std::string_view user_id, FactorKind kind) const;
   void _record(const audit::Actor& actor, std::string action, std::string user_id, std::string detail, Executor executor, std::function<void()> then) const;
   // The step a code is right for, when the Relaxation lets it count.
   std::optional<std::uint64_t> _totp_step(std::span<const unsigned char> secret, std::string_view code, std::uint64_t now,

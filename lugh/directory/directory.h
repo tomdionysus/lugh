@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "dannan/status/log.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/completion.h"
@@ -79,7 +80,7 @@ struct Numbered {
 class Directory : public std::enable_shared_from_this<Directory> {
  public:
   Directory(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-            std::shared_ptr<audit::AuditLog> audit);
+            dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit);
 
   // Told, in the order added, when a user is removed. Set up before anything is served. Held
   // weakly: whoever made it keeps it, and a dependent such as AppPasswords holds this directory,
@@ -140,7 +141,7 @@ class Directory : public std::enable_shared_from_this<Directory> {
   // A user's or a group's id: Dannan's RandomId, sixteen random bytes. A store record's key
   // stays its text, as P8's register map keys it.
   struct RecordIdTag {};
-  static std::string _new_id();
+  std::string _new_id() const;
   // The steps every operation is made of, each with the store's real answer, no deadline of
   // their own: the operation's Completion keeps that.
   void _user(std::string id, Executor executor, Done<Outcome<std::optional<User>>> done) const;
@@ -159,6 +160,7 @@ class Directory : public std::enable_shared_from_this<Directory> {
   dannan::status::ScopedLogger _logger;
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   std::shared_ptr<audit::AuditLog> _audit_log;
   std::vector<std::weak_ptr<Dependent>> _dependents;
   std::shared_ptr<PosixNumbers> _numbers;

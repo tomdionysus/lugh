@@ -15,6 +15,7 @@
 #include <string>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
@@ -39,8 +40,9 @@ class EnrolmentLinks : public std::enable_shared_from_this<EnrolmentLinks> {
   static constexpr const char* kTable = "grants";
   static constexpr std::size_t kTokenBytes = 32;
 
-  EnrolmentLinks(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-                 std::shared_ptr<audit::AuditLog> audit, std::chrono::seconds lifetime = std::chrono::hours(72));
+  EnrolmentLinks(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+                 std::shared_ptr<directory::Directory> directory, std::shared_ptr<audit::AuditLog> audit,
+                 std::chrono::seconds lifetime = std::chrono::hours(72));
 
   // A new token, base64url, for a person who is not enrolled. Any earlier link of theirs
   // stops working.
@@ -80,6 +82,7 @@ class EnrolmentLinks : public std::enable_shared_from_this<EnrolmentLinks> {
 
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<audit::AuditLog> _audit;
   std::chrono::seconds _lifetime;

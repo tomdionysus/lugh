@@ -19,7 +19,7 @@ namespace {
 class MetadataTest : public ::testing::Test {
  protected:
   MetadataTest() {
-    keys = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, rig.audit, lugh::tokens::SigningKeys::Settings{});
+    keys = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, lugh::tokens::SigningKeys::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); }).ok);
   }
 

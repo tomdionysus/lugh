@@ -318,15 +318,14 @@ void Factors::totp_begin(audit::Actor actor, std::string user_id, std::string is
         },
         [=] {
           const auto key = self->_new_key(user_id, FactorKind::totp);
-          if (!key) return answer->finish(Answer::failure(Fault::failed, "no randomness for an ID"));
           auto record = std::make_shared<TotpRecord>();
           record->created = (self->_wall.unix_ms() / 1000);
-          record->secret = secure_random(kTotpSecretBytes);
-          self->_calls.put_settled(kTable, *key, encode(*record), 0, executor, [=](store::Write written) {
+          record->secret = random_secret(self->_crypto.entropy, kTotpSecretBytes);
+          self->_calls.put_settled(kTable, key, encode(*record), 0, executor, [=](store::Write written) {
             if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
-            self->_record(actor, "factor.totp.begin", user_id, *key, executor, [=] {
+            self->_record(actor, "factor.totp.begin", user_id, key, executor, [=] {
               TotpSetup setup;
-              setup.factor_id = *key;
+              setup.factor_id = key;
               setup.secret = text_secret(encoding::base32(record->secret));
               setup.uri = otpauth_uri(issuer, account, record->secret);
               answer->finish(Answer::success(std::move(setup)));
@@ -409,7 +408,7 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
           auto out = std::make_shared<Made>();
           out->record.created = created;
           while (out->codes.size() < kRecoveryCodes) {
-            const auto raw = secure_random(kRecoveryCodeBytes);
+            const auto raw = random_secret(crypto.entropy, kRecoveryCodeBytes);
             auto normal = encoding::base32(raw);
             const auto selector = normal.substr(0, kSelectorCharacters);
 
@@ -434,8 +433,7 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
         [=](std::shared_ptr<Made> made) {
           if (!made->ok) return answer->finish(Answer::failure(Fault::failed, made->error));
           const auto key = self->_new_key(user_id, FactorKind::recovery);
-          if (!key) return answer->finish(Answer::failure(Fault::failed, "no randomness for an ID"));
-          self->_calls.put_settled(kTable, *key, encode(made->record), 0, executor, [=](store::Write written) {
+          self->_calls.put_settled(kTable, key, encode(made->record), 0, executor, [=](store::Write written) {
             if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
             // Only once the new set is in: a failure above leaves the old codes working.
             in_turn<Stored>(
@@ -444,7 +442,7 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
                   self->_calls.remove_settled(kTable, stored.key, stored.version, executor, [next](store::Write) { next(); });
                 },
                 [=] {
-                  self->_record(actor, "factor.recovery.generate", user_id, *key, executor,
+                  self->_record(actor, "factor.recovery.generate", user_id, key, executor,
                                 [answer, made] { answer->finish(Answer::success(std::move(made->codes))); });
                 });
           });
@@ -518,7 +516,6 @@ void Factors::webauthn_register(audit::Actor actor, std::string user_id, std::st
         return answer->finish(Answer::failure(Fault::duplicate, "that credential is registered already"));
     }
     const auto key = self->_new_key(user_id, FactorKind::webauthn);
-    if (!key) return answer->finish(Answer::failure(Fault::failed, "no randomness for an ID"));
     auto record = std::make_shared<WebAuthnRecord>();
     record->created = self->_wall.unix_ms() / 1000;
     record->name = name;
@@ -528,9 +525,9 @@ void Factors::webauthn_register(audit::Actor actor, std::string user_id, std::st
     record->backup_eligible = checked.value.backup_eligible;
     record->backed_up = checked.value.backed_up;
     record->aaguid = checked.value.credential.aaguid;
-    self->_calls.put_settled(kTable, *key, encode(*record), 0, executor, [=](store::Write written) {
+    self->_calls.put_settled(kTable, key, encode(*record), 0, executor, [=](store::Write written) {
       if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
-      self->_record(actor, "factor.webauthn.register", user_id, *key, executor, [=] { answer->finish(Answer::success(info_of(*key, *record))); });
+      self->_record(actor, "factor.webauthn.register", user_id, key, executor, [=] { answer->finish(Answer::success(info_of(key, *record))); });
     });
   });
 }
@@ -650,9 +647,8 @@ void Factors::_records(std::string user_id, std::optional<FactorKind> kind, Exec
   });
 }
 
-std::optional<std::string> Factors::_new_key(std::string_view user_id, FactorKind kind) {
-  const auto instance = dannan::identity::random_bytes(8);
-  if (instance.empty()) return std::nullopt;
+std::string Factors::_new_key(std::string_view user_id, FactorKind kind) const {
+  const auto instance = random_bytes(_crypto.entropy, 8);
   return std::string(user_id) + "/" + std::string(kind_name(kind)) + "/" + dannan::identity::hex(instance);
 }
 

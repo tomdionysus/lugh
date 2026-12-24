@@ -26,6 +26,7 @@
 #include "lugh/client/verifier.h"
 #include "lugh/test/fixtures/node_browser.h"
 #include "lugh/test/fixtures/node_process.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/test_host.h"
 
 using namespace node_process;
@@ -136,7 +137,7 @@ TEST_F(NodeProcessClient, ARelyingPartyAgainstTheRealNode) {
   identity.method = client::ClientIdentity::Method::private_key_jwt;
   identity.key = service_key;
   identity.kid = "rp1";
-  client::OAuthClient oauth(std::get<client::Endpoints>(endpoints), identity, https, verifier, wall);
+  client::OAuthClient oauth(std::get<client::Endpoints>(endpoints), identity, https, verifier, wall, password_ports().entropy);
   const auto tokens = wait<client::TokenSet>([&](auto done) { oauth.client_credentials({"lugh:directory.read"}, kCall, io.get_executor(), done); });
   ASSERT_TRUE(tokens.ok()) << tokens.message;
   const auto& access = *tokens.value.access_token;
@@ -149,7 +150,7 @@ TEST_F(NodeProcessClient, ARelyingPartyAgainstTheRealNode) {
   EXPECT_EQ(std::get<client::AccessToken>(checked).scopes, std::vector<std::string>{"lugh:directory.read"});
 
   // The management API answers it.
-  client::ApiClient api(issuer, tokens.value.access_token, https, wall);
+  client::ApiClient api(issuer, tokens.value.access_token, https, wall, password_ports().entropy);
   const auto users = wait<client::ApiAnswer>([&](auto done) { api.call({"GET", "/users", std::nullopt, ""}, kCall, io.get_executor(), done); });
   ASSERT_TRUE(users.ok()) << users.message;
   EXPECT_EQ(users.value.status, 200u);
@@ -200,7 +201,7 @@ TEST_F(NodeProcessClient, ARotationLosesNoToken) {
   identity.method = client::ClientIdentity::Method::private_key_jwt;
   identity.key = service_key;
   identity.kid = "rp1";
-  client::OAuthClient oauth(std::get<client::Endpoints>(endpoints), identity, https, verifier, wall);
+  client::OAuthClient oauth(std::get<client::Endpoints>(endpoints), identity, https, verifier, wall, password_ports().entropy);
   const auto token_now = [&] {
     const auto tokens = wait<client::TokenSet>([&](auto done) { oauth.client_credentials({"lugh:directory.read"}, kCall, io.get_executor(), done); });
     EXPECT_TRUE(tokens.ok()) << tokens.message;

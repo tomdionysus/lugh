@@ -13,6 +13,7 @@
 #include <string>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "dannan/identity/secure_memory.h"
 #include "dannan/identity/signing.h"
 #include "lugh/client/https.h"
@@ -46,10 +47,10 @@ struct ApiAnswer {
 class ApiClient {
  public:
   // The node's base URL (an issuer's, as Lugh's discovery names it), and the token calls carry.
-  // With `dpop_key`, the token is bound to that key and each call carries a proof by it.
-  // `https` and `wall` outlive this.
+  // With `dpop_key`, the token is bound to that key and each call carries a proof by it, its jti
+  // drawn from `entropy`. `https`, `wall` and `entropy` outlive this.
   ApiClient(std::string base_url, std::shared_ptr<const dannan::identity::Secret> access_token, Https& https, const dannan::contract::WallClock& wall,
-            std::shared_ptr<const dannan::identity::SigningKey> dpop_key = nullptr);
+            dannan::crypto::Entropy& entropy, std::shared_ptr<const dannan::identity::SigningKey> dpop_key = nullptr);
 
   // A new access token, when the old one is refreshed.
   void use_token(std::shared_ptr<const dannan::identity::Secret> access_token);
@@ -61,6 +62,7 @@ class ApiClient {
   std::shared_ptr<const dannan::identity::Secret> _token;
   Https& _https;
   const dannan::contract::WallClock& _wall;
+  dannan::crypto::Entropy& _entropy;
   std::shared_ptr<const dannan::identity::SigningKey> _dpop_key;
 };
 

@@ -20,6 +20,7 @@
 #include "lugh/client/relying_party.h"
 #include "lugh/client/testing.h"
 #include "lugh/core/secret.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/test_host.h"
 
 using namespace lugh::client;
@@ -164,7 +165,7 @@ TEST_F(RelyingPartyTest, ARelyingPartyNeedsIssuersAndAnAudience) {
 TEST_F(RelyingPartyTest, ATokenSourceFetchesAtStartAndAgainAtTwoThirdsOfItsLife) {
   https.queue(token_url(kSiteA), 200, token_answer("first", 300));
   https.queue(token_url(kSiteA), 200, token_answer("second", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   EXPECT_FALSE(source->current());
   source->start();
   ASSERT_TRUE(pump([&] { return source->current() == "first"; }));
@@ -182,7 +183,7 @@ TEST_F(RelyingPartyTest, ATokenSourceFetchesAtStartAndAgainAtTwoThirdsOfItsLife)
 TEST_F(RelyingPartyTest, ATokenSourceFailsOverToTheNextIssuer) {
   https.queue(token_url(kSiteA), 200, token_answer("from-a", 30));
   https.queue(token_url(kSiteB), 200, token_answer("from-b", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA, kSiteB}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA, kSiteB}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return source->current() == "from-a"; }));
   EXPECT_EQ(source->status().issuer, kSiteA);
@@ -199,7 +200,7 @@ TEST_F(RelyingPartyTest, ATokenSourceFailsOverToTheNextIssuer) {
 }
 
 TEST_F(RelyingPartyTest, ATokenSourceBacksOffDoublingAndNeverParks) {
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return source->status().failures == 1; }));
   for (std::uint32_t failures = 2; failures <= 10; ++failures) {
@@ -213,7 +214,7 @@ TEST_F(RelyingPartyTest, ATokenSourceBacksOffDoublingAndNeverParks) {
 
 TEST_F(RelyingPartyTest, NothingIsAskedAfterStopAndALateAnswerIsDropped) {
   https.hold(token_url(kSiteA));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return https.held() == 1; }));
   source->stop();
@@ -231,7 +232,7 @@ TEST_F(RelyingPartyTest, ATokenSourceIsNeverFetchedAgainSoonerThanTenSeconds) {
   https.queue(token_url(kSiteA), 200, token_answer("first", 3));
   https.queue(token_url(kSiteA), 200, token_answer("second", 0));
   https.queue(token_url(kSiteA), 200, token_answer("third", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return source->current() == "first"; }));
 
@@ -250,7 +251,7 @@ TEST_F(RelyingPartyTest, ATokenSourceIsNeverFetchedAgainSoonerThanTenSeconds) {
 TEST_F(RelyingPartyTest, ATokenSourceRetriesDiscoveryUntilItIsTheIssuers) {
   https.answer(discovery_url(kSiteA), 500, {});
   https.queue(token_url(kSiteA), 200, token_answer("at-last", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return source->status().failures == 1; }));
 
@@ -283,7 +284,7 @@ TEST_F(RelyingPartyTest, ATokenSourceRetriesDiscoveryUntilItIsTheIssuers) {
 // carries no scope parameter at all, not an empty one.
 TEST_F(RelyingPartyTest, ATokenSourceWithNoScopesSendsNoScope) {
   https.queue(token_url(kSiteA), 200, token_answer("first", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return source->current() == "first"; }));
 
@@ -304,7 +305,7 @@ TEST_F(RelyingPartyTest, ATokenSourceWithNoScopesSendsNoScope) {
 // stop() with a refresh due asks nothing, ever, and keeps the token it holds.
 TEST_F(RelyingPartyTest, AfterStopAPendingRefreshAsksNothing) {
   https.queue(token_url(kSiteA), 200, token_answer("first", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   ASSERT_TRUE(pump([&] { return source->current() == "first"; }));
   source->stop();
@@ -318,7 +319,7 @@ TEST_F(RelyingPartyTest, AfterStopAPendingRefreshAsksNothing) {
 // asks nothing when it comes due.
 TEST_F(RelyingPartyTest, ATokenSourceLetGoIsNotFetchedByATimerStillPending) {
   https.queue(token_url(kSiteA), 200, token_answer("first", 300));
-  auto held = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  auto held = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   held->start();
   ASSERT_TRUE(pump([&] { return held->current() == "first"; }));
   std::weak_ptr<TokenSource> weak = held;
@@ -332,17 +333,17 @@ TEST_F(RelyingPartyTest, ATokenSourceLetGoIsNotFetchedByATimerStillPending) {
 TEST_F(RelyingPartyTest, ATokenSourceRefusesAnIdentityThatCannotSignIn) {
   auto settings = credentials({kSiteA});
   settings.identity.method = ClientIdentity::Method::none;
-  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument);
-  EXPECT_THROW(TokenSource::make(https, io.get_executor(), credentials({}), time, wall), std::invalid_argument);
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall, password_ports().entropy), std::invalid_argument);
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), credentials({}), time, wall, password_ports().entropy), std::invalid_argument);
 }
 
 TEST_F(RelyingPartyTest, PrivateKeyJwtNeedsItsKeyAndKid) {
   auto settings = credentials({kSiteA});
   settings.identity.method = ClientIdentity::Method::private_key_jwt;
   settings.identity.secret.reset();
-  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument);
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall, password_ports().entropy), std::invalid_argument);
   settings.identity.key = std::make_shared<const lugh::client::SigningKey>(lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256));
-  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument) << "a key without its kid";
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall, password_ports().entropy), std::invalid_argument) << "a key without its kid";
 }
 
 // Given an io_context rather than an Https, a relying party makes and owns its own client, and
@@ -380,13 +381,13 @@ TEST_F(RelyingPartyTest, AHeldUrlLetGoAnswersAgain) {
 TEST_F(RelyingPartyTest, ATokenSourceNeedsItsIdAndSecretAndStartsOnce) {
   auto settings = credentials({kSiteA});
   settings.identity.client_id.clear();
-  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument);
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall, password_ports().entropy), std::invalid_argument);
   settings = credentials({kSiteA});
   settings.identity.secret.reset();
-  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall), std::invalid_argument);
+  EXPECT_THROW(TokenSource::make(https, io.get_executor(), settings, time, wall, password_ports().entropy), std::invalid_argument);
 
   https.queue(token_url(kSiteA), 200, token_answer("first", 300));
-  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall, password_ports().entropy);
   source->start();
   source->start();
   ASSERT_TRUE(pump([&] { return source->current() == "first"; }));

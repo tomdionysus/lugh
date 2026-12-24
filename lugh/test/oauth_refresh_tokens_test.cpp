@@ -27,10 +27,10 @@ namespace {
 class RefreshTokensTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    sessions = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit,
+    sessions = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, password_ports().entropy, hmac_sha256(), rig.directory, rig.grants, rig.audit,
                                                          lugh::session::Sessions::Settings{});
     ASSERT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { sessions->open(kTestDeadline, executor, done); }).ok);
-    tokens = std::make_shared<RefreshTokens>(rig.store, rig.wall, sessions, rig.audit);
+    tokens = std::make_shared<RefreshTokens>(rig.store, rig.wall, password_ports().entropy, sessions, rig.audit);
     const auto alice = rig.person("alice");
     const auto session = wait_for<Outcome<lugh::session::Sessions::Created>>([&](lugh::Executor executor, auto done) {
       sessions->create(rig.admin, alice.id, lugh::authn::Assurance::mfa, {"pwd", "otp"}, kTestDeadline, executor, done);
