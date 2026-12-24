@@ -148,6 +148,15 @@ TEST(TopicGrants, AMalformedLirScopeIsRefusedWithWhy) {
   for (const auto& refused : parsed.refused()) EXPECT_FALSE(refused.why.empty()) << refused.scope;
 }
 
+// Lir's admin API has scopes of its own under the same prefix: they grant no topic, and are
+// not malformed topic scopes.
+TEST(TopicGrants, TheAdminScopesAreNeitherGrantedNorRefused) {
+  const auto parsed = grants({"lir:read", "lir:admin", "lir:clients.write"});
+  EXPECT_TRUE(parsed.empty());
+  EXPECT_TRUE(parsed.refused().empty());
+  EXPECT_EQ(grants({"lir:sub"}).refused().size(), 1U);
+}
+
 TEST(TopicGrants, TheSubjectFillsItsLevel) {
   const auto parsed = grants({"lir:pub:devices/{sub}/#", "lir:sub:{sub}"}, "alice");
   EXPECT_EQ(parsed.publish(), std::vector<std::string>{"devices/alice/#"});

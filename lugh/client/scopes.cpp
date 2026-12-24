@@ -73,6 +73,18 @@ bool well_formed(std::string_view scope) {
   });
 }
 
+bool admin_scope(std::string_view scope) {
+  constexpr std::string_view kWrite = ".write";
+  const auto colon = scope.find(':');
+  if (colon == std::string_view::npos) return false;
+  auto name = scope.substr(colon + 1);
+  if (name == "read" || name == "admin") return true;
+  if (!name.ends_with(kWrite)) return false;
+  name.remove_suffix(kWrite.size());
+  if (name.empty() || name.front() < 'a' || name.front() > 'z') return false;
+  return std::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
+}
+
 bool valid_filter(const std::vector<TopicLevel>& levels) {
   if (levels.empty()) return false;
   std::size_t bytes = levels.size() - 1;
@@ -140,7 +152,7 @@ TopicGrants TopicGrants::parse(std::span<const std::string> scopes, std::string_
   TopicGrants out;
   const auto prefix = std::string(kTopicPrefix) + ":";
   for (const auto& scope : scopes) {
-    if (!std::string_view(scope).starts_with(prefix)) continue;
+    if (!std::string_view(scope).starts_with(prefix) || admin_scope(scope)) continue;
     const auto refuse = [&](std::string why) { out._refused.push_back({scope, std::move(why)}); };
     const auto decoded = decode_topic(scope);
     if (!decoded) {
@@ -284,7 +296,7 @@ PathGrants PathGrants::parse(std::span<const std::string> scopes) {
   PathGrants out;
   const auto prefix = std::string(kPathPrefix) + ":";
   for (const auto& scope : scopes) {
-    if (!std::string_view(scope).starts_with(prefix)) continue;
+    if (!std::string_view(scope).starts_with(prefix) || admin_scope(scope)) continue;
     auto decoded = decode_path(scope);
     if (!decoded) {
       out._refused.push_back({scope, "not a path scope: the action, the tenant or the prefix is malformed"});

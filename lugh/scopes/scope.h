@@ -19,7 +19,8 @@
 // What a scope is (TODO/2026-11-04-oauth.md, "The scope model"). A scope is one word of
 // RFC 6749 section 3.3's grammar, and one of four kinds: Lugh's own (`lugh:<area>.<verb>`),
 // OIDC's names, an application's (`<prefix>:<name>`), or a topic scope for Lir
-// (`lir:<action>:<filter>`, lugh/client/scopes.h). The prefix, the text before the
+// (`lir:<action>:<filter>`, lugh/client/scopes.h). The names of Lir's own admin API
+// (`lir:read`, `lir:admin`, `lir:<area>.write`) are an application's. The prefix, the text before the
 // first ':', says which application a scope belongs to, so a token for one audience never
 // carries another's.
 namespace lugh::scopes {
@@ -72,7 +73,8 @@ bool valid_prefix(std::string_view prefix);
 
 // The kind of a scope Lugh may grant, or why not: refused for something malformed, a
 // Lugh scope Lugh does not have, a word that is neither an OIDC name nor prefixed, or a
-// topic scope that does not decode (lugh/client/scopes.h). Whether an application's prefix is
+// scope of Lir's or Aonbharr's that neither decodes nor is an admin scope
+// (lugh/client/scopes.h). Whether an application's prefix is
 // registered is the applications' to say (O3), not this.
 Outcome<Kind> grantable(std::string_view scope);
 
