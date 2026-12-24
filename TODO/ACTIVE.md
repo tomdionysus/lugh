@@ -425,7 +425,6 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   answer to Lugh's needs (2026-12-07):
   - The root builds `crypto::openssl::EvpSigner` and `EvpVerifier` for es256, ed25519 and ml_dsa_65; ES256 signatures
     are raw r||s. `EvpHash(sha256)` serves PKCE and DPoP.
-  - `Argon2id::verify` reads stored PHC strings; test Lugh's existing strings through it before relying on it.
   - Custody v1 to v2 by `dannan-custody upgrade`; `kdf_v1` stays through 0.15.x.
   - The JOSE "alg" map is Lugh's own (ML-DSA-65 per the COSE/JOSE draft).
   - TOTP: `EvpHmac(sha1)`, wrapped by Lugh in `Relaxation::admit`.
@@ -450,8 +449,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     `oauth/dpop`, `webauthn/ceremony`.
   - SHA-256 and the constant-time comparison stay free functions: pure, and fixed by PKCE, RFC 7638 and WebAuthn, so a port
     would have one implementation for ever.
-  - What is already stored must still open: a test for each of an existing PHC string, a sealed record and a keyring, with
-    vectors made by 0.8.1, before any call site moves. The client library's constructors change once more, so its users are
+  - What is already stored must still open: a test for each of a password record, a sealed record and a keyring, with
+    fixed vectors, before any call site moves. The password's is written (2026-12-24, from `openssl kdf`, on the branch). Lugh's
+    records hold the costs, salt and hash apart and no PHC string, so they are checked by the port's `derive` under Lugh's own
+    ceiling and a constant-time comparison: nothing stored is rewritten. The client library's constructors change once more, so its users are
     told of both changes together.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
