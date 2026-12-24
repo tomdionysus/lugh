@@ -6,7 +6,7 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`): its first build is running on a build node, in a private prefix. Next, in
+1. P0, the post-quantum update (`feature/crypto-update`): its first build, in a private prefix, stopped about three quarters done when its node went down (2026-12-24); no error so far, and it is queued again. Next, in
    order: mend what does not compile; the new TLS test red with its fix undone, then green; the whole suite once; the
    upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3 to P8.6 directly after it: the live directory waits on them.
@@ -34,7 +34,7 @@ asked when one is proposed.
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
   console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
-- **The test issuer on the build nodes** (the coordinator, 2026-12-24) is up, for the other services' sign-on tests: the
+- **The test issuer on the build nodes** (the coordinator, 2026-12-24) is down with its node since 2026-12-24 12:16Z and must be started again by hand, for the other services' sign-on tests: the
   released 0.8.1, so without CORS or the logout helper until a release has them. Startable on any of the four (none
   preferred; it may vanish and its users must cope), each with its own data and issuer name; test data only, no RSA. A
   resident service with a board note and no claim; anyone may stop it; a load test of it takes a claim. Its registrar
@@ -161,7 +161,7 @@ After it, from the coordinator (2026-12-23):
   their Relaxations), then Lugh's own crypto onto the Suite's ports, then ML-DSA-65 tokens, then the release's documents.
   It also waits on Lir: `liblir` 0.2.1 is built on Dannan 0.14, so the prefix needs Lir built on 0.15.0 (its branch for that
   exists) and the merge to `develop` needs Lir's release on it as well as Dagda's tag.
-  State of step 1 (written and committed; its first build is running): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
+  State of step 1 (written and committed; its first build is under way): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
   custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
   as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
   as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
