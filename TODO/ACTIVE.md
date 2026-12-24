@@ -7,8 +7,8 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
-   order: step 2, Lugh's own crypto onto the Suite's ports, which begins with fixed vectors for a sealed record and a
-   keyring; step 3, ML-DSA-65 tokens; step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
+   order: step 2, Lugh's own crypto onto the Suite's ports (its vectors for a sealed log and a keyring are written, 9aa0002, and wait
+   for one run on the unmoved code before any call site moves); step 3, ML-DSA-65 tokens; step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
@@ -432,7 +432,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - LDAP and TLS 1.2 (the maintainer, 2026-12-08): off by default. It is allowed only under a named Relaxation with
     its refuse setting, a WARN on each connection. TLS 1.2 cannot carry the hybrid group.
   IoC breaches B1 and B2 are fixed with it.
-  Step 2, as read on 2026-12-24 (not begun; proposed shape, no decision of the maintainer's needed):
+  Step 2, as read on 2026-12-24 (vectors written; no call site moved; no decision of the maintainer's needed):
   - One plain struct of references, `lugh::crypto::Ports` (Dannan's `Suite` shape), built in the root and handed to
     constructors: `Entropy`, `Mac` HMAC-SHA256, `Mac` HMAC-SHA1 (TOTP alone, admitted by its Relaxation), `Aead`, `Kdf`,
     `PasswordHash`, and the token signers and verifiers by JOSE algorithm. A class takes only the port it uses.
@@ -444,10 +444,14 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - SHA-256 and the constant-time comparison stay free functions: pure, and fixed by PKCE, RFC 7638 and WebAuthn, so a port
     would have one implementation for ever.
   - What is already stored must still open: a test for each of a password record, a sealed record and a keyring, with
-    fixed vectors, before any call site moves. The password's is written (2026-12-24, from `openssl kdf`, on the branch). Lugh's
+    fixed vectors, before any call site moves. All three are written (2026-12-24, on the branch: the password's from `openssl kdf`, the log's and keyring's from Node's crypto; these two not yet run). Lugh's
     records hold the costs, salt and hash apart and no PHC string, so they are checked by the port's `derive` under Lugh's own
     ceiling and a constant-time comparison: nothing stored is rewritten. The client library's constructors change once more, so its users are
     told of both changes together.
+  - In slices, each one building by itself: (1) data at rest, the AEAD, KDF and entropy for the keyring, its manager and the
+    store's log format, with the root and the test rig; (2) passwords and the MACs (sign-in, sessions, TOTP); (3) random ids and
+    tokens everywhere else; (4) signatures, with the client library; (5) the IoC check forbids the free functions. Data at rest
+    first, because the vectors guard it and a mistake there is the one that cannot be undone.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
   `Entropy` port lets it forbid). B3 goes with the move onto Dannan's `StaticSite` (above).
