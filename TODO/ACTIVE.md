@@ -145,6 +145,11 @@ follow P0 directly, since the live directory waits on them.
   answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
   routes need) and `lugh:admin` (which includes every other scope of the service, applied by the service) and keeps its
   own names beside them. The console's registration: kind `spa`, redirect `<console>/signed-on`, post-logout `/`.
+  **Mounted in the console by Tir Admin (2026-12-24, daa731b):** its ten steps pass in Chromium, Firefox and WebKit, over
+  Lugh's own `fakeLugh` and a stand-in sign-on, with no fault found in the plugin (the one failure, a recent sign-on
+  asked for straight after another, was the console's and is mended there). Not covered, and owed when Lugh's server
+  carries the kit: its manifest, the module and CORS on a real node, and whether WebKit's "Refused to apply a
+  stylesheet" is only the browser driver's screenshots, as it was with another service's plugin, or Lugh's own policy.
 - **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim; the job is prepared: the branch bundled, a script for the pinned container, which also gives the formatter's diff), then merge to `develop`. The token, revocation and userinfo endpoints, and
   discovery and the keys, answer a page whose `Origin` is exactly the origin of a redirect URI of an enabled application
   of kind `spa`: no wildcard, no list in the configuration, `Vary: Origin`, the preflight answered, no credentials
