@@ -10,10 +10,10 @@ and test counts.
    passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build (the first
    build of the formatted tree), the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-2. P8.3, while P0 waits: designed (`2026-12-24-p83-directory.md`), nothing built. Next: read what its "Open" names, then its
-   step 1 (the records and the per-field merge, tests first) on `feature/p8-directory` off `feature/crypto-update`, against
-   Dagda's development line in a private prefix, on Dagda 0.9.0's tag after that. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on
-   Dagda 0.10.0. The live directory waits on all four.
+2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`): step 1, the records
+   and their per-field merge, is written with its tests and not yet built. Next: build it and run `SharedRecords.*`; read what
+   the design's "Open" names; then step 2, the view. It takes Dagda's development line in a private prefix from step 2, and
+   Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
