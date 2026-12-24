@@ -73,14 +73,18 @@ and test counts.
   built there with `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once (the scratch
   project and its script are written, outside the repository); the prefix at one path on all four build nodes; then
   the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
-  **In progress (2026-12-24): that build is running on a build node** under a two-core claim, against Dannan's develop
-  at eb23c57; no result yet. Its claim is released the moment its result file ends.
+  **Started and yielded (2026-12-24):** the build ran five minutes on a build node against Dannan's develop at eb23c57
+  (configured, 58 objects of Dannan's library compiled) when the board's scheduler asked for its cores for a priority
+  session; it was stopped and the claim released, its tree kept there, and Lugh waits in line again. No result yet.
+  The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on that one node (seven packages, the
+  three CMake configurations found, nothing missing from the system); three nodes to go.
 - Dannan's admin scope rule (told 2026-12-24, before it lands on its develop): a principal holding `<service>:admin`
   passes every route of that service's API whatever scope the route names; another service's admin scope counts for
   nothing. The port, `Verdict` and `Principal` do not change. It crosses nothing in the adapter, which hands the kit
   the token's scopes whole (`<service>:<name>`) and only this service's. For Lugh's own API on the kit it means
-  `lugh:admin` is every scope of Lugh's at once: who may grant it, and that it does not stand in for a passkey
-  sign-in, are settled when that work starts (owed with Dannan 0.16.0). Dannan's develop has moved four landings
+  `lugh:admin` is every scope of Lugh's at once and never a passkey sign-in (Dannan, reading its dispatch: the scope
+  check is all the admin scope satisfies, and a route's step-up is then asked of any principal); who may grant it is
+  settled when that work starts (owed with Dannan 0.16.0). Dannan's develop has moved four landings
   past eb23c57 with the port untouched, so the prefix stays at eb23c57 until the tag's packages replace it.
 - Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
   without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
