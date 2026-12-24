@@ -30,6 +30,10 @@ asked when one is proposed.
   URI of an enabled application of kind `spa`. No list in the configuration. This replaces the decision below that no
   CORS is written ahead of Dannan 0.16.0, for these endpoints; the API's CORS still comes with the admin kit. It lands
   on `develop` with tests first; with no live node on the 0.8 line it needs no 0.8.x release of its own.
+- **The live admin console waits for the clustered directory** (the maintainer to Tir Admin, 2026-12-24, relayed by it): it is not
+  installed until Lugh's directory runs on the cluster and signs people on. It needs the token endpoint's CORS (on `develop`) and
+  one registration, made when the directory is live: kind `spa`, its redirect at `/signed-on`, its post-logout at `/`.
+  By Dagda's order below, P8.6 waits for its 0.11.0, so the console does too; Tir Admin was told.
 - Order now: P0 (the post-quantum update), then P8.3 to P8.6 rise, since the live directory waits on them; beside them
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
