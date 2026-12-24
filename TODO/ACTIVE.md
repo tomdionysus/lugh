@@ -26,7 +26,14 @@ and test counts.
 - **A test issuer on the build nodes** (the coordinator, 2026-12-24): Lugh keeps one issuer up there for the other
   services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
   and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
-  a board note. Not started yet: after the verifier's prefix.
+  a board note. Not started yet: after the verifier's prefix, the plugin's gate and the pins prefix.
+  Its shape (decided 2026-12-24, nothing run): the released package unpacked beside the pins prefix, no install and no
+  container; a master key in a file handed over as the credentials directory, as the development start does; a test
+  certificate authority with a leaf per node; one prepared state per node, so any of the four starts its own and
+  nothing follows between them. Root reaches a passkey sign-in once, by a virtual authenticator, and registers one
+  service client holding `lugh:apps.write` and the directory scopes; a client acting for itself needs no passkey
+  (`docs/api.md`), so each other session registers its test application with that client's token and no browser. The
+  coordinator is asked first how the board accounts for a resident service and which port is free.
 - **No job of Lugh's may need one build node, and none runs in a container** (the maintainer, 2026-12-24, asked by the
   coordinator: "Move the gate off Docker"; on the standing word that the cluster's dependencies are installed
   everywhere and tallied). No container runtime goes on the other three nodes. The 0.8 line's builds (the dependency
