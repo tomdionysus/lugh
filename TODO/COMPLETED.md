@@ -2,6 +2,15 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the post-quantum update, step 2, slice 1: the data at rest takes its crypto from the root
+
+- On `feature/crypto-update` (99285c0), not on `develop`. The keyring, its manager and the store's log format are handed
+  AES-256-GCM, HKDF-SHA256 and the entropy by the root (`lugh::crypto::AtRest`).
+- What is already stored still opens: fixed vectors for a sealed log and a keyring, made with Node's crypto (9aa0002), were
+  run on the code before it moved (30 of 30 of the named tests, once) and again after it (92 of 92 of the slice's named tests,
+  once). Both builds without a compiler warning. The whole suite has not been run on the slice; it runs at the step's end. The
+  formatter's changes (layout only, nine files) went in after the run and are not yet built.
+
 ## 2026-12-24: the post-quantum update, step 1: the repin onto Dannan 0.15.0 and Dagda's 0.9.0 line
 
 - On `feature/crypto-update` (3cc9cc7), not on `develop`: it waits for Dagda 0.9.0's and Lir 0.3.0's tags. In a private prefix.

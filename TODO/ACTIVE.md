@@ -7,11 +7,11 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
-   order: step 2, Lugh's own crypto onto the Suite's ports (its vectors for a sealed log and a keyring, 9aa0002, passed on the unmoved
-   code, 30 of 30 once; slices 1, the data at rest, and 2, passwords and MACs, build and run their tests after it, in the same job,
-   started 2026-12-24 17:08Z; slice 3, random ids and tokens, is being written in its own worktree: a class that draws takes `Entropy&`
-   after its clock, and `Expiring::put` takes it as an argument, since most of its users bring their own handle); step 3, ML-DSA-65 tokens;
-   step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
+   order: step 2, Lugh's own crypto onto the Suite's ports (slice 1, the data at rest, is on the branch, `COMPLETED.md`; slice 2,
+   passwords and MACs, is building on a node in the same job; slice 3, random ids and tokens, is written in its own worktree and not
+   yet compiled: a class that draws takes `Entropy&` after its clock, and `Expiring::put` takes it as an argument, since most of its
+   users bring their own handle; slices 4, signatures, and 5, the IoC check, are not begun); step 3, ML-DSA-65 tokens; step 4, the
+   release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
@@ -447,7 +447,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - SHA-256 and the constant-time comparison stay free functions: pure, and fixed by PKCE, RFC 7638 and WebAuthn, so a port
     would have one implementation for ever.
   - What is already stored must still open: a test for each of a password record, a sealed record and a keyring, with
-    fixed vectors, before any call site moves. All three are written (2026-12-24, on the branch: the password's from `openssl kdf`, the log's and keyring's from Node's crypto; these two not yet run). Lugh's
+    fixed vectors, before any call site moves. All three are written and pass (2026-12-24, on the branch: the password's from `openssl kdf`, the log's and keyring's from Node's crypto). Lugh's
     records hold the costs, salt and hash apart and no PHC string, so they are checked by the port's `derive` under Lugh's own
     ceiling and a constant-time comparison: nothing stored is rewritten. The client library's constructors change once more, so its users are
     told of both changes together.
@@ -455,7 +455,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     store's log format, with the root and the test rig; (2) passwords and the MACs (sign-in, sessions, TOTP); (3) random ids and
     tokens everywhere else; (4) signatures, with the client library; (5) the IoC check forbids the free functions. Data at rest
     first, because the vectors guard it and a mistake there is the one that cannot be undone.
-  - Decided while writing slice (1) (2026-12-24, in the worktree, uncommitted until the vectors pass on the unmoved code):
+  - Decided while writing slice (1) (2026-12-24, on the branch):
     `lugh::crypto::AtRest` is entropy, AES-256-GCM and HKDF-SHA256, built in the root and not taken from the Suite, because what
     is on disk fixes them and the Suite moves with the wire. `Keyring` is a value that is copied, so it holds no port and each
     call is given one; `KeyringManager` and `SealedStore` hold it. A coroutine takes it by value: a reference would dangle.
