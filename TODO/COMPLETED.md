@@ -2,6 +2,17 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the post-quantum update, steps 2 and 3 whole: signatures through ports, and ML-DSA-65 tokens
+
+- On `feature/crypto-update`, not on `develop`; each slice's named tests once, no compiler warnings:
+  - Step 2, slices 4 and 5 (76def4c, 875589f): signing and checking through the root's ports, and the IoC check refuses free
+    cryptography. 254 of 255; the one was the new rule itself, which also matched Lugh's own `random_bytes(entropy, n)`.
+    Narrowed, with lines for both forms, and the IoC check's 4 of 4 after.
+  - Step 3, slice 6 (c30a6a6): ML-DSA-65 keys made, published and checked. 80 of 80.
+  - Step 3, slice 7 (039a832): tokens signed with ML-DSA-65, and with ES256 only where asked. 194 of 194.
+- With all of it built: the whole suite once, 1159 of 1159; the npm workspace's type check, and its 83 web tests (24 and 59).
+- The formatter's diff (layout only) went in after these runs, and is first built with the repin onto the tags.
+
 ## 2026-12-24: the post-quantum update, step 2, slice 3: every random id and token from the root's entropy
 
 - On `feature/crypto-update` (64b5b6d), not on `develop`. Session ids, codes, tokens, links and challenges draw from the entropy
