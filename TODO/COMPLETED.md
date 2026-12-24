@@ -2,6 +2,16 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the directory's move, steps 1 and 2: the shared records, and the view each node reads
+
+- On `feature/p8-directory`, not on `develop`; a release build, no compiler warnings, each test once:
+  - Step 1, records with a stamp for each field and their merge, and step 2's image with its indexes (70f065c, 27dc68c):
+    `SharedRecords.*` and `DirectoryImage.*`, 22 of 22.
+  - Step 2's follower, over a port with a fake (48512b6): `DirectoryFollower.*`, 12 of 12.
+- Not yet run: the follower on a real Dagda space (its adapter comes with step 3), the whole suite on this branch, and the sanitizers,
+  which come at the phase's end.
+- These builds are also the first of the formatted post-quantum tree under them (the test binary and what it links).
+
 ## 2026-12-24: the post-quantum update, steps 2 and 3 whole: signatures through ports, and ML-DSA-65 tokens
 
 - On `feature/crypto-update`, not on `develop`; each slice's named tests once, no compiler warnings:

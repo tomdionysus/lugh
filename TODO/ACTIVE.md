@@ -7,15 +7,13 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
-   passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build (the first
-   build of the formatted tree), the suite once, merge, and the release's own gate and version. At that repin look at every
+   passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Written with their
-   tests: step 1, the records and their per-field merge (`directory/shared_records`), and step 2, the directory in memory with its
-   indexes (`directory/image`) and the follower that loads and advances it (`directory/follower`, over the port `directory/space`).
-   Step 1 and the image are being built for the first time; the follower is not yet built. Next: `DirectoryFollower.*`; then
-   the port's adapter on Dagda's registers, which takes Dagda's development line in a private prefix, with step 3. Dagda 0.9.0's
-   tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
+   shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). Next: the adapter of the port
+   `directory/space` on Dagda's registers, which takes Dagda's development line in a private prefix, then step 3, `Directory` over
+   the space. Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
+   on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
