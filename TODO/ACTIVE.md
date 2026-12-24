@@ -31,12 +31,15 @@ and test counts.
   container; a master key in a file handed over as the credentials directory, as the development start does; a test
   certificate authority with a leaf per node; one prepared state per node, so any of the four starts its own and
   nothing follows between them. Root reaches a passkey sign-in once, by a virtual authenticator, and registers one
-  service client holding `lugh:apps.write` and the directory scopes; a client acting for itself needs no passkey
+  service client holding every scope of Lugh's but the one that rotates a signing key (it needs `lugh:policies.write`
+  to register an application or group holding a service's own scopes, since nobody reaches past what they hold; on
+  test data that is right, and a rotation would reach every session's cached keys); a client acting for itself needs no passkey
   (`docs/api.md`), so each other session registers its test application with that client's token and no browser. The
   coordinator's answers (2026-12-24): a board note and no claim, as the other resident services have; nice 19; the note
   gives the one command that stops it, which anyone may run; a load test of it is a job and takes a claim; a port from
   18400 to 18499, checked unbound on all four at the start and told to the coordinator for its list, never 8443, which
-  tests take; the note says it is a test issuer under a test authority that nothing live may trust.
+  tests take; the note says it is a test issuer under a test authority that nothing live may trust. Its three
+  scripts are written (2026-12-24, outside the repository) and not run: they need the pins prefix and a browser on a node.
 - **No job of Lugh's may need one build node, and none runs in a container** (the maintainer, 2026-12-24, asked by the
   coordinator: "Move the gate off Docker"; on the standing word that the cluster's dependencies are installed
   everywhere and tallied). No container runtime goes on the other three nodes. The 0.8 line's builds (the dependency
