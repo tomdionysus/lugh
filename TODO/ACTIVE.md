@@ -460,6 +460,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     port's `derive` and a constant-time compare, never through its PHC `hash` and `verify`, whose stored form is another. The
     ceiling on a record's costs stays Lugh's (`Argon2Costs::valid()`), held before any work. A password's salt is the entropy port's.
     `Challenges`, `PreSessions` and `Sessions` take a `Mac` (HMAC-SHA256, named by the root); TOTP alone takes HMAC-SHA1, under its Relaxation.
+    TOTP's Relaxation is `totp.sha1`, set as the others are by `tls.relaxations.totp.sha1.refuse`: one list and one helper
+    of Dannan's for all of them, though it is no TLS setting. `Factors` holds it and asks once for each code that is right,
+    not once for each HMAC: a check computes three, and a wrong code let nothing in (Dannan's `RelaxedVerifier` counts the
+    same way). Refused, a right code is answered as a wrong one, at sign-in and at enrolment, so passkeys and recovery codes remain.
     `KeyringManager` is handed Argon2id by itself and not in `AtRest`, because the store never stretches a passphrase;
     `ClientAuthenticator`, which only checks secrets, takes Argon2id alone. A session's form token is made by the `Sessions`
     object and no longer by a static function, since the MAC is the object's.
