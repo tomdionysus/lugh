@@ -9,12 +9,10 @@ and test counts.
 1. CORS (`feature/cors`, aa3a702, over local `develop`): queued for two cores on any node, on the pins prefix: the formatter's
    diff, the build, the suite once. If green: merge, push `develop` by name, read hosted CI, tell the coordinator and Tir Admin.
 2. The plugin on `tir-admin-ui` 0.1.7 is on local `develop` (eabff92), not pushed: it goes with CORS, whose run builds it too.
-3. Hosted CI on the pushed `develop` (4de597f, the dependency update) is running; its result is read once, then the coordinator
-   is told that update is done.
-4. The logout token, rebased over all of these (red run first), on the same script. Then the coordinator is told that the
+3. The logout token, rebased over all of these (red run first), on the same script. Then the coordinator is told that the
    gates run without a container.
-5. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
-6. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
+4. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+5. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
 
 Done and waiting on another's tag: the admin verifier (Dannan 0.16.0). Waiting on others: the signing of the amd64 packages.
@@ -188,7 +186,7 @@ After it, from the coordinator (2026-12-23):
   lockfiles and overrides, GitHub Actions versions, CI container images), audit before and after with the CVEs fixed recorded;
   Dannan, Dagda and Lir stay pinned; a feature branch, the suite on a claimed Pi, CI green, squash onto develop; no tag without
   the maintainer's yes; report to the coordinator. The release's own lockfile audits clean (0 vulnerabilities, 2026-12-23).
-  Done on 2026-12-24 (4de597f, `COMPLETED.md`), but for its hosted CI. Held back: react-router 8 (Node 22.22 and a
+  Done on 2026-12-24 (4de597f, `COMPLETED.md`), reported to the coordinator. Held back: react-router 8 (Node 22.22 and a
   `tir-admin-ui` on 8) and Vitest 5 (Node 22; Debian trixie has 20).
 - The crypto update has begun (2026-12-23): Dannan 0.15.0 is tagged, Dagda 0.9.0 is not, so it is on `feature/crypto-update`
   against Dagda's `develop` in a private prefix, by the standing rule below, and stays off `develop` until Dagda's tag. Step 1 is
