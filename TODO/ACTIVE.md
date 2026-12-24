@@ -6,10 +6,10 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`): steps 1 to 3 are done on the branch, and the whole suite passed there
-   once (`COMPLETED.md`). Next: step 4, the release's documents, read once more against the code. It merges only on Dagda
-   0.9.0's and Lir 0.3.0's tags; at that repin, look at every lease answer Lugh reads (Dagda's contract version 9 adds
-   `settled` and `proposed`).
+1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
+   passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build (the first
+   build of the formatted tree), the suite once, merge, and the release's own gate and version. At that repin look at every
+   lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
