@@ -72,8 +72,8 @@ TEST(Scope, AServiceWithItsOwnGrammarStillHasItsAdminScopes) {
       EXPECT_EQ(kind.value, Kind::application) << prefix << ":" << name;
     }
     // Nothing near them: a mistyped topic or path scope is still caught.
-    for (const std::string name : {"", "pub", "sub", "put", "write", ".write", "Clients.write", "a.b.write", "-a.write", "1a.write", "clients.read", "admin:", "admin:a", "read:",
-                                   "Admin", "reads"}) {
+    for (const std::string name : {"", "pub", "sub", "put", "write", ".write", "Clients.write", "a.b.write", "-a.write", "1a.write", "clients.read",
+                                   "admin:", "admin:a", "read:", "Admin", "reads"}) {
       EXPECT_EQ(grantable(prefix + ":" + name).fault, Fault::invalid) << prefix << ":" << name;
     }
   }

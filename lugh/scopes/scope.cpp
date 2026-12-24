@@ -48,13 +48,15 @@ Outcome<Kind> grantable(std::string_view scope) {
   const bool admin = client::admin_scope(scope);
   if (*prefix == kTopicPrefix && !admin) {
     if (!decode_topic(scope))
-      return Answer::failure(Fault::invalid, "the scope " + text + " is neither a topic scope (lir:pub|sub|retain:<filter>) nor lir:read, lir:admin or lir:<area>.write");
+      return Answer::failure(Fault::invalid,
+                             "the scope " + text + " is neither a topic scope (lir:pub|sub|retain:<filter>) nor lir:read, lir:admin or lir:<area>.write");
     return Answer::success(Kind::topic);
   }
   if (*prefix == client::kPathPrefix && !admin && !client::decode_path(scope))
-    return Answer::failure(Fault::invalid, "the scope " + text +
-                                               " is neither a path scope (aonbharr:read|put|delete|purge:<tenant>/<prefix>) nor aonbharr:read, aonbharr:admin or "
-                                               "aonbharr:<area>.write");
+    return Answer::failure(Fault::invalid,
+                           "the scope " + text +
+                               " is neither a path scope (aonbharr:read|put|delete|purge:<tenant>/<prefix>) nor aonbharr:read, aonbharr:admin or "
+                               "aonbharr:<area>.write");
   if (!valid_prefix(*prefix) || scope.size() == prefix->size() + 1)
     return Answer::failure(Fault::invalid, "an application's scope is <prefix>:<name>, the prefix lower-case letters, digits and '-'");
   return Answer::success(Kind::application);
