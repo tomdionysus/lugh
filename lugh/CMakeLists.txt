@@ -127,6 +127,7 @@ add_library(lugh STATIC
     directory/directory.cpp
     directory/records.cpp
     directory/posix_numbers.cpp
+    directory/shared_records.cpp
     http/client_address.cpp
     http/forms.cpp
     http/health_routes.cpp

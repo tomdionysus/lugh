@@ -56,6 +56,7 @@ add_executable(lugh_tests
     crypto_aead_test.cpp
     crypto_argon2_test.cpp
     directory_records_test.cpp
+    directory_shared_records_test.cpp
     directory_test.cpp
     directory_posix_test.cpp
     http_client_address_test.cpp

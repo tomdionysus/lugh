@@ -1,0 +1,285 @@
+//
+// Lugh - The Directory
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include "lugh/directory/shared_records.h"
+
+#include <algorithm>
+
+#include "dannan/identity/crypto.h"
+#include "lugh/core/codec.h"
+
+namespace lugh::directory {
+
+namespace {
+
+constexpr std::uint8_t kFormat = 1;
+constexpr std::uint8_t kUserRecord = 1;
+constexpr std::uint8_t kGroupRecord = 2;
+constexpr std::uint8_t kLive = 0;
+constexpr std::uint8_t kRemoved = 1;
+constexpr std::uint64_t kSecond = 1'000'000;
+
+using Text = Stamped<std::string>;
+using Number = Stamped<std::optional<std::uint32_t>>;
+
+template <typename T>
+Stamped<T> later(const Stamped<T>& a, const Stamped<T>& b) {
+  if (a.at != b.at) return a.at > b.at ? a : b;
+  return a.value < b.value ? b : a;
+}
+
+// What the two records share, merged; `out` is removed when either is.
+void merge_shared(const SharedRecord& a, const SharedRecord& b, SharedRecord& out) {
+  out.created = std::min(a.created, b.created);
+  out.updated = std::max(a.updated, b.updated);
+  out.removed_at = std::max(a.removed_at, b.removed_at);
+}
+
+// The record with nothing left but that it was removed.
+template <typename Record>
+Record emptied(const SharedRecord& record) {
+  Record out;
+  static_cast<SharedRecord&>(out) = record;
+  return out;
+}
+
+void write(SecureWriter& writer, const Text& field) {
+  writer.string(field.value);
+  writer.u64(field.at);
+}
+
+void write(SecureWriter& writer, const Number& field) {
+  writer.u8(field.value ? 1 : 0);
+  writer.u32(field.value.value_or(0));
+  writer.u64(field.at);
+}
+
+Text read_text(dannan::net::Reader& reader) {
+  Text field;
+  field.value = reader.string(kMostFieldBytes);
+  field.at = reader.u64();
+  return field;
+}
+
+std::optional<Number> read_number(dannan::net::Reader& reader) {
+  const auto present = reader.u8();
+  const auto number = reader.u32();
+  if (present > 1 || (present == 0 && number != 0)) return std::nullopt;
+  Number field;
+  if (present) field.value = number;
+  field.at = reader.u64();
+  return field;
+}
+
+template <typename Write>
+SecureBuffer encoded(std::uint8_t type, const SharedRecord& record, Write write_fields) {
+  SecureWriter writer;
+  writer.u8(kFormat);
+  writer.u8(type);
+  writer.u8(record.is_removed() ? kRemoved : kLive);
+  writer.u64(record.created);
+  writer.u64(record.updated);
+  if (record.is_removed()) {
+    writer.u64(record.removed_at);
+  } else {
+    write_fields(writer);
+  }
+  return writer.take();
+}
+
+template <typename Record, typename Read>
+std::optional<Record> decoded(std::uint8_t type, std::span<const unsigned char> value, Read read_fields) {
+  return decode_whole<Record>(value, [&](dannan::net::Reader& reader) -> std::optional<Record> {
+    if (reader.u8() != kFormat || reader.u8() != type) return std::nullopt;
+    const auto state = reader.u8();
+    if (state != kLive && state != kRemoved) return std::nullopt;
+    Record record;
+    record.created = reader.u64();
+    record.updated = reader.u64();
+    if (state == kRemoved) {
+      record.removed_at = reader.u64();
+      if (record.removed_at == 0) return std::nullopt;
+      return record;
+    }
+    if (!read_fields(reader, record)) return std::nullopt;
+    return record;
+  });
+}
+
+}  // namespace
+
+SharedUser SharedUser::make(NewSharedUser user, Stamp stamp) {
+  SharedUser out;
+  out.created = out.updated = stamp;
+  out.kind = user.kind;
+  out.name = {std::move(user.name), stamp};
+  out.email = {std::move(user.email), stamp};
+  out.display_name = {std::move(user.display_name), stamp};
+  out.given_name = {std::move(user.given_name), stamp};
+  out.family_name = {std::move(user.family_name), stamp};
+  out.posix_number = {user.posix_number, stamp};
+  if (user.kind == Kind::person) out.reset_at = stamp;
+  return out;
+}
+
+void SharedUser::disable(Stamp stamp) {
+  if (is_disabled()) return;
+  disabled_at = stamp;
+  touch(stamp);
+}
+
+void SharedUser::enable(Stamp stamp) {
+  if (!is_disabled()) return;
+  enabled_over = disabled_at;
+  touch(stamp);
+}
+
+void SharedUser::reset(Stamp stamp) {
+  if (!is_enrolled()) return;
+  reset_at = stamp;
+  touch(stamp);
+}
+
+void SharedUser::enrol(Stamp stamp) {
+  if (is_enrolled()) return;
+  enrolled_over = reset_at;
+  touch(stamp);
+}
+
+void SharedUser::remove(Stamp stamp) {
+  if (is_removed()) return;
+  removed_at = stamp;
+  touch(stamp);
+  *this = emptied<SharedUser>(*this);
+}
+
+SharedGroup SharedGroup::make(std::string name, std::string description, std::optional<std::uint32_t> posix_number, Stamp stamp) {
+  SharedGroup out;
+  out.created = out.updated = stamp;
+  out.name = {std::move(name), stamp};
+  out.description = {std::move(description), stamp};
+  out.posix_number = {posix_number, stamp};
+  return out;
+}
+
+void SharedGroup::remove(Stamp stamp) {
+  if (is_removed()) return;
+  removed_at = stamp;
+  touch(stamp);
+  *this = emptied<SharedGroup>(*this);
+}
+
+SharedUser merge(const SharedUser& a, const SharedUser& b) {
+  SharedUser out;
+  merge_shared(a, b, out);
+  if (out.is_removed()) return out;
+  // Set when the user is made and never edited, so the two agree; the greater only so that the answer is one.
+  out.kind = std::max(a.kind, b.kind);
+  out.name = later(a.name, b.name);
+  out.email = later(a.email, b.email);
+  out.display_name = later(a.display_name, b.display_name);
+  out.given_name = later(a.given_name, b.given_name);
+  out.family_name = later(a.family_name, b.family_name);
+  out.posix_number = later(a.posix_number, b.posix_number);
+  out.disabled_at = std::max(a.disabled_at, b.disabled_at);
+  out.enabled_over = std::max(a.enabled_over, b.enabled_over);
+  out.reset_at = std::max(a.reset_at, b.reset_at);
+  out.enrolled_over = std::max(a.enrolled_over, b.enrolled_over);
+  return out;
+}
+
+SharedGroup merge(const SharedGroup& a, const SharedGroup& b) {
+  SharedGroup out;
+  merge_shared(a, b, out);
+  if (out.is_removed()) return out;
+  out.name = later(a.name, b.name);
+  out.description = later(a.description, b.description);
+  out.posix_number = later(a.posix_number, b.posix_number);
+  return out;
+}
+
+SecureBuffer encode(const SharedUser& user) {
+  return encoded(kUserRecord, user, [&](SecureWriter& writer) {
+    writer.u8(static_cast<std::uint8_t>(user.kind));
+    for (const auto* field : {&user.name, &user.email, &user.display_name, &user.given_name, &user.family_name}) write(writer, *field);
+    write(writer, user.posix_number);
+    for (const auto stamp : {user.disabled_at, user.enabled_over, user.reset_at, user.enrolled_over}) writer.u64(stamp);
+  });
+}
+
+SecureBuffer encode(const SharedGroup& group) {
+  return encoded(kGroupRecord, group, [&](SecureWriter& writer) {
+    write(writer, group.name);
+    write(writer, group.description);
+    write(writer, group.posix_number);
+  });
+}
+
+std::optional<SharedUser> decode_shared_user(std::span<const unsigned char> value) {
+  return decoded<SharedUser>(kUserRecord, value, [](dannan::net::Reader& reader, SharedUser& user) {
+    const auto kind = reader.u8();
+    if (kind != static_cast<std::uint8_t>(Kind::person) && kind != static_cast<std::uint8_t>(Kind::service)) return false;
+    user.kind = static_cast<Kind>(kind);
+    for (auto* field : {&user.name, &user.email, &user.display_name, &user.given_name, &user.family_name}) *field = read_text(reader);
+    const auto number = read_number(reader);
+    if (!number) return false;
+    user.posix_number = *number;
+    for (auto* stamp : {&user.disabled_at, &user.enabled_over, &user.reset_at, &user.enrolled_over}) *stamp = reader.u64();
+    return true;
+  });
+}
+
+std::optional<SharedGroup> decode_shared_group(std::span<const unsigned char> value) {
+  return decoded<SharedGroup>(kGroupRecord, value, [](dannan::net::Reader& reader, SharedGroup& group) {
+    group.name = read_text(reader);
+    group.description = read_text(reader);
+    const auto number = read_number(reader);
+    if (!number) return false;
+    group.posix_number = *number;
+    return true;
+  });
+}
+
+std::uint64_t version_of(std::span<const unsigned char> encoded) {
+  const auto digest = dannan::identity::sha256(encoded).bytes;
+  std::uint64_t out = 0;
+  for (std::size_t i = 0; i < 8; ++i) out = (out << 8) | digest[i];
+  out >>= 11;
+  return out == 0 ? 1 : out;
+}
+
+User user_of(std::string id, const SharedUser& user) {
+  User out;
+  out.id = std::move(id);
+  out.version = version_of(encode(user));
+  out.kind = user.kind;
+  out.enrolled = user.is_enrolled();
+  out.disabled = user.is_disabled();
+  out.name = user.name.value;
+  out.email = user.email.value;
+  out.display_name = user.display_name.value;
+  out.given_name = user.given_name.value;
+  out.family_name = user.family_name.value;
+  out.posix_number = user.posix_number.value;
+  out.created = user.created / kSecond;
+  out.updated = user.updated / kSecond;
+  return out;
+}
+
+Group group_of(std::string id, const SharedGroup& group) {
+  Group out;
+  out.id = std::move(id);
+  out.version = version_of(encode(group));
+  out.name = group.name.value;
+  out.description = group.description.value;
+  out.posix_number = group.posix_number.value;
+  out.created = group.created / kSecond;
+  out.updated = group.updated / kSecond;
+  return out;
+}
+
+}  // namespace lugh::directory
