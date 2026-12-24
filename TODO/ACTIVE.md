@@ -33,7 +33,7 @@ asked when one is proposed.
 - **The live admin console waits for the clustered directory** (the maintainer to Tir Admin, 2026-12-24, relayed by it): it is not
   installed until Lugh's directory runs on the cluster and signs people on. It needs the token endpoint's CORS (on `develop`) and
   one registration, made when the directory is live: kind `spa`, its redirect at `/signed-on`, its post-logout at `/`.
-  By Dagda's order below, P8.6 waits for its 0.11.0, so the console does too; Tir Admin was told.
+  P8.5 waits for Dagda's follower-lag fix (below), so the console does too; Tir Admin was told.
 - Order now: P0 (the post-quantum update), then P8.3 to P8.6 rise, since the live directory waits on them; beside them
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
@@ -452,12 +452,15 @@ Audited against the installed debs and the owners' trees (2026-12-07, the mainta
 coordinator).
 
 - **Dannan 0.15.0** (P0, above).
-- **Dagda** (confirmed by Dagda, 2026-12-07):
+- **Dagda** (its answer of 2026-12-24, which replaces the versions it confirmed on 2026-12-07):
   - 0.8.1: the register-space collector (Dagda always collects; Lugh never does). Lugh 0.8.0 links it.
-  - The follower-lag fix (slice 2's first step, for P8.5): 0.9.0, after 0.8.1 and 0.9.0's prepare code, before its
-    gate; the bench against Lugh's second node runs once, at that gate.
-  - The durable AcceptorStore (P8.6; Dannan's register layer is already in 0.14.1): 0.11.0, the first minor after the
-    v20 cut (0.10.0).
+  - The durable acceptor store (P8.6), `DurableStore`: 0.9.0, on Dannan 0.15.0. What was once called 0.11.0 is 0.9.0. Guarded,
+    stamped changes on its slots are refused until 0.10.0; P8.6 as planned uses none (a plain `change`, each value knowing its
+    own mark), so 0.9.0 is enough for it.
+  - The follower-lag fix (P8.5): not built and not in 0.9.0. Dagda recommends 0.10.0, or a minor of its own right after 0.9.0
+    if the console needs it sooner; the maintainer decides, through the coordinator. P8.5 does not land before it: a removal
+    must be seen on another node within about a second (the maintainer, 2026-11-14). The bench against Lugh's second node runs
+    once, with that release.
   - 0.9.0 is held for keep-both (the maintainer, 2026-12-24, relayed by the coordinator): not tagged until no
     acknowledged register write is dropped when a split heals. A cut-off node's write is answered "Kept, not yet safe";
     a conflicted key refuses a blind write and is settled only by its owner naming versions. So P0's merge to `develop`
