@@ -201,8 +201,9 @@ After it, from the coordinator (2026-12-23):
   are in the ID token and userinfo only, `groups` as names and unbounded. Advised: grant the group a scope and check that.
   Putting groups in access tokens would be the maintainer's decision; not planned, and the ask is withdrawn.
 - Smaller hardening items owed are kept in the maintainers' private notes until a release carries them.
-- Containers (2026-12-24): the build and test gates need none any more. What is left is a package's install test in a clean
-  Debian before a release; the coordinator is told, so that taking docker off its last node waits for another clean Debian.
+- Containers (2026-12-24): the build and test gates need none any more. A package's install test in a clean Debian before a
+  release stays in docker on the one build node that has it, under a claim (the maintainer's ruling, 2026-12-24, through
+  the coordinator).
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
