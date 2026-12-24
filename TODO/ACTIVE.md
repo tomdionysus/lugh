@@ -7,8 +7,9 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
-   order: step 2, Lugh's own crypto onto the Suite's ports (its vectors for a sealed log and a keyring are written, 9aa0002, and wait
-   for one run on the unmoved code before any call site moves); step 3, ML-DSA-65 tokens; step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
+   order: step 2, Lugh's own crypto onto the Suite's ports (its vectors for a sealed log and a keyring are written, 9aa0002, and wait for
+   one run on the unmoved code; slices 1, the data at rest, and 2, passwords and MACs, are written and neither is compiled nor committed);
+   step 3, ML-DSA-65 tokens; step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
