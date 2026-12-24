@@ -494,6 +494,11 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Slice 7, what signs: ML-DSA-65 by default. An app record says when its verifier takes only ES256. ID and logout tokens
     follow the app; an access token follows its audiences, classical if any of them is. Metadata, the console's Keys and
     app pages, and `rotate` follow.
+    How an access token's algorithm is found (2026-12-24): each registered api among its audiences says by its own record, and
+    for the audience `lugh`, or an app with none, the app's record says; ES256 if any of them says so. So an upgraded
+    directory changes no token until an administrator changes a record. The token route finds it once, after the client is
+    authenticated and before a code or refresh token is spent; ID and logout tokens take the app's own.
+    In the record it is flag bit 4, set for ML-DSA-65, so a record written before is ES256.
   - **Lugh signs with ML-DSA-65 by default; ES256 is for an external verifier only** (2026-12-24, from the maintainer's recorded
     rulings on post-quantum crypto: classical for external systems only, each a named Relaxation, logged, with a refuse
     setting). ES256 signing is the Relaxation `tokens.es256`. An app registered before the change keeps ES256 until an administrator
