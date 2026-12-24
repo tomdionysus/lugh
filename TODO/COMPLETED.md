@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the post-quantum update, step 2, slice 2: passwords and MACs through the root's ports
+
+- On `feature/crypto-update` (aa8dd06), not on `develop`. Argon2id, HMAC-SHA256 and TOTP's HMAC-SHA1 come from
+  the root through Dannan's ports, and `totp.sha1` is a Relaxation an operator can refuse. 264 of 264 of the slice's named tests,
+  once, no compiler warnings. The first build stopped at one test's call in the old shape, mended. The formatter's diff (22 files, layout
+  only) went in after the run, and is first built with the whole suite at the step's end.
+
 ## 2026-12-24: the post-quantum update, step 2, slice 1: the data at rest takes its crypto from the root
 
 - On `feature/crypto-update` (99285c0), not on `develop`. The keyring, its manager and the store's log format are handed
