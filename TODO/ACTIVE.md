@@ -163,7 +163,11 @@ After it, from the coordinator (2026-12-23):
   two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. The
   keyring's re-seal is committed there too, unbuilt: the port's earlier derivation, both custodies, five tests, and the
   manager's change (open falls back to the earlier key, seals again, saves, and fails the start if it cannot save), with
-  the changelog's entry. Left after it: the upgrade step in `docs/packaging.md`; the build in a private prefix on an
+  the changelog's entry. The upgrade step is written there too (`docs/packaging.md`, "Upgrading from 0.8 to 0.9.0",
+  2026-12-24): unrun, so the upgrade journey runs its commands exactly as printed, the passphrase form and the read of
+  the ceiling from unpacked packages included, and what differs is mended in the document. With it `lugh` depends on
+  `dannan-tools` (decided 2026-12-24: a node whose custody is not upgraded refuses to start and names `dannan-custody`,
+  so the tool is there without a second install in the middle of an outage). Left after it: the build in a private prefix on an
   ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on Dannan 0.15.0 once built, which Lugh
   copies; Lir's branch on Dannan 0.15.0 is built into it, client and MQTT libraries only); an upgrade journey from a real
   0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
@@ -451,7 +455,7 @@ coordinator).
     siblings are present, because the greatest register may be the one that is not the removal; it applies on a read
     the merge its settle would write. Removed, disabled and revoked stay live values that win over any sibling, so no
     space of Lugh's is `tombstone_wins`. A credential change settles its key and revokes the losing branches' sessions
-    in one commit.
+    in one commit. Dagda corrected the row as written and confirmed the reading of a read (its 3dccd8509).
   - D9 (P8.7): not scheduled; after the rest of Dagda's plan.
   - Sanitized debs `libdagda-asan-dev` (`/opt/dagda/asan`) and `libdagda-tsan-dev` (`/opt/dagda/tsan`), with CMake
     configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
