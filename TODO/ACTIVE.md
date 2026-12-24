@@ -194,8 +194,8 @@ After it, from the coordinator (2026-12-23):
   the ceiling from unpacked packages included, and what differs is mended in the document. With it `lugh` depends on
   `dannan-tools` (decided 2026-12-24: a node whose custody is not upgraded refuses to start and names `dannan-custody`,
   so the tool is there without a second install in the middle of an outage). Left after it: the build in a private prefix on an
-  ordinary claim, with `clang-format` (Aonbharr shares its prefix of Dagda `develop` on Dannan 0.15.0 once built, which Lugh
-  copies; Lir's branch on Dannan 0.15.0 is built into it, client and MQTT libraries only); an upgrade journey from a real
+  ordinary claim, with `clang-format` (Aonbharr's prefix of Dagda `develop` on Dannan 0.15.0 is on all four build nodes at one path since 2026-12-24: Dagda at cbe0fbf78, library only, untagged, reporting 0.8.6, to be read and never written, so Lugh
+  copies it and builds Lir's branch on Dannan 0.15.0 into the copy, client and MQTT libraries only); an upgrade journey from a real
   0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
   `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
