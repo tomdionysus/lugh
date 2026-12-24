@@ -181,9 +181,12 @@ After it, from the coordinator (2026-12-23):
   upgrade's text is `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0"; `lugh` depends on `dannan-tools` (decided
   2026-12-24: a node whose custody is not upgraded refuses to start and names `dannan-custody`, so the tool is there
   without a second install in the middle of an outage). Still unrun, for the release's install test: that text exactly
-  as printed, with `apt`, `systemd-run`, the credential store and the passphrase form. To settle before the release: at
-  each start Dagda's own warning names `dagda-migrate --to-v20`, but Lugh derives the store's key as version 1; ask Dagda
-  whether that command may be run on Lugh's store, and say so in the upgrade's text. The build is in a private prefix
+  as printed, with `apt`, `systemd-run`, the credential store and the passphrase form.
+  The store's key (Dagda's answer, 2026-12-24): on 0.9.0 an operator does nothing. `dagda-migrate --to-v20`, which the
+  start's warning names, does not exist yet; Dagda takes the command out of the warning. On Dagda 0.10.0 the store is
+  sealed again under `StorageKey(v2.derive("dagda/storage/2", 32))`, and Lugh's root must hand over that key in the same
+  release: with the wrong key the store is refused at open, never misread. That release's upgrade notes say so.
+  The build is in a private prefix
   (Dagda `develop` at cbe0fbf78, reporting 0.8.6; Lir's branch on Dannan 0.15.0). Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
   `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
 - The sign-on contract Epona asked for, for itself and Hearth, is on `develop` (`docs/sign-on-plugin.md`), with the logout token's check.
