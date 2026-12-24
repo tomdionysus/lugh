@@ -41,6 +41,12 @@ inline constexpr std::size_t kMostScopeBytes = 1024;
 // kMostScopeBytes.
 bool well_formed(std::string_view scope);
 
+// Whether what follows the scope's prefix is a name every service's admin API has: `read`,
+// `admin` or `<area>.write`, the area a lower-case letter, then lower-case letters, digits and
+// '-'. Lir's and Aonbharr's prefixes hold these beside their own grammars, whose scopes always
+// have a second ':'.
+bool admin_scope(std::string_view scope);
+
 inline constexpr std::string_view kTopicPrefix = "lir";
 
 enum class TopicAction { pub, sub, retain };
@@ -85,8 +91,8 @@ struct RefusedScope {
 class TopicGrants {
  public:
   // From a token's scope claim, or a broker's configured scopes for anonymous clients;
-  // `subject` empty for none. Other applications' scopes are skipped silently. A "lir:"
-  // scope is refused, with why, when it does not decode, names `{sub}` with no subject or a
+  // `subject` empty for none. Other applications' scopes, and Lir's own admin scopes, are
+  // skipped silently. Any other "lir:" scope is refused, with why, when it does not decode, names `{sub}` with no subject or a
   // subject that is not one literal topic level, or grants a shared-subscription filter.
   static TopicGrants parse(std::span<const std::string> scopes, std::string_view subject = {});
 
@@ -150,8 +156,8 @@ std::optional<PathScope> decode_path(std::string_view scope);
 // thread may ask it.
 class PathGrants {
  public:
-  // From a token's scope claim. Other applications' scopes are skipped silently; an
-  // "aonbharr:" scope that does not decode is refused, with why.
+  // From a token's scope claim. Other applications' scopes, and Aonbharr's own admin scopes,
+  // are skipped silently; any other "aonbharr:" scope that does not decode is refused, with why.
   static PathGrants parse(std::span<const std::string> scopes);
 
   // Whether some granted prefix for this action and tenant covers `path`, which is Aonbharr's

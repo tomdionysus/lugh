@@ -170,7 +170,7 @@ the node's memory, so a restart closes it.
 | `PUT /api/v1/groups/{id}/members/{user}` | directory.write | Adds them; `204` whether or not they were in it |
 | `DELETE /api/v1/groups/{id}/members/{user}` | directory.write | Removes them; `404` if they were not |
 | `GET /api/v1/groups/{id}/scopes` | directory.read | The scopes the group grants its members: `{scopes}`, with an `ETag` (`"0"` for a group never granted anything) |
-| `PUT /api/v1/groups/{id}/scopes` | policies.write | `{scopes: [...]}`, the whole set, with `If-Match`: each scope one Lugh can grant (Lugh's own, OIDC's, an application's `<prefix>:<name>`, or a topic scope `lir:pub\|sub\|retain:<filter>`), stored sorted and once each, at most 256. Answers `{scopes}` with the new `ETag`. A user's scopes are the union over their groups |
+| `PUT /api/v1/groups/{id}/scopes` | policies.write | `{scopes: [...]}`, the whole set, with `If-Match`: each scope one Lugh can grant (Lugh's own, OIDC's, an application's `<prefix>:<name>`, or a topic scope `lir:pub\|sub\|retain:<filter>`; under `lir` and `aonbharr`, whose scopes have grammars of their own, the names a service's admin API has are taken too: `read`, `admin` and `<area>.write`), stored sorted and once each, at most 256. Answers `{scopes}` with the new `ETag`. A user's scopes are the union over their groups |
 | `GET /api/v1/scopes` | directory.read | `{lugh, oidc}`: the scopes Lugh itself defines. Applications' arrive with applications |
 | `GET /api/v1/policies` | directory.read | `{global, groups: [{group, acr}]}` |
 | `PUT /api/v1/policies/global` | policies.write | `{acr}`: `urn:lugh:acr:pwd`, `urn:lugh:acr:mfa` or `urn:lugh:acr:phr`; answers as `GET /api/v1/policies` |

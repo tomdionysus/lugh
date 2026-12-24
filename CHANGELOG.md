@@ -19,6 +19,14 @@ code. Newest first. The tags are on `main`.
   Back-Channel Logout 1.0, section 2.6. A service that checks logout tokens with code of its own can use it instead.
   `lugh::client::testing::sign_logout_token` makes one for a service's tests.
 
+### Fixed: Lir's and Aonbharr's admin scopes can be granted
+
+- `lir:read`, `lir:admin` and `lir:<area>.write`, and the same under `aonbharr`, were refused with 400 `invalid`, so no
+  token of Lugh's could reach those services' admin APIs. They are an application's scopes now, granted once an api with the
+  prefix is registered. Any other name there is still refused unless it is a topic or a path scope.
+- The client library's `TopicGrants` and `PathGrants` skip these names, where they reported them as malformed. They grant
+  no topic and no path. `lugh::client::admin_scope` says whether a scope is one.
+
 ### Fixed: the dashboard's tables open from the keyboard
 
 - A row in Users, Groups or Applications could be opened only with a mouse. It takes the focus now, and Enter opens it.

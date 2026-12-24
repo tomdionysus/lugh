@@ -43,14 +43,18 @@ Outcome<Kind> grantable(std::string_view scope) {
     if (std::find(own.begin(), own.end(), text) != own.end()) return Answer::success(Kind::lugh);
     return Answer::failure(Fault::invalid, "Lugh has no scope " + text);
   }
-  if (*prefix == kTopicPrefix) {
-    if (!decode_topic(scope)) return Answer::failure(Fault::invalid, "the scope " + text + " is not a topic scope (lir:pub|sub|retain:<filter>)");
+  // Lir's and Aonbharr's admin scopes are an application's, granted only when the api is
+  // registered; what else their prefixes hold is only in their grammars.
+  const bool admin = client::admin_scope(scope);
+  if (*prefix == kTopicPrefix && !admin) {
+    if (!decode_topic(scope))
+      return Answer::failure(Fault::invalid, "the scope " + text + " is neither a topic scope (lir:pub|sub|retain:<filter>) nor lir:read, lir:admin or lir:<area>.write");
     return Answer::success(Kind::topic);
   }
-  // Aonbharr's are an application's scopes, granted only when the api is registered, and
-  // only in its grammar.
-  if (*prefix == client::kPathPrefix && !client::decode_path(scope))
-    return Answer::failure(Fault::invalid, "the scope " + text + " is not a path scope (aonbharr:read|put|delete|purge:<tenant>/<prefix>)");
+  if (*prefix == client::kPathPrefix && !admin && !client::decode_path(scope))
+    return Answer::failure(Fault::invalid, "the scope " + text +
+                                               " is neither a path scope (aonbharr:read|put|delete|purge:<tenant>/<prefix>) nor aonbharr:read, aonbharr:admin or "
+                                               "aonbharr:<area>.write");
   if (!valid_prefix(*prefix) || scope.size() == prefix->size() + 1)
     return Answer::failure(Fault::invalid, "an application's scope is <prefix>:<name>, the prefix lower-case letters, digits and '-'");
   return Answer::success(Kind::application);
