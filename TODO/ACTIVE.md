@@ -6,8 +6,8 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. The logout token (`feature/logout-gate`, 6d31d6a: its two commits over `develop`): its gate was stopped in the red build, no test
-   run yet, when its cores passed to another session; it is queued to resume on its kept tree, the red run first (4 or 5 tests
+1. The logout token (`feature/logout-gate`, 6d31d6a: its two commits over `develop`): its gate, once stopped in the red build with no test
+   run, is running again on its kept tree, the red run first (4 or 5 tests
    must fail), then the build and the suite once. If green: `develop` takes it with this plan and the record, push by name,
    read hosted CI. Then the coordinator is told that the three gates run without a container, and that
    `docs/sign-on-plugin.md` carries the logout text for Epona and Hearth.
@@ -235,11 +235,11 @@ After it, from the coordinator (2026-12-23):
 - Anghammarad's scopes for its admin API (2026-12-24, agreed with it; the coordinator's yes is its own): `read`,
   `accounts.write`, `domains.write`, `aliases.write`, `queue.write` and `admin`, with `mail` for app passwords, which `admin`
   does not include. Advised: step-up at `urn:lugh:acr:phr` alone, since Lugh aims for the highest level named; step-up too for
-  what moves where mail goes, since that takes accounts over; a local password session as a way round the passkey is an
-  operator's setting, its default not Lugh's to choose.
+  what moves where mail goes, since that takes accounts over. The maintainer's ruling (2026-12-24, "On when Lugh set"): the
+  setting that keeps its sensitive changes for Lugh sign-ins is on by default where Lugh is configured, and off without it.
 - Groups in access tokens (asked 2026-12-24 for the DNS service's administration): there are none, nor roles, by design; both
   are in the ID token and userinfo only, `groups` as names and unbounded. Advised: grant the group a scope and check that.
-  Putting groups in access tokens would be the maintainer's decision; not planned.
+  Putting groups in access tokens would be the maintainer's decision; not planned, and the ask is withdrawn.
 - To mend, test first: `client/scopes.h` says a token over its cap is refused when issued, and no such check was found in
   `oauth/issuer.cpp`. A person with very many scopes could be given a token that `jws_parse` (`kMostJws`) then refuses.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
