@@ -81,7 +81,7 @@ and test counts.
   token check, all passing, both linked to the prefix's own `libdannan.so.0.16` (`ldd`). No sanitizer run and nothing on
   the node build yet. The coordinator is told and tells the services. The prefix is on all four nodes, from one
   archive checked by SHA-256. Before the
-  branch lands: `docs/admin-verifier.md` ("None is widened") must say what Dannan's `<service>:admin` rule now does.
+  branch lands it moves to Dannan's 0.16.0 tag. `docs/admin-verifier.md` says what the `<service>:admin` rule does (2c3dfcc).
   The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on all four nodes (seven packages, the
   three CMake configurations found, nothing missing from the system); no gate has run on it yet.
   One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
