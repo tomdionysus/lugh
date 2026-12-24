@@ -79,11 +79,11 @@ and test counts.
   **Built and tested (2026-12-24):** Dannan's develop at eb23c57 and Lugh's client library at 458ac06 in the private
   prefix, built on one node, its tests run once as a consumer of the prefix: 13 for the admin verifier and 11 for the
   token check, all passing, both linked to the prefix's own `libdannan.so.0.16` (`ldd`). No sanitizer run and nothing on
-  the node build yet. The coordinator is told and tells the services. The prefix is on that node only: it goes to the
-  other three as an archive, checked by SHA-256, on a one-core claim each, together with the pins prefix. Before the
+  the node build yet. The coordinator is told and tells the services. The prefix is on all four nodes, from one
+  archive checked by SHA-256. Before the
   branch lands: `docs/admin-verifier.md` ("None is widened") must say what Dannan's `<service>:admin` rule now does.
-  The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on that one node (seven packages, the
-  three CMake configurations found, nothing missing from the system); three nodes to go.
+  The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on all four nodes (seven packages, the
+  three CMake configurations found, nothing missing from the system); no gate has run on it yet.
   One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
   for which Dannan it took before its prefix is told to anyone (decided 2026-12-24); the post-quantum one names
   both `dannan_DIR` and `dagda_DIR` for the same reason.
