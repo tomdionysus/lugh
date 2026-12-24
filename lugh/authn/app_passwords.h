@@ -22,6 +22,7 @@
 #include "lugh/core/outcome.h"
 #include "lugh/core/secret.h"
 #include "lugh/crypto/argon2.h"
+#include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
 #include "lugh/network/prefix.h"
 #include "lugh/store/store.h"
@@ -78,7 +79,7 @@ class AppPasswords : public directory::Dependent, public std::enable_shared_from
   };
 
   AppPasswords(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-               std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::Argon2Costs params = kParams);
+               std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, crypto::Argon2Costs params = kParams);
 
   // A new one for the user, shown once. `scopes` empty means the default, lugh:directory.read.
   // invalid for a name, scope or network that cannot be; not_found for no such user; refused
@@ -125,6 +126,7 @@ class AppPasswords : public directory::Dependent, public std::enable_shared_from
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<audit::AuditLog> _audit;
   Executor _hashing;
+  crypto::PasswordPorts _crypto;
   crypto::Argon2Costs _params;
 };
 

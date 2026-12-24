@@ -9,6 +9,7 @@
 
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/authn/challenges.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using lugh::authn::Challenges;
 
@@ -22,7 +23,7 @@ class ChallengesTest : public ::testing::Test {
 }  // namespace
 
 TEST_F(ChallengesTest, AChallengeIsClaimedOnce) {
-  Challenges challenges(time);
+  Challenges challenges(time, hmac_sha256());
   const auto challenge = challenges.issue("visitor");
   EXPECT_EQ(challenge.size(), Challenges::kBytes);
   EXPECT_NE(challenges.issue("visitor"), challenge) << "fresh each time";
@@ -31,7 +32,7 @@ TEST_F(ChallengesTest, AChallengeIsClaimedOnce) {
 }
 
 TEST_F(ChallengesTest, AFailedCeremonyGivesItsChallengeBack) {
-  Challenges challenges(time);
+  Challenges challenges(time, hmac_sha256());
   const auto challenge = challenges.issue("visitor");
   ASSERT_TRUE(challenges.claim(challenge, "visitor"));
   challenges.release(challenge);
@@ -39,7 +40,7 @@ TEST_F(ChallengesTest, AFailedCeremonyGivesItsChallengeBack) {
 }
 
 TEST_F(ChallengesTest, OnlyForTheVisitorItWasIssuedTo) {
-  Challenges challenges(time);
+  Challenges challenges(time, hmac_sha256());
   const auto challenge = challenges.issue("visitor");
   EXPECT_FALSE(challenges.claim(challenge, "another visitor"));
   EXPECT_FALSE(challenges.claim(challenge, "visito")) << "a prefix of the binding is not the binding";
@@ -47,8 +48,8 @@ TEST_F(ChallengesTest, OnlyForTheVisitorItWasIssuedTo) {
 }
 
 TEST_F(ChallengesTest, OnlyItsOwnAndOnlyWhole) {
-  Challenges challenges(time);
-  Challenges elsewhere(time);
+  Challenges challenges(time, hmac_sha256());
+  Challenges elsewhere(time, hmac_sha256());
   EXPECT_FALSE(challenges.claim(elsewhere.issue("visitor"), "visitor")) << "another process's key";
   auto bent = challenges.issue("visitor");
   bent[0] ^= 0x01;
@@ -61,7 +62,7 @@ TEST_F(ChallengesTest, OnlyItsOwnAndOnlyWhole) {
 }
 
 TEST_F(ChallengesTest, AChallengeExpires) {
-  Challenges challenges(time, std::chrono::minutes(5));
+  Challenges challenges(time, hmac_sha256(), std::chrono::minutes(5));
   const auto challenge = challenges.issue("visitor");
   time.advance(std::chrono::minutes(5));
   EXPECT_FALSE(challenges.claim(challenge, "visitor"));
@@ -73,7 +74,7 @@ TEST_F(ChallengesTest, AChallengeExpires) {
 // Full of live claims, a new one is refused rather than forgetting one that could be replayed;
 // once they expire there is room again.
 TEST_F(ChallengesTest, TheUsedSetIsBounded) {
-  Challenges challenges(time, std::chrono::minutes(5), 2);
+  Challenges challenges(time, hmac_sha256(), std::chrono::minutes(5), 2);
   ASSERT_TRUE(challenges.claim(challenges.issue("a"), "a"));
   ASSERT_TRUE(challenges.claim(challenges.issue("b"), "b"));
   const auto third = challenges.issue("c");

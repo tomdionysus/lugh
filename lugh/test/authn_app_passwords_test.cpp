@@ -136,7 +136,7 @@ TEST(AppPasswordRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   AppPasswords::Record record;
   record.name = "nas";
   record.selector = "ABCD";
-  const auto hash = lugh::authn::hash_password(std::vector<unsigned char>{'x'}, {64, 1, 1});
+  const auto hash = lugh::authn::hash_password(password_ports(), lugh::text_secret("x"), {64, 1, 1});
   ASSERT_TRUE(hash.ok);
   record.hash = hash.value;
   record.scopes = {"lugh:directory.read"};
@@ -250,7 +250,7 @@ TEST_F(AppPasswordsTest, RevokingAndWhereItIsUsedFrom) {
 
 // The stored record: each closed field refuses what encoding never writes.
 TEST(AppPasswordRecord, AFieldOutOfRangeIsRefused) {
-  const auto hash = lugh::authn::hash_password(std::vector<unsigned char>{'p'}, {64, 1, 1});
+  const auto hash = lugh::authn::hash_password(password_ports(), lugh::text_secret("p"), {64, 1, 1});
   ASSERT_TRUE(hash.ok);
   AppPasswords::Record record;
   record.name = "n";

@@ -499,18 +499,20 @@ void device_page(const std::shared_ptr<Shared>& shared, RouteContext context) {
     signin::write_page(context.response, http::status::ok, device_entry_page("That code is not one waiting. Check it on your device."));
     return context.done();
   }
-  shared->parts.apps->app(waiting->client_id, kStepDeadline, context.executor, [context, waiting, code, session](Outcome<std::optional<apps::App>> app) {
-    if (!app.ok() || !app.value) return error_page(context, "The application could not be read.");
-    const auto shown = code->substr(0, 4) + "-" + code->substr(4);
-    signin::write_page(context.response, http::status::ok, device_approval_page(*app.value, waiting->scopes, shown, session::Sessions::csrf_token(*session)));
-    context.done();
-  });
+  shared->parts.apps->app(waiting->client_id, kStepDeadline, context.executor,
+                          [shared, context, waiting, code, session](Outcome<std::optional<apps::App>> app) {
+                            if (!app.ok() || !app.value) return error_page(context, "The application could not be read.");
+                            const auto shown = code->substr(0, 4) + "-" + code->substr(4);
+                            signin::write_page(context.response, http::status::ok,
+                                               device_approval_page(*app.value, waiting->scopes, shown, shared->parts.sessions->csrf_token(*session)));
+                            context.done();
+                          });
 }
 
 void device_answer(const std::shared_ptr<Shared>& shared, RouteContext context) {
   const auto form = http::parse_form(context.body());
   const auto session = session_of(*shared, context);
-  if (!form || !session || !session::Sessions::csrf_ok(*session, form->count("csrf") ? form->at("csrf") : ""))
+  if (!form || !session || !shared->parts.sessions->csrf_ok(*session, form->count("csrf") ? form->at("csrf") : ""))
     return error_page(context, "That answer did not come from Lugh's own page.");
   const auto code = form->count("user_code") ? form->at("user_code") : std::string();
   const auto done_page = [context](const std::string& title, const std::string& text) {
@@ -634,16 +636,16 @@ void FlowRoutes::register_routes(http::Router& router) {
     const auto pending = shared->pending.peek(id);
     if (!session || !pending) return error_page(context, "That request took too long, or was already answered. Go back to the application and start again.");
     shared->parts.apps->app(
-        pending->request.client_id, kStepDeadline, context.executor, [context, pending, id, session](Outcome<std::optional<apps::App>> app) {
+        pending->request.client_id, kStepDeadline, context.executor, [shared, context, pending, id, session](Outcome<std::optional<apps::App>> app) {
           if (!app.ok() || !app.value) return error_page(context, "The application could not be read.");
-          signin::write_page(context.response, http::status::ok, consent_page(*app.value, pending->request, id, session::Sessions::csrf_token(*session)));
+          signin::write_page(context.response, http::status::ok, consent_page(*app.value, pending->request, id, shared->parts.sessions->csrf_token(*session)));
           context.done();
         });
   });
   router.add_open(verb::post, "/oauth2/consent", [shared](RouteContext context) {
     const auto form = http::parse_form(context.body());
     const auto session = session_of(*shared, context);
-    if (!form || !session || !session::Sessions::csrf_ok(*session, form->count("csrf") ? form->at("csrf") : ""))
+    if (!form || !session || !shared->parts.sessions->csrf_ok(*session, form->count("csrf") ? form->at("csrf") : ""))
       return error_page(context, "That answer did not come from Lugh's own page.");
     auto pending = shared->pending.take(form->count("id") ? form->at("id") : "");
     if (!pending) return error_page(context, "That request took too long, or was already answered. Go back to the application and start again.");

@@ -81,7 +81,7 @@ TEST_F(AppsTest, CreatingGivesARandomClientIdAndASecretShownOnce) {
   EXPECT_EQ(lugh::secret_text(*made.value.secret).size(), 43u);
   ASSERT_EQ(app.secrets.size(), 1u);
   // Only the hash is kept, and the secret matches it.
-  EXPECT_TRUE(lugh::authn::verify_password(made.value.secret->reveal(), app.secrets[0].hash));
+  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, *made.value.secret, app.secrets[0].hash));
   EXPECT_TRUE(rig.audited("app.create"));
 
   const auto other = create(service_draft());
@@ -97,7 +97,7 @@ TEST_F(AppsTest, CreatingGivesARandomClientIdAndASecretShownOnce) {
 }
 
 TEST_F(AppsTest, ClientSecretsOnlyWherePolicyAllows) {
-  auto strict = std::make_shared<Apps>(rig.store, rig.wall, rig.directory, rig.audit, test_pool(), Apps::Settings{});
+  auto strict = std::make_shared<Apps>(rig.store, rig.wall, rig.directory, rig.audit, test_pool(), password_ports(), Apps::Settings{});
   EXPECT_EQ(create(service_draft(), strict).fault, Fault::invalid);
 }
 
@@ -232,15 +232,15 @@ TEST_F(AppsTest, ARotatedSecretWorksForTheOverlapOnly) {
   const auto first = rotate();
   ASSERT_TRUE(first.ok()) << first.message;
   ASSERT_EQ(first.value.app.secrets.size(), 2u);
-  EXPECT_TRUE(lugh::authn::verify_password(first.value.secret->reveal(), first.value.app.secrets[0].hash));
+  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, *first.value.secret, first.value.app.secrets[0].hash));
   EXPECT_EQ(first.value.app.secrets[0].expires, 0u);
-  EXPECT_TRUE(lugh::authn::verify_password(made.value.secret->reveal(), first.value.app.secrets[1].hash));
+  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, *made.value.secret, first.value.app.secrets[1].hash));
   EXPECT_EQ(first.value.app.secrets[1].expires, rig.wall.unix_ms() / 1000 + 86400);
 
   // A second rotation keeps only the one before it: the first secret is gone.
   const auto second = rotate();
   ASSERT_EQ(second.value.app.secrets.size(), 2u);
-  EXPECT_FALSE(lugh::authn::verify_password(made.value.secret->reveal(), second.value.app.secrets[1].hash));
+  EXPECT_FALSE(lugh::authn::verify_password(password_ports().argon2id, *made.value.secret, second.value.app.secrets[1].hash));
   EXPECT_TRUE(rig.audited("app.secret.rotate"));
 
   const auto api = create(api_draft("toms"));

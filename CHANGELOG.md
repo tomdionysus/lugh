@@ -24,6 +24,9 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   keyring 0.8 sealed is opened once more under the earlier key, sealed under the new one and saved, with one line in the log;
   its data keys do not change. A start that cannot save it fails. The earlier derivation leaves with the release that moves
   to Dannan 0.16.0, so every install starts once on this release before going past it.
+- **TOTP** is under a Relaxation too, `totp.sha1`, since authenticator apps make its codes with HMAC-SHA1: each right code
+  logs one warning. `tls.relaxations.totp.sha1.refuse` turns codes off, at sign-in and at enrolment alike; read who has a
+  passkey first.
 - **The store's key** stays on the cluster key's earlier derivation (HKDF-SHA256), so `<state>/dagda` written by 0.8 stays
   readable; the node warns once at start. It moves when the store can re-seal.
 - **`lugh_client`**: `HttpsClient` and `RelyingParty` no longer reach for a clock, the environment or TLS defaults of their

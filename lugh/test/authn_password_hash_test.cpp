@@ -13,12 +13,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <string_view>
 #include <vector>
 
 #include "lugh/authn/password_hash.h"
 #include "lugh/crypto/argon2.h"
 #include "lugh/test/fixtures/hex.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 namespace {
 
@@ -35,9 +35,9 @@ void blob(Bytes& out, std::span<const unsigned char> bytes) {
 
 // A record's password field as Lugh wrote it before Dannan held the stored password: Argon2id of
 // `password` under a fixed salt and small costs.
-Bytes stored_before(const Bytes& password, const Bytes& salt) {
+Bytes stored_before(const lugh::Secret& password, const Bytes& salt) {
   const lugh::crypto::Argon2Costs costs{64, 1, 1};
-  const auto hash = lugh::crypto::stretch(password, salt, costs, 32);
+  const auto hash = lugh::crypto::stretch(password_ports().argon2id, password, salt, costs, 32);
   EXPECT_TRUE(hash.ok) << hash.error;
   Bytes out;
   u32(out, costs.memory_kib);
@@ -48,7 +48,7 @@ Bytes stored_before(const Bytes& password, const Bytes& salt) {
   return out;
 }
 
-const Bytes kPassword{'c', 'o', 'r', 'r', 'e', 'c', 't', ' ', 'h', 'o', 'r', 's', 'e'};
+lugh::Secret password() { return lugh::text_secret("correct horse"); }
 
 Bytes salt16() {
   Bytes salt(16);
@@ -59,11 +59,11 @@ Bytes salt16() {
 }  // namespace
 
 TEST(StoredPassword, AHashStoredBeforeTheMoveStillVerifies) {
-  const auto bytes = stored_before(kPassword, salt16());
+  const auto bytes = stored_before(password(), salt16());
   const auto read = lugh::decode_whole<lugh::authn::PasswordHash>(bytes, lugh::authn::read_password_hash);
   ASSERT_TRUE(read);
-  EXPECT_TRUE(lugh::authn::verify_password(kPassword, *read));
-  EXPECT_FALSE(lugh::authn::verify_password(Bytes{'w', 'r', 'o', 'n', 'g'}, *read));
+  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, password(), *read));
+  EXPECT_FALSE(lugh::authn::verify_password(password_ports().argon2id, lugh::text_secret("wrong"), *read));
 }
 
 // The hash here was made apart from the stack, by `openssl kdf ... ARGON2ID` (8192 KiB, two passes, one
@@ -77,15 +77,14 @@ TEST(StoredPassword, ARecordHashedElsewhereVerifies) {
       "000102030405060708090a0b0c0d0e0f"
       "00000020"
       "a891dd91a3d123add6ea78ceedcc94a7f1dc1e4ca480e57e6f240a113662ea2f");
-  const std::string_view password = "correct horse battery staple";
   const auto read = lugh::decode_whole<lugh::authn::PasswordHash>(record, lugh::authn::read_password_hash);
   ASSERT_TRUE(read);
-  EXPECT_TRUE(lugh::authn::verify_password(Bytes(password.begin(), password.end()), *read));
-  EXPECT_FALSE(lugh::authn::verify_password(kPassword, *read));
+  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, lugh::text_secret("correct horse battery staple"), *read));
+  EXPECT_FALSE(lugh::authn::verify_password(password_ports().argon2id, password(), *read));
 }
 
 TEST(StoredPassword, WritesTheSameBytesItReads) {
-  const auto bytes = stored_before(kPassword, salt16());
+  const auto bytes = stored_before(password(), salt16());
   const auto read = lugh::decode_whole<lugh::authn::PasswordHash>(bytes, lugh::authn::read_password_hash);
   ASSERT_TRUE(read);
   lugh::SecureWriter writer;
@@ -95,7 +94,7 @@ TEST(StoredPassword, WritesTheSameBytesItReads) {
 }
 
 TEST(StoredPassword, ANewHashVerifiesAndRoundTrips) {
-  const auto made = lugh::authn::hash_password(kPassword, {64, 1, 1});
+  const auto made = lugh::authn::hash_password(password_ports(), password(), {64, 1, 1});
   ASSERT_TRUE(made.ok) << made.error;
   lugh::SecureWriter writer;
   lugh::authn::write_password_hash(writer, made.value);
@@ -103,19 +102,19 @@ TEST(StoredPassword, ANewHashVerifiesAndRoundTrips) {
   const auto read = lugh::decode_whole<lugh::authn::PasswordHash>(written, lugh::authn::read_password_hash);
   ASSERT_TRUE(read);
   EXPECT_EQ(*read, made.value);
-  EXPECT_TRUE(lugh::authn::verify_password(kPassword, *read));
+  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, password(), *read));
 }
 
 // Lugh only ever wrote a 16-byte salt and a 32-byte hash; anything else is not a stored password,
 // and costs out of bounds are refused before any work.
 TEST(StoredPassword, RefusesWhatLughNeverWrote) {
   Bytes short_salt(8, 1);
-  const auto eight = stored_before(kPassword, short_salt);
+  const auto eight = stored_before(password(), short_salt);
   EXPECT_FALSE((lugh::decode_whole<lugh::authn::PasswordHash>(eight, lugh::authn::read_password_hash)));
 
-  auto costly = stored_before(kPassword, salt16());
+  auto costly = stored_before(password(), salt16());
   costly[0] = 0x7f;  // memory_kib far past the bound
   EXPECT_FALSE((lugh::decode_whole<lugh::authn::PasswordHash>(costly, lugh::authn::read_password_hash)));
 
-  EXPECT_FALSE(lugh::authn::hash_password(kPassword, {1u << 31, 1, 1}).ok) << "costs out of bounds are refused, not spent";
+  EXPECT_FALSE(lugh::authn::hash_password(password_ports(), password(), {1u << 31, 1, 1}).ok) << "costs out of bounds are refused, not spent";
 }

@@ -71,10 +71,11 @@ bool audience_ok(const boost::json::value* aud, const std::string& issuer) {
 
 }  // namespace
 
-ClientAuthenticator::ClientAuthenticator(std::shared_ptr<apps::Apps> apps, Executor hashing, const dannan::contract::WallClock& wall,
-                                         const dannan::contract::TimeSource& time, std::string issuer)
+ClientAuthenticator::ClientAuthenticator(std::shared_ptr<apps::Apps> apps, Executor hashing, const dannan::crypto::PasswordHash& argon2id,
+                                         const dannan::contract::WallClock& wall, const dannan::contract::TimeSource& time, std::string issuer)
     : _apps(std::move(apps)),
       _hashing(std::move(hashing)),
+      _argon2id(argon2id),
       _wall(wall),
       _issuer(std::move(issuer)),
       _seen(std::make_shared<Expiring<bool>>(time, std::chrono::seconds(kMostAssertionSeconds + 60), 100000)) {}
@@ -109,7 +110,8 @@ void ClientAuthenticator::authenticate(const http::HttpRequest& request, const P
   const auto hashing = _hashing;
   const auto issuer = _issuer;
   const auto now = _wall.unix_ms() / 1000;
-  auto secret = std::make_shared<std::string>(basic ? basic->secret : std::string());
+  auto secret = std::make_shared<Secret>(text_secret(basic ? basic->secret : std::string()));
+  const auto argon2id = &_argon2id;
   _apps->app(client_id, kStepDeadline, executor, [=](Outcome<std::optional<apps::App>> found) {
     if (!found.ok()) return answer->finish(Answer::from(found));
     if (!found.value) return answer->finish(refused("no such client"));
@@ -174,9 +176,9 @@ void ClientAuthenticator::authenticate(const http::HttpRequest& request, const P
         }
         return on_pool(
             hashing,
-            [secret, hashes] {
+            [argon2id, secret, hashes] {
               bool right = false;
-              for (const auto& hash : *hashes) right = authn::verify_password(byte_span(*secret), hash) || right;
+              for (const auto& hash : *hashes) right = authn::verify_password(*argon2id, *secret, hash) || right;
               return right;
             },
             executor, [answer, app](bool right) { answer->finish(right ? Answer::success(app) : refused("the client secret is not right")); });

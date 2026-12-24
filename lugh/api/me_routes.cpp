@@ -31,9 +31,8 @@ void MeRoutes::register_routes(http::Router& router) {
       body["scopes"] = std::move(scopes);
       const auto handle = http::cookie(*context.request, session::Sessions::kCookie);
       if (const auto session = handle ? sessions->find(*handle) : std::nullopt) {
-        body["session"] = {{"acr", std::string(authn::acr(session->acr))},
-                           {"auth_time", timestamp(session->auth_time)},
-                           {"csrf_token", session::Sessions::csrf_token(*session)}};
+        body["session"] = {
+            {"acr", std::string(authn::acr(session->acr))}, {"auth_time", timestamp(session->auth_time)}, {"csrf_token", sessions->csrf_token(*session)}};
       }
       answer_json(context, http::status::ok, body);
     });

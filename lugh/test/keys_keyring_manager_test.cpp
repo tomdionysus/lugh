@@ -13,6 +13,7 @@
 #include "lugh/test/fixtures/map_environment.h"
 #include "lugh/test/fixtures/memory_custody.h"
 #include "lugh/test/fixtures/memory_files.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/pools.h"
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/run.h"
@@ -28,7 +29,9 @@ const std::string kCredentials = "/run/credentials/lugh.service";
 
 class KeyringManagerTest : public ::testing::Test {
  protected:
-  KeyringManager manager() { return KeyringManager(logger, files, console, environment, "/var/lib/lugh", test_pool(), custody, at_rest()); }
+  KeyringManager manager() {
+    return KeyringManager(logger, files, console, environment, "/var/lib/lugh", test_pool(), custody, at_rest(), password_ports().argon2id);
+  }
 
   // A keyring as Lugh made it before custody (P8.1): under the credential's bytes as its master key,
   // holding one data key, and the credential where systemd puts it.
@@ -299,7 +302,7 @@ TEST_F(KeyringManagerTest, AMoveThatStoppedPartWayGoesOn) {
 // A passphrase keyring from before custody moves the same way, under the passphrase typed at start.
 TEST_F(KeyringManagerTest, APassphraseKeyringFromBeforeCustodyMoves) {
   const auto salt = repeated(3, kPassphraseSaltBytes);
-  const auto master = lugh::crypto::stretch(lugh::byte_span(kPassphrase), salt, kCheap, kMasterKeyBytes);
+  const auto master = lugh::crypto::stretch(password_ports().argon2id, lugh::Secret(lugh::byte_span(kPassphrase)), salt, kCheap, kMasterKeyBytes);
   ASSERT_TRUE(master.ok) << master.error;
   auto keyring = Keyring::create(at_rest(), KeyringHeader{MasterKeySource::passphrase, repeated(1, kKeyringIdBytes), kCheap, salt}, master.value);
   ASSERT_TRUE(keyring.ok) << keyring.error;

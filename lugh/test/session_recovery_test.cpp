@@ -75,7 +75,8 @@ class RecoveryTest : public ::testing::Test {
   }
 
   AuthnRig rig;
-  std::shared_ptr<Sessions> sessions = std::make_shared<Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+  std::shared_ptr<Sessions> sessions =
+      std::make_shared<Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
 };
 
 }  // namespace

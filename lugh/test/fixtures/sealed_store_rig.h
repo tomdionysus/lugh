@@ -18,6 +18,7 @@
 #include "lugh/test/fixtures/map_environment.h"
 #include "lugh/test/fixtures/memory_custody.h"
 #include "lugh/test/fixtures/memory_files.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/pools.h"
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/run.h"
@@ -55,7 +56,7 @@ class SealedStoreRig {
   std::shared_ptr<MemoryFiles> files = std::make_shared<MemoryFiles>();
   std::shared_ptr<lugh::keys::KeyringManager> keyrings =
       std::make_shared<lugh::keys::KeyringManager>(logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(), "/state",
-                                                   test_pool(), std::make_shared<MemoryCustody>(files), at_rest());
+                                                   test_pool(), std::make_shared<MemoryCustody>(files), at_rest(), password_ports().argon2id);
   lugh::keys::Keyring keyring;
 };
 

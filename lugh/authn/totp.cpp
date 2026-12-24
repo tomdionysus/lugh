@@ -11,7 +11,6 @@
 
 #include <cstdio>
 
-#include "dannan/identity/crypto.h"
 #include "lugh/core/encoding.h"
 
 namespace lugh::authn {
@@ -19,6 +18,8 @@ namespace lugh::authn {
 namespace {
 
 // RFC 3986 percent-encoding of everything but the unreserved characters.
+constexpr std::size_t kSha1Bytes = 20;
+
 void append_escaped(std::string& out, std::string_view text) {
   static constexpr char kDigits[] = "0123456789ABCDEF";
   for (const char c : text) {
@@ -35,15 +36,16 @@ void append_escaped(std::string& out, std::string_view text) {
 
 }  // namespace
 
-std::optional<std::uint32_t> hotp(std::span<const unsigned char> secret, std::uint64_t counter, unsigned digits) {
+std::optional<std::uint32_t> hotp(const dannan::crypto::Mac& hmac_sha1, std::span<const unsigned char> secret, std::uint64_t counter, unsigned digits) {
   unsigned char message[8];
   for (int i = 7; i >= 0; --i) {
     message[i] = static_cast<unsigned char>(counter);
     counter >>= 8;
   }
-  // No key is no code. HMAC-SHA-1 is Dannan's (identity/crypto.h), for the formats that fix it.
+  // No key is no code.
   if (secret.empty()) return std::nullopt;
-  const auto value = dannan::identity::hmac_sha1(secret, message);
+  const auto value = hmac_sha1.compute(secret, message);
+  if (value.size() != kSha1Bytes) return std::nullopt;
 
   // RFC 4226, section 5.3: dynamic truncation.
   const auto offset = value[19] & 0x0f;
@@ -54,16 +56,16 @@ std::optional<std::uint32_t> hotp(std::span<const unsigned char> secret, std::ui
   return binary % modulus;
 }
 
-std::string totp_code(std::span<const unsigned char> secret, std::uint64_t step) {
-  const auto code = hotp(secret, step, kTotpDigits);
+std::string totp_code(const dannan::crypto::Mac& hmac_sha1, std::span<const unsigned char> secret, std::uint64_t step) {
+  const auto code = hotp(hmac_sha1, secret, step, kTotpDigits);
   if (!code) return {};
   char buffer[16];
   std::snprintf(buffer, sizeof buffer, "%06u", static_cast<unsigned>(*code));
   return buffer;
 }
 
-std::optional<std::uint64_t> totp_match(std::span<const unsigned char> secret, std::string_view code, std::uint64_t unix_seconds,
-                                        std::optional<std::uint64_t> last_used) {
+std::optional<std::uint64_t> totp_match(const dannan::crypto::Mac& hmac_sha1, std::span<const unsigned char> secret, std::string_view code,
+                                        std::uint64_t unix_seconds, std::optional<std::uint64_t> last_used) {
   if (code.size() != kTotpDigits) return std::nullopt;
   for (const char c : code) {
     if (c < '0' || c > '9') return std::nullopt;
@@ -72,7 +74,7 @@ std::optional<std::uint64_t> totp_match(std::span<const unsigned char> secret, s
   const auto now = totp_step(unix_seconds);
   std::optional<std::uint64_t> matched;
   for (std::uint64_t step = now == 0 ? 0 : now - 1; step <= now + 1; ++step) {
-    const auto expected = totp_code(secret, step);
+    const auto expected = totp_code(hmac_sha1, secret, step);
     if (expected.size() != kTotpDigits) return std::nullopt;
     const bool same = CRYPTO_memcmp(expected.data(), code.data(), kTotpDigits) == 0;
     // The latest step that matches; a later step is never refused for an earlier one.

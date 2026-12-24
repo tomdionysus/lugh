@@ -59,17 +59,16 @@ void finish(const RouteContext& context, const std::string& target, const std::s
   context.done();
 }
 
-void confirm_page(const RouteContext& context, const session::Session& session, const Fields& fields) {
+void confirm_page(const RouteContext& context, const std::string& csrf, const Fields& fields) {
   std::string hidden;
   for (const auto* name : {"id_token_hint", "client_id", "post_logout_redirect_uri", "state"}) {
     const auto value = value_of(fields, name);
     if (!value.empty()) hidden += std::string("<input type=\"hidden\" name=\"") + name + "\" value=\"" + signin::escape(value) + "\">\n";
   }
-  signin::write_page(
-      context.response, http::status::ok,
-      signin::page("Sign out?", "<p>An application asked to sign you out of Lugh.</p>\n<form method=\"post\" action=\"/oauth2/logout\">\n" +
-                                    std::string("<input type=\"hidden\" name=\"csrf\" value=\"") + signin::escape(session::Sessions::csrf_token(session)) +
-                                    "\">\n" + hidden + "<button type=\"submit\">Sign out</button>\n</form>\n"));
+  signin::write_page(context.response, http::status::ok,
+                     signin::page("Sign out?", "<p>An application asked to sign you out of Lugh.</p>\n<form method=\"post\" action=\"/oauth2/logout\">\n" +
+                                                   std::string("<input type=\"hidden\" name=\"csrf\" value=\"") + signin::escape(csrf) + "\">\n" + hidden +
+                                                   "<button type=\"submit\">Sign out</button>\n</form>\n"));
   context.done();
 }
 
@@ -81,12 +80,12 @@ void decide(const std::shared_ptr<Shared>& shared, const RouteContext& context, 
   const auto state = value_of(fields, "state");
   const bool from_form = fields.count("csrf") > 0;
   if (!session) return finish(context, target, state, from_form);
-  if (from_form && !session::Sessions::csrf_ok(*session, fields.at("csrf"))) {
+  if (from_form && !shared->sessions->csrf_ok(*session, fields.at("csrf"))) {
     signin::write_page(context.response, http::status::forbidden, signin::page("Not signed out", "<p>That form came from somewhere else.</p>\n"));
     return context.done();
   }
   const bool hinted = hint && !hint->sid.empty() && hint->sid == session->sid && hint->subject == session->user_id;
-  if (!from_form && !hinted) return confirm_page(context, *session, fields);
+  if (!from_form && !hinted) return confirm_page(context, shared->sessions->csrf_token(*session), fields);
   shared->sessions->end(audit::Actor{session->user_id, context.remote}, *handle, kStepDeadline, context.executor,
                         [context, target, state, from_form](Outcome<> ended) {
                           if (!ended.ok()) {

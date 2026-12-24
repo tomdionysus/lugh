@@ -101,15 +101,15 @@ class SigninRig : public AuthnRig {
     consents = std::make_shared<lugh::oauth::Consents>(store, audit);
     dpop = std::make_shared<lugh::oauth::DpopChecker>(time, wall);
     devices = std::make_shared<lugh::oauth::DeviceGrants>(time);
-    sessions = std::make_shared<lugh::session::Sessions>(store, wall, directory, grants, audit, lugh::session::Sessions::Settings{});
+    sessions = std::make_shared<lugh::session::Sessions>(store, wall, hmac_sha256(), directory, grants, audit, lugh::session::Sessions::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { sessions->open(kTestDeadline, executor, done); }).ok);
-    pre = std::make_shared<lugh::session::PreSessions>(time, std::chrono::minutes(15));
+    pre = std::make_shared<lugh::session::PreSessions>(time, hmac_sha256(), std::chrono::minutes(15));
     router = std::make_shared<lugh::http::Router>(
         io.get_executor(), std::make_shared<lugh::http::Throttle>(time, lugh::http::RateLimits{{1000, 1000}, {1000, 1000}}),
         std::make_shared<lugh::session::SessionCallers>(
             sessions, [issuer = issuer, dpop = dpop](const lugh::http::HttpRequest& request) { return lugh::oauth::api_caller(*issuer, *dpop, request); }));
     pages = std::make_unique<lugh::signin::Pages>(authenticator, directory, sessions, pre);
-    challenges = std::make_shared<lugh::authn::Challenges>(time);
+    challenges = std::make_shared<lugh::authn::Challenges>(time, hmac_sha256());
     pages->webauthn({kRpId, {kIssuer}, "Lugh", challenges, factors});
     pages->register_routes(*router);
     me = std::make_unique<lugh::api::MeRoutes>(directory, sessions);
@@ -124,7 +124,7 @@ class SigninRig : public AuthnRig {
     own_factors = std::make_unique<lugh::api::FactorRoutes>(sessions, windows, directory, reach, factors, authenticator, "Lugh");
     own_factors->webauthn({kRpId, {kIssuer}, "Lugh", challenges});
     own_factors->register_routes(*router);
-    clients = std::make_shared<lugh::oauth::ClientAuthenticator>(apps, test_pool(), wall, time, kIssuer);
+    clients = std::make_shared<lugh::oauth::ClientAuthenticator>(apps, test_pool(), password_ports().argon2id, wall, time, kIssuer);
     refresh = std::make_shared<lugh::oauth::RefreshTokens>(store, wall, sessions, audit);
     flow = std::make_unique<lugh::oauth::FlowRoutes>(
         lugh::oauth::FlowRoutes::Parts{apps, directory, sessions, consents, issuer, clients, refresh, dpop, devices, &time, &wall});

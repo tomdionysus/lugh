@@ -20,6 +20,7 @@
 #include "lugh/authn/totp.h"
 #include "lugh/core/encoding.h"
 #include "lugh/test/fixtures/node_process.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/soft_authenticator.h"
 
 // What a browser and an authenticator app do, for the process tests.
@@ -78,7 +79,7 @@ inline std::string form(const std::map<std::string, std::string>& fields) {
 inline std::string code_now(const std::string& secret) {
   const auto raw = lugh::encoding::base32_decode(secret);
   const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-  return lugh::authn::totp_code(*raw, lugh::authn::totp_step(static_cast<std::uint64_t>(now)));
+  return lugh::authn::totp_code(hmac_sha1(), *raw, lugh::authn::totp_step(static_cast<std::uint64_t>(now)));
 }
 
 // Root, signed in and enrolled through the pages, as a browser and as the dashboard.

@@ -307,7 +307,8 @@ TEST_F(LogoutTest, ASessionNoApplicationUsedTellsNobody) {
 
 // Which applications a session has told survives the node restarting.
 TEST_F(LogoutTest, TheApplicationsSurviveARestart) {
-  auto again = std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, lugh::session::Sessions::Settings{});
+  auto again =
+      std::make_shared<lugh::session::Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, lugh::session::Sessions::Settings{});
   ASSERT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { again->open(kTestDeadline, executor, done); }).ok);
   const auto sessions = again->of_user(alice.id);
   ASSERT_EQ(sessions.size(), 1u);

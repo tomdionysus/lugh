@@ -60,8 +60,14 @@ std::string shown(std::string_view characters) {
 }  // namespace
 
 AppPasswords::AppPasswords(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-                           std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::Argon2Costs params)
-    : _calls(std::move(store)), _wall(wall), _directory(std::move(directory)), _audit(std::move(audit)), _hashing(std::move(hashing)), _params(params) {}
+                           std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, crypto::Argon2Costs params)
+    : _calls(std::move(store)),
+      _wall(wall),
+      _directory(std::move(directory)),
+      _audit(std::move(audit)),
+      _hashing(std::move(hashing)),
+      _crypto(crypto),
+      _params(params) {}
 
 std::optional<Secret> AppPasswords::normal(std::string_view typed) {
   if (typed.size() > 2 * kCharacters) return std::nullopt;
@@ -159,7 +165,8 @@ void AppPasswords::create(audit::Actor actor, std::string user_id, std::string n
       characters->resize(kCharacters);
       const auto instance = dannan::identity::hex(dannan::identity::random_bytes(kInstanceBytes));
       on_pool(
-          self->_hashing, [characters, params = self->_params] { return hash_password(byte_span(*characters), params); }, executor,
+          self->_hashing,
+          [crypto = self->_crypto, characters, params = self->_params] { return hash_password(crypto, Secret(byte_span(*characters)), params); }, executor,
           [=](Result<PasswordHash> hashed) {
             if (!hashed.ok) return answer->finish(Answer::failure(Fault::failed, hashed.error));
             Record record{name, characters->substr(0, kSelectorCharacters), std::move(hashed.value), scopes, networks, self->_wall.unix_ms() / 1000};
@@ -236,9 +243,9 @@ void AppPasswords::verify(std::string user_id, Secret password, std::string sour
       const auto hash = candidate ? candidate->record.hash : PasswordHash{self->_params, {}, {}};
       on_pool(
           self->_hashing,
-          [typed, hash] {
+          [crypto = self->_crypto, typed, hash] {
             if (!*typed) return false;
-            return verify_password((**typed).reveal(), hash);
+            return verify_password(crypto.argon2id, **typed, hash);
           },
           executor,
           [=](bool right) {

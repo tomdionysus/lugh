@@ -66,13 +66,15 @@ struct PasswordRules {
 // a noticeable fraction of a second, and no other thread waits for it. The pool's size is
 // what bounds the memory sign-ins can take at once.
 //
-// Every operation takes Dannan's shape (core/completion.h). Made with std::make_shared.
+// Every operation takes Dannan's shape (core/completion.h). Made with std::make_shared. What
+// `crypto` refers to outlives this and the hashing pool.
 class Passwords : public directory::Dependent, public std::enable_shared_from_this<Passwords> {
  public:
   static constexpr const char* kTable = "credentials";
 
   Passwords(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-            std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::Argon2Costs params, PasswordRules rules, BreachedPasswords breached);
+            std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, crypto::Argon2Costs params, PasswordRules rules,
+            BreachedPasswords breached);
 
   // Whether the password may be used by this user, and if not, why, without saying what it
   // was: too short, too long, on the breached list, or the user's own name or address.
@@ -102,6 +104,7 @@ class Passwords : public directory::Dependent, public std::enable_shared_from_th
   const dannan::contract::WallClock& _wall;
   std::shared_ptr<audit::AuditLog> _audit;
   Executor _hashing;
+  crypto::PasswordPorts _crypto;
   crypto::Argon2Costs _params;
   PasswordRules _rules;
   BreachedPasswords _breached;

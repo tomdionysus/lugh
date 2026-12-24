@@ -7,6 +7,8 @@
 
 #include "lugh/authn/challenges.h"
 
+#include <stdexcept>
+
 #include "dannan/identity/crypto.h"
 
 namespace lugh::authn {
@@ -24,8 +26,8 @@ std::int64_t ticks(dannan::contract::TimePoint at) { return std::chrono::duratio
 
 }  // namespace
 
-Challenges::Challenges(const dannan::contract::TimeSource& time, std::chrono::seconds lifetime, std::size_t most)
-    : _time(time), _lifetime(lifetime), _most(most), _key(secure_random(32)) {}
+Challenges::Challenges(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime, std::size_t most)
+    : _time(time), _hmac(mac), _lifetime(lifetime), _most(most), _key(secure_random(32)) {}
 
 std::string Challenges::_mac(std::string_view body, std::string_view binding) const {
   // The binding's length first, so no two (body, binding) pairs make one input.
@@ -34,8 +36,9 @@ std::string Challenges::_mac(std::string_view body, std::string_view binding) co
   input += ' ';
   input += binding;
   input += body;
-  const auto mac = dannan::identity::hmac_sha256(_key, bytes_of(input));
-  return std::string(reinterpret_cast<const char*>(mac.data()), kMacBytes);
+  const auto tag = _hmac.compute(_key, bytes_of(input));
+  if (tag.size() < kMacBytes) throw std::logic_error("a challenge's MAC is at least 16 bytes");
+  return std::string(reinterpret_cast<const char*>(tag.data()), kMacBytes);
 }
 
 std::string Challenges::issue(std::string_view binding) const {

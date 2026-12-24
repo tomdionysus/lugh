@@ -22,4 +22,11 @@ struct AtRest {
   const dannan::crypto::Kdf& kdf;
 };
 
+// What stored passwords, client secrets, app passwords and recovery codes are made with:
+// Argon2id, and what a new salt is drawn from.
+struct PasswordPorts {
+  dannan::crypto::Entropy& entropy;
+  const dannan::crypto::PasswordHash& argon2id;
+};
+
 }  // namespace lugh::crypto

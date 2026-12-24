@@ -11,6 +11,7 @@
 #include <string>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/apps/apps.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
@@ -37,14 +38,15 @@ class ClientAuthenticator {
  public:
   static constexpr const char* kAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
-  ClientAuthenticator(std::shared_ptr<apps::Apps> apps, Executor hashing, const dannan::contract::WallClock& wall, const dannan::contract::TimeSource& time,
-                      std::string issuer);
+  ClientAuthenticator(std::shared_ptr<apps::Apps> apps, Executor hashing, const dannan::crypto::PasswordHash& argon2id, const dannan::contract::WallClock& wall,
+                      const dannan::contract::TimeSource& time, std::string issuer);
 
   void authenticate(const http::HttpRequest& request, const Parameters& form, Deadline deadline, Executor executor, Done<Outcome<apps::App>> done);
 
  private:
   std::shared_ptr<apps::Apps> _apps;
   Executor _hashing;
+  const dannan::crypto::PasswordHash& _argon2id;
   const dannan::contract::WallClock& _wall;
   std::string _issuer;
   // Assertion jti values seen, kept as long as an assertion can live.

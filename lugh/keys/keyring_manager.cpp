@@ -39,7 +39,7 @@ Bytes fresh_id(dannan::crypto::Entropy& entropy) {
 
 KeyringManager::KeyringManager(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files, std::shared_ptr<system::Console> console,
                                std::shared_ptr<const system::Environment> environment, std::string state_directory, Executor hashing,
-                               std::shared_ptr<Custody> custody, const crypto::AtRest& crypto)
+                               std::shared_ptr<Custody> custody, const crypto::AtRest& crypto, const dannan::crypto::PasswordHash& argon2id)
     : _logger(std::move(log), "keys"),
       _files(std::move(files)),
       _console(std::move(console)),
@@ -47,7 +47,8 @@ KeyringManager::KeyringManager(std::shared_ptr<dannan::status::LogSink> log, std
       _state_directory(std::move(state_directory)),
       _hashing(std::move(hashing)),
       _custody(std::move(custody)),
-      _crypto(crypto) {}
+      _crypto(crypto),
+      _argon2id(argon2id) {}
 
 std::string KeyringManager::path() const { return _state_directory + "/" + kFileName; }
 
@@ -173,8 +174,8 @@ Task<Result<KeyringManager::Opened>> KeyringManager::open() {
   if (by_credential) {
     master_key = co_await _from_credential();
   } else {
-    master_key = co_await offload(_hashing, [header = parsed->header, held = custody_source.passphrase] {
-      return crypto::stretch(held->reveal(), header.salt, header.argon2, kMasterKeyBytes);
+    master_key = co_await offload(_hashing, [&argon2id = _argon2id, header = parsed->header, held = custody_source.passphrase] {
+      return crypto::stretch(argon2id, *held, header.salt, header.argon2, kMasterKeyBytes);
     });
   }
   if (!master_key.ok) co_return Answer::failure(master_key.error);

@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/test/fixtures/password_ports.h"
+
 using namespace lugh::apps;
 using lugh::Fault;
 
@@ -217,7 +219,7 @@ TEST(App, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   app.state = State::disabled;
   app.created = 1;
   app.updated = 2;
-  const auto hash = lugh::authn::hash_password(std::vector<unsigned char>{'s'}, {64, 1, 1});
+  const auto hash = lugh::authn::hash_password(password_ports(), lugh::text_secret("s"), {64, 1, 1});
   ASSERT_TRUE(hash.ok);
   app.secrets = {ClientSecret{hash.value, 0}, ClientSecret{hash.value, 99}};
 
@@ -388,7 +390,7 @@ TEST(App, ARecordWithAFieldOutOfRangeIsRefused) {
   }
 
   // A client secret whose hash names a cost no stored password has.
-  const auto hash = lugh::authn::hash_password(std::vector<unsigned char>{'s'}, {64, 1, 1});
+  const auto hash = lugh::authn::hash_password(password_ports(), lugh::text_secret("s"), {64, 1, 1});
   ASSERT_TRUE(hash.ok);
   app.secrets = {ClientSecret{hash.value, 0}};
   auto costly = encode(app);

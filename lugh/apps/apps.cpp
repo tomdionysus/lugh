@@ -32,8 +32,14 @@ std::string join_words(const std::vector<std::string>& words) {
 }  // namespace
 
 Apps::Apps(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-           std::shared_ptr<audit::AuditLog> audit, Executor hashing, Settings settings)
-    : _calls(std::move(store)), _wall(wall), _directory(std::move(directory)), _audit(std::move(audit)), _hashing(std::move(hashing)), _settings(settings) {}
+           std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, Settings settings)
+    : _calls(std::move(store)),
+      _wall(wall),
+      _directory(std::move(directory)),
+      _audit(std::move(audit)),
+      _hashing(std::move(hashing)),
+      _crypto(crypto),
+      _settings(settings) {}
 
 Outcome<> Apps::references_ok(const std::vector<std::string>& registered, const std::string& own, const std::vector<std::string>& scopes,
                               const std::vector<std::string>& audiences) {
@@ -84,7 +90,7 @@ void Apps::_new_secret(Executor executor, Done<Outcome<std::pair<Secret, ClientS
   if (raw.empty()) return done(Answer::failure(Fault::failed, "no randomness for a client secret"));
   auto secret = std::make_shared<Secret>(text_secret(encoding::base64url(raw)));
   on_pool(
-      _hashing, [secret, costs = _settings.secret_costs] { return authn::hash_password(secret->reveal(), costs); }, executor,
+      _hashing, [crypto = _crypto, secret, costs = _settings.secret_costs] { return authn::hash_password(crypto, *secret, costs); }, executor,
       [secret, done = std::move(done)](Result<authn::PasswordHash> hashed) {
         if (!hashed.ok) return done(Answer::failure(Fault::failed, hashed.error));
         done(Answer::success({Secret(secret->reveal()), ClientSecret{std::move(hashed.value), 0}}));

@@ -16,6 +16,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/core/secure_bytes.h"
 
 namespace lugh::authn {
@@ -37,7 +38,9 @@ class Challenges {
  public:
   static constexpr std::size_t kBytes = 40;
 
-  Challenges(const dannan::contract::TimeSource& time, std::chrono::seconds lifetime = std::chrono::minutes(5), std::size_t most = 10000);
+  // `mac` is HMAC-SHA256, or another whose tag is at least 16 bytes.
+  Challenges(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime = std::chrono::minutes(5),
+             std::size_t most = 10000);
 
   // A new challenge's bytes, for the ceremony's options.
   std::string issue(std::string_view binding) const;
@@ -49,6 +52,7 @@ class Challenges {
   std::string _mac(std::string_view body, std::string_view binding) const;
 
   const dannan::contract::TimeSource& _time;
+  const dannan::crypto::Mac& _hmac;
   std::chrono::seconds _lifetime;
   std::size_t _most;
   SecureBuffer _key;

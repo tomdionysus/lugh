@@ -24,6 +24,7 @@
 #include "lugh/store/tables.h"
 #include "lugh/test/fixtures/audit_calls.h"
 #include "lugh/test/fixtures/memory_store.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/pools.h"
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/run.h"
@@ -55,22 +56,23 @@ inline constexpr lugh::crypto::Argon2Costs kTestArgon2{64, 1, 1};
 // coroutines to the end, for tests that are not coroutines.
 class AuthnRig {
  public:
-  explicit AuthnRig(lugh::authn::BreachedPasswords breached = {}, lugh::authn::Authenticator::Settings settings = {}) {
+  explicit AuthnRig(lugh::authn::BreachedPasswords breached = {}, lugh::authn::Authenticator::Settings settings = {},
+                    lugh::authn::TotpCrypto totp = totp_crypto()) {
     audit = audit_open(logger, store, wall).value;
     directory = std::make_shared<lugh::directory::Directory>(logger, store, wall, audit);
-    passwords =
-        std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), kTestArgon2, lugh::authn::PasswordRules{}, std::move(breached));
-    factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), kTestArgon2);
+    passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
+                                                         std::move(breached));
+    factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), kTestArgon2);
     directory->dependent_add(passwords);
     directory->dependent_add(factors);
-    app_passwords = std::make_shared<lugh::authn::AppPasswords>(store, wall, directory, audit, test_pool(), kTestArgon2);
+    app_passwords = std::make_shared<lugh::authn::AppPasswords>(store, wall, directory, audit, test_pool(), password_ports(), kTestArgon2);
     directory->dependent_add(app_passwords);
     policies = std::make_shared<lugh::authn::Policies>(store, directory, audit);
     links = std::make_shared<lugh::authn::EnrolmentLinks>(store, wall, directory, audit);
     lugh::apps::Apps::Settings app_settings;
     app_settings.allow_client_secrets = true;
     app_settings.secret_costs = kTestArgon2;
-    apps = std::make_shared<lugh::apps::Apps>(store, wall, directory, audit, test_pool(), app_settings);
+    apps = std::make_shared<lugh::apps::Apps>(store, wall, directory, audit, test_pool(), password_ports(), app_settings);
     grants = std::make_shared<lugh::scopes::Grants>(store, directory, apps, audit);
     reach = std::make_shared<lugh::scopes::Reach>(grants, directory, apps, factors, audit);
     authenticator = std::make_shared<lugh::authn::Authenticator>(logger, time, directory, passwords, factors, policies, links, audit, settings);
@@ -88,7 +90,7 @@ class AuthnRig {
   std::string code_for(const lugh::Secret& factor_secret, std::int64_t steps_ahead = 0) const {
     const auto raw = lugh::encoding::base32_decode(lugh::secret_text(factor_secret));
     const auto now = wall.unix_ms() / 1000;
-    return lugh::authn::totp_code(*raw, lugh::authn::totp_step(now) + static_cast<std::uint64_t>(steps_ahead));
+    return lugh::authn::totp_code(hmac_sha1(), *raw, lugh::authn::totp_step(now) + static_cast<std::uint64_t>(steps_ahead));
   }
 
   // The actions in the audit log, in order.

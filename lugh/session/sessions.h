@@ -20,6 +20,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/policy.h"
 #include "lugh/core/completion.h"
@@ -87,8 +88,9 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
     Session session;
   };
 
-  Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-           std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit, Settings settings);
+  // `mac` makes the CSRF tokens: HMAC-SHA256.
+  Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, const dannan::crypto::Mac& mac,
+           std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit, Settings settings);
 
   const Settings& settings() const { return _settings; }
 
@@ -109,8 +111,8 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
   bool live_sid(std::string_view sid) const;
 
   // The session's CSRF token, which every request through it that changes anything carries.
-  static std::string csrf_token(const Session& session);
-  static bool csrf_ok(const Session& session, std::string_view token);
+  std::string csrf_token(const Session& session) const;
+  bool csrf_ok(const Session& session, std::string_view token) const;
 
   // Ends the session the handle opens; a handle that opens none is a success that changes
   // nothing.
@@ -155,6 +157,7 @@ class Sessions : public std::enable_shared_from_this<Sessions> {
 
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
+  const dannan::crypto::Mac& _mac;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<scopes::Grants> _grants;
   std::shared_ptr<audit::AuditLog> _audit;

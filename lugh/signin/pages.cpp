@@ -654,14 +654,14 @@ void Pages::register_routes(http::Router& router) {
     const auto handle = http::cookie(*context.request, Sessions::kCookie);
     const auto session = handle ? shared->sessions->find(*handle) : std::nullopt;
     if (!session) return answer_redirect(context, "/signin");
-    shared->directory->user(session->user_id, kPageDeadline, context.executor, [context, session](Outcome<std::optional<directory::User>> user) {
+    shared->directory->user(session->user_id, kPageDeadline, context.executor, [shared, context, session](Outcome<std::optional<directory::User>> user) {
       if (!user.ok() || !user.value) return failed(context);
       const auto& who = user.value->display_name.empty() ? user.value->name : user.value->display_name;
       answer_page(context, http::status::ok,
                   page("Signed in", "<p>You are signed in as <strong>" + escape(who) +
                                         "</strong>.</p>\n"
                                         "<form method=\"post\" action=\"/signout\">\n" +
-                                        csrf_field(Sessions::csrf_token(*session)) + "<button type=\"submit\">Sign out</button>\n</form>\n"));
+                                        csrf_field(shared->sessions->csrf_token(*session)) + "<button type=\"submit\">Sign out</button>\n</form>\n"));
     });
   });
 
@@ -675,7 +675,7 @@ void Pages::register_routes(http::Router& router) {
     };
     if (!session) return signed_out();
     // Signing out is a change: a page on another site must not be able to do it.
-    if (!form || !Sessions::csrf_ok(*session, field(*form, "csrf"))) {
+    if (!form || !shared->sessions->csrf_ok(*session, field(*form, "csrf"))) {
       return answer_page(context, http::status::forbidden, message("Not signed out", "That form came from somewhere else.", "/signin/done", "Back"));
     }
     shared->sessions->end(audit::Actor{session->user_id, context.remote}, *handle, kPageDeadline, context.executor, [signed_out, context](Outcome<> ended) {

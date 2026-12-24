@@ -111,7 +111,7 @@ TEST_F(PasswordsTest, AnOldHashMovesToTheCurrentCosts) {
   const auto alice = rig.person("alice");
   {
     // Set under cheaper costs, as an older release would have.
-    auto older = std::make_shared<Passwords>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), lugh::crypto::Argon2Costs{32, 1, 1},
+    auto older = std::make_shared<Passwords>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), lugh::crypto::Argon2Costs{32, 1, 1},
                                              lugh::authn::PasswordRules{}, lugh::authn::BreachedPasswords{});
     ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
                   older->set(rig.admin, alice, text_secret("correct horse battery"), kTestDeadline, executor, done);

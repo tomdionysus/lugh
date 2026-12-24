@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/relaxation.h"
 #include "dannan/status/log.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/password_hash.h"
@@ -24,6 +25,7 @@
 #include "lugh/core/secret.h"
 #include "lugh/core/task.h"
 #include "lugh/crypto/argon2.h"
+#include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
 #include "lugh/store/store.h"
 #include "lugh/store/store_calls.h"
@@ -59,6 +61,13 @@ struct TotpSetup {
   Secret uri;
 };
 
+// What makes a TOTP code: HMAC-SHA1, which authenticator apps fix (RFC 6238), so it is used only
+// under a Relaxation. Asked once for each right code; refused, that code is a wrong one.
+struct TotpCrypto {
+  const dannan::crypto::Mac& hmac_sha1;
+  dannan::crypto::Relaxation relaxation;
+};
+
 // The second factors, in the sealed `factors` table, keyed "<user>/<kind>/<instance>" (a
 // removal is final, so a factor enrolled again is a new record).
 //
@@ -84,7 +93,8 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
 
   // `hashing` runs the recovery codes' Argon2id, as Passwords' does.
   Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-          std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::Argon2Costs recovery_params = kRecoveryParams);
+          std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp,
+          crypto::Argon2Costs recovery_params = kRecoveryParams);
 
   void list(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<FactorInfo>>> done) const;
 
@@ -146,12 +156,17 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
   void _records(std::string user_id, std::optional<FactorKind> kind, Executor executor, Done<Outcome<std::vector<Stored>>> done) const;
   std::optional<std::string> _new_key(std::string_view user_id, FactorKind kind);
   void _record(const audit::Actor& actor, std::string action, std::string user_id, std::string detail, Executor executor, std::function<void()> then) const;
+  // The step a code is right for, when the Relaxation lets it count.
+  std::optional<std::uint64_t> _totp_step(std::span<const unsigned char> secret, std::string_view code, std::uint64_t now,
+                                          std::optional<std::uint64_t> last_used) const;
 
   dannan::status::ScopedLogger _logger;
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
   std::shared_ptr<audit::AuditLog> _audit_log;
   Executor _hashing;
+  crypto::PasswordPorts _crypto;
+  TotpCrypto _totp;
   crypto::Argon2Costs _recovery_params;
 };
 

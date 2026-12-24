@@ -23,7 +23,7 @@ namespace {
 class SessionsTest : public ::testing::Test {
  protected:
   std::shared_ptr<Sessions> opened() {
-    auto made = std::make_shared<Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+    auto made = std::make_shared<Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
     EXPECT_TRUE(wait_for<Status>([&](lugh::Executor executor, auto done) { made->open(kTestDeadline, executor, done); }).ok);
     return made;
   }
@@ -71,10 +71,10 @@ TEST_F(SessionsTest, TheCsrfTokenIsTheSessionsOwn) {
   const auto alice = rig.person("alice");
   const auto one = create(sessions, alice.id);
   const auto two = create(sessions, alice.id);
-  const auto token = Sessions::csrf_token(one.session);
-  EXPECT_TRUE(Sessions::csrf_ok(one.session, token));
-  EXPECT_FALSE(Sessions::csrf_ok(two.session, token));
-  EXPECT_FALSE(Sessions::csrf_ok(one.session, ""));
+  const auto token = sessions->csrf_token(one.session);
+  EXPECT_TRUE(sessions->csrf_ok(one.session, token));
+  EXPECT_FALSE(sessions->csrf_ok(two.session, token));
+  EXPECT_FALSE(sessions->csrf_ok(one.session, ""));
 }
 
 // the maintainer, 2026-11-04: 24 hours idle, 30 days at most.
@@ -150,12 +150,13 @@ TEST_F(SessionsTest, ASmallDifferenceOfClocksSignsNobodyOut) {
 
 TEST_F(SessionsTest, SessionsSurviveARestart) {
   const auto alice = rig.person("alice");
-  const auto made = create(opened(), alice.id);
+  const auto before = opened();
+  const auto made = create(before, alice.id);
   const auto again = opened();
   const auto found = again->find(handle(made));
   ASSERT_TRUE(found);
   EXPECT_EQ(found->sid, made.session.sid);
-  EXPECT_TRUE(Sessions::csrf_ok(*found, Sessions::csrf_token(made.session)));
+  EXPECT_TRUE(again->csrf_ok(*found, before->csrf_token(made.session)));
 }
 
 TEST_F(SessionsTest, SigningOutEndsItAtOnce) {
@@ -323,7 +324,7 @@ TEST_F(SessionsTest, WhenTheStoreCannotAnswer) {
   EXPECT_TRUE(sessions->of_user(alice.id).empty());
 
   // Opening: the table unreadable, or a record in it that does not decode.
-  auto unopened = std::make_shared<Sessions>(rig.store, rig.wall, rig.directory, rig.grants, rig.audit, Sessions::Settings{});
+  auto unopened = std::make_shared<Sessions>(rig.store, rig.wall, hmac_sha256(), rig.directory, rig.grants, rig.audit, Sessions::Settings{});
   rig.store->fail_reads(Sessions::kTable);
   EXPECT_FALSE(wait_for<Status>([&](lugh::Executor executor, auto done) { unopened->open(kTestDeadline, executor, done); }).ok);
   ASSERT_TRUE(rig.store->put_now(Sessions::kTable, "garbled", std::vector<unsigned char>{9, 9, 9}).ok());

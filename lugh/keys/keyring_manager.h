@@ -39,10 +39,11 @@ class KeyringManager {
   static constexpr const char* kBeforeCustody = "keyring.pre-custody";
 
   // `hashing` runs Argon2id over a passphrase, which takes its whole 64 MiB and a while; custody's
-  // calls wait on the disk and Argon2id, so they run there too. What `crypto` refers to outlives this.
+  // calls wait on the disk and Argon2id, so they run there too. What `crypto` refers to, and `argon2id`,
+  // for a keyring from before custody, outlive this.
   KeyringManager(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files, std::shared_ptr<system::Console> console,
                  std::shared_ptr<const system::Environment> environment, std::string state_directory, Executor hashing, std::shared_ptr<Custody> custody,
-                 const crypto::AtRest& crypto);
+                 const crypto::AtRest& crypto, const dannan::crypto::PasswordHash& argon2id);
 
   std::string path() const;
 
@@ -104,6 +105,7 @@ class KeyringManager {
   Executor _hashing;
   std::shared_ptr<Custody> _custody;
   crypto::AtRest _crypto;
+  const dannan::crypto::PasswordHash& _argon2id;
 };
 
 }  // namespace lugh::keys

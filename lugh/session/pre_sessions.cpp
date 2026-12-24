@@ -23,8 +23,8 @@ std::string key_of(std::string_view handle) { return dannan::identity::hex(danna
 
 }  // namespace
 
-PreSessions::PreSessions(const dannan::contract::TimeSource& time, std::chrono::seconds lifetime, std::size_t most)
-    : _time(time), _lifetime(lifetime), _most(most), _key(secure_random(32)) {}
+PreSessions::PreSessions(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime, std::size_t most)
+    : _time(time), _mac(mac), _lifetime(lifetime), _most(most), _key(secure_random(32)) {}
 
 std::string PreSessions::new_handle() { return encoding::base64url(secure_random(kHandleBytes)); }
 
@@ -34,7 +34,7 @@ bool PreSessions::handle_ok(std::string_view handle) {
 }
 
 std::string PreSessions::csrf_token(std::string_view handle) const {
-  return encoding::base64url(dannan::identity::hmac_sha256(_key, bytes_of(std::string("lugh signin ") + std::string(handle))));
+  return encoding::base64url(_mac.compute(_key, bytes_of(std::string("lugh signin ") + std::string(handle))));
 }
 
 bool PreSessions::csrf_ok(std::string_view handle, std::string_view token) const {

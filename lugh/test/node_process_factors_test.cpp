@@ -24,7 +24,7 @@ namespace {
 std::string code_next(const std::string& secret) {
   const auto raw = lugh::encoding::base32_decode(secret);
   const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-  return lugh::authn::totp_code(*raw, lugh::authn::totp_step(static_cast<std::uint64_t>(now)) + 1);
+  return lugh::authn::totp_code(hmac_sha1(), *raw, lugh::authn::totp_step(static_cast<std::uint64_t>(now)) + 1);
 }
 
 std::string error_code(const Reply& reply) { return std::string(boost::json::parse(reply.body).at("error").at("code").as_string()); }

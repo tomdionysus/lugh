@@ -35,9 +35,16 @@ bool gone(const store::Write& removed) { return removed.ok() || removed.error ==
 
 }  // namespace
 
-Sessions::Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-                   std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit, Settings settings)
-    : _calls(std::move(store)), _wall(wall), _directory(std::move(directory)), _grants(std::move(grants)), _audit(std::move(audit)), _settings(settings) {}
+Sessions::Sessions(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, const dannan::crypto::Mac& mac,
+                   std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit,
+                   Settings settings)
+    : _calls(std::move(store)),
+      _wall(wall),
+      _mac(mac),
+      _directory(std::move(directory)),
+      _grants(std::move(grants)),
+      _audit(std::move(audit)),
+      _settings(settings) {}
 
 std::string Sessions::key_of(std::string_view handle) { return dannan::identity::hex(dannan::identity::sha256(bytes_of(handle))); }
 
@@ -97,12 +104,9 @@ bool Sessions::live_sid(std::string_view sid) const {
   return std::any_of(_held.begin(), _held.end(), [&](const auto& one) { return one.second.sid == sid && _live(one.second, now); });
 }
 
-std::string Sessions::csrf_token(const Session& session) {
-  const auto mac = dannan::identity::hmac_sha256(session.csrf, bytes_of("lugh csrf"));
-  return encoding::base64url(mac);
-}
+std::string Sessions::csrf_token(const Session& session) const { return encoding::base64url(_mac.compute(session.csrf, bytes_of("lugh csrf"))); }
 
-bool Sessions::csrf_ok(const Session& session, std::string_view token) {
+bool Sessions::csrf_ok(const Session& session, std::string_view token) const {
   const auto expected = csrf_token(session);
   return dannan::identity::constant_time_equal(bytes_of(expected), bytes_of(token));
 }

@@ -91,12 +91,14 @@ std::array<unsigned char, 32> BreachedPasswords::_fold_and_hash(std::span<const 
 }
 
 Passwords::Passwords(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-                     std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::Argon2Costs params, PasswordRules rules, BreachedPasswords breached)
+                     std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, crypto::Argon2Costs params, PasswordRules rules,
+                     BreachedPasswords breached)
     : _logger(std::move(log), "passwords"),
       _calls(std::move(store)),
       _wall(wall),
       _audit(std::move(audit)),
       _hashing(std::move(hashing)),
+      _crypto(crypto),
       _params(params),
       _rules(rules),
       _breached(std::move(breached)),
@@ -131,7 +133,7 @@ void Passwords::set(audit::Actor actor, directory::User user, Secret password, D
   if (const auto ok = acceptable(password, user); !ok.ok()) return answer->finish(ok);
 
   on_pool(
-      _hashing, [params = _params, password = std::move(password)] { return hash_password(password.reveal(), params); }, executor,
+      _hashing, [crypto = _crypto, params = _params, password = std::move(password)] { return hash_password(crypto, password, params); }, executor,
       [self = shared_from_this(), answer, actor, user, executor](Result<PasswordHash> hashed) mutable {
         if (!hashed.ok) return answer->finish(Answer::failure(Fault::failed, hashed.error));
         self->_calls.put_settled(kTable, user.id, encode(Credential{std::move(hashed.value), (self->_wall.unix_ms() / 1000)}), std::nullopt, executor,
@@ -156,8 +158,8 @@ void Passwords::verify(std::string user_id, Secret password, Deadline deadline, 
       // The same work as a real check, so the time taken says nothing about who exists.
       return on_pool(
           self->_hashing,
-          [params = self->_params, salt = self->_decoy_salt, held] {
-            (void)crypto::stretch(held->reveal(), salt, params, kPasswordHashBytes);
+          [crypto = self->_crypto, params = self->_params, salt = self->_decoy_salt, held] {
+            (void)crypto::stretch(crypto.argon2id, *held, salt, params, kPasswordHashBytes);
             return false;
           },
           executor, [answer](bool) { answer->finish(Answer::success(false)); });
@@ -172,12 +174,11 @@ void Passwords::verify(std::string user_id, Secret password, Deadline deadline, 
     const auto changed = credential->changed;
     on_pool(
         self->_hashing,
-        [params = self->_params, hash = std::move(credential->hash), held] {
+        [crypto = self->_crypto, params = self->_params, hash = std::move(credential->hash), held] {
           Checked out;
-          const auto secret = held->reveal();
-          out.right = verify_password(secret, hash);
+          out.right = verify_password(crypto.argon2id, *held, hash);
           if (out.right && !same_costs(hash.costs, params)) {
-            if (auto hashed = hash_password(secret, params); hashed.ok) out.again = std::move(hashed.value);
+            if (auto hashed = hash_password(crypto, *held, params); hashed.ok) out.again = std::move(hashed.value);
           }
           return out;
         },
@@ -200,8 +201,8 @@ void Passwords::spend(Secret password, Deadline deadline, Executor executor, Don
   auto answer = answering<Nothing>(deadline, executor, std::move(done), kCheckLate);
   on_pool(
       _hashing,
-      [params = _params, salt = _decoy_salt, password = std::move(password)] {
-        (void)crypto::stretch(password.reveal(), salt, params, kPasswordHashBytes);
+      [crypto = _crypto, params = _params, salt = _decoy_salt, password = std::move(password)] {
+        (void)crypto::stretch(crypto.argon2id, password, salt, params, kPasswordHashBytes);
         return Outcome<>::success();
       },
       executor, [answer](Outcome<> spent) { answer->finish(std::move(spent)); });

@@ -230,12 +230,14 @@ std::optional<Secret> normal_recovery_code(std::string_view code) {
 }
 
 Factors::Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-                 std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::Argon2Costs recovery_params)
+                 std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp, crypto::Argon2Costs recovery_params)
     : _logger(std::move(log), "factors"),
       _calls(std::move(store)),
       _wall(wall),
       _audit_log(std::move(audit)),
       _hashing(std::move(hashing)),
+      _crypto(crypto),
+      _totp(std::move(totp)),
       _recovery_params(recovery_params) {}
 
 namespace {
@@ -246,6 +248,13 @@ constexpr const char* kWrongCode = "the code is not right";
 constexpr Deadline kAuditDeadline = std::chrono::seconds(30);
 
 }  // namespace
+
+std::optional<std::uint64_t> Factors::_totp_step(std::span<const unsigned char> secret, std::string_view code, std::uint64_t now,
+                                                 std::optional<std::uint64_t> last_used) const {
+  const auto step = totp_match(_totp.hmac_sha1, secret, code, now, last_used);
+  if (!step || !_totp.relaxation.admit(_logger, "", "a TOTP code (HMAC-SHA1)")) return std::nullopt;
+  return step;
+}
 
 void Factors::list(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<FactorInfo>>> done) const {
   using Answer = Outcome<std::vector<FactorInfo>>;
@@ -340,7 +349,7 @@ void Factors::totp_confirm(audit::Actor actor, std::string user_id, std::string 
     if (!record) return answer->finish(Answer::failure(Fault::not_found, "no such factor"));
     if (record->confirmed) return answer->finish(Answer::failure(Fault::refused, "the factor is already confirmed"));
 
-    const auto step = totp_match(record->secret, code, (self->_wall.unix_ms() / 1000), std::nullopt);
+    const auto step = self->_totp_step(record->secret, code, (self->_wall.unix_ms() / 1000), std::nullopt);
     if (!step) {
       return self->_record(actor, "factor.totp.confirm.refused", user_id, factor_id, executor,
                            [answer] { answer->finish(Answer::failure(Fault::refused, kWrongCode)); });
@@ -365,7 +374,7 @@ void Factors::totp_check(std::string user_id, std::string code, Deadline deadlin
     for (const auto& stored : records.value) {
       auto record = decode_totp(stored.value);
       if (!record || !record->confirmed) continue;
-      const auto step = totp_match(record->secret, code, now, record->last_step);
+      const auto step = self->_totp_step(record->secret, code, now, record->last_step);
       if (!step) continue;
       record->last_step = *step;
       return self->_calls.put_settled(kTable, stored.key, encode(*record), stored.version, executor, [answer](store::Write written) {
@@ -396,7 +405,7 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
     };
     on_pool(
         self->_hashing,
-        [params = self->_recovery_params, created = (self->_wall.unix_ms() / 1000)] {
+        [crypto = self->_crypto, params = self->_recovery_params, created = (self->_wall.unix_ms() / 1000)] {
           auto out = std::make_shared<Made>();
           out->record.created = created;
           while (out->codes.size() < kRecoveryCodes) {
@@ -407,7 +416,7 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
             bool taken = false;
             for (const auto& slot : out->record.slots) taken = taken || slot.selector == selector;
             if (!taken) {
-              auto hashed = hash_password(byte_span(normal), params);
+              auto hashed = hash_password(crypto, Secret(byte_span(normal)), params);
               if (!hashed.ok) {
                 OPENSSL_cleanse(normal.data(), normal.size());
                 out->error = hashed.error;
@@ -470,7 +479,7 @@ void Factors::recovery_use(std::string user_id, Secret code, Deadline deadline, 
       const auto version = stored.version;
       const auto which = *slot;
       return on_pool(
-          self->_hashing, [held, hash = kept->slots[which].hash] { return verify_password((*held)->reveal(), hash); }, executor,
+          self->_hashing, [crypto = self->_crypto, held, hash = kept->slots[which].hash] { return verify_password(crypto.argon2id, **held, hash); }, executor,
           [=](bool right) {
             if (!right) return answer->finish(Answer::failure(Fault::refused, kWrongCode));
             kept->slots[which].used = true;

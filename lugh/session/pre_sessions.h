@@ -16,6 +16,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "lugh/authn/authenticator.h"
 #include "lugh/core/secure_bytes.h"
 
@@ -48,7 +49,8 @@ class PreSessions {
   static constexpr const char* kCookie = "__Host-lugh_signin";
   static constexpr std::size_t kHandleBytes = 32;
 
-  PreSessions(const dannan::contract::TimeSource& time, std::chrono::seconds lifetime, std::size_t most = 10000);
+  // `mac` makes the CSRF tokens: HMAC-SHA256.
+  PreSessions(const dannan::contract::TimeSource& time, const dannan::crypto::Mac& mac, std::chrono::seconds lifetime, std::size_t most = 10000);
 
   // A new handle, for a visitor without one.
   static std::string new_handle();
@@ -70,6 +72,7 @@ class PreSessions {
   };
 
   const dannan::contract::TimeSource& _time;
+  const dannan::crypto::Mac& _mac;
   std::chrono::seconds _lifetime;
   std::size_t _most;
   SecureBuffer _key;

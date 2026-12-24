@@ -22,6 +22,7 @@
 #include "lugh/core/outcome.h"
 #include "lugh/core/secret.h"
 #include "lugh/crypto/argon2.h"
+#include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
 #include "lugh/store/store.h"
 #include "lugh/store/store_calls.h"
@@ -58,7 +59,7 @@ class Apps : public std::enable_shared_from_this<Apps> {
   static constexpr std::size_t kSecretBytes = 32;
 
   Apps(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-       std::shared_ptr<audit::AuditLog> audit, Executor hashing, Settings settings);
+       std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, Settings settings);
 
   // `draft` as validate() takes it, without client_id, version, secrets, access or roles,
   // which the application gains here and through access_set() and roles_set().
@@ -114,6 +115,7 @@ class Apps : public std::enable_shared_from_this<Apps> {
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<audit::AuditLog> _audit;
   Executor _hashing;
+  crypto::PasswordPorts _crypto;
   Settings _settings;
 };
 

@@ -63,7 +63,8 @@ TEST(AsyncStore, AWriteWaitingOnTheDiskHoldsNothingElseUp) {
   auto logger = std::make_shared<RecordingSink>();
   // Custody unused: the store only saves the keyring.
   auto keyrings = std::make_shared<lugh::keys::KeyringManager>(logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(), "/state",
-                                                               test_pool(), std::make_shared<MemoryCustody>(std::make_shared<MemoryFiles>()), at_rest());
+                                                               test_pool(), std::make_shared<MemoryCustody>(std::make_shared<MemoryFiles>()), at_rest(),
+                                                               password_ports().argon2id);
   lugh::keys::KeyringHeader header;
   header.id = dannan::identity::random_bytes(16);
   auto keyring = lugh::keys::Keyring::create(at_rest(), header, lugh::Bytes(32, 0x5a)).value;

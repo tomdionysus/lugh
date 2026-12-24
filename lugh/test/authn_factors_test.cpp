@@ -122,7 +122,7 @@ TEST_F(FactorsTest, TheUsedStepSurvivesARestart) {
   ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
                 factors->totp_check(alice.id, code, kTestDeadline, executor, done);
               }).ok());
-  auto again = std::make_shared<Factors>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), kTestArgon2);
+  auto again = std::make_shared<Factors>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(), kTestArgon2);
   EXPECT_EQ(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
               again->totp_check(alice.id, code, kTestDeadline, executor, done);
             }).fault,
@@ -144,6 +144,57 @@ TEST_F(FactorsTest, ACodeIsOnlyForItsOwner) {
               factors->remove(rig.admin, bob.id, setup.factor_id, kTestDeadline, executor, done);
             }).fault,
             Fault::not_found);
+}
+
+// HMAC-SHA1 is taken only under its Relaxation: a line for each right code, and none for a wrong
+// one, which let nobody in.
+TEST_F(FactorsTest, EachRightCodeWarnsOfItsRelaxation) {
+  const auto warned = [&] { return rig.logger->count(dannan::status::LogLevel::warn, "relaxation totp.sha1 used"); };
+  const auto setup = confirmed_totp();
+  EXPECT_EQ(warned(), 1u) << "the code that confirmed it";
+
+  const auto code = rig.code_for(setup.secret);
+  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+                factors->totp_check(alice.id, code, kTestDeadline, executor, done);
+              }).ok());
+  EXPECT_EQ(warned(), 2u);
+
+  ASSERT_FALSE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+                 factors->totp_check(alice.id, code, kTestDeadline, executor, done);
+               }).ok())
+      << "used already";
+  EXPECT_EQ(warned(), 2u);
+}
+
+// Refused by the operator, a right code is answered as a wrong one, for a factor enrolled before the
+// setting and for one being enrolled now.
+TEST_F(FactorsTest, WithTheRelaxationRefusedNoCodeIsRight) {
+  const auto setup = confirmed_totp();
+  const auto log = std::make_shared<RecordingSink>();
+  auto strict = std::make_shared<Factors>(log, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(true), kTestArgon2);
+  const auto check = [&](const std::shared_ptr<Factors>& in, const std::string& code) {
+    return wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) { in->totp_check(alice.id, code, kTestDeadline, executor, done); });
+  };
+  const auto right = rig.code_for(setup.secret);
+  const auto wrong = right == "000000" ? "000001" : "000000";
+  const auto refused = check(strict, right);
+  EXPECT_EQ(refused.fault, Fault::refused);
+  EXPECT_EQ(refused.message, check(strict, wrong).message) << "the answer does not say the code was right";
+  EXPECT_EQ(log->count(dannan::status::LogLevel::info, "relaxation totp.sha1 refused"), 1u);
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "relaxation totp.sha1"), 0u);
+
+  const auto bob = rig.person("bob");
+  const auto begun = wait_for<lugh::Outcome<lugh::authn::TotpSetup>>(
+      [&](lugh::Executor executor, auto done) { strict->totp_begin(rig.admin, bob.id, "Lugh", "bob", kTestDeadline, executor, done); });
+  ASSERT_TRUE(begun.ok()) << begun.message;
+  EXPECT_EQ(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+              strict->totp_confirm(rig.admin, bob.id, begun.value.factor_id, rig.code_for(begun.value.secret), kTestDeadline, executor, done);
+            }).fault,
+            Fault::refused);
+  EXPECT_FALSE(read_value<bool>([&](lugh::Executor executor, auto done) { strict->has_second_factor(bob.id, kTestDeadline, executor, done); }));
+
+  // The step was not spent by the refusal: with the setting taken back, the same code is good.
+  EXPECT_TRUE(check(factors, right).ok());
 }
 
 TEST_F(FactorsTest, RecoveryCodes) {
@@ -690,7 +741,7 @@ TEST(WebAuthnRecord, EachKeyKindAndItsFields) {
 
 // The stored recovery codes: each slot a selector of four characters, used or not, and a hash.
 TEST(RecoveryRecord, EachSlotAsWritten) {
-  const auto hash = hash_password(std::vector<unsigned char>{'c'}, {64, 1, 1});
+  const auto hash = hash_password(password_ports(), lugh::text_secret("c"), {64, 1, 1});
   ASSERT_TRUE(hash.ok);
   RecoveryRecord record;
   record.created = 1;

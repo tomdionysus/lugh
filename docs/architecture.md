@@ -208,7 +208,7 @@ An LDAP simple bind cannot carry a second factor. So for any user whose policy r
 - **Outbound:** back-channel logout posts are TLS-verified with no option to turn verification off (`lugh/http/outbound.h`); a server with RSA anywhere in its verified chain is refused.
 - **Post-quantum first:** every listener and the outbound client offer the Suite's lists first (Dannan 0.15.0): the hybrid key exchange X25519MLKEM768 and ML-DSA-65 signatures. After them come the classical ones a browser, an LDAP client or another server still needs (X25519 and P-256; ECDSA and Ed25519), and each is taken only under a named Relaxation of Dannan's, which logs one warning for every connection that uses it. A certificate authority that issues ML-DSA certificates to the public does not exist yet, so an operator's certificate is classical and the node says so at each handshake; the key exchange with a current browser is the hybrid. A client that has the hybrid gets it on every listener even when it first sent a key share for X25519 alone: the server asks it for the other, at the cost of one more round trip. Dannan's node protocol is post-quantum throughout.
 
-Each Relaxation is a setting, `tls.relaxations.<name>.refuse`, off by default. Set, what it allowed is refused, and the log says so once instead of warning each time:
+Each Relaxation is a setting, `tls.relaxations.<name>.refuse`, off by default. Set, what it allowed is refused, and the log says so instead of warning:
 
 | Name | Allows |
 |---|---|
@@ -217,6 +217,7 @@ Each Relaxation is a setting, `tls.relaxations.<name>.refuse`, off by default. S
 | `mtls.peer` | A client's ECDSA or Ed25519 certificate on the mTLS listener |
 | `outbound.peer` | The ECDSA or Ed25519 certificate of a server Lugh posts to |
 | `outbound.groups` | A classical key exchange with such a server |
+| `totp.sha1` | A TOTP code, which authenticator apps make with HMAC-SHA1. Not TLS, but named and refused the same way: one warning for each right code taken. Refused, a right code is answered as a wrong one, at sign-in and at enrolment; passkeys and recovery codes are not touched |
 
 Tokens (ES256) and passkeys (ES256, EdDSA) are still signed classically; ML-DSA-65 tokens are the next step of the same work.
 - **The cluster port:** Dannan's node always listens. With neither `cluster.key` nor `cluster.bootstrap` set it is a cluster of one, on 127.0.0.1 at a port the system picks, and has no peers. Configured, it listens and joins as the `cluster.*` settings say. Dagda runs over it and holds nothing of Lugh's yet.
