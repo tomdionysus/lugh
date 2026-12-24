@@ -6,16 +6,19 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. In progress: the dependency update's gate (`feature/deps-update`, 52fba6e), the first without a container: a release build on
-   the pins prefix, then the suite once. If green: squash onto `develop`, push it by name, read hosted CI, tell the coordinator.
-2. Then on the same script, one two-core claim each: CORS (the formatter's diff, fix, the suite once, merge, push), and the
-   logout token (over the dependency update; red run first). Then the coordinator is told the gates run without a container.
-3. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
-4. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
+1. CORS (`feature/cors`, aa3a702, over local `develop`): queued for two cores on any node, on the pins prefix: the formatter's
+   diff, the build, the suite once. If green: merge, push `develop` by name, read hosted CI, tell the coordinator and Tir Admin.
+2. The plugin on `tir-admin-ui` 0.1.7 is on local `develop` (eabff92), not pushed: it goes with CORS, whose run builds it too.
+3. Hosted CI on the pushed `develop` (4de597f, the dependency update) is running; its result is read once, then the coordinator
+   is told that update is done.
+4. The logout token, rebased over all of these (red run first), on the same script. Then the coordinator is told that the
+   gates run without a container.
+5. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+6. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
 
-Done and waiting on another's tag or merge: the admin verifier (Dannan 0.16.0's tag); the plugin on 0.1.7 (the dependency
-update). Waiting on others: the signing of the amd64 packages. Nothing waits on the maintainer.
+Done and waiting on another's tag: the admin verifier (Dannan 0.16.0). Waiting on others: the signing of the amd64 packages.
+Nothing waits on the maintainer.
 
 **Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
 - **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
@@ -65,7 +68,7 @@ update). Waiting on others: the signing of the amd64 packages. Nothing waits on 
   no distribution `nodejs`), so the web half is gated on a newer Node than hosted CI's and the package build's 20, which
   those two still cover. A package found missing on one node goes on all four, inside a claim, its name to the
   coordinator. The prefix is on all four nodes since 2026-12-24 and its path is with the coordinator; the
-  dependency update's gate is the first to run on it. Until the three gates have run there, the container stays where
+  dependency update's gate was the first to run on it, and passed. Until the three gates have run there, the container stays where
   it is. What is lost against the container is a clean system, which the package build and
   its install test still give a release.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
@@ -145,9 +148,9 @@ follow P0 directly, since the live directory waits on them.
   Admin (2026-12-24): the console sends plain bearer tokens and asks for no bound ones, so the mapping suits it. Dannan
   holds the port at its `develop` commit for 0.16.0, and its step-up reads `acr` and `auth_time` from the principal, so
   the adapter fills both. Branch `feature/admin-verifier`, over the 0.15.0 client changes.
-- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. In hand on `feature/plugin-ui`, over the dependency update (tests first, then the code and the pin): 0.1.7
+- **Lugh's own plugin:** on local `develop` (eabff92) with `tir-admin-ui` 0.1.7
   (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the confirmation as a native dialog, and the step-up offered even when the first read is what is refused), gated once
-  on a build node (2026-12-24, daa731b: the new tests red on the old code, 8 of 47, then 60 of 60; it lands with or after the dependency update), and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
+  on a build node (2026-12-24, daa731b: the new tests red on the old code, 8 of 47, then 60 of 60; pushed with CORS), and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
   `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile. Tir Admin (2026-12-24): the
   shared Overview and Dannan sections come with Lugh's branch on Dannan's `develop`, not before (a screen that always
   answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
@@ -179,19 +182,14 @@ follow P0 directly, since the live directory waits on them.
    application of kind `api` whose `scope_prefix` is its name, which is also its audience.
 2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
    `gh workflow run install-test.yml --ref main -f version=0.8.1`.
-3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
-   on the branch, prove both; then the branch is squashed onto `develop` and `develop` is pushed.
 
 After it, from the coordinator (2026-12-23):
 - The maintainer's order (low priority, after the release in hand): third-party dependencies to their latest releases (npm
   lockfiles and overrides, GitHub Actions versions, CI container images), audit before and after with the CVEs fixed recorded;
   Dannan, Dagda and Lir stay pinned; a feature branch, the suite on a claimed Pi, CI green, squash onto develop; no tag without
   the maintainer's yes; report to the coordinator. The release's own lockfile audits clean (0 vulnerabilities, 2026-12-23).
-  In progress on `feature/deps-update`: Vite 8, TypeScript 7, React 19.3; react-router stays on 7 (8 needs Node 22.22 and a
-  tir-admin-ui on 8) and Vitest on 4 (5 needs Node 22, and Debian trixie has 20); the workflow actions to their newest majors.
-  Passed on the build nodes: the audit (0 before and after), typecheck, web tests and web build. Left: the release
-  build and one run of the suite, in a trixie container against the packaged pins (the nodes have Dagda 0.8.6 installed and Lugh
-  takes 0.8.2 exactly), queued on a build node with 0.8.1 merged in; then hosted CI and the squash.
+  Done on 2026-12-24 (4de597f, `COMPLETED.md`), but for its hosted CI. Held back: react-router 8 (Node 22.22 and a
+  `tir-admin-ui` on 8) and Vitest 5 (Node 22; Debian trixie has 20).
 - The crypto update has begun (2026-12-23): Dannan 0.15.0 is tagged, Dagda 0.9.0 is not, so it is on `feature/crypto-update`
   against Dagda's `develop` in a private prefix, by the standing rule below, and stays off `develop` until Dagda's tag. Step 1 is
   the repin alone (the root builds the Suite, the clocks, the files and the environment; custody version 2; the TLS lists and

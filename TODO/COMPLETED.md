@@ -2,6 +2,16 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the web dependencies and the workflow actions, and the plugin on tir-admin-ui 0.1.7
+
+- **Dependencies** (4de597f, on `develop` at GitHub and the forge): Vite 8, TypeScript 7, React 19.3, the workflow actions'
+  newest majors. `npm audit` finds nothing before or after, so no CVE was fixed by it. react-router stays on 7 and Vitest on 4:
+  their next majors need Node 22, and Debian trixie has 20. **Green**: 1130 of 1130, once, in the release build, no compiler
+  warning; the first gate run without a container, on the released packages of the pins unpacked on a build node.
+- **The plugin** (eabff92, on local `develop`; gated as daa731b, whose code is the same): **red first**, 8 of 47 web tests on the
+  old code; then 60 of 60, the typecheck and the web build, on Node 24. Mounted in Tir Admin's console, its ten steps pass in
+  three browsers over a stand-in server; what a real server must still show is in the plan.
+
 ## 2026-12-23: 0.8.1, the security release
 
 Released on apt for arm64 on 2026-12-23 (tag 0.8.1, 6c80b86); the amd64 packages are built from the tag by the `deb` workflow
