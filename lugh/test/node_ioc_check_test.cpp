@@ -85,12 +85,22 @@ const std::vector<Pattern>& patterns() {
        {"SteadyTimeSource", "SystemWallClock", "ProcessEnvironment", "PosixFileSystem", "PosixLocalStoreFiles"},
        std::regex(R"(\b(?:SteadyTimeSource|SystemWallClock|ProcessEnvironment|PosixFileSystem|PosixLocalStoreFiles)\b)"),
        "const dannan::contract::SystemWallClock wall;"},
-      // The cryptography is the Suite the root made: nothing else builds one, or an OpenSSL
-      // adapter of its own.
+      // The cryptography is what the root made: nothing else builds a Suite or an OpenSSL adapter
+      // of its own, or calls OpenSSL's cryptography itself.
       {"concrete cryptography",
-       {"StandardSuite", "Evp", "SystemEntropy"},
-       std::regex(R"(\b(?:StandardSuite|Evp(?:Hash|Hmac|Hkdf|Aead)|SystemEntropy)\b)"),
-       "const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha256);"},
+       {"StandardSuite", "Evp", "SystemEntropy", "openssl::", "EVP_"},
+       std::regex(R"(\bStandardSuite\b|\bEvp[A-Z]\w*|\bSystemEntropy\b|\bopenssl::Argon2id\b|\bEVP_\w+)"),
+       "const dannan::crypto::openssl::EvpSigner signer(dannan::crypto::algorithm::es256, entropy);"},
+      // Dannan's free functions name an algorithm where they are called, so changing one means
+      // finding every call. A plain SHA-256, a comparison in constant time and reading a public key
+      // stay free: they keep no secret and take no choice. Lugh's own random_bytes
+      // (lugh/core/secure_bytes.h) is handed the entropy port first; Dannan's is handed only a count.
+      {"free cryptography",
+       {"random_bytes", "hmac_sha", "hkdf_sha", "aes_gcm_", "x25519_", "identity::", "::random()"},
+       std::regex(R"(\bidentity::random_bytes\b|\brandom_bytes\s*\((?![^,()]*entropy\s*,))"
+                  R"(|\bhmac_sha(?:1|256)\s*\(|\bhkdf_sha256(?:_secret)?\s*\(|\baes_gcm_\w+\s*\(|\bx25519_\w+\s*\()"
+                  R"(|\bidentity::(?:argon2id|verify|verify_password)\s*\(|\bidentity::SigningKey\b|\w::random\(\))"),
+       "const auto nonce = dannan::identity::random_bytes(16);"},
       // Every lock is one of Dannan's (dannan/contract/thread_safety.h), so the thread-safety
       // analysis sees every one.
       {"unchecked lock",
@@ -109,7 +119,8 @@ const std::set<std::string> kAdapters = {
     "lugh/system/system_files.cpp",
     "lugh/system/system_console.h",  // SystemConsole: a passphrase typed without echo
     "lugh/system/system_console.cpp",
-    "lugh/keys/custody.cpp",  // the Custody port's adapter: Dannan's KeyCustody, in the state directory
+    "lugh/keys/custody.cpp",                 // the Custody port's adapter: Dannan's KeyCustody, in the state directory
+    "tools/install_test/relying_party.cpp",  // a program of its own, with its own root: the installed package's consumer
 };
 
 // The text with // and /* */ comments blanked, line breaks kept, string literals kept.
@@ -170,6 +181,17 @@ TEST(IocCheck, OursAreNotTheirs) {
   EXPECT_FALSE(find("POSIX file call").matches("boost::asio::write(stream, buffer);"));
   EXPECT_FALSE(find("unchecked lock").matches("dannan::contract::Lock lock(_mutex);"));
   EXPECT_FALSE(find("fork/exec/popen").matches("const auto ecosystem = 1;"));
+  EXPECT_FALSE(find("concrete cryptography").matches("const dannan::crypto::Signer& signer;"));
+  const auto free = find("free cryptography");
+  EXPECT_FALSE(free.matches("_passwords.entropy.fill(nonce);"));
+  EXPECT_FALSE(free.matches("const auto id = UserId::random(_entropy);"));
+  EXPECT_FALSE(free.matches("const auto instance = random_bytes(self->_crypto.entropy, 8);"));
+  EXPECT_FALSE(free.matches("inline Bytes random_bytes(dannan::crypto::Entropy& entropy, std::size_t count) {"));
+  EXPECT_FALSE(free.matches("const auto digest = dannan::identity::sha256(token);"));
+  for (const char* line : {"identity::hmac_sha1(key, data)", "dannan::identity::hkdf_sha256_secret(key, salt, info)", "UserId::random()", "random_bytes(16)",
+                           "random_bytes(kEntropyBytes)", "random_bytes(entropy_bytes)", "auto draw = &dannan::identity::random_bytes;",
+                           "dannan::identity::verify(algorithm, key, message, signature)", "std::optional<dannan::identity::SigningKey> key;"})
+    EXPECT_TRUE(free.matches(line)) << line;
 }
 
 TEST(IocCheck, CommentsAreNotSearched) {
