@@ -72,8 +72,10 @@ bool audience_ok(const boost::json::value* aud, const std::string& issuer) {
 }  // namespace
 
 ClientAuthenticator::ClientAuthenticator(std::shared_ptr<apps::Apps> apps, Executor hashing, const dannan::crypto::PasswordHash& argon2id,
-                                         const dannan::contract::WallClock& wall, const dannan::contract::TimeSource& time, std::string issuer)
+                                         const client::Verifiers& verifiers, const dannan::contract::WallClock& wall, const dannan::contract::TimeSource& time,
+                                         std::string issuer)
     : _apps(std::move(apps)),
+      _verifiers(verifiers),
       _hashing(std::move(hashing)),
       _argon2id(argon2id),
       _wall(wall),
@@ -110,6 +112,7 @@ void ClientAuthenticator::authenticate(const http::HttpRequest& request, const P
   const auto hashing = _hashing;
   const auto issuer = _issuer;
   const auto now = _wall.unix_ms() / 1000;
+  const auto verifiers = _verifiers;
   auto secret = std::make_shared<Secret>(text_secret(basic ? basic->secret : std::string()));
   const auto argon2id = &_argon2id;
   _apps->app(client_id, kStepDeadline, executor, [=](Outcome<std::optional<apps::App>> found) {
@@ -152,7 +155,7 @@ void ClientAuthenticator::authenticate(const http::HttpRequest& request, const P
             }
           }
         }
-        if (!client::jws_verify(*jws, keys)) return answer->finish(refused("the client assertion is not signed by a key this client registered"));
+        if (!client::jws_verify(verifiers, *jws, keys)) return answer->finish(refused("the client assertion is not signed by a key this client registered"));
         const auto& claims = jws->claims;
         const auto sub = claims.if_contains("sub");
         const auto exp = claims.if_contains("exp");

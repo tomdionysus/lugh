@@ -12,8 +12,8 @@
 #include "lugh/webauthn/ceremony.h"
 
 using namespace lugh::webauthn;
+using lugh::client::SigningAlgorithm;
 using soft_authenticator::Authenticator;
-using SigningAlgorithm = dannan::identity::SigningAlgorithm;
 
 namespace {
 
@@ -37,7 +37,7 @@ Credential credential_of(const Registered& made) { return {made.credential.crede
 
 lugh::Outcome<Asserted> asserted(Authenticator& authenticator, const Credential& credential, const Expected& wanted = expected()) {
   const auto proof = authenticator.get(kChallenge);
-  return check_assertion(wanted, credential, proof.client_data_json, proof.authenticator_data, proof.signature);
+  return check_assertion(verifiers(), wanted, credential, proof.client_data_json, proof.authenticator_data, proof.signature);
 }
 
 }  // namespace
@@ -120,11 +120,12 @@ TEST(WebAuthn, AnAssertionIsSignedByTheRegisteredKey) {
 
   auto proof = authenticator.get(kChallenge);
   proof.signature.back() ^= 0x01;
-  EXPECT_FALSE(check_assertion(expected(), credential, proof.client_data_json, proof.authenticator_data, proof.signature).ok()) << "a bent signature";
+  EXPECT_FALSE(check_assertion(verifiers(), expected(), credential, proof.client_data_json, proof.authenticator_data, proof.signature).ok())
+      << "a bent signature";
 
   auto changed = authenticator.get(kChallenge);
   changed.client_data_json.back() = ' ';
-  EXPECT_FALSE(check_assertion(expected(), credential, changed.client_data_json, changed.authenticator_data, changed.signature).ok())
+  EXPECT_FALSE(check_assertion(verifiers(), expected(), credential, changed.client_data_json, changed.authenticator_data, changed.signature).ok())
       << "client data changed after signing";
 }
 
@@ -174,7 +175,7 @@ TEST(WebAuthn, AnAssertionCarriesNoNewCredential) {
   const auto& data = object->find("authData")->string;
   const std::vector<std::uint8_t> bytes(data.begin(), data.end());
   auto proof = authenticator.get(kChallenge);
-  EXPECT_FALSE(check_assertion(expected(), credential_of(made.value), proof.client_data_json, bytes, proof.signature).ok());
+  EXPECT_FALSE(check_assertion(verifiers(), expected(), credential_of(made.value), proof.client_data_json, bytes, proof.signature).ok());
 }
 
 TEST(WebAuthn, AuthenticatorDataIsParsedStrictly) {
@@ -348,9 +349,9 @@ TEST(WebAuthn, AnAssertionWhosePartsDoNotParse) {
   ASSERT_TRUE(made.ok());
   const auto credential = credential_of(made.value);
   const auto proof = authenticator.get(kChallenge);
-  EXPECT_FALSE(check_assertion(expected(), credential, bytes_of("not json"), proof.authenticator_data, proof.signature).ok());
-  EXPECT_FALSE(check_assertion(expected(), credential, proof.client_data_json, bytes_of("short"), proof.signature).ok());
-  EXPECT_FALSE(check_assertion(expected(), credential, proof.client_data_json, proof.authenticator_data, bytes_of("not der at all")).ok());
+  EXPECT_FALSE(check_assertion(verifiers(), expected(), credential, bytes_of("not json"), proof.authenticator_data, proof.signature).ok());
+  EXPECT_FALSE(check_assertion(verifiers(), expected(), credential, proof.client_data_json, bytes_of("short"), proof.signature).ok());
+  EXPECT_FALSE(check_assertion(verifiers(), expected(), credential, proof.client_data_json, proof.authenticator_data, bytes_of("not der at all")).ok());
 
   // DER INTEGERs: another tag, or a leading zero the next byte does not need.
   EXPECT_FALSE(es256_raw_signature(Bytes{0x30, 0x06, 0x03, 0x01, 0x01, 0x02, 0x01, 0x01}));

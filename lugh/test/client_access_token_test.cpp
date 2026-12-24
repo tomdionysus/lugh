@@ -16,6 +16,7 @@
 
 #include "lugh/client/access_token.h"
 #include "lugh/core/encoding.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using namespace lugh::client;
 
@@ -25,7 +26,8 @@ constexpr std::uint64_t kNow = 1'800'000'000;
 constexpr const char* kIssuer = "https://lugh.example";
 
 struct Signer {
-  explicit Signer(SigningAlgorithm algorithm = SigningAlgorithm::es256) : key(SigningKey::generate(algorithm)), keys{{"k1", algorithm, key.public_key()}} {}
+  explicit Signer(SigningAlgorithm algorithm = SigningAlgorithm::es256)
+      : key(SigningKey::generate(signers().of(algorithm))), keys{{"k1", algorithm, key.public_key()}} {}
 
   std::string sign(const boost::json::object& claims, std::string_view typ = "at+jwt", const std::string& kid = "k1") const {
     return jws_sign(key, kid, typ, claims);
@@ -44,6 +46,12 @@ boost::json::object claims() {
 std::string refusal(const std::variant<AccessToken, std::string>& checked) {
   const auto* why = std::get_if<std::string>(&checked);
   return why ? *why : std::string();
+}
+
+// With the real verifiers, as every check here is.
+std::variant<AccessToken, std::string> check_access_token(std::string_view token, const std::vector<VerifyKey>& keys, std::string_view issuer,
+                                                          std::uint64_t now, std::optional<std::string_view> audience = std::nullopt) {
+  return lugh::client::check_access_token(verifiers(), token, keys, issuer, now, audience);
 }
 
 }  // namespace

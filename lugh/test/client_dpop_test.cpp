@@ -27,7 +27,7 @@ constexpr const char* kToken = "https://lugh.example/oauth2/token";
 struct Checking {
   dannan::test::SteppedTime time;
   dannan::test::SteppedWall wall{kNow * 1000};
-  lugh::oauth::DpopChecker checker{time, wall};
+  lugh::oauth::DpopChecker checker{time, wall, verifiers()};
 };
 
 }  // namespace
@@ -35,7 +35,7 @@ struct Checking {
 TEST(ClientDpop, AProofIsWhatTheIssuersCheckerTakes) {
   for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
     Checking checking;
-    const auto key = SigningKey::generate(algorithm);
+    const auto key = SigningKey::generate(signers().of(algorithm));
     const auto checked = checking.checker.check(dpop_proof(password_ports().entropy, key, "POST", kToken, kNow), "POST", kToken);
     ASSERT_TRUE(checked.ok()) << checked.message;
     EXPECT_EQ(checked.value.jkt, lugh::oauth::jwk_thumbprint({"", algorithm, key.public_key()}));
@@ -49,7 +49,7 @@ TEST(ClientDpop, AProofIsWhatTheIssuersCheckerTakes) {
 
 TEST(ClientDpop, AProofForAResourceCarriesTheTokensHash) {
   Checking checking;
-  const auto key = SigningKey::generate(SigningAlgorithm::es256);
+  const auto key = SigningKey::generate(signers().es256);
   const std::string userinfo = "https://lugh.example/oauth2/userinfo";
   EXPECT_TRUE(checking.checker.check(dpop_proof(password_ports().entropy, key, "GET", userinfo, kNow, "at-1"), "GET", userinfo, "at-1").ok());
   EXPECT_FALSE(checking.checker.check(dpop_proof(password_ports().entropy, key, "GET", userinfo, kNow, "at-1"), "GET", userinfo, "at-2").ok());
@@ -58,7 +58,7 @@ TEST(ClientDpop, AProofForAResourceCarriesTheTokensHash) {
 
 TEST(ClientDpop, EachProofIsFreshAndCarriesOnlyThePublicKey) {
   Checking checking;
-  const auto key = SigningKey::generate(SigningAlgorithm::es256);
+  const auto key = SigningKey::generate(signers().es256);
   const auto first = dpop_proof(password_ports().entropy, key, "POST", kToken, kNow);
   const auto second = dpop_proof(password_ports().entropy, key, "POST", kToken, kNow);
   EXPECT_NE(first, second);

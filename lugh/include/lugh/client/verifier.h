@@ -22,6 +22,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "lugh/client/signing.h"
 #include "lugh/client/tokens.h"
 
 // Checks Lugh's tokens offline, for a relying party: access tokens (RFC 9068) and ID tokens
@@ -43,8 +44,8 @@ class Verifier {
   // The most keys one issuer's JWKS may hold: a few around a rotation is usual.
   static constexpr std::size_t kMostKeys = 32;
 
-  // Throws std::invalid_argument for no issuers, or an empty one.
-  Verifier(std::vector<std::string> issuers, const dannan::contract::WallClock& wall);
+  // Throws std::invalid_argument for no issuers, or an empty one. The verifiers are kept by reference.
+  Verifier(std::vector<std::string> issuers, const dannan::contract::WallClock& wall, const Verifiers& verifiers);
   ~Verifier();
   Verifier(const Verifier&) = delete;
   Verifier& operator=(const Verifier&) = delete;
@@ -76,6 +77,7 @@ class Verifier {
   std::uint64_t _now() const { return _wall.unix_ms() / 1000; }
 
   const std::vector<std::string> _issuers;
+  const Verifiers _verifiers;
   const dannan::contract::WallClock& _wall;
   mutable dannan::contract::Mutex _mutex;
   std::map<std::string, Keys, std::less<>> _keys DANNAN_GUARDED_BY(_mutex);

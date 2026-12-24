@@ -567,7 +567,7 @@ TEST_F(OAuthFlowTest, ClientCredentials) {
 
 // private_key_jwt: an assertion signed with a key the client registered, used once.
 TEST_F(OAuthFlowTest, PrivateKeyJwt) {
-  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto key = lugh::client::SigningKey::generate(signers().es256);
   const auto jwk = *lugh::client::public_jwk({"k1", lugh::client::SigningAlgorithm::es256, key.public_key()});
   lugh::apps::App draft;
   draft.name = "hub";
@@ -597,7 +597,7 @@ TEST_F(OAuthFlowTest, PrivateKeyJwt) {
   EXPECT_EQ(ask(assertion("j2", now + 60, "https://elsewhere.example.com")).status, 401u);
   EXPECT_EQ(ask(assertion("j3", now - 1, endpoint)).status, 401u);
   EXPECT_EQ(ask(assertion("j4", now + 3600, endpoint)).status, 401u);
-  const auto stranger = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto stranger = lugh::client::SigningKey::generate(signers().es256);
   EXPECT_EQ(
       ask(lugh::client::jws_sign(stranger, "k1", "JWT", boost::json::object{{"iss", id}, {"sub", id}, {"aud", endpoint}, {"exp", now + 60}, {"jti", "j5"}}))
           .status,
@@ -607,7 +607,7 @@ TEST_F(OAuthFlowTest, PrivateKeyJwt) {
 // RFC 7523 section 3 and RFC 7521 section 4.2: every claim of a client assertion is checked; and
 // RFC 6749 section 2.3: a client presents one credential, the one it registered, in its place.
 TEST_F(OAuthFlowTest, EveryPartOfAClientCredentialIsChecked) {
-  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto key = lugh::client::SigningKey::generate(signers().es256);
   const auto jwk = *lugh::client::public_jwk({"k1", lugh::client::SigningAlgorithm::es256, key.public_key()});
   lugh::apps::App draft;
   draft.name = "hub";
@@ -1739,7 +1739,7 @@ TEST_F(OAuthFlowTest, ARotatedSecretAndAssertionsFromClientsThatSignNothing) {
   EXPECT_EQ(revoking(fresh), 200u);
   EXPECT_EQ(revoking(old_secret), 401u) << "past the overlap";
 
-  const auto key = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto key = lugh::client::SigningKey::generate(signers().es256);
   lugh::apps::App spa;
   spa.name = "spa";
   spa.kind = lugh::apps::Kind::spa;

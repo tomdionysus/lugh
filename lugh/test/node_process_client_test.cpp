@@ -17,7 +17,6 @@
 #include <optional>
 
 #include "dannan/contract/time_source.h"
-#include "dannan/identity/signing.h"
 #include "lugh/client/api_client.h"
 #include "lugh/client/https.h"
 #include "lugh/client/key_source.h"
@@ -102,8 +101,7 @@ class NodeProcessClient : public ::testing::Test {
   std::string password;
   std::string issuer;
   std::string client_id;
-  std::shared_ptr<const dannan::identity::SigningKey> service_key =
-      std::make_shared<dannan::identity::SigningKey>(dannan::identity::SigningKey::generate(dannan::identity::SigningAlgorithm::es256));
+  std::shared_ptr<const client::SigningKey> service_key = std::make_shared<client::SigningKey>(client::SigningKey::generate(signers().es256));
 
   TestHost host;
   boost::asio::io_context io;
@@ -117,7 +115,7 @@ TEST_F(NodeProcessClient, ARelyingPartyAgainstTheRealNode) {
   const auto& wall = host.wall;
 
   // The key source reads the node's discovery and JWKS.
-  client::Verifier verifier({issuer}, wall);
+  client::Verifier verifier({issuer}, wall, verifiers());
   auto keys = client::HttpsKeySource::make(verifier, https, io.get_executor(), host.time, {});
   keys->start();
   ASSERT_TRUE(pump([&] { return keys->status().front().state == client::HttpsKeySource::State::fresh; })) << keys->status().front().last_error;
@@ -184,7 +182,7 @@ TEST_F(NodeProcessClient, ARelyingPartyAgainstTheRealNode) {
 // none of it.
 TEST_F(NodeProcessClient, ARotationLosesNoToken) {
   const auto& wall = host.wall;
-  client::Verifier verifier({issuer}, wall);
+  client::Verifier verifier({issuer}, wall, verifiers());
   auto keys = client::HttpsKeySource::make(verifier, https, io.get_executor(), host.time, {});
   keys->start();
   ASSERT_TRUE(pump([&] { return keys->status().front().state == client::HttpsKeySource::State::fresh; })) << keys->status().front().last_error;

@@ -17,7 +17,8 @@
 
 namespace lugh::client {
 
-Verifier::Verifier(std::vector<std::string> issuers, const dannan::contract::WallClock& wall) : _issuers(std::move(issuers)), _wall(wall) {
+Verifier::Verifier(std::vector<std::string> issuers, const dannan::contract::WallClock& wall, const Verifiers& verifiers)
+    : _issuers(std::move(issuers)), _verifiers(verifiers), _wall(wall) {
   if (_issuers.empty()) throw std::invalid_argument("a verifier needs at least one issuer to trust");
   for (const auto& issuer : _issuers) {
     if (issuer.empty()) throw std::invalid_argument("an issuer to trust is empty");
@@ -81,14 +82,14 @@ std::variant<AccessToken, std::string> Verifier::verify_access(std::string_view 
   auto found = _keys_for(token);
   if (const auto* why = std::get_if<std::string>(&found)) return *why;
   const auto& [issuer, keys] = std::get<0>(found);
-  return check_access_token(token, *keys, issuer, _now(), audience);
+  return check_access_token(_verifiers, token, *keys, issuer, _now(), audience);
 }
 
 std::variant<IdToken, std::string> Verifier::verify_id(std::string_view token, std::string_view client_id, std::optional<std::string_view> nonce) const {
   auto found = _keys_for(token);
   if (const auto* why = std::get_if<std::string>(&found)) return *why;
   const auto& [issuer, keys] = std::get<0>(found);
-  return check_id_token(token, *keys, issuer, client_id, _now(), nonce);
+  return check_id_token(_verifiers, token, *keys, issuer, client_id, _now(), nonce);
 }
 
 }  // namespace lugh::client

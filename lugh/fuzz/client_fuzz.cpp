@@ -20,6 +20,7 @@
 #include "lugh/client/testing.h"
 #include "lugh/client/verifier.h"
 #include "lugh/fuzz/target.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 namespace {
 
@@ -37,8 +38,8 @@ int run(const std::uint8_t* data, std::size_t size) {
   if (size == 0) return 0;
   const std::string_view text(reinterpret_cast<const char*>(data + 1), size - 1);
   static const FixedWall wall;
-  static const auto key = dannan::identity::SigningKey::generate(dannan::identity::SigningAlgorithm::es256);
-  static Verifier verifier({kIssuer}, wall);
+  static const auto key = SigningKey::generate(signers().es256);
+  static Verifier verifier({kIssuer}, wall, verifiers());
   static const bool keyed = (verifier.set_keys(kIssuer, fake::jwks(key, "k1")), true);
   (void)keyed;
 

@@ -16,6 +16,7 @@
 #include "lugh/client/jose.h"
 #include "lugh/http/http_server.h"
 #include "lugh/test/fixtures/node_browser.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/test_host.h"
 
@@ -204,7 +205,7 @@ class NodeProcessOAuth : public ::testing::Test {
     std::vector<lugh::client::VerifyKey> keys;
     const auto jwks = boost::json::parse(published->body);
     for (const auto& one : jwks.at("keys").as_array()) keys.push_back(*lugh::client::from_jwk(one.as_object()));
-    EXPECT_TRUE(lugh::client::jws_verify(*token, keys));
+    EXPECT_TRUE(lugh::client::jws_verify(verifiers(), *token, keys));
 
     const auto id = lugh::client::jws_parse(id_token);
     ASSERT_TRUE(id);

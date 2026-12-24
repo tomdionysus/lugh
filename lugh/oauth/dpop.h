@@ -40,7 +40,7 @@ struct Proof {
 
 // The proof in `text`: a JWS whose header holds typ dpop+jwt, alg ES256 or EdDSA, and a public
 // jwk and nothing else, signed by that key, with jti, htm, htu and iat. Nothing otherwise.
-std::optional<Proof> parse_proof(std::string_view text);
+std::optional<Proof> parse_proof(const client::Verifiers& verifiers, std::string_view text);
 
 // Checks proofs as they arrive: signed, for this request's method and URL, made within five
 // minutes either way, never seen before on this node, and for an access token the hash of
@@ -50,13 +50,14 @@ class DpopChecker {
   static constexpr const char* kHeader = "DPoP";
   static constexpr std::uint64_t kWindow = 300;
 
-  DpopChecker(const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall);
+  DpopChecker(const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall, const client::Verifiers& verifiers);
 
   // invalid, saying why, for a proof that is not good for this request.
   Outcome<Proof> check(std::string_view proof, std::string_view method, std::string_view url, std::optional<std::string_view> access_token = std::nullopt);
 
  private:
   const dannan::contract::WallClock& _wall;
+  const client::Verifiers _verifiers;
   Expiring<bool> _seen;
 };
 

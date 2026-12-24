@@ -44,6 +44,7 @@ add_executable(lugh_tests
     client_path_scopes_test.cpp
     client_relying_party_test.cpp
     client_scopes_test.cpp
+    client_signing_test.cpp
     client_topics_test.cpp
     client_testing_test.cpp
     client_verifier_test.cpp

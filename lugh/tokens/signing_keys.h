@@ -75,7 +75,7 @@ class SigningKeys : public std::enable_shared_from_this<SigningKeys> {
     std::chrono::seconds rotate_every{std::chrono::hours(24 * 90)};
   };
 
-  SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
+  SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, const client::Signers& signers,
               std::shared_ptr<audit::AuditLog> audit, Settings settings);
 
   // Reads every key into memory, and makes one of each algorithm, signing at once, where
@@ -128,6 +128,7 @@ class SigningKeys : public std::enable_shared_from_this<SigningKeys> {
   store::StoreCalls _calls;
   const dannan::contract::WallClock& _wall;
   dannan::crypto::Entropy& _entropy;
+  const client::Signers _signers;
   std::shared_ptr<audit::AuditLog> _audit;
   Settings _settings;
 

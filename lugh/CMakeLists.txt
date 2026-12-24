@@ -21,6 +21,7 @@ add_library(lugh_client STATIC
     client/oauth_client.cpp
     client/relying_party.cpp
     client/scopes.cpp
+    client/signing.cpp
     client/testing.cpp
     client/verifier.cpp
 )

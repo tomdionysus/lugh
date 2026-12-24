@@ -15,8 +15,8 @@
 #include "dannan/contract/time_source.h"
 #include "dannan/crypto/ports.h"
 #include "dannan/identity/secure_memory.h"
-#include "dannan/identity/signing.h"
 #include "lugh/client/https.h"
+#include "lugh/client/signing.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
 
@@ -50,7 +50,7 @@ class ApiClient {
   // With `dpop_key`, the token is bound to that key and each call carries a proof by it, its jti
   // drawn from `entropy`. `https`, `wall` and `entropy` outlive this.
   ApiClient(std::string base_url, std::shared_ptr<const dannan::identity::Secret> access_token, Https& https, const dannan::contract::WallClock& wall,
-            dannan::crypto::Entropy& entropy, std::shared_ptr<const dannan::identity::SigningKey> dpop_key = nullptr);
+            dannan::crypto::Entropy& entropy, std::shared_ptr<const SigningKey> dpop_key = nullptr);
 
   // A new access token, when the old one is refreshed.
   void use_token(std::shared_ptr<const dannan::identity::Secret> access_token);
@@ -63,7 +63,7 @@ class ApiClient {
   Https& _https;
   const dannan::contract::WallClock& _wall;
   dannan::crypto::Entropy& _entropy;
-  std::shared_ptr<const dannan::identity::SigningKey> _dpop_key;
+  std::shared_ptr<const SigningKey> _dpop_key;
 };
 
 }  // namespace lugh::client

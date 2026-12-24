@@ -103,15 +103,11 @@ std::string FakeHttps::header(std::size_t index, const std::string& name) const 
   return {};
 }
 
-std::string sign_access_token(const dannan::identity::SigningKey& key, const std::string& kid, const boost::json::object& claims) {
-  return jws_sign(key, kid, "at+jwt", claims);
-}
+std::string sign_access_token(const SigningKey& key, const std::string& kid, const boost::json::object& claims) { return jws_sign(key, kid, "at+jwt", claims); }
 
-std::string sign_id_token(const dannan::identity::SigningKey& key, const std::string& kid, const boost::json::object& claims) {
-  return jws_sign(key, kid, "JWT", claims);
-}
+std::string sign_id_token(const SigningKey& key, const std::string& kid, const boost::json::object& claims) { return jws_sign(key, kid, "JWT", claims); }
 
-boost::json::object jwks(const dannan::identity::SigningKey& key, const std::string& kid) {
+boost::json::object jwks(const SigningKey& key, const std::string& kid) {
   boost::json::array keys;
   keys.push_back(*public_jwk({kid, key.algorithm(), key.public_key()}));
   return {{"keys", std::move(keys)}};

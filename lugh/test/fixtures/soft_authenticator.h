@@ -22,8 +22,9 @@
 #include <vector>
 
 #include "dannan/identity/crypto.h"
-#include "dannan/identity/signing.h"
+#include "lugh/client/signing.h"
 #include "lugh/core/encoding.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 // A software authenticator, written from WebAuthn Level 3 (sections 6.1, 6.5, 8.7) and RFC 8949
 // and 9052 independently of lugh/webauthn, for the ceremony tests and the process tests: a key
@@ -70,8 +71,8 @@ struct Signed {
 
 class Authenticator {
  public:
-  explicit Authenticator(dannan::identity::SigningAlgorithm algorithm = dannan::identity::SigningAlgorithm::es256)
-      : _key(dannan::identity::SigningKey::generate(algorithm)), _credential_id(dannan::identity::random_bytes(16)) {}
+  explicit Authenticator(lugh::client::SigningAlgorithm algorithm = lugh::client::SigningAlgorithm::es256)
+      : _key(lugh::client::SigningKey::generate(signers().of(algorithm))), _credential_id(dannan::identity::random_bytes(16)) {}
 
   // An RS256 authenticator (Windows Hello's kind): a 2048-bit RSA key of OpenSSL's, since
   // Dannan signs nothing with RSA.
@@ -97,7 +98,7 @@ class Authenticator {
   std::array<std::uint8_t, 16> aaguid{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10};
 
   const Bytes& credential_id() const { return _credential_id; }
-  const dannan::identity::SigningKey& key() const { return *_key; }
+  const lugh::client::SigningKey& key() const { return *_key; }
   // An RS256 authenticator's modulus and public exponent, big-endian: a credential stored before
   // Lugh refused RSA.
   std::string rsa_modulus() const { return string_of(rsa_part(OSSL_PKEY_PARAM_RSA_N)); }
@@ -131,7 +132,7 @@ class Authenticator {
       return out;
     }
     const auto raw = _key->sign(message);
-    out.signature = _key->algorithm() == dannan::identity::SigningAlgorithm::es256 ? der_signature(raw) : Bytes(raw.begin(), raw.end());
+    out.signature = _key->algorithm() == lugh::client::SigningAlgorithm::es256 ? der_signature(raw) : Bytes(raw.begin(), raw.end());
     return out;
   }
 
@@ -151,7 +152,7 @@ class Authenticator {
       return out;
     }
     const auto der = _key->public_key();
-    if (_key->algorithm() == dannan::identity::SigningAlgorithm::es256) {
+    if (_key->algorithm() == lugh::client::SigningAlgorithm::es256) {
       head(out, 5, 5);
       integer(out, 1);
       integer(out, 2);
@@ -252,7 +253,7 @@ class Authenticator {
     return out;
   }
 
-  std::optional<dannan::identity::SigningKey> _key;
+  std::optional<lugh::client::SigningKey> _key;
   std::shared_ptr<EVP_PKEY> _rsa;
   Bytes _credential_id;
 };

@@ -14,7 +14,9 @@
 #include <variant>
 
 #include "dannan/contract/time_source.h"
-#include "dannan/identity/signing.h"
+#include "dannan/crypto/algorithm.h"
+#include "dannan/crypto/openssl/adapters.h"
+#include "lugh/client/signing.h"
 #include "lugh/client/testing.h"
 #include "lugh/client/verifier.h"
 
@@ -31,9 +33,14 @@ struct SetClock final : dannan::contract::WallClock {
 }  // namespace
 
 int main() {
-  const auto key = dannan::identity::SigningKey::generate(dannan::identity::SigningAlgorithm::es256);
+  dannan::crypto::openssl::SystemEntropy entropy;
+  const dannan::crypto::openssl::EvpSigner signer(dannan::crypto::algorithm::es256, entropy);
+  const dannan::crypto::openssl::EvpVerifier check_es256(dannan::crypto::algorithm::es256);
+  const dannan::crypto::openssl::EvpVerifier check_ed25519(dannan::crypto::algorithm::ed25519);
+  const lugh::client::Verifiers verifiers{check_es256, check_ed25519};
+  const auto key = lugh::client::SigningKey::generate(signer);
   SetClock clock;
-  lugh::client::Verifier verifier({kIssuer}, clock);
+  lugh::client::Verifier verifier({kIssuer}, clock, verifiers);
   if (verifier.set_keys(kIssuer, lugh::client::testing::jwks(key, "k1")) != 1) {
     std::cerr << "relying_party: the issuer's key was not taken\n";
     return 1;

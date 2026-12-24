@@ -96,11 +96,11 @@ class SigninRig : public AuthnRig {
 
   SigninRig() {
     auto& entropy = password_ports().entropy;
-    keys = std::make_shared<lugh::tokens::SigningKeys>(store, wall, entropy, audit, lugh::tokens::SigningKeys::Settings{});
+    keys = std::make_shared<lugh::tokens::SigningKeys>(store, wall, entropy, signers(), audit, lugh::tokens::SigningKeys::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); }).ok);
-    issuer = std::make_shared<lugh::oauth::TokenIssuer>(keys, kIssuer, wall, time, entropy, directory, grants);
+    issuer = std::make_shared<lugh::oauth::TokenIssuer>(keys, kIssuer, wall, time, entropy, verifiers(), directory, grants);
     consents = std::make_shared<lugh::oauth::Consents>(store, audit);
-    dpop = std::make_shared<lugh::oauth::DpopChecker>(time, wall);
+    dpop = std::make_shared<lugh::oauth::DpopChecker>(time, wall, verifiers());
     devices = std::make_shared<lugh::oauth::DeviceGrants>(time, entropy);
     sessions = std::make_shared<lugh::session::Sessions>(store, wall, entropy, hmac_sha256(), directory, grants, audit, lugh::session::Sessions::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { sessions->open(kTestDeadline, executor, done); }).ok);
@@ -125,7 +125,7 @@ class SigninRig : public AuthnRig {
     own_factors = std::make_unique<lugh::api::FactorRoutes>(sessions, windows, directory, reach, factors, authenticator, "Lugh");
     own_factors->webauthn({kRpId, {kIssuer}, "Lugh", challenges});
     own_factors->register_routes(*router);
-    clients = std::make_shared<lugh::oauth::ClientAuthenticator>(apps, test_pool(), password_ports().argon2id, wall, time, kIssuer);
+    clients = std::make_shared<lugh::oauth::ClientAuthenticator>(apps, test_pool(), password_ports().argon2id, verifiers(), wall, time, kIssuer);
     refresh = std::make_shared<lugh::oauth::RefreshTokens>(store, wall, entropy, sessions, audit);
     flow = std::make_unique<lugh::oauth::FlowRoutes>(
         lugh::oauth::FlowRoutes::Parts{apps, directory, sessions, consents, issuer, clients, refresh, dpop, devices, &time, &wall, &entropy});

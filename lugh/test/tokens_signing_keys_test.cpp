@@ -21,7 +21,7 @@ namespace {
 class SigningKeysTest : public ::testing::Test {
  protected:
   std::shared_ptr<SigningKeys> opened() {
-    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, SigningKeys::Settings{});
+    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, signers(), rig.audit, SigningKeys::Settings{});
     const auto status = wait_for<Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); });
     EXPECT_TRUE(status.ok) << status.error;
     return keys;
@@ -36,7 +36,7 @@ class SigningKeysTest : public ::testing::Test {
     const auto signer = keys.signer(algorithm);
     if (!signer) return false;
     const auto jws = jws_parse(jws_sign(*signer->key, signer->kid, "at+jwt", boost::json::object{{"sub", "u"}}));
-    return jws && jws_verify(*jws, keys.published());
+    return jws && jws_verify(verifiers(), *jws, keys.published());
   }
 
   AuthnRig rig;
@@ -65,7 +65,7 @@ TEST_F(SigningKeysTest, AStartReadsTheKeysThereAre) {
   const auto again = opened();
   EXPECT_EQ(again->keys().size(), 2u);
   EXPECT_EQ(again->signer()->kid, kid);
-  EXPECT_TRUE(jws_verify(*jws_parse(token), again->published()));
+  EXPECT_TRUE(jws_verify(verifiers(), *jws_parse(token), again->published()));
 }
 
 // A new key is published before it signs, and the old one stays published until every token
@@ -86,11 +86,11 @@ TEST_F(SigningKeysTest, RotationPublishesFirstAndRetiresLater) {
   rig.advance(hours(1));
   EXPECT_EQ(keys->signer()->kid, made.value.kid);
   EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::es256));
-  EXPECT_TRUE(jws_verify(*jws_parse(old_token), keys->published()));
+  EXPECT_TRUE(jws_verify(verifiers(), *jws_parse(old_token), keys->published()));
 
   rig.advance(hours(2));
   EXPECT_EQ(keys->published().size(), 2u);
-  EXPECT_FALSE(jws_verify(*jws_parse(old_token), keys->published()));
+  EXPECT_FALSE(jws_verify(verifiers(), *jws_parse(old_token), keys->published()));
   // Retired, not deleted.
   EXPECT_EQ(keys->keys().size(), 3u);
   // And a restart agrees.
@@ -118,7 +118,8 @@ TEST_F(SigningKeysTest, RotationIsDueAfterNinetyDays) {
 TEST(SigningKeyRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   SigningKeys::Record record;
   record.algorithm = SigningAlgorithm::ed25519;
-  const auto pkcs8 = SigningKey::generate(SigningAlgorithm::ed25519).to_pkcs8();
+  const auto key = SigningKey::generate(signers().ed25519);
+  const auto& pkcs8 = key.to_pkcs8();
   record.pkcs8 = lugh::SecureBuffer(pkcs8.reveal().begin(), pkcs8.reveal().end());
   record.created = 1;
   record.active_from = 2;
@@ -143,7 +144,7 @@ TEST(SigningKeyRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
 TEST_F(SigningKeysTest, WhenTheStoreCannotAnswer) {
   using lugh::store::StoreError;
   const auto opening = [&] {
-    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, SigningKeys::Settings{});
+    auto keys = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, signers(), rig.audit, SigningKeys::Settings{});
     return wait_for<Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); });
   };
   rig.store->fail_reads(SigningKeys::kTable);
@@ -176,7 +177,7 @@ TEST_F(SigningKeysTest, AStoredKeyThatCannotBeReadStopsTheOpen) {
   auto record = SigningKeys::decode(stored[0].value);
   ASSERT_TRUE(record);
   const auto opening = [&] {
-    auto again = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, rig.audit, SigningKeys::Settings{});
+    auto again = std::make_shared<SigningKeys>(rig.store, rig.wall, password_ports().entropy, signers(), rig.audit, SigningKeys::Settings{});
     return wait_for<Status>([&](lugh::Executor executor, auto done) { again->open(kTestDeadline, executor, done); });
   };
 
@@ -189,7 +190,7 @@ TEST_F(SigningKeysTest, AStoredKeyThatCannotBeReadStopsTheOpen) {
   ASSERT_TRUE(rig.store->put_now(SigningKeys::kTable, "mislabelled", SigningKeys::encode(mislabelled)).ok());
   const auto refused = opening();
   EXPECT_FALSE(refused.ok);
-  EXPECT_NE(refused.error.find("not the algorithm it says"), std::string::npos) << refused.error;
+  EXPECT_NE(refused.error.find("cannot be read"), std::string::npos) << refused.error;
   ASSERT_TRUE(rig.store->remove_now(SigningKeys::kTable, "mislabelled").ok());
 
   auto no_key = *record;

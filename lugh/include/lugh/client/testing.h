@@ -16,8 +16,8 @@
 #include <vector>
 
 #include "dannan/contract/thread_safety.h"
-#include "dannan/identity/signing.h"
 #include "lugh/client/https.h"
+#include "lugh/client/signing.h"
 
 // For a relying party's tests: tokens signed as a Lugh issuer signs them, the keys a Verifier
 // needs to check them, and an HTTPS that answers as a test says, so a consumer's tests prove its
@@ -78,12 +78,12 @@ class FakeHttps final : public Https {
 
 // An access token signed by `key` under `kid`, as Lugh signs one: typ at+jwt, ES256 or EdDSA by
 // the key, `claims` as given (iss, sub, aud, client_id, exp, jti and the rest are the test's).
-std::string sign_access_token(const dannan::identity::SigningKey& key, const std::string& kid, const boost::json::object& claims);
+std::string sign_access_token(const SigningKey& key, const std::string& kid, const boost::json::object& claims);
 
 // An ID token, likewise: typ JWT.
-std::string sign_id_token(const dannan::identity::SigningKey& key, const std::string& kid, const boost::json::object& claims);
+std::string sign_id_token(const SigningKey& key, const std::string& kid, const boost::json::object& claims);
 
 // A JWKS holding `key`'s public part under `kid`, ready for Verifier::set_keys.
-boost::json::object jwks(const dannan::identity::SigningKey& key, const std::string& kid);
+boost::json::object jwks(const SigningKey& key, const std::string& kid);
 
 }  // namespace lugh::client::testing

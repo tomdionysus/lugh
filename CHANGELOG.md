@@ -30,11 +30,14 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
 - **The store's key** stays on the cluster key's earlier derivation (HKDF-SHA256), so `<state>/dagda` written by 0.8 stays
   readable; the node warns once at start. It moves when the store can re-seal.
 - **`lugh_client`**: `HttpsClient` and `RelyingParty` no longer reach for a clock, the environment or TLS defaults of their
-  own. `HttpsClient(io, time, environment, tuning, ca_path, certificate)`, `RelyingParty(io, settings, time, wall, environment)`
+  own. `HttpsClient(io, time, environment, tuning, ca_path, certificate)`, `RelyingParty(io, settings, time, wall, verifiers, environment)`
   with the tuning in `Settings::tls`. What draws a random value is handed Dannan's `crypto::Entropy` for it:
-  `OAuthClient(..., wall, entropy)`, `TokenSource::make(..., wall, entropy)`, `ApiClient(..., wall, entropy, dpop_key)`,
+  `OAuthClient(..., wall, entropy)`, `TokenSource::make(..., wall, entropy, verifiers)`, `ApiClient(..., wall, entropy, dpop_key)`,
   `dpop_proof(entropy, key, ...)`. A program built on the library passes its root's (`docs/client.md`, "HTTPS" and "The
   flows"), and is rebuilt.
+  What checks a signature is handed `client::Verifiers`, Dannan's `Verifier` for ES256 and for Ed25519:
+  `Verifier(issuers, wall, verifiers)`. `client::SigningKey` replaces `dannan::identity::SigningKey`, made over a Dannan `Signer`:
+  `SigningKey::generate(signer)`, `SigningKey::from_pkcs8(signer, der)`.
 - The packages need `libdannan0.15` and `libdagda0.9`, and `lugh` now depends on `dannan-tools`, so `dannan-custody` is there
   when the upgrade asks for it. The steps for a packaged node are in `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0".
 

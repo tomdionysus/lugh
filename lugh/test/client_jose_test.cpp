@@ -9,9 +9,9 @@
 
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using namespace lugh::client;
-using dannan::identity::SigningAlgorithm;
 using lugh::byte_span;
 
 namespace {
@@ -36,10 +36,10 @@ TEST(Jose, Rfc7515AppendixA3) {
   const std::string input = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ";
   const auto signature = lugh::encoding::base64url_decode("DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q");
   ASSERT_TRUE(signature);
-  EXPECT_TRUE(dannan::identity::verify(SigningAlgorithm::es256, key->public_key, byte_span(input), *signature));
+  EXPECT_TRUE(verifiers().verify(SigningAlgorithm::es256, key->public_key, byte_span(input), *signature));
   auto other = input;
   other.back() = 'R';
-  EXPECT_FALSE(dannan::identity::verify(SigningAlgorithm::es256, key->public_key, byte_span(other), *signature));
+  EXPECT_FALSE(verifiers().verify(SigningAlgorithm::es256, key->public_key, byte_span(other), *signature));
 }
 
 // RFC 8037 appendix A.4: an EdDSA JWS and the Ed25519 public key that verifies it.
@@ -50,12 +50,12 @@ TEST(Jose, Rfc8037AppendixA4) {
   const std::string input = "eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc";
   const auto signature = lugh::encoding::base64url_decode("hgyY0il_MGCjP0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_MuM0KAg");
   ASSERT_TRUE(signature);
-  EXPECT_TRUE(dannan::identity::verify(SigningAlgorithm::ed25519, key->public_key, byte_span(input), *signature));
+  EXPECT_TRUE(verifiers().verify(SigningAlgorithm::ed25519, key->public_key, byte_span(input), *signature));
 }
 
 TEST(Jose, PublicJwksRoundTrip) {
   for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
-    const auto key = SigningKey::generate(algorithm);
+    const auto key = SigningKey::generate(signers().of(algorithm));
     const VerifyKey verify{"k1", algorithm, key.public_key()};
     const auto jwk = public_jwk(verify);
     ASSERT_TRUE(jwk);
@@ -85,7 +85,7 @@ TEST(Jose, JwksThatAreNotPublicP256OrEd25519Keys) {
 
 TEST(Jose, SignParseVerify) {
   for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
-    const auto key = SigningKey::generate(algorithm);
+    const auto key = SigningKey::generate(signers().of(algorithm));
     const std::vector<VerifyKey> keys{{"k1", algorithm, key.public_key()}};
     const auto token = jws_sign(key, "k1", "at+jwt", parsed(R"({"sub":"u1","scope":"openid"})"));
     const auto jws = jws_parse(token);
@@ -94,35 +94,35 @@ TEST(Jose, SignParseVerify) {
     EXPECT_EQ(jws->typ, "at+jwt");
     EXPECT_EQ(jws->algorithm, algorithm);
     EXPECT_EQ(jws->claims.at("sub"), "u1");
-    EXPECT_TRUE(jws_verify(*jws, keys));
+    EXPECT_TRUE(jws_verify(verifiers(), *jws, keys));
 
     // Another key with the same kid, or none with it, does not verify.
-    const auto other = SigningKey::generate(algorithm);
-    EXPECT_FALSE(jws_verify(*jws, {{"k1", algorithm, other.public_key()}}));
-    EXPECT_FALSE(jws_verify(*jws, {{"k2", algorithm, key.public_key()}}));
+    const auto other = SigningKey::generate(signers().of(algorithm));
+    EXPECT_FALSE(jws_verify(verifiers(), *jws, {{"k1", algorithm, other.public_key()}}));
+    EXPECT_FALSE(jws_verify(verifiers(), *jws, {{"k2", algorithm, key.public_key()}}));
 
     // Any change to what was signed breaks it.
     auto tampered = token;
     const auto dot = tampered.find('.');
     tampered[dot + 2] = tampered[dot + 2] == 'A' ? 'B' : 'A';
     const auto changed = jws_parse(tampered);
-    EXPECT_TRUE(!changed || !jws_verify(*changed, keys));
+    EXPECT_TRUE(!changed || !jws_verify(verifiers(), *changed, keys));
   }
 }
 
 // The algorithm is the key's, never the token's to choose.
 TEST(Jose, AlgorithmConfusionIsRefused) {
-  const auto es = SigningKey::generate(SigningAlgorithm::es256);
-  const auto ed = SigningKey::generate(SigningAlgorithm::ed25519);
+  const auto es = SigningKey::generate(signers().es256);
+  const auto ed = SigningKey::generate(signers().ed25519);
   // Signed with the Ed25519 key but claiming the ES256 key's kid.
   const auto lying = forged(ed, R"({"alg":"EdDSA","kid":"es"})", R"({"sub":"u"})");
   const auto jws = jws_parse(lying);
   ASSERT_TRUE(jws);
-  EXPECT_FALSE(jws_verify(*jws, {{"es", SigningAlgorithm::es256, es.public_key()}}));
+  EXPECT_FALSE(jws_verify(verifiers(), *jws, {{"es", SigningAlgorithm::es256, es.public_key()}}));
 }
 
 TEST(Jose, ParseRefusesWhatLughNeverMakes) {
-  const auto key = SigningKey::generate(SigningAlgorithm::es256);
+  const auto key = SigningKey::generate(signers().es256);
   for (const auto* header : {R"({"alg":"none","kid":"k"})", R"({"alg":"HS256","kid":"k"})", R"({"alg":"RS256","kid":"k"})", R"({"alg":"ES256"})",
                              R"({"alg":"ES256","kid":""})", R"({"alg":"ES256","kid":"k","crit":["exp"]})", R"({"alg":"ES256","kid":"k","jku":"https://x"})",
                              R"({"alg":"ES256","kid":"k","jwk":{}})", R"({"alg":"ES256","kid":"k","typ":7})", R"(["ES256"])"}) {

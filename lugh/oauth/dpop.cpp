@@ -47,7 +47,7 @@ std::string jwk_thumbprint(const client::VerifyKey& key) {
   return encoding::base64url(dannan::identity::sha256(byte_span(canonical)).bytes);
 }
 
-std::optional<Proof> parse_proof(std::string_view text) {
+std::optional<Proof> parse_proof(const client::Verifiers& verifiers, std::string_view text) {
   if (text.size() > client::kMostJwsBytes) return std::nullopt;
   const auto first = text.find('.');
   const auto second = first == std::string_view::npos ? std::string_view::npos : text.find('.', first + 1);
@@ -65,8 +65,8 @@ std::optional<Proof> parse_proof(std::string_view text) {
   if (!jwk || !jwk->is_object()) return std::nullopt;
   const auto key = client::from_jwk(jwk->as_object());
   if (!key) return std::nullopt;
-  if (string_of(*header, "alg") != std::string(dannan::identity::algorithm_name(key->algorithm))) return std::nullopt;
-  if (!dannan::identity::verify(key->algorithm, key->public_key, byte_span(text.substr(0, second)), *signature)) return std::nullopt;
+  if (string_of(*header, "alg") != std::string(client::algorithm_name(key->algorithm))) return std::nullopt;
+  if (!verifiers.verify(key->algorithm, key->public_key, byte_span(text.substr(0, second)), *signature)) return std::nullopt;
 
   Proof proof;
   proof.jkt = jwk_thumbprint(*key);
@@ -83,12 +83,12 @@ std::optional<Proof> parse_proof(std::string_view text) {
   return proof;
 }
 
-DpopChecker::DpopChecker(const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall)
-    : _wall(wall), _seen(time, std::chrono::seconds(2 * kWindow + 60), 100000) {}
+DpopChecker::DpopChecker(const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall, const client::Verifiers& verifiers)
+    : _wall(wall), _verifiers(verifiers), _seen(time, std::chrono::seconds(2 * kWindow + 60), 100000) {}
 
 Outcome<Proof> DpopChecker::check(std::string_view text, std::string_view method, std::string_view url, std::optional<std::string_view> access_token) {
   using Answer = Outcome<Proof>;
-  const auto proof = parse_proof(text);
+  const auto proof = parse_proof(_verifiers, text);
   if (!proof) return Answer::failure(Fault::invalid, "the DPoP proof is not a signed dpop+jwt carrying its public key");
   if (proof->htm != method) return Answer::failure(Fault::invalid, "the DPoP proof is for another method");
   if (proof->htu != url) return Answer::failure(Fault::invalid, "the DPoP proof is for another URL");

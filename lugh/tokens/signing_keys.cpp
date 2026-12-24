@@ -29,8 +29,8 @@ constexpr std::array kAlgorithms{SigningAlgorithm::es256, SigningAlgorithm::ed25
 }  // namespace
 
 SigningKeys::SigningKeys(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy,
-                         std::shared_ptr<audit::AuditLog> audit, Settings settings)
-    : _calls(std::move(store)), _wall(wall), _entropy(entropy), _audit(std::move(audit)), _settings(settings) {}
+                         const client::Signers& signers, std::shared_ptr<audit::AuditLog> audit, Settings settings)
+    : _calls(std::move(store)), _wall(wall), _entropy(entropy), _signers(signers), _audit(std::move(audit)), _settings(settings) {}
 
 SecureBuffer SigningKeys::encode(const Record& record) {
   SecureWriter writer;
@@ -71,8 +71,8 @@ void SigningKeys::open(Deadline deadline, Executor executor, Done<Status> done) 
       const auto decoded = decode(record.value);
       if (!decoded) return answer->finish(Status::failure("the signing key " + record.key + " does not decode"));
       try {
-        auto key = std::make_shared<const SigningKey>(SigningKey::from_pkcs8(decoded->pkcs8));
-        if (key->algorithm() != decoded->algorithm) return answer->finish(Status::failure("the signing key " + record.key + " is not the algorithm it says"));
+        // Throws for a key that is not of the algorithm its record says.
+        auto key = std::make_shared<const SigningKey>(SigningKey::from_pkcs8(self->_signers.of(decoded->algorithm), decoded->pkcs8));
         held.push_back(
             Held{KeyInfo{record.key, decoded->algorithm, decoded->created, decoded->active_from, decoded->retired_at}, record.version, key, key->public_key()});
       } catch (const std::exception& e) {
@@ -164,8 +164,8 @@ void SigningKeys::_make(audit::Actor actor, SigningAlgorithm algorithm, std::uin
   Record record;
   Bytes id;
   try {
-    key = std::make_shared<const SigningKey>(SigningKey::generate(algorithm));
-    const auto pkcs8 = key->to_pkcs8();
+    key = std::make_shared<const SigningKey>(SigningKey::generate(_signers.of(algorithm)));
+    const auto& pkcs8 = key->to_pkcs8();
     record.pkcs8 = SecureBuffer(pkcs8.reveal().begin(), pkcs8.reveal().end());
     id = random_bytes(_entropy, kKidBytes);
   } catch (const std::exception& e) {
@@ -184,7 +184,7 @@ void SigningKeys::_make(audit::Actor actor, SigningAlgorithm algorithm, std::uin
       self->_held.push_back(Held{info, written.version, key, key->public_key()});
     }
     self->_audit->record(audit::Event{"key.create", actor.id, info.kid, actor.source,
-                                      std::string(dannan::identity::algorithm_name(algorithm)) + ", signing from " + std::to_string(info.active_from)},
+                                      std::string(client::algorithm_name(algorithm)) + ", signing from " + std::to_string(info.active_from)},
                          kStepDeadline, executor, [done, info](Status) { done(Answer::success(info)); });
   });
 }
@@ -200,7 +200,7 @@ void SigningKeys::rotate(audit::Actor actor, SigningAlgorithm algorithm, Deadlin
     // The key before stays published until every token it signed has expired.
     Record retired;
     retired.algorithm = algorithm;
-    const auto pkcs8 = current->key->to_pkcs8();
+    const auto& pkcs8 = current->key->to_pkcs8();
     retired.pkcs8 = SecureBuffer(pkcs8.reveal().begin(), pkcs8.reveal().end());
     retired.created = current->info.created;
     retired.active_from = current->info.active_from;

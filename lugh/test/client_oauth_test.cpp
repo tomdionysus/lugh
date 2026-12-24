@@ -137,8 +137,8 @@ class OAuthTest : public ::testing::Test {
   boost::asio::io_context io;
   dannan::test::SteppedTime time;
   dannan::test::SteppedWall wall{kNow * 1000};
-  SigningKey site_key = SigningKey::generate(SigningAlgorithm::es256);
-  Verifier verifier{{kIssuer}, wall};
+  SigningKey site_key = SigningKey::generate(signers().es256);
+  Verifier verifier{{kIssuer}, wall, verifiers()};
   RecordingHttps https;
 };
 
@@ -266,7 +266,7 @@ TEST_F(OAuthTest, TheTokenEndpointsErrorIsARefusal) {
 TEST_F(OAuthTest, PrivateKeyJwtSignsAFreshAssertionForTheTokenEndpoint) {
   auto identity = public_client();
   identity.method = ClientIdentity::Method::private_key_jwt;
-  auto key = std::make_shared<SigningKey>(SigningKey::generate(SigningAlgorithm::ed25519));
+  auto key = std::make_shared<SigningKey>(SigningKey::generate(signers().ed25519));
   identity.key = key;
   identity.kid = "c1";
   auto oauth = client(identity);
@@ -283,7 +283,7 @@ TEST_F(OAuthTest, PrivateKeyJwtSignsAFreshAssertionForTheTokenEndpoint) {
     EXPECT_EQ(fields.at("client_assertion_type"), "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
     const auto jws = jws_parse(fields.at("client_assertion"));
     ASSERT_TRUE(jws);
-    EXPECT_TRUE(jws_verify(*jws, {{"c1", SigningAlgorithm::ed25519, key->public_key()}}));
+    EXPECT_TRUE(jws_verify(verifiers(), *jws, {{"c1", SigningAlgorithm::ed25519, key->public_key()}}));
     EXPECT_EQ(jws->claims.at("iss").as_string(), "app1");
     EXPECT_EQ(jws->claims.at("sub").as_string(), "app1");
     EXPECT_EQ(std::string(jws->claims.at("aud").as_string()), token_url());
@@ -441,9 +441,9 @@ TEST_F(OAuthTest, PollingStopsWhenTheCodeExpires) {
 // the key; and proves it with the token's hash at a resource. The issuer's own checker judges.
 TEST_F(OAuthTest, AClientWithADpopKeyProvesItOnEveryTokenRequest) {
   dannan::test::SteppedTime checker_time;
-  lugh::oauth::DpopChecker checker{checker_time, wall};
+  lugh::oauth::DpopChecker checker{checker_time, wall, verifiers()};
   auto identity = public_client();
-  auto key = std::make_shared<SigningKey>(SigningKey::generate(SigningAlgorithm::es256));
+  auto key = std::make_shared<SigningKey>(SigningKey::generate(signers().es256));
   identity.dpop_key = key;
   auto oauth = client(identity);
   https.answer(token_url(), 200, {{"access_token", "at-1"}, {"token_type", "DPoP"}});
@@ -484,7 +484,7 @@ TEST_F(OAuthTest, AClientPresentingItsCertificateCallsTheMtlsAliases) {
 
   auto bound = public_client();
   bound.method = ClientIdentity::Method::private_key_jwt;
-  bound.key = std::make_shared<SigningKey>(SigningKey::generate(SigningAlgorithm::es256));
+  bound.key = std::make_shared<SigningKey>(SigningKey::generate(signers().es256));
   bound.kid = "c1";
   bound.certificate_bound = true;
   auto bound_client = client(bound);
@@ -633,7 +633,7 @@ TEST_F(OAuthTest, MtlsAliasesAreTakenOnlyAsWritten) {
   // A key and no kid is not enough for private_key_jwt.
   auto identity = public_client();
   identity.method = ClientIdentity::Method::private_key_jwt;
-  identity.key = std::make_shared<SigningKey>(SigningKey::generate(SigningAlgorithm::es256));
+  identity.key = std::make_shared<SigningKey>(SigningKey::generate(signers().es256));
   EXPECT_THROW(client(identity), std::invalid_argument);
 }
 

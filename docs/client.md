@@ -36,7 +36,12 @@ Dannan `Secret`s.
 `Verifier` (`verifier.h`) checks tokens offline, on the calling thread, waiting on nothing:
 
 ```cpp
-lugh::client::Verifier verifier({"https://lugh.site-a.example", "https://lugh.site-b.example"}, wall_clock);
+// In the program's root, which keeps them alive: Dannan's adapters, one for each algorithm.
+const dannan::crypto::openssl::EvpVerifier es256(dannan::crypto::algorithm::es256);
+const dannan::crypto::openssl::EvpVerifier ed25519(dannan::crypto::algorithm::ed25519);
+const lugh::client::Verifiers verifiers{es256, ed25519};   // lugh/client/signing.h
+
+lugh::client::Verifier verifier({"https://lugh.site-a.example", "https://lugh.site-b.example"}, wall_clock, verifiers);
 auto checked = verifier.verify_access(token, "my-api");   // std::variant<AccessToken, std::string>
 ```
 
@@ -131,7 +136,13 @@ lugh::client::HttpsClient https(io_context, steady_time, environment, tls);
 endpoints), and the client's identity. The constructor throws `std::invalid_argument` for an empty `client_id`, or a method
 without its key, secret or certificate. Its last argument is Dannan's `crypto::Entropy`, from the root (`suite.entropy`), which
 its states, nonces, PKCE verifiers and `jti`s are drawn from; `TokenSource::make`, `ApiClient` (before its DPoP key) and
-`dpop_proof` (first) take the same one. It outlives them all.
+`dpop_proof` (first) take the same one. It outlives them all. `RelyingParty` takes the `Verifiers` of "Verifying tokens" straight
+after its wall clock, and `TokenSource::make` last.
+
+A key the program signs with (`private_key_jwt`, DPoP) is a `SigningKey` (`signing.h`) over Dannan's `Signer`, which outlives it:
+`SigningKey::generate(signer)`, or `SigningKey::from_pkcs8(signer, der)`, which throws `std::invalid_argument` for a key that is not
+the signer's algorithm's. The root makes the signer: `dannan::crypto::openssl::EvpSigner(dannan::crypto::algorithm::es256, entropy)`,
+or `ed25519`.
 
 | How the client authenticates | `ClientIdentity::Method` |
 |---|---|

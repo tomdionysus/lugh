@@ -46,12 +46,13 @@ std::string at_hash(const std::string& access_token) {
 std::vector<std::string> audiences_of(const apps::App& app) { return app.audiences.empty() ? std::vector<std::string>{app.client_id} : app.audiences; }
 
 TokenIssuer::TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::string issuer, const dannan::contract::WallClock& wall,
-                         const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory,
-                         std::shared_ptr<scopes::Grants> grants)
+                         const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const client::Verifiers& verifiers,
+                         std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants)
     : _keys(std::move(keys)),
       _issuer(std::move(issuer)),
       _wall(wall),
       _entropy(entropy),
+      _verifiers(verifiers),
       _directory(std::move(directory)),
       _grants(std::move(grants)),
       // An access token lives an hour at most, and a minute's skew after.
@@ -201,7 +202,7 @@ Outcome<Issued> TokenIssuer::for_client(const apps::App& app, const std::vector<
 
 std::optional<IdTokenHint> TokenIssuer::id_token_hint(std::string_view token) const {
   const auto jws = client::jws_parse(token);
-  if (!jws || jws->typ != "JWT" || !client::jws_verify(*jws, _keys->published())) return std::nullopt;
+  if (!jws || jws->typ != "JWT" || !client::jws_verify(_verifiers, *jws, _keys->published())) return std::nullopt;
   const auto text = [&](const char* name) {
     const auto found = jws->claims.if_contains(name);
     return found && found->is_string() ? std::string(found->as_string()) : std::string();
@@ -235,7 +236,7 @@ std::optional<Bearer> TokenIssuer::verify(std::string_view token, std::optional<
   }
   // The checks a relying party makes too are the client library's; what only this node can see,
   // an opaque handle and a revoked jti, is added here.
-  auto checked = client::check_access_token(behind ? std::string_view(*behind) : token, _keys->published(), _issuer, _now(), audience);
+  auto checked = client::check_access_token(_verifiers, behind ? std::string_view(*behind) : token, _keys->published(), _issuer, _now(), audience);
   auto* access = std::get_if<client::AccessToken>(&checked);
   if (!access || _revoked->peek(access->jti)) return std::nullopt;
   Bearer bearer;

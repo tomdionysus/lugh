@@ -32,7 +32,7 @@ Fault fault_of(unsigned status, const std::string& code) {
 }  // namespace
 
 ApiClient::ApiClient(std::string base_url, std::shared_ptr<const dannan::identity::Secret> access_token, Https& https, const dannan::contract::WallClock& wall,
-                     dannan::crypto::Entropy& entropy, std::shared_ptr<const dannan::identity::SigningKey> dpop_key)
+                     dannan::crypto::Entropy& entropy, std::shared_ptr<const SigningKey> dpop_key)
     : _base(std::move(base_url)), _token(std::move(access_token)), _https(https), _wall(wall), _entropy(entropy), _dpop_key(std::move(dpop_key)) {
   if (!https_target(_base)) throw std::invalid_argument("the API's base is not an https URL: " + _base);
   if (!_token) throw std::invalid_argument("an API client needs an access token");

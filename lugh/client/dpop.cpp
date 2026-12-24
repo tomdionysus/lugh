@@ -14,7 +14,7 @@
 
 namespace lugh::client {
 
-boost::json::object dpop_jwk(const dannan::identity::SigningKey& key) {
+boost::json::object dpop_jwk(const SigningKey& key) {
   auto jwk = *public_jwk({"", key.algorithm(), key.public_key()});
   jwk.erase("kid");
   jwk.erase("use");
@@ -22,9 +22,9 @@ boost::json::object dpop_jwk(const dannan::identity::SigningKey& key) {
   return jwk;
 }
 
-std::string dpop_proof(dannan::crypto::Entropy& entropy, const dannan::identity::SigningKey& key, std::string_view method, std::string_view url,
-                       std::uint64_t iat, std::optional<std::string_view> access_token) {
-  boost::json::object header{{"typ", "dpop+jwt"}, {"alg", dannan::identity::algorithm_name(key.algorithm())}, {"jwk", dpop_jwk(key)}};
+std::string dpop_proof(dannan::crypto::Entropy& entropy, const SigningKey& key, std::string_view method, std::string_view url, std::uint64_t iat,
+                       std::optional<std::string_view> access_token) {
+  boost::json::object header{{"typ", "dpop+jwt"}, {"alg", algorithm_name(key.algorithm())}, {"jwk", dpop_jwk(key)}};
   boost::json::object claims{{"jti", encoding::base64url(random_bytes(entropy, 16))}, {"htm", method}, {"htu", url}, {"iat", iat}};
   if (access_token) claims["ath"] = encoding::base64url(dannan::identity::sha256(byte_span(*access_token)).bytes);
   return jws_sign_with(key, std::move(header), claims);

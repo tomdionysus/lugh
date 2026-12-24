@@ -21,6 +21,7 @@
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/client/jose.h"
 #include "lugh/client/key_source.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using namespace lugh::client;
 using std::chrono::seconds;
@@ -57,7 +58,7 @@ class FakeHttps final : public Https {
 };
 
 struct Site {
-  Site(std::string name, std::string key_id) : issuer(std::move(name)), kid(std::move(key_id)), key(SigningKey::generate(SigningAlgorithm::es256)) {}
+  Site(std::string name, std::string key_id) : issuer(std::move(name)), kid(std::move(key_id)), key(SigningKey::generate(signers().es256)) {}
 
   boost::json::object jwks() const {
     boost::json::array keys;
@@ -130,7 +131,7 @@ class KeySourceTest : public ::testing::Test {
   dannan::test::SteppedWall wall{kNow * 1000};
   Site a{kSiteA, "a1"};
   Site b{kSiteB, "b1"};
-  Verifier verifier{{kSiteA, kSiteB}, wall};
+  Verifier verifier{{kSiteA, kSiteB}, wall, verifiers()};
   FakeHttps https;
   HttpsKeySource::Settings settings;
   std::shared_ptr<HttpsKeySource> source;

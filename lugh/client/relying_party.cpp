@@ -73,16 +73,16 @@ std::optional<std::string_view> bearer_token(std::string_view authorization) {
 }
 
 RelyingParty::RelyingParty(boost::asio::io_context& io, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
-                           const dannan::config::Environment& environment)
+                           const Verifiers& verifiers, const dannan::config::Environment& environment)
     : _settings(checked(settings)),
       _owned(std::make_unique<HttpsClient>(io, time, environment, _settings.tls, _settings.ca_path)),
-      _verifier(_settings.issuers, wall),
+      _verifier(_settings.issuers, wall, verifiers),
       _keys(HttpsKeySource::make(_verifier, *_owned, io.get_executor(), time, _settings.keys)) {}
 
 RelyingParty::RelyingParty(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time,
-                           const dannan::contract::WallClock& wall)
+                           const dannan::contract::WallClock& wall, const Verifiers& verifiers)
     : _settings(checked(settings)),
-      _verifier(_settings.issuers, wall),
+      _verifier(_settings.issuers, wall, verifiers),
       _keys(HttpsKeySource::make(_verifier, https, std::move(executor), time, _settings.keys)) {}
 
 RelyingParty::~RelyingParty() { _keys->stop(); }
@@ -100,7 +100,7 @@ std::variant<AccessToken, std::string> RelyingParty::verify_header(std::string_v
 }
 
 std::shared_ptr<TokenSource> TokenSource::make(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time,
-                                               const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy) {
+                                               const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, const Verifiers& verifiers) {
   // Checked here, as the OAuth client would check them once discovery is read: by then a
   // refusal could only be thrown inside a handler.
   if (settings.issuers.empty()) throw std::invalid_argument("the token source needs at least one issuer");
@@ -113,17 +113,17 @@ std::shared_ptr<TokenSource> TokenSource::make(Https& https, Executor executor, 
   } else {
     throw std::invalid_argument("the token source needs a key (private_key_jwt) or a secret (client_secret_basic)");
   }
-  return std::shared_ptr<TokenSource>(new TokenSource(https, std::move(executor), std::move(settings), time, wall, entropy));
+  return std::shared_ptr<TokenSource>(new TokenSource(https, std::move(executor), std::move(settings), time, wall, entropy, verifiers));
 }
 
 TokenSource::TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
-                         dannan::crypto::Entropy& entropy)
+                         dannan::crypto::Entropy& entropy, const Verifiers& verifiers)
     : _https(https),
       _settings(std::move(settings)),
       _time(time),
       _wall(wall),
       _entropy(entropy),
-      _verifier(_settings.issuers, wall),
+      _verifier(_settings.issuers, wall, verifiers),
       _strand(boost::asio::make_strand(std::move(executor))),
       _timer(_strand) {
   _clients.resize(_settings.issuers.size());

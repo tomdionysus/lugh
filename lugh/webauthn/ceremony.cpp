@@ -11,7 +11,6 @@
 #include <boost/json.hpp>
 
 #include "dannan/identity/crypto.h"
-#include "dannan/identity/signing.h"
 #include "lugh/core/encoding.h"
 
 namespace lugh::webauthn {
@@ -101,14 +100,14 @@ bool der_integer(std::span<const std::uint8_t>& in, std::span<std::uint8_t, 32> 
   return true;
 }
 
-bool verify(const PublicKey& key, std::span<const std::uint8_t> message, std::span<const std::uint8_t> signature) {
+bool verify(const client::Verifiers& verifiers, const PublicKey& key, std::span<const std::uint8_t> message, std::span<const std::uint8_t> signature) {
   switch (key.kind) {
     case PublicKey::Kind::es256: {
       const auto raw = es256_raw_signature(signature);
-      return raw && dannan::identity::verify(dannan::identity::SigningAlgorithm::es256, key.der, message, *raw);
+      return raw && verifiers.verify(client::SigningAlgorithm::es256, key.der, message, *raw);
     }
     case PublicKey::Kind::eddsa:
-      return dannan::identity::verify(dannan::identity::SigningAlgorithm::ed25519, key.der, message, signature);
+      return verifiers.verify(client::SigningAlgorithm::ed25519, key.der, message, signature);
     case PublicKey::Kind::rs256:
       // Refused before this, in check_assertion.
       return false;
@@ -195,8 +194,9 @@ Outcome<Registered> check_registration(const Expected& expected, std::span<const
   return Outcome<Registered>::success(std::move(out));
 }
 
-Outcome<Asserted> check_assertion(const Expected& expected, const Credential& credential, std::span<const std::uint8_t> client_data_json,
-                                  std::span<const std::uint8_t> authenticator_data, std::span<const std::uint8_t> signature) {
+Outcome<Asserted> check_assertion(const client::Verifiers& verifiers, const Expected& expected, const Credential& credential,
+                                  std::span<const std::uint8_t> client_data_json, std::span<const std::uint8_t> authenticator_data,
+                                  std::span<const std::uint8_t> signature) {
   // An RSA passkey stored before RSA was refused signs no one in, however good its signature.
   if (credential.key.kind == PublicKey::Kind::rs256)
     return refused<Asserted>("RSA passkeys are no longer accepted: sign in another way and enrol a new passkey");
@@ -213,7 +213,7 @@ Outcome<Asserted> check_assertion(const Expected& expected, const Credential& cr
   const auto client_hash = dannan::identity::sha256(client_data_json);
   std::vector<std::uint8_t> signed_bytes(authenticator_data.begin(), authenticator_data.end());
   signed_bytes.insert(signed_bytes.end(), client_hash.bytes.begin(), client_hash.bytes.end());
-  if (!verify(credential.key, signed_bytes, signature)) return refused<Asserted>("the signature does not verify");
+  if (!verify(verifiers, credential.key, signed_bytes, signature)) return refused<Asserted>("the signature does not verify");
 
   // 7.2, 22: a count that does not move forward is a cloned authenticator, unless both are 0.
   if ((data->sign_count != 0 || credential.sign_count != 0) && data->sign_count <= credential.sign_count)

@@ -27,7 +27,7 @@ namespace lugh::client {
 
 // `compact`, checked against `keys` for `issuer` at `now` (Unix seconds), and for `audience`
 // when one is given: the token, or why it is refused. Never waits.
-std::variant<AccessToken, std::string> check_access_token(std::string_view compact, const std::vector<VerifyKey>& keys, std::string_view issuer,
-                                                          std::uint64_t now, std::optional<std::string_view> audience = std::nullopt);
+std::variant<AccessToken, std::string> check_access_token(const Verifiers& verifiers, std::string_view compact, const std::vector<VerifyKey>& keys,
+                                                          std::string_view issuer, std::uint64_t now, std::optional<std::string_view> audience = std::nullopt);
 
 }  // namespace lugh::client

@@ -26,6 +26,7 @@
 #include "lugh/client/https.h"
 #include "lugh/client/key_source.h"
 #include "lugh/client/oauth_client.h"
+#include "lugh/client/signing.h"
 #include "lugh/client/tokens.h"
 #include "lugh/client/verifier.h"
 #include "lugh/core/completion.h"
@@ -69,13 +70,14 @@ class RelyingParty {
     HttpsKeySource::Settings keys;
   };
 
-  // The io context and clocks outlive this; `environment` is read here, for the system's roots.
+  // The io context, clocks and verifiers outlive this; `environment` is read here, for the system's roots.
   // Throws std::invalid_argument for no issuers or no audience, and std::runtime_error for roots
   // that cannot be read.
   RelyingParty(boost::asio::io_context& io, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
-               const dannan::config::Environment& environment);
+               const Verifiers& verifiers, const dannan::config::Environment& environment);
   // As above, over an Https a test or a host supplies, which outlives this.
-  RelyingParty(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall);
+  RelyingParty(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
+               const Verifiers& verifiers);
   ~RelyingParty();
   RelyingParty(const RelyingParty&) = delete;
   RelyingParty& operator=(const RelyingParty&) = delete;
@@ -130,11 +132,11 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
     std::string last_error;
   };
 
-  // `https`, the clocks and `entropy`, which each assertion's jti is drawn from, outlive this. Throws
+  // `https`, the clocks, `entropy`, which each assertion's jti is drawn from, and the verifiers outlive this. Throws
   // std::invalid_argument for no issuers, or an identity that cannot sign in by private_key_jwt or
   // client_secret_basic.
   static std::shared_ptr<TokenSource> make(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time,
-                                           const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy);
+                                           const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, const Verifiers& verifiers);
 
   // Each waits on nothing. Nothing is asked of an issuer after stop(), and an answer that
   // comes after it is dropped.
@@ -146,7 +148,7 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
 
  private:
   TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall,
-              dannan::crypto::Entropy& entropy);
+              dannan::crypto::Entropy& entropy, const Verifiers& verifiers);
 
   // On the strand.
   void _fetch();

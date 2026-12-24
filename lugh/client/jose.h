@@ -14,18 +14,15 @@
 #include <string_view>
 #include <vector>
 
-#include "dannan/identity/signing.h"
+#include "lugh/client/signing.h"
 #include "lugh/core/secure_bytes.h"
 
 // JOSE, as much as Lugh's tokens need and no more: a public key as a JWK (RFC 7517, 7518
 // section 6.2, RFC 8037), and a JWS in compact form (RFC 7515) signed with ES256 or EdDSA.
-// The signatures are Dannan's (dannan/identity/signing.h); the framing is Lugh's, since
+// The signatures are Dannan's ports (lugh/client/signing.h); the framing is Lugh's, since
 // token verification stays Lugh's (the maintainer, 2026-11-04). Nothing here accepts "none", an HMAC,
 // RSA, a key carried in a header (jwk, jku, x5u), or a header Lugh does not understand.
 namespace lugh::client {
-
-using dannan::identity::SigningAlgorithm;
-using dannan::identity::SigningKey;
 
 // A key that verifies: its kid, algorithm and SubjectPublicKeyInfo (DER).
 struct VerifyKey {
@@ -75,6 +72,6 @@ struct Jws {
 std::optional<Jws> jws_parse(std::string_view compact);
 
 // Whether the JWS is signed by the key its kid names, of the algorithm its header names.
-bool jws_verify(const Jws& jws, const std::vector<VerifyKey>& keys);
+bool jws_verify(const Verifiers& verifiers, const Jws& jws, const std::vector<VerifyKey>& keys);
 
 }  // namespace lugh::client

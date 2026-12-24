@@ -16,12 +16,14 @@
 #include "lugh/client/dpop.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 // DPoP proofs as a client makes them (RFC 9449 section 4), for the tests: a key, and proofs by
 // it for a method and URL, with the access token's hash when one is given.
 class DpopClient {
  public:
-  explicit DpopClient(lugh::client::SigningAlgorithm algorithm = lugh::client::SigningAlgorithm::es256) : key(lugh::client::SigningKey::generate(algorithm)) {}
+  explicit DpopClient(lugh::client::SigningAlgorithm algorithm = lugh::client::SigningAlgorithm::es256)
+      : key(lugh::client::SigningKey::generate(signers().of(algorithm))) {}
 
   boost::json::object jwk() const { return lugh::client::dpop_jwk(key); }
 
@@ -29,7 +31,7 @@ class DpopClient {
   std::string proof(const std::string& method, const std::string& url, std::uint64_t iat, const std::optional<std::string>& access_token = std::nullopt,
                     boost::json::object header = {}, boost::json::object claims = {}) {
     if (!header.contains("typ")) header["typ"] = "dpop+jwt";
-    if (!header.contains("alg")) header["alg"] = dannan::identity::algorithm_name(key.algorithm());
+    if (!header.contains("alg")) header["alg"] = lugh::client::algorithm_name(key.algorithm());
     if (!header.contains("jwk")) header["jwk"] = jwk();
     if (!claims.contains("jti")) claims["jti"] = "jti-" + std::to_string(++_sequence);
     if (!claims.contains("htm")) claims["htm"] = method;

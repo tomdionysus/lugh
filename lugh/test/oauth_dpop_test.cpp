@@ -22,8 +22,11 @@ constexpr const char* kUrl = "https://id.example.com/oauth2/token";
 struct Checking {
   dannan::test::SteppedTime time;
   dannan::test::SteppedWall wall{kNow * 1000};
-  DpopChecker checker{time, wall};
+  DpopChecker checker{time, wall, verifiers()};
 };
+
+// With the real verifiers, as every proof here is read.
+auto parse_proof(std::string_view text) { return lugh::oauth::parse_proof(verifiers(), text); }
 
 }  // namespace
 

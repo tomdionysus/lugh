@@ -88,8 +88,8 @@ struct IdTokenHint {
 class TokenIssuer : public std::enable_shared_from_this<TokenIssuer> {
  public:
   TokenIssuer(std::shared_ptr<const tokens::SigningKeys> keys, std::string issuer, const dannan::contract::WallClock& wall,
-              const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory,
-              std::shared_ptr<scopes::Grants> grants);
+              const dannan::contract::TimeSource& time, dannan::crypto::Entropy& entropy, const client::Verifiers& verifiers,
+              std::shared_ptr<directory::Directory> directory, std::shared_ptr<scopes::Grants> grants);
 
   static constexpr const char* kOpaquePrefix = "lo_";
 
@@ -138,6 +138,7 @@ class TokenIssuer : public std::enable_shared_from_this<TokenIssuer> {
   std::string _issuer;
   const dannan::contract::WallClock& _wall;
   dannan::crypto::Entropy& _entropy;
+  const client::Verifiers _verifiers;
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<scopes::Grants> _grants;
   // The jti of each access token revoked, kept as long as any access token lives.

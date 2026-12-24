@@ -20,6 +20,7 @@
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/client/jose.h"
 #include "lugh/client/verifier.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using namespace lugh::client;
 using std::chrono::seconds;
@@ -33,7 +34,7 @@ constexpr const char* kSiteB = "https://lugh.site-b.example";
 // One site's Lugh: a key under a kid, its JWKS, and tokens it signs.
 struct Site {
   Site(std::string name, std::string key_id, SigningAlgorithm algorithm = SigningAlgorithm::es256)
-      : issuer(std::move(name)), kid(std::move(key_id)), key(SigningKey::generate(algorithm)), algorithm_(algorithm) {}
+      : issuer(std::move(name)), kid(std::move(key_id)), key(SigningKey::generate(signers().of(algorithm))), algorithm_(algorithm) {}
 
   boost::json::object jwks() const {
     boost::json::array keys;
@@ -71,7 +72,7 @@ struct Rig {
   dannan::test::SteppedWall wall{kNow * 1000};
   Site a{kSiteA, "a1"};
   Site b{kSiteB, "b1", SigningAlgorithm::ed25519};
-  Verifier verifier{{kSiteA, kSiteB}, wall};
+  Verifier verifier{{kSiteA, kSiteB}, wall, verifiers()};
 
   Rig() {
     verifier.set_keys(kSiteA, a.jwks());
@@ -83,8 +84,8 @@ struct Rig {
 
 TEST(ClientVerifier, NeedsAnIssuerToTrust) {
   dannan::test::SteppedWall wall;
-  EXPECT_THROW(Verifier({}, wall), std::invalid_argument);
-  EXPECT_THROW(Verifier({kSiteA, ""}, wall), std::invalid_argument);
+  EXPECT_THROW(Verifier({}, wall, verifiers()), std::invalid_argument);
+  EXPECT_THROW(Verifier({kSiteA, ""}, wall, verifiers()), std::invalid_argument);
 }
 
 TEST(ClientVerifier, EachSitesTokensAreCheckedWithThatSitesKeys) {
@@ -106,7 +107,7 @@ TEST(ClientVerifier, EachSitesTokensAreCheckedWithThatSitesKeys) {
 TEST(ClientVerifier, RefusalsSayWhenTheKeysShouldBeLookedForAgain) {
   dannan::test::SteppedWall wall{kNow * 1000};
   const Site a{kSiteA, "a1"};
-  Verifier verifier({kSiteA}, wall);
+  Verifier verifier({kSiteA}, wall, verifiers());
   EXPECT_EQ(refusal(verifier.verify_access(a.access())), "no keys yet for its issuer");
   verifier.set_keys(kSiteA, a.jwks());
   EXPECT_TRUE(std::holds_alternative<AccessToken>(verifier.verify_access(a.access())));
@@ -228,7 +229,7 @@ TEST(ClientVerifier, KeysAreReplacedWhileTokensAreChecked) {
   dannan::test::SteppedWall wall{kNow * 1000};
   const Site first{kSiteA, "a1"};
   const Site second{kSiteA, "a2"};
-  Verifier verifier({kSiteA}, wall);
+  Verifier verifier({kSiteA}, wall, verifiers());
   verifier.set_keys(kSiteA, first.jwks());
   const auto token = first.access();
 

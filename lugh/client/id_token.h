@@ -26,7 +26,8 @@ namespace lugh::client {
 
 // `compact`, checked against `keys` for `issuer` and `client_id` at `now` (Unix seconds): the
 // token, or why it is refused. Never waits.
-std::variant<IdToken, std::string> check_id_token(std::string_view compact, const std::vector<VerifyKey>& keys, std::string_view issuer,
-                                                  std::string_view client_id, std::uint64_t now, std::optional<std::string_view> nonce = std::nullopt);
+std::variant<IdToken, std::string> check_id_token(const Verifiers& verifiers, std::string_view compact, const std::vector<VerifyKey>& keys,
+                                                  std::string_view issuer, std::string_view client_id, std::uint64_t now,
+                                                  std::optional<std::string_view> nonce = std::nullopt);
 
 }  // namespace lugh::client

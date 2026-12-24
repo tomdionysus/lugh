@@ -17,7 +17,7 @@ namespace {
 boost::json::object key_json(const tokens::KeyInfo& key) {
   boost::json::object out;
   out["kid"] = key.kid;
-  out["algorithm"] = dannan::identity::algorithm_name(key.algorithm);
+  out["algorithm"] = client::algorithm_name(key.algorithm);
   out["created_at"] = timestamp(key.created);
   out["signing_from"] = timestamp(key.active_from);
   out["retired_at"] = key.retired_at == 0 ? boost::json::value(nullptr) : boost::json::value(timestamp(key.retired_at));

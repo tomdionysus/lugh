@@ -18,6 +18,7 @@
 
 #include "lugh/client/jose.h"
 #include "lugh/fuzz/target.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 namespace {
 
@@ -25,11 +26,11 @@ int run(const std::uint8_t* data, std::size_t size) {
   using namespace lugh::client;
   if (size == 0) return 0;
   const std::string_view text(reinterpret_cast<const char*>(data + 1), size - 1);
-  static const auto key = SigningKey::generate(SigningAlgorithm::es256);
+  static const auto key = SigningKey::generate(signers().es256);
   static const std::vector<VerifyKey> keys{{"k", SigningAlgorithm::es256, key.public_key()}};
 
   if (data[0] % 2 == 0) {
-    if (const auto jws = jws_parse(text)) (void)jws_verify(*jws, keys);
+    if (const auto jws = jws_parse(text)) (void)jws_verify(verifiers(), *jws, keys);
     return 0;
   }
   boost::system::error_code ec;

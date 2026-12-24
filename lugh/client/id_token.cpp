@@ -13,12 +13,13 @@
 
 namespace lugh::client {
 
-std::variant<IdToken, std::string> check_id_token(std::string_view compact, const std::vector<VerifyKey>& keys, std::string_view issuer,
-                                                  std::string_view client_id, std::uint64_t now, std::optional<std::string_view> nonce) {
+std::variant<IdToken, std::string> check_id_token(const Verifiers& verifiers, std::string_view compact, const std::vector<VerifyKey>& keys,
+                                                  std::string_view issuer, std::string_view client_id, std::uint64_t now,
+                                                  std::optional<std::string_view> nonce) {
   const auto jws = jws_parse(compact);
   if (!jws) return std::string("not a JWS Lugh reads");
   if (jws->typ != "JWT") return std::string("not an ID token (typ is not JWT)");
-  if (!jws_verify(*jws, keys)) return std::string("the signature does not verify");
+  if (!jws_verify(verifiers, *jws, keys)) return std::string("the signature does not verify");
 
   IdToken token;
   token.claims = jws->claims;

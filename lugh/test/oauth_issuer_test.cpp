@@ -144,7 +144,7 @@ TEST_F(IssuerTest, AnIdTokenHintIsThisIssuersOwn) {
   auto no_subject = good;
   no_subject.erase("sub");
   EXPECT_FALSE(rig.issuer->id_token_hint(sign("JWT", no_subject)));
-  const auto stranger = lugh::client::SigningKey::generate(lugh::client::SigningAlgorithm::es256);
+  const auto stranger = lugh::client::SigningKey::generate(signers().es256);
   EXPECT_FALSE(rig.issuer->id_token_hint(lugh::client::jws_sign(stranger, signer->kid, "JWT", good))) << "not signed by this issuer";
 }
 
@@ -174,8 +174,9 @@ TEST_F(IssuerTest, RevokedAndUnknownTokens) {
 TEST(Issuer, NothingIsSignedBeforeAKeySigns) {
   AuthnRig rig;
   auto& entropy = password_ports().entropy;
-  const auto unopened = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, entropy, rig.audit, lugh::tokens::SigningKeys::Settings{});
-  const auto issuer = std::make_shared<lugh::oauth::TokenIssuer>(unopened, "https://id.example.com", rig.wall, rig.time, entropy, rig.directory, rig.grants);
+  const auto unopened = std::make_shared<lugh::tokens::SigningKeys>(rig.store, rig.wall, entropy, signers(), rig.audit, lugh::tokens::SigningKeys::Settings{});
+  const auto issuer =
+      std::make_shared<lugh::oauth::TokenIssuer>(unopened, "https://id.example.com", rig.wall, rig.time, entropy, verifiers(), rig.directory, rig.grants);
   lugh::apps::App app;
   app.client_id = "app_client";
   EXPECT_EQ(issuer->for_client(app, {}, std::nullopt).fault, Fault::failed);

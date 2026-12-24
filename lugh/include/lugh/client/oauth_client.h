@@ -19,8 +19,8 @@
 #include "dannan/contract/time_source.h"
 #include "dannan/crypto/ports.h"
 #include "dannan/identity/secure_memory.h"
-#include "dannan/identity/signing.h"
 #include "lugh/client/https.h"
+#include "lugh/client/signing.h"
 #include "lugh/client/tokens.h"
 #include "lugh/client/verifier.h"
 #include "lugh/core/completion.h"
@@ -74,13 +74,13 @@ struct ClientIdentity {
   std::string client_id;
   Method method = Method::none;
   // private_key_jwt: the key its assertions are signed with, and that key's kid as registered.
-  std::shared_ptr<const dannan::identity::SigningKey> key;
+  std::shared_ptr<const SigningKey> key;
   std::string kid;
   // client_secret_basic.
   std::shared_ptr<const dannan::identity::Secret> secret;
   // With a key, every token request carries a DPoP proof by it (RFC 9449), so the tokens are bound
   // to it and good only with proofs by it.
-  std::shared_ptr<const dannan::identity::SigningKey> dpop_key;
+  std::shared_ptr<const SigningKey> dpop_key;
   // A client registered for certificate-bound tokens (RFC 8705 section 3) that authenticates some
   // other way: like tls_client_auth, it calls the mTLS aliases, so its certificate binds the tokens.
   bool certificate_bound = false;

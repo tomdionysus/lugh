@@ -32,7 +32,7 @@ boost::json::object error(const char* code, const char* message) { return {{"err
 
 class ApiTest : public ::testing::Test {
  protected:
-  ApiClient api(std::shared_ptr<const dannan::identity::SigningKey> key = nullptr) {
+  ApiClient api(std::shared_ptr<const SigningKey> key = nullptr) {
     return ApiClient(kBase, std::make_shared<Secret>(lugh::byte_span("at-1")), https, wall, password_ports().entropy, std::move(key));
   }
 
@@ -139,8 +139,8 @@ TEST_F(ApiTest, TheApisErrorsAreLughsFaults) {
 // the URL without its query, carrying the token's hash; the node's checker takes it.
 TEST_F(ApiTest, ABoundTokenCarriesAProofTheNodeTakes) {
   dannan::test::SteppedTime time;
-  lugh::oauth::DpopChecker checker{time, wall};
-  const auto key = std::make_shared<SigningKey>(SigningKey::generate(SigningAlgorithm::ed25519));
+  lugh::oauth::DpopChecker checker{time, wall, verifiers()};
+  const auto key = std::make_shared<SigningKey>(SigningKey::generate(signers().ed25519));
   auto client = api(key);
   https.answer(url("/users?limit=5"), 200, boost::json::array{});
   ASSERT_TRUE(call(client, {"GET", "/users?limit=5", std::nullopt, ""}).ok());

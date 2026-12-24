@@ -13,6 +13,7 @@
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/client/testing.h"
 #include "lugh/client/verifier.h"
+#include "lugh/test/fixtures/password_ports.h"
 
 using namespace lugh::client;
 // GoogleTest has a ::testing of its own.
@@ -22,9 +23,9 @@ TEST(ClientTesting, ItsTokensAreCheckedAsAnIssuersAre) {
   constexpr std::uint64_t kNow = 1'800'000'000;
   constexpr const char* kIssuer = "https://lugh.example";
   dannan::test::SteppedWall wall{kNow * 1000};
-  Verifier verifier({kIssuer}, wall);
-  for (const auto algorithm : {dannan::identity::SigningAlgorithm::es256, dannan::identity::SigningAlgorithm::ed25519}) {
-    const auto key = dannan::identity::SigningKey::generate(algorithm);
+  Verifier verifier({kIssuer}, wall, verifiers());
+  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
+    const auto key = SigningKey::generate(signers().of(algorithm));
     EXPECT_EQ(verifier.set_keys(kIssuer, lt::jwks(key, "t1")), 1u);
     const auto access =
         lt::sign_access_token(key, "t1", {{"iss", kIssuer}, {"sub", "u1"}, {"aud", "lir"}, {"client_id", "app1"}, {"exp", kNow + 60}, {"jti", "j1"}});

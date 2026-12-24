@@ -20,6 +20,7 @@
 #include "dannan/status/log.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/password_hash.h"
+#include "lugh/client/signing.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
 #include "lugh/core/secret.h"
@@ -93,7 +94,7 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
 
   // `hashing` runs the recovery codes' Argon2id, as Passwords' does.
   Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-          std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp,
+          std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp, const client::Verifiers& verifiers,
           crypto::Argon2Costs recovery_params = kRecoveryParams);
 
   void list(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<FactorInfo>>> done) const;
@@ -167,6 +168,7 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
   Executor _hashing;
   crypto::PasswordPorts _crypto;
   TotpCrypto _totp;
+  client::Verifiers _verifiers;
   crypto::Argon2Costs _recovery_params;
 };
 

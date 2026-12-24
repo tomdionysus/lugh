@@ -11,6 +11,7 @@
 #include <array>
 #include <span>
 
+#include "dannan/identity/signing.h"
 #include "lugh/core/encoding.h"
 
 namespace lugh::client {
@@ -63,7 +64,7 @@ std::optional<boost::json::object> public_jwk(const VerifyKey& key) {
     out["x"] = encoding::base64url(der.subspan(kEd25519Prefix.size(), 32));
   }
   out["kid"] = key.kid;
-  out["alg"] = dannan::identity::algorithm_name(key.algorithm);
+  out["alg"] = algorithm_name(key.algorithm);
   out["use"] = "sig";
   return out;
 }
@@ -83,7 +84,9 @@ std::optional<Bytes> public_key_der(SigningAlgorithm algorithm, std::span<const 
   }
   // A point not on the curve is no key: Dannan's parser says which algorithm a
   // SubjectPublicKeyInfo is for only when OpenSSL can read it.
-  if (dannan::identity::algorithm_of_public_key(out) != algorithm) return std::nullopt;
+  const auto wanted = algorithm == SigningAlgorithm::es256 ? dannan::identity::SigningAlgorithm::es256 : dannan::identity::SigningAlgorithm::ed25519;
+  const auto read = dannan::identity::algorithm_of_public_key(out);
+  if (read != wanted) return std::nullopt;
   return out;
 }
 
@@ -111,20 +114,20 @@ std::optional<VerifyKey> from_jwk(const boost::json::object& jwk) {
   }
   if (!der) return std::nullopt;
   key.public_key = std::move(*der);
-  if (const auto alg = string_member(jwk, "alg"); alg && *alg != dannan::identity::algorithm_name(key.algorithm)) return std::nullopt;
+  if (const auto alg = string_member(jwk, "alg"); alg && *alg != algorithm_name(key.algorithm)) return std::nullopt;
   return key;
 }
 
 std::string jws_sign(const SigningKey& key, const std::string& kid, std::string_view typ, const boost::json::object& claims) {
   boost::json::object header;
-  header["alg"] = dannan::identity::algorithm_name(key.algorithm());
+  header["alg"] = algorithm_name(key.algorithm());
   header["kid"] = kid;
   header["typ"] = typ;
   return jws_sign_with(key, std::move(header), claims);
 }
 
 std::string jws_sign_with(const SigningKey& key, boost::json::object header, const boost::json::object& claims) {
-  if (!header.contains("alg")) header["alg"] = dannan::identity::algorithm_name(key.algorithm());
+  if (!header.contains("alg")) header["alg"] = algorithm_name(key.algorithm());
   const auto header_text = boost::json::serialize(header);
   const auto claims_text = boost::json::serialize(claims);
   const auto input = encoding::base64url(bytes_of(header_text)) + "." + encoding::base64url(bytes_of(claims_text));
@@ -168,11 +171,11 @@ std::optional<Jws> jws_parse(std::string_view compact) {
   return jws;
 }
 
-bool jws_verify(const Jws& jws, const std::vector<VerifyKey>& keys) {
+bool jws_verify(const Verifiers& verifiers, const Jws& jws, const std::vector<VerifyKey>& keys) {
   for (const auto& key : keys) {
     if (key.kid != jws.kid) continue;
     if (key.algorithm != jws.algorithm) return false;
-    return dannan::identity::verify(key.algorithm, key.public_key, bytes_of(jws.signing_input), jws.signature);
+    return verifiers.verify(key.algorithm, key.public_key, bytes_of(jws.signing_input), jws.signature);
   }
   return false;
 }

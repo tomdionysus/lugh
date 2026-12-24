@@ -230,7 +230,8 @@ std::optional<Secret> normal_recovery_code(std::string_view code) {
 }
 
 Factors::Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-                 std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp, crypto::Argon2Costs recovery_params)
+                 std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp, const client::Verifiers& verifiers,
+                 crypto::Argon2Costs recovery_params)
     : _logger(std::move(log), "factors"),
       _calls(std::move(store)),
       _wall(wall),
@@ -238,6 +239,7 @@ Factors::Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<s
       _hashing(std::move(hashing)),
       _crypto(crypto),
       _totp(std::move(totp)),
+      _verifiers(verifiers),
       _recovery_params(recovery_params) {}
 
 namespace {
@@ -555,7 +557,7 @@ void Factors::webauthn_check(std::string user_id, webauthn::Expected expected, s
       auto record = decode_webauthn(stored.value);
       if (!record || record->credential_id != credential_id) continue;
       const webauthn::Credential credential{record->credential_id, record->key, record->sign_count, record->backup_eligible};
-      const auto checked = webauthn::check_assertion(expected, credential, client_data_json, authenticator_data, signature);
+      const auto checked = webauthn::check_assertion(self->_verifiers, expected, credential, client_data_json, authenticator_data, signature);
       if (!checked.ok()) return answer->finish(checked);
       record->sign_count = checked.value.sign_count;
       record->backed_up = checked.value.backed_up;

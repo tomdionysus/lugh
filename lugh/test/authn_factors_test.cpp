@@ -122,7 +122,7 @@ TEST_F(FactorsTest, TheUsedStepSurvivesARestart) {
   ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
                 factors->totp_check(alice.id, code, kTestDeadline, executor, done);
               }).ok());
-  auto again = std::make_shared<Factors>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(), kTestArgon2);
+  auto again = std::make_shared<Factors>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(), verifiers(), kTestArgon2);
   EXPECT_EQ(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
               again->totp_check(alice.id, code, kTestDeadline, executor, done);
             }).fault,
@@ -171,7 +171,7 @@ TEST_F(FactorsTest, EachRightCodeWarnsOfItsRelaxation) {
 TEST_F(FactorsTest, WithTheRelaxationRefusedNoCodeIsRight) {
   const auto setup = confirmed_totp();
   const auto log = std::make_shared<RecordingSink>();
-  auto strict = std::make_shared<Factors>(log, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(true), kTestArgon2);
+  auto strict = std::make_shared<Factors>(log, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(true), verifiers(), kTestArgon2);
   const auto check = [&](const std::shared_ptr<Factors>& in, const std::string& code) {
     return wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) { in->totp_check(alice.id, code, kTestDeadline, executor, done); });
   };

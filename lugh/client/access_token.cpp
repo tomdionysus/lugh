@@ -30,12 +30,12 @@ std::vector<std::string> split_on_spaces(std::string_view text) {
 
 }  // namespace
 
-std::variant<AccessToken, std::string> check_access_token(std::string_view compact, const std::vector<VerifyKey>& keys, std::string_view issuer,
-                                                          std::uint64_t now, std::optional<std::string_view> audience) {
+std::variant<AccessToken, std::string> check_access_token(const Verifiers& verifiers, std::string_view compact, const std::vector<VerifyKey>& keys,
+                                                          std::string_view issuer, std::uint64_t now, std::optional<std::string_view> audience) {
   const auto jws = jws_parse(compact);
   if (!jws) return std::string("not a JWS Lugh reads");
   if (jws->typ != "at+jwt") return std::string("not an access token (typ is not at+jwt)");
-  if (!jws_verify(*jws, keys)) return std::string("the signature does not verify");
+  if (!jws_verify(verifiers, *jws, keys)) return std::string("the signature does not verify");
 
   AccessToken token;
   token.claims = jws->claims;

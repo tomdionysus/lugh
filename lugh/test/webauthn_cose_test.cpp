@@ -9,7 +9,7 @@
 
 #include <variant>
 
-#include "dannan/identity/signing.h"
+#include "lugh/test/fixtures/password_ports.h"
 #include "lugh/webauthn/cose.h"
 
 using lugh::webauthn::public_key;
@@ -78,7 +78,7 @@ struct Raw {
 };
 
 Raw p256() {
-  const auto key = dannan::identity::SigningKey::generate(dannan::identity::SigningAlgorithm::es256);
+  const auto key = lugh::client::SigningKey::generate(signers().es256);
   const auto der = key.public_key();
   const std::string all(der.begin(), der.end());
   // The point is the last 65 bytes: 0x04, x, y.
@@ -86,7 +86,7 @@ Raw p256() {
 }
 
 Raw ed25519() {
-  const auto key = dannan::identity::SigningKey::generate(dannan::identity::SigningAlgorithm::ed25519);
+  const auto key = lugh::client::SigningKey::generate(signers().ed25519);
   const auto der = key.public_key();
   const std::string all(der.begin(), der.end());
   return {all.substr(all.size() - 32), {}, der};

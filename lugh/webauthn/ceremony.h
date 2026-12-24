@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "lugh/client/signing.h"
 #include "lugh/core/outcome.h"
 #include "lugh/webauthn/cose.h"
 
@@ -24,7 +25,7 @@
 // - Attestation is `none` (the maintainer, 2026-11-15). Any attestation statement is ignored, whatever
 //   its format, and the AAGUID is kept as the authenticator's claim, unverified.
 // - Each refusal is Fault::refused with a message naming the check, never a value read.
-// - Signatures are Dannan's: ES256 and EdDSA by verify(). An RSA passkey is refused: at
+// - Signatures are checked by the verifiers handed in, ES256 and EdDSA. An RSA passkey is refused: at
 //   registration by its key, at an assertion before anything is checked (the maintainer, 2026-11-30).
 namespace lugh::webauthn {
 
@@ -104,8 +105,9 @@ struct Asserted {
 // Section 7.2: the assertion's parts as the browser returned them, against the credential its
 // id named. A sign count that does not move forward is refused (a cloned authenticator),
 // except while both counts are 0 (an authenticator that keeps none).
-Outcome<Asserted> check_assertion(const Expected& expected, const Credential& credential, std::span<const std::uint8_t> client_data_json,
-                                  std::span<const std::uint8_t> authenticator_data, std::span<const std::uint8_t> signature);
+Outcome<Asserted> check_assertion(const client::Verifiers& verifiers, const Expected& expected, const Credential& credential,
+                                  std::span<const std::uint8_t> client_data_json, std::span<const std::uint8_t> authenticator_data,
+                                  std::span<const std::uint8_t> signature);
 
 // ES256's signature as WebAuthn carries it (an ASN.1 DER ECDSA-Sig-Value) as the 64 raw bytes
 // Dannan verifies (r then s); nothing for anything but the strict DER of two positive

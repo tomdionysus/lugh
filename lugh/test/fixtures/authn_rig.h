@@ -62,7 +62,7 @@ class AuthnRig {
     directory = std::make_shared<lugh::directory::Directory>(logger, store, wall, password_ports().entropy, audit);
     passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
                                                          std::move(breached));
-    factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), kTestArgon2);
+    factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), verifiers(), kTestArgon2);
     directory->dependent_add(passwords);
     directory->dependent_add(factors);
     app_passwords = std::make_shared<lugh::authn::AppPasswords>(store, wall, directory, audit, test_pool(), password_ports(), kTestArgon2);

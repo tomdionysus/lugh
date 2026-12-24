@@ -14,7 +14,7 @@
 #include <string_view>
 
 #include "dannan/crypto/ports.h"
-#include "dannan/identity/signing.h"
+#include "lugh/client/signing.h"
 
 // DPoP proofs as a client makes them (RFC 9449 section 4.2): a JWS whose header holds typ
 // dpop+jwt, the key's algorithm and its public JWK, and whose claims say which request it is for
@@ -24,11 +24,11 @@
 namespace lugh::client {
 
 // The key's public JWK as a proof carries it: kty, crv, x (and y for P-256), nothing else.
-boost::json::object dpop_jwk(const dannan::identity::SigningKey& key);
+boost::json::object dpop_jwk(const SigningKey& key);
 
 // A proof by `key` for `method` at `url` (no query or fragment, RFC 9449 section 4.2), made at
 // `iat` (Unix seconds), with `access_token`'s hash when one is given. Its jti is drawn from `entropy`.
-std::string dpop_proof(dannan::crypto::Entropy& entropy, const dannan::identity::SigningKey& key, std::string_view method, std::string_view url,
-                       std::uint64_t iat, std::optional<std::string_view> access_token = std::nullopt);
+std::string dpop_proof(dannan::crypto::Entropy& entropy, const SigningKey& key, std::string_view method, std::string_view url, std::uint64_t iat,
+                       std::optional<std::string_view> access_token = std::nullopt);
 
 }  // namespace lugh::client
