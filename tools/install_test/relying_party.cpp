@@ -37,7 +37,8 @@ int main() {
   const dannan::crypto::openssl::EvpSigner signer(dannan::crypto::algorithm::es256, entropy);
   const dannan::crypto::openssl::EvpVerifier check_es256(dannan::crypto::algorithm::es256);
   const dannan::crypto::openssl::EvpVerifier check_ed25519(dannan::crypto::algorithm::ed25519);
-  const lugh::client::Verifiers verifiers{check_es256, check_ed25519};
+  const dannan::crypto::openssl::EvpVerifier check_ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65);
+  const lugh::client::Verifiers verifiers{check_es256, check_ed25519, check_ml_dsa_65};
   const auto key = lugh::client::SigningKey::generate(signer);
   SetClock clock;
   lugh::client::Verifier verifier({kIssuer}, clock, verifiers);

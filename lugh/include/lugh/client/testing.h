@@ -76,8 +76,8 @@ class FakeHttps final : public Https {
   std::vector<HttpsRequest> _sent DANNAN_GUARDED_BY(_mutex);
 };
 
-// An access token signed by `key` under `kid`, as Lugh signs one: typ at+jwt, ES256 or EdDSA by
-// the key, `claims` as given (iss, sub, aud, client_id, exp, jti and the rest are the test's).
+// An access token signed by `key` under `kid`, as Lugh signs one: typ at+jwt, the algorithm
+// the key's, `claims` as given (iss, sub, aud, client_id, exp, jti and the rest are the test's).
 std::string sign_access_token(const SigningKey& key, const std::string& kid, const boost::json::object& claims);
 
 // An ID token, likewise: typ JWT.

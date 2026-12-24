@@ -87,7 +87,7 @@ Answer scope_list(const std::vector<std::string>& list, const char* what) {
 }
 
 // A JWK Set of public keys, as private_key_jwt needs: an object whose `keys` is a non-empty
-// array of objects, each with a kty Lugh can verify with (EC or OKP), and none holding a
+// array of objects, each with a kty Lugh can verify with (AKP, EC or OKP), and none holding a
 // private part. The keys themselves are parsed with the tokens (O4).
 Answer jwks_ok(const std::string& text) {
   if (text.empty() || text.size() > kMostJwksBytes) return refused("jwks is a JWK Set, at most 16 KiB");
@@ -100,8 +100,10 @@ Answer jwks_ok(const std::string& text) {
     if (!key.is_object()) return refused("each key in jwks is an object");
     const auto& object = key.as_object();
     const auto kty = object.if_contains("kty");
-    if (!kty || !kty->is_string() || (kty->as_string() != "EC" && kty->as_string() != "OKP")) return refused("each key in jwks has kty EC or OKP");
-    if (object.contains("d")) return refused("jwks holds a private key: give Lugh the public keys only");
+    if (!kty || !kty->is_string() || (kty->as_string() != "AKP" && kty->as_string() != "EC" && kty->as_string() != "OKP")) {
+      return refused("each key in jwks has kty AKP, EC or OKP");
+    }
+    if (object.contains("d") || object.contains("priv")) return refused("jwks holds a private key: give Lugh the public keys only");
   }
   return Answer::success();
 }

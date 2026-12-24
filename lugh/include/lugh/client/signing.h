@@ -7,9 +7,12 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
+#include <string_view>
 
 #include "dannan/crypto/ports.h"
 
@@ -18,10 +21,14 @@
 namespace lugh::client {
 
 // What Lugh signs with and checks. The values are stored with the signing keys: never renumber.
-enum class SigningAlgorithm : std::uint8_t { es256 = 0, ed25519 = 1 };
+enum class SigningAlgorithm : std::uint8_t { es256 = 0, ed25519 = 1, ml_dsa_65 = 2 };
 
-// JOSE's names (RFC 7518, RFC 8037): "ES256", "EdDSA".
+// JOSE's names (RFC 7518, RFC 8037, RFC 9964): "ES256", "EdDSA", "ML-DSA-65".
 const char* algorithm_name(SigningAlgorithm algorithm) noexcept;
+// The algorithm JOSE calls `name`; nothing for any other.
+std::optional<SigningAlgorithm> algorithm_named(std::string_view name) noexcept;
+// How long a signature of it is, in bytes, in JOSE's form.
+std::size_t signature_bytes(SigningAlgorithm algorithm) noexcept;
 
 // A private signing key and the port that uses it, which outlives it. Immutable; copies share the
 // key; signing is thread-safe.
@@ -38,7 +45,7 @@ class SigningKey {
   const dannan::crypto::Secret& to_pkcs8() const noexcept { return *_private; }
   // SubjectPublicKeyInfo (DER).
   const dannan::crypto::Bytes& public_key() const noexcept { return _public; }
-  // In JOSE's form: 64 bytes, for ES256 r then s.
+  // In JOSE's form: signature_bytes() long, for ES256 r then s.
   dannan::crypto::Bytes sign(std::span<const unsigned char> message) const { return _signer->sign(*_private, message); }
 
  private:
@@ -54,14 +61,16 @@ class SigningKey {
 struct Signers {
   const dannan::crypto::Signer& es256;
   const dannan::crypto::Signer& ed25519;
+  const dannan::crypto::Signer& ml_dsa_65;
 
-  const dannan::crypto::Signer& of(SigningAlgorithm algorithm) const noexcept { return algorithm == SigningAlgorithm::es256 ? es256 : ed25519; }
+  const dannan::crypto::Signer& of(SigningAlgorithm algorithm) const noexcept;
 };
 
 // The verifier of each algorithm, from the root, which keeps them alive.
 struct Verifiers {
   const dannan::crypto::Verifier& es256;
   const dannan::crypto::Verifier& ed25519;
+  const dannan::crypto::Verifier& ml_dsa_65;
 
   // Whether `signature` is `algorithm`'s of `message` under the SubjectPublicKeyInfo `public_key`.
   // Malformed input is false.

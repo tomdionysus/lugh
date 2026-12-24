@@ -19,10 +19,14 @@ namespace lugh::client {
 namespace {
 
 // The fixed DER around each public key (RFC 5480 for P-256, uncompressed point; RFC 8410 for
-// Ed25519): the SubjectPublicKeyInfo is this prefix and the key's bytes.
+// Ed25519; RFC 9881 for ML-DSA-65): the SubjectPublicKeyInfo is this prefix and the key's bytes.
 constexpr std::array<unsigned char, 26> kP256Prefix{0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
                                                     0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00};
 constexpr std::array<unsigned char, 12> kEd25519Prefix{0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00};
+constexpr std::array<unsigned char, 22> kMlDsa65Prefix{0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
+                                                       0x01, 0x65, 0x03, 0x04, 0x03, 0x12, 0x03, 0x82, 0x07, 0xa1, 0x00};
+// FIPS 204, table 2.
+constexpr std::size_t kMlDsa65Key = 1952;
 
 template <std::size_t N>
 bool starts_with(std::span<const unsigned char> bytes, const std::array<unsigned char, N>& prefix) {
@@ -57,6 +61,10 @@ std::optional<boost::json::object> public_jwk(const VerifyKey& key) {
     out["crv"] = "P-256";
     out["x"] = encoding::base64url(der.subspan(kP256Prefix.size() + 1, 32));
     out["y"] = encoding::base64url(der.subspan(kP256Prefix.size() + 33, 32));
+  } else if (key.algorithm == SigningAlgorithm::ml_dsa_65) {
+    if (der.size() != kMlDsa65Prefix.size() + kMlDsa65Key || !starts_with(der, kMlDsa65Prefix)) return std::nullopt;
+    out["kty"] = "AKP";
+    out["pub"] = encoding::base64url(der.subspan(kMlDsa65Prefix.size()));
   } else {
     if (der.size() != kEd25519Prefix.size() + 32 || !starts_with(der, kEd25519Prefix)) return std::nullopt;
     out["kty"] = "OKP";
@@ -71,6 +79,13 @@ std::optional<boost::json::object> public_jwk(const VerifyKey& key) {
 
 std::optional<Bytes> public_key_der(SigningAlgorithm algorithm, std::span<const unsigned char> x, std::span<const unsigned char> y) {
   Bytes out;
+  if (algorithm == SigningAlgorithm::ml_dsa_65) {
+    // Every string of this length is a public key: there is no curve to be off.
+    if (x.size() != kMlDsa65Key || !y.empty()) return std::nullopt;
+    out.assign(kMlDsa65Prefix.begin(), kMlDsa65Prefix.end());
+    out.insert(out.end(), x.begin(), x.end());
+    return out;
+  }
   if (algorithm == SigningAlgorithm::es256) {
     if (x.size() != 32 || y.size() != 32) return std::nullopt;
     out.assign(kP256Prefix.begin(), kP256Prefix.end());
@@ -91,9 +106,18 @@ std::optional<Bytes> public_key_der(SigningAlgorithm algorithm, std::span<const 
 }
 
 std::optional<VerifyKey> from_jwk(const boost::json::object& jwk) {
-  if (jwk.contains("d")) return std::nullopt;
+  if (jwk.contains("d") || jwk.contains("priv")) return std::nullopt;
   const auto kty = string_member(jwk, "kty");
   const auto crv = string_member(jwk, "crv");
+  // RFC 9964: the algorithm is part of an AKP key, so alg is required, and there is no crv.
+  if (kty == "AKP") {
+    const auto pub = string_member(jwk, "pub");
+    const auto pub_bytes = pub ? encoding::base64url_decode(*pub) : std::nullopt;
+    if (!pub_bytes || string_member(jwk, "alg") != algorithm_name(SigningAlgorithm::ml_dsa_65)) return std::nullopt;
+    auto akp = public_key_der(SigningAlgorithm::ml_dsa_65, *pub_bytes, {});
+    if (!akp) return std::nullopt;
+    return VerifyKey{string_member(jwk, "kid").value_or(""), SigningAlgorithm::ml_dsa_65, std::move(*akp)};
+  }
   const auto x = string_member(jwk, "x");
   if (!kty || !crv || !x) return std::nullopt;
   const auto x_bytes = encoding::base64url_decode(*x);
@@ -146,7 +170,7 @@ std::optional<Jws> jws_parse(std::string_view compact) {
   auto header = json_object(compact.substr(0, first));
   auto claims = json_object(compact.substr(first + 1, second - first - 1));
   auto signature = encoding::base64url_decode(compact.substr(second + 1));
-  if (!header || !claims || !signature || signature->size() != 64) return std::nullopt;
+  if (!header || !claims || !signature) return std::nullopt;
 
   for (const auto& member : *header) {
     if (member.key() != "alg" && member.key() != "kid" && member.key() != "typ") return std::nullopt;
@@ -154,13 +178,9 @@ std::optional<Jws> jws_parse(std::string_view compact) {
   const auto alg = string_member(*header, "alg");
   const auto kid = string_member(*header, "kid");
   if (!alg || !kid || kid->empty()) return std::nullopt;
-  if (*alg == "ES256") {
-    jws.algorithm = SigningAlgorithm::es256;
-  } else if (*alg == "EdDSA") {
-    jws.algorithm = SigningAlgorithm::ed25519;
-  } else {
-    return std::nullopt;
-  }
+  const auto algorithm = algorithm_named(*alg);
+  if (!algorithm || signature->size() != signature_bytes(*algorithm)) return std::nullopt;
+  jws.algorithm = *algorithm;
   if (header->contains("typ") && !string_member(*header, "typ")) return std::nullopt;
   jws.typ = string_member(*header, "typ").value_or("");
   jws.kid = *kid;

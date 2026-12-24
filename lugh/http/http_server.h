@@ -43,6 +43,10 @@ struct HttpPipeline {
     // Connections open at once; one past it is closed at accept. Counted over every client, since
     // behind a proxy they all come from one address.
     std::size_t connections = 1024;
+
+    // A request line and headers over this end the connection. An access token and its DPoP proof,
+    // both signed with ML-DSA-65, are over 12 KiB.
+    std::uint32_t header_bytes = 32 * 1024;
   };
 
   dannan::status::ScopedLogger logger;

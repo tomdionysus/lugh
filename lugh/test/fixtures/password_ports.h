@@ -40,13 +40,15 @@ inline lugh::authn::TotpCrypto totp_crypto(bool refuse = false) {
 inline const lugh::client::Signers& signers() {
   static const dannan::crypto::openssl::EvpSigner es256(dannan::crypto::algorithm::es256, password_ports().entropy);
   static const dannan::crypto::openssl::EvpSigner ed25519(dannan::crypto::algorithm::ed25519, password_ports().entropy);
-  static const lugh::client::Signers all{es256, ed25519};
+  static const dannan::crypto::openssl::EvpSigner ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65, password_ports().entropy);
+  static const lugh::client::Signers all{es256, ed25519, ml_dsa_65};
   return all;
 }
 
 inline const lugh::client::Verifiers& verifiers() {
   static const dannan::crypto::openssl::EvpVerifier es256(dannan::crypto::algorithm::es256);
   static const dannan::crypto::openssl::EvpVerifier ed25519(dannan::crypto::algorithm::ed25519);
-  static const lugh::client::Verifiers all{es256, ed25519};
+  static const dannan::crypto::openssl::EvpVerifier ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65);
+  static const lugh::client::Verifiers all{es256, ed25519, ml_dsa_65};
   return all;
 }

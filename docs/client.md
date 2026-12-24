@@ -39,7 +39,8 @@ Dannan `Secret`s.
 // In the program's root, which keeps them alive: Dannan's adapters, one for each algorithm.
 const dannan::crypto::openssl::EvpVerifier es256(dannan::crypto::algorithm::es256);
 const dannan::crypto::openssl::EvpVerifier ed25519(dannan::crypto::algorithm::ed25519);
-const lugh::client::Verifiers verifiers{es256, ed25519};   // lugh/client/signing.h
+const dannan::crypto::openssl::EvpVerifier ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65);
+const lugh::client::Verifiers verifiers{es256, ed25519, ml_dsa_65};   // lugh/client/signing.h
 
 lugh::client::Verifier verifier({"https://lugh.site-a.example", "https://lugh.site-b.example"}, wall_clock, verifiers);
 auto checked = verifier.verify_access(token, "my-api");   // std::variant<AccessToken, std::string>
@@ -47,7 +48,7 @@ auto checked = verifier.verify_access(token, "my-api");   // std::variant<Access
 
 - Each site's Lugh is its own issuer, so a verifier trusts a list of issuers, each with its own keys. A token's `iss` picks the
   keys and its `kid` the key.
-- An access token (RFC 9068) is good when it is a JWS with `typ` at+jwt, ES256 or EdDSA, signed by the key its kid names, from a
+- An access token (RFC 9068) is good when it is a JWS with `typ` at+jwt, ML-DSA-65, ES256 or EdDSA, signed by the key its kid names, from a
   trusted issuer, with `sub`, `client_id` and `jti`, inside its lifetime (`exp`, and `nbf` when present, a minute's skew either
   side), with the audience asked for among its audiences, and with a `cnf`, if it has one, that binds it to a key (`jkt`) or a
   certificate (`x5t#S256`). The caller checks the binding against the request: a DPoP proof by that key, or that certificate on

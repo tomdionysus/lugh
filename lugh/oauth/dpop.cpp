@@ -41,6 +41,9 @@ std::string jwk_thumbprint(const client::VerifyKey& key) {
   std::string canonical;
   if (key.algorithm == client::SigningAlgorithm::es256) {
     canonical = R"({"crv":"P-256","kty":"EC","x":")" + std::string(jwk->at("x").as_string()) + R"(","y":")" + std::string(jwk->at("y").as_string()) + "\"}";
+  } else if (key.algorithm == client::SigningAlgorithm::ml_dsa_65) {
+    // RFC 9964: an AKP key's algorithm is part of what it is.
+    canonical = R"({"alg":"ML-DSA-65","kty":"AKP","pub":")" + std::string(jwk->at("pub").as_string()) + "\"}";
   } else {
     canonical = R"({"crv":"Ed25519","kty":"OKP","x":")" + std::string(jwk->at("x").as_string()) + "\"}";
   }
@@ -55,7 +58,7 @@ std::optional<Proof> parse_proof(const client::Verifiers& verifiers, std::string
   const auto header = json_object(text.substr(0, first));
   const auto claims = json_object(text.substr(first + 1, second - first - 1));
   const auto signature = encoding::base64url_decode(text.substr(second + 1));
-  if (!header || !claims || !signature || signature->size() != 64) return std::nullopt;
+  if (!header || !claims || !signature) return std::nullopt;
 
   for (const auto& member : *header) {
     if (member.key() != "typ" && member.key() != "alg" && member.key() != "jwk") return std::nullopt;
@@ -64,7 +67,7 @@ std::optional<Proof> parse_proof(const client::Verifiers& verifiers, std::string
   const auto jwk = header->if_contains("jwk");
   if (!jwk || !jwk->is_object()) return std::nullopt;
   const auto key = client::from_jwk(jwk->as_object());
-  if (!key) return std::nullopt;
+  if (!key || signature->size() != client::signature_bytes(key->algorithm)) return std::nullopt;
   if (string_of(*header, "alg") != std::string(client::algorithm_name(key->algorithm))) return std::nullopt;
   if (!verifiers.verify(key->algorithm, key->public_key, byte_span(text.substr(0, second)), *signature)) return std::nullopt;
 

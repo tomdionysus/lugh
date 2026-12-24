@@ -52,8 +52,8 @@ struct Signer {
 };
 
 // The token signing keys (docs/architecture.md, "OAuth profile"), one record each in the
-// sealed `signing_keys` table, keyed by kid. ES256 signs by default and EdDSA where an
-// application asks for it, so there is a current key of each. A new key is published in
+// sealed `signing_keys` table, keyed by kid. There is a current
+// key of each algorithm: ES256, EdDSA and ML-DSA-65. A new key is published in
 // JWKS before anything is signed with it (`lead`), and the key it replaces is withdrawn only
 // once every token it signed has expired (`retire_after` its successor starts). Nothing is
 // ever deleted: a retired key stays, retired.
@@ -79,7 +79,7 @@ class SigningKeys : public std::enable_shared_from_this<SigningKeys> {
               std::shared_ptr<audit::AuditLog> audit, Settings settings);
 
   // Reads every key into memory, and makes one of each algorithm, signing at once, where
-  // there is none: on a new cluster's first start.
+  // there is none: on a new cluster's first start, or the first of a Lugh that adds an algorithm.
   void open(Deadline deadline, Executor executor, Done<Status> done);
 
   // The key to sign with now; nothing before open(), or if no key of that algorithm signs

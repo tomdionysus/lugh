@@ -17,8 +17,9 @@
 // What a browser sends that is not JSON: a form body and cookies.
 namespace lugh::http {
 
-// The longest form Lugh reads: a sign-in form is a few fields.
-inline constexpr std::size_t kMostFormBytes = 8 * 1024;
+// The longest form Lugh reads. A sign-in form is a few fields; a client introspecting a token sends
+// that token and its own assertion, each up to 16 KiB (lugh/client/jose.h).
+inline constexpr std::size_t kMostFormBytes = 34 * 1024;
 
 // An application/x-www-form-urlencoded body, its names and values decoded with Dannan's form
 // decoding ('+' a space). Nothing for a body over the cap, a malformed escape, a field named

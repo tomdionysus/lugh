@@ -185,7 +185,7 @@ the node's memory, so a restart closes it.
 | `POST /api/v1/apps/{client_id}/secret` | apps.write | A new client secret: `201` with the application and `client_secret`, shown once. The one before works for 24 hours more (`previous_secret_expires_at`) |
 | `POST /api/v1/ldap/posix/allocate` | directory.write | Numbers every person and group without a POSIX number, in creation order: `{users, groups}`. Served only when `ldap.posix.uid_range` and `gid_range` are set ([ldap.md](ldap.md)) |
 | `GET /api/v1/keys` | directory.read | `{keys}`, each `kid`, `algorithm`, `created_at`, `signing_from`, `retired_at` (null while live); never their private parts |
-| `POST /api/v1/keys/rotate` | keys.write | `{algorithm}`, `ES256` or `EdDSA`: `201` with the new key, published now and signing in an hour. The key it replaces stays published until two hours after that. Keys also rotate by themselves after 90 days |
+| `POST /api/v1/keys/rotate` | keys.write | `{algorithm}`, `ML-DSA-65`, `ES256` or `EdDSA`: `201` with the new key, published now and signing in an hour. The key it replaces stays published until two hours after that. Keys also rotate by themselves after 90 days |
 | `GET /api/v1/audit` | audit.read | `?from=` (default 1) and `?limit=` (default 100, at most 1000): `{entries, next}`, `next` null at the end |
 | `GET /api/v1/audit/verify` | audit.read | Walks the whole chain: `{intact: true, entries}` or `{intact: false, problem}` |
 
@@ -219,7 +219,7 @@ and every answer shows them:
 | `name`, `icon_uri`, `home_uri` | Shown on the sign-in and consent pages; the URIs are https |
 | `kind` | `web`, `spa`, `native`, `service` or `api`. Never changes |
 | `scope_prefix` | An `api`'s: its scopes are `<prefix>:<name>`, and its audience is the prefix. A lower-case letter, then lower-case letters, digits and `-`, at most 32; not `lugh`. Never changes, never reused |
-| `client_authentication` | `none` for `spa` and `native` (they use PKCE). `web` and `service` use `private_key_jwt` (with `jwks`: EC or OKP public keys only, at most 16 KiB), `tls_client_auth` (with exactly one of `tls_client_auth_subject_dn` and `tls_client_auth_thumbprint`), or `client_secret_basic` where `oauth.allow_client_secrets` is on. An `api` may use any of them |
+| `client_authentication` | `none` for `spa` and `native` (they use PKCE). `web` and `service` use `private_key_jwt` (with `jwks`: AKP (ML-DSA-65), EC or OKP public keys only, at most 16 KiB), `tls_client_auth` (with exactly one of `tls_client_auth_subject_dn` and `tls_client_auth_thumbprint`), or `client_secret_basic` where `oauth.allow_client_secrets` is on. An `api` may use any of them |
 | `redirect_uris`, `post_logout_redirect_uris`, `backchannel_logout_uri` | Matched exactly, except that a `native` app's loopback port is ignored. https only, except `http://127.0.0.1` and `http://[::1]` for a `native` app. At most 16 each. Only for an app with `authorization_code` |
 | `grant_types` | Of `authorization_code`, `refresh_token`, `urn:ietf:params:oauth:grant-type:device_code` and `client_credentials`, as the kind allows: `web` the first two and the last; `spa` the first two; `native` the first three; `service` and `api` the last. `refresh_token` needs `authorization_code` or the device grant; every kind but `api` names at least one |
 | `scopes` | What it may ask for on a user's behalf, at most 256 |

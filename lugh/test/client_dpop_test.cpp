@@ -33,7 +33,7 @@ struct Checking {
 }  // namespace
 
 TEST(ClientDpop, AProofIsWhatTheIssuersCheckerTakes) {
-  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
+  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519, SigningAlgorithm::ml_dsa_65}) {
     Checking checking;
     const auto key = SigningKey::generate(signers().of(algorithm));
     const auto checked = checking.checker.check(dpop_proof(password_ports().entropy, key, "POST", kToken, kNow), "POST", kToken);
@@ -70,4 +70,10 @@ TEST(ClientDpop, EachProofIsFreshAndCarriesOnlyThePublicKey) {
   EXPECT_FALSE(jwk.contains("d"));
   EXPECT_FALSE(jwk.contains("kid"));
   EXPECT_EQ(jwk.at("kty").as_string(), "EC");
+  EXPECT_FALSE(jwk.contains("alg"));
+  // RFC 9964 section 3: an AKP key carries its algorithm.
+  const auto post_quantum = dpop_jwk(SigningKey::generate(signers().ml_dsa_65));
+  EXPECT_EQ(post_quantum.at("kty").as_string(), "AKP");
+  EXPECT_EQ(post_quantum.at("alg").as_string(), "ML-DSA-65");
+  EXPECT_EQ(post_quantum.size(), 3u);
 }

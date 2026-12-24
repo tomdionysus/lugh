@@ -72,9 +72,10 @@ TEST(NodeProcessApi, TheJwksFromTheFirstStart) {
     const auto document = jwks->json();
     for (const auto& key : document.at("keys").as_array()) {
       EXPECT_FALSE(key.as_object().contains("d"));
+      EXPECT_FALSE(key.as_object().contains("priv"));
       now.emplace_back(key.at("kid").as_string());
     }
-    EXPECT_EQ(now.size(), 2u);
+    EXPECT_EQ(now.size(), 3u);
     // A restart serves the same keys: they are the store's, not made again.
     if (start == 1) {
       EXPECT_EQ(now, kids);

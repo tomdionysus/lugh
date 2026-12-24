@@ -47,10 +47,11 @@ TEST_F(MetadataTest, TheJwksIsOpenPublicAndCached) {
   ASSERT_EQ(response->result(), http::status::ok);
   EXPECT_EQ(response->at(http::field::cache_control), "public, max-age=300");
   const auto body = boost::json::parse(response->body()).as_object();
-  ASSERT_EQ(body.at("keys").as_array().size(), 2u);
+  ASSERT_EQ(body.at("keys").as_array().size(), 3u);
   for (const auto& key : body.at("keys").as_array()) {
     EXPECT_TRUE(key.as_object().contains("kid"));
     EXPECT_FALSE(key.as_object().contains("d"));
+    EXPECT_FALSE(key.as_object().contains("priv"));
     EXPECT_TRUE(lugh::client::from_jwk(key.as_object()));
   }
 }
@@ -69,6 +70,9 @@ TEST_F(MetadataTest, TheMetadataDocument) {
     EXPECT_EQ(body.at("code_challenge_methods_supported"), (boost::json::array{"S256"}));
     EXPECT_EQ(body.at("subject_types_supported"), (boost::json::array{"public"}));
     EXPECT_EQ(body.at("id_token_signing_alg_values_supported"), (boost::json::array{"ES256"}));
+    const boost::json::array taken{"ML-DSA-65", "ES256", "EdDSA"};
+    EXPECT_EQ(body.at("token_endpoint_auth_signing_alg_values_supported"), taken);
+    EXPECT_EQ(body.at("dpop_signing_alg_values_supported"), taken);
     const auto grants = body.at("grant_types_supported").as_array();
     EXPECT_EQ(std::find(grants.begin(), grants.end(), boost::json::value("implicit")), grants.end());
     EXPECT_EQ(std::find(grants.begin(), grants.end(), boost::json::value("password")), grants.end());

@@ -1,6 +1,7 @@
 import { Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
+import type { KeyAlgorithm } from "../lib/API";
 
 // The keys Lugh signs tokens with, never their private parts, and rotating one by hand. They also
 // rotate by themselves after 90 days.
@@ -10,7 +11,7 @@ export default function Keys() {
 	const { act, error, message } = useAct(reload);
 	const { ask, dialog } = useConfirm();
 
-	const rotate = (algorithm: "ES256" | "EdDSA") =>
+	const rotate = (algorithm: KeyAlgorithm) =>
 		ask(
 			`Rotate the ${algorithm} key?`,
 			<p>A new key is published now and signs from an hour on; the one it replaces stays published two hours more.</p>,
@@ -24,6 +25,9 @@ export default function Keys() {
 			<div className="page-header">
 				<h2>Signing keys</h2>
 				<div className="actions">
+					<button type="button" className="btn" onClick={() => rotate("ML-DSA-65")}>
+						Rotate ML-DSA-65
+					</button>
 					<button type="button" className="btn" onClick={() => rotate("ES256")}>
 						Rotate ES256
 					</button>

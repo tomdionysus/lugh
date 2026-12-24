@@ -52,6 +52,7 @@ class HttpSession : public std::enable_shared_from_this<HttpSession> {
 
   void _read() {
     _parser.emplace();
+    _parser->header_limit(_pipeline->limits.header_bytes);
     _parser->body_limit(_pipeline->limits.body_bytes);
     _stream->set_idle(_pipeline->limits.idle);
     beast::http::async_read(*_stream, _buffer, *_parser, [self = shared_from_this()](boost::system::error_code ec, std::size_t) { self->_on_read(ec); });

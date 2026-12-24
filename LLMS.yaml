@@ -224,6 +224,7 @@ interfaces:
       - JSON Web Key
       - JSON Web Algorithms
       - EdDSA in JOSE
+      - ML-DSA in JOSE and COSE
       - TLS 1.3
   - name: Management API
     kind: api
@@ -530,14 +531,14 @@ standards:
     url: https://www.rfc-editor.org/rfc/rfc7515
     relationship: implements
     conformance: >-
-      The compact serialisation, with ES256 and EdDSA.
+      The compact serialisation, with ML-DSA-65, ES256 and EdDSA.
   - name: JSON Web Key
     title: "JSON Web Key (JWK)"
     publisher: IETF
     identifier: RFC 7517
     url: https://www.rfc-editor.org/rfc/rfc7517
     relationship: implements
-    conformance: Public elliptic-curve and Ed25519 keys.
+    conformance: Public elliptic-curve, Ed25519 and ML-DSA-65 keys.
     deviations:
       - description: RSA keys are refused.
         reason: Lugh accepts no RSA.
@@ -557,6 +558,15 @@ standards:
     relationship: implements
     conformance: >-
       Ed25519 signatures are verified, and an EdDSA key is published. Lugh signs its own tokens with ES256.
+  - name: ML-DSA in JOSE and COSE
+    title: "ML-DSA for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)"
+    publisher: IETF
+    identifier: RFC 9964
+    url: https://www.rfc-editor.org/rfc/rfc9964
+    relationship: implements
+    conformance: >-
+      ML-DSA-65 in JOSE: a key is published, and client assertions and DPoP proofs signed with it are verified.
+      Lugh does not yet sign its own tokens with it. COSE is not used: passkeys are ES256 and EdDSA.
 
 distribution:
   packages:

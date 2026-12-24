@@ -54,20 +54,42 @@ TEST(Jose, Rfc8037AppendixA4) {
 }
 
 TEST(Jose, PublicJwksRoundTrip) {
-  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
+  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519, SigningAlgorithm::ml_dsa_65}) {
     const auto key = SigningKey::generate(signers().of(algorithm));
     const VerifyKey verify{"k1", algorithm, key.public_key()};
     const auto jwk = public_jwk(verify);
     ASSERT_TRUE(jwk);
     EXPECT_EQ(jwk->at("kid"), "k1");
     EXPECT_EQ(jwk->at("use"), "sig");
-    EXPECT_EQ(jwk->at("alg"), algorithm == SigningAlgorithm::es256 ? "ES256" : "EdDSA");
+    EXPECT_EQ(jwk->at("alg"), algorithm_name(algorithm));
     EXPECT_FALSE(jwk->contains("d"));
+    EXPECT_FALSE(jwk->contains("priv"));
     const auto back = from_jwk(*jwk);
     ASSERT_TRUE(back);
     EXPECT_EQ(back->public_key, verify.public_key);
     EXPECT_EQ(back->kid, "k1");
   }
+}
+
+// RFC 9964 section 3: kty AKP with alg and pub, both required, and priv never in a public key.
+TEST(Jose, AnMlDsa65JwkIsAnAkpKeyThatNamesItsAlgorithm) {
+  const auto key = SigningKey::generate(signers().ml_dsa_65);
+  const auto jwk = *public_jwk({"k1", SigningAlgorithm::ml_dsa_65, key.public_key()});
+  EXPECT_EQ(jwk.at("kty"), "AKP");
+  EXPECT_FALSE(jwk.contains("crv"));
+  EXPECT_EQ(lugh::encoding::base64url_decode(std::string(jwk.at("pub").as_string()))->size(), 1952u);
+
+  const auto refused = [&](auto change) {
+    auto changed = jwk;
+    change(changed);
+    return !from_jwk(changed);
+  };
+  EXPECT_TRUE(refused([](boost::json::object& o) { o.erase("alg"); }));
+  EXPECT_TRUE(refused([](boost::json::object& o) { o["alg"] = "ML-DSA-44"; }));
+  EXPECT_TRUE(refused([](boost::json::object& o) { o["alg"] = "ES256"; }));
+  EXPECT_TRUE(refused([](boost::json::object& o) { o.erase("pub"); }));
+  EXPECT_TRUE(refused([](boost::json::object& o) { o["pub"] = "AAAA"; }));
+  EXPECT_TRUE(refused([](boost::json::object& o) { o["priv"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"; }));
 }
 
 TEST(Jose, JwksThatAreNotPublicP256OrEd25519Keys) {
@@ -84,7 +106,7 @@ TEST(Jose, JwksThatAreNotPublicP256OrEd25519Keys) {
 }
 
 TEST(Jose, SignParseVerify) {
-  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519}) {
+  for (const auto algorithm : {SigningAlgorithm::es256, SigningAlgorithm::ed25519, SigningAlgorithm::ml_dsa_65}) {
     const auto key = SigningKey::generate(signers().of(algorithm));
     const std::vector<VerifyKey> keys{{"k1", algorithm, key.public_key()}};
     const auto token = jws_sign(key, "k1", "at+jwt", parsed(R"({"sub":"u1","scope":"openid"})"));
@@ -119,6 +141,10 @@ TEST(Jose, AlgorithmConfusionIsRefused) {
   const auto jws = jws_parse(lying);
   ASSERT_TRUE(jws);
   EXPECT_FALSE(jws_verify(verifiers(), *jws, {{"es", SigningAlgorithm::es256, es.public_key()}}));
+  // And a signature of the wrong length for the algorithm named is not read at all.
+  EXPECT_FALSE(jws_parse(forged(es, R"({"alg":"ML-DSA-65","kid":"es"})", R"({"sub":"u"})")));
+  const auto pq = SigningKey::generate(signers().ml_dsa_65);
+  EXPECT_FALSE(jws_parse(forged(pq, R"({"alg":"ES256","kid":"es"})", R"({"sub":"u"})")));
 }
 
 TEST(Jose, ParseRefusesWhatLughNeverMakes) {

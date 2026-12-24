@@ -12,6 +12,8 @@ export const PWD = "urn:lugh:acr:pwd";
 export const MFA = "urn:lugh:acr:mfa";
 export const PHR = "urn:lugh:acr:phr";
 
+export type KeyAlgorithm = "ML-DSA-65" | "ES256" | "EdDSA";
+
 export type User = {
 	id: string;
 	kind: "person" | "service";
@@ -226,7 +228,7 @@ export class API extends ApiClient {
 
 	// Signing keys and the audit log.
 	keys = async () => (await this.send<{ keys: SigningKey[] }>("GET", "/api/v1/keys")).value.keys;
-	rotateKey = (algorithm: "ES256" | "EdDSA") => this.change("POST", "/api/v1/keys/rotate", { algorithm });
+	rotateKey = (algorithm: KeyAlgorithm) => this.change("POST", "/api/v1/keys/rotate", { algorithm });
 	audit = async (from = 1, limit = 100) =>
 		(await this.send<{ entries: AuditEntry[]; next: number | null }>("GET", `/api/v1/audit?from=${from}&limit=${limit}`)).value;
 	verifyAudit = async () => (await this.send<{ intact: boolean; entries?: number; problem?: string }>("GET", "/api/v1/audit/verify")).value;

@@ -218,6 +218,23 @@ TEST(HttpServer, AMiddlewareThatThrowsIs500AndLogged) {
   EXPECT_NE(running.logger->text().find("boom"), std::string::npos);
 }
 
+// An access token and its DPoP proof signed with ML-DSA-65 are over 12 KiB together; past the limit
+// the connection ends with no answer.
+TEST(HttpServer, TheRequestHeadersMayBe32KiBAndNoMore) {
+  Running running({answer("/a", "x")});
+  {
+    Client client(running.server->port());
+    auto request = get("/a");
+    request.set(http::field::authorization, "DPoP " + std::string(16 * 1024, 'a'));
+    request.set("DPoP", std::string(14 * 1024, 'b'));
+    EXPECT_EQ(client.send(request).result(), http::status::ok);
+  }
+  Client client(running.server->port());
+  auto request = get("/a");
+  request.set(http::field::authorization, "DPoP " + std::string(33 * 1024, 'a'));
+  EXPECT_THROW(client.send(request), boost::system::system_error);
+}
+
 TEST(HttpServer, ABodyOverTheLimitIs413) {
   Running running({answer("/a", "x")}, {16, std::chrono::seconds(30), std::chrono::seconds(10)});
   Client client(running.server->port());

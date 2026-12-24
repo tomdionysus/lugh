@@ -984,10 +984,12 @@ int main(int argc, char* argv[]) {
   const dannan::crypto::openssl::EvpHmac hmac_sha1(dannan::crypto::algorithm::sha1);
   const dannan::crypto::openssl::EvpSigner sign_es256(dannan::crypto::algorithm::es256, standard.suite().entropy);
   const dannan::crypto::openssl::EvpSigner sign_ed25519(dannan::crypto::algorithm::ed25519, standard.suite().entropy);
-  const client::Signers signers{sign_es256, sign_ed25519};
+  const dannan::crypto::openssl::EvpSigner sign_ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65, standard.suite().entropy);
+  const client::Signers signers{sign_es256, sign_ed25519, sign_ml_dsa_65};
   const dannan::crypto::openssl::EvpVerifier check_es256(dannan::crypto::algorithm::es256);
   const dannan::crypto::openssl::EvpVerifier check_ed25519(dannan::crypto::algorithm::ed25519);
-  const client::Verifiers verifiers{check_es256, check_ed25519};
+  const dannan::crypto::openssl::EvpVerifier check_ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65);
+  const client::Verifiers verifiers{check_es256, check_ed25519, check_ml_dsa_65};
   const Host host{standard.suite(), at_rest, passwords, hmac_sha256, hmac_sha1, signers, verifiers, steady, wall, disk, environment};
   const dagda::domain::WrapSuite wrap{host.suite.exchange, host.suite.kdf, host.suite.frames, host.suite.entropy, host.suite.verifier, host.suite.hash};
 

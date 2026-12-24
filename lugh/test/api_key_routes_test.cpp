@@ -25,7 +25,7 @@ TEST(KeyRoutes, ListNeverShowsAPrivateKey) {
   const auto listed = rig.get("/api/v1/keys");
   ASSERT_EQ(listed.status, 200u) << listed.response->body();
   const auto keys = listed.body.at("keys").as_array();
-  ASSERT_EQ(keys.size(), 2u);
+  ASSERT_EQ(keys.size(), 3u);
   for (const auto& key : keys) {
     EXPECT_EQ(key.as_object().size(), 5u);
     EXPECT_TRUE(key.at("retired_at").is_null());
@@ -39,7 +39,10 @@ TEST(KeyRoutes, RotateNeedsKeysWrite) {
   ASSERT_EQ(made.status, 201u) << made.response->body();
   EXPECT_EQ(made.body.at("algorithm"), "EdDSA");
   EXPECT_EQ(made.body.at("signing_from"), "2026-10-18T01:00:00Z");
-  EXPECT_EQ(rig.get("/api/v1/keys").body.at("keys").as_array().size(), 3u);
+  EXPECT_EQ(rig.get("/api/v1/keys").body.at("keys").as_array().size(), 4u);
+  const auto post_quantum = rig.post("/api/v1/keys/rotate", R"({"algorithm":"ML-DSA-65"})");
+  ASSERT_EQ(post_quantum.status, 201u) << post_quantum.response->body();
+  EXPECT_EQ(post_quantum.body.at("algorithm"), "ML-DSA-65");
 
   EXPECT_EQ(rig.post("/api/v1/keys/rotate", R"({"algorithm":"RS256"})").status, 400u);
   EXPECT_EQ(rig.post("/api/v1/keys/rotate", R"({})").status, 400u);

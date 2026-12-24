@@ -71,7 +71,7 @@ boost::json::object MetadataRoutes::metadata() const {
   out["grant_types_supported"] = strings({"authorization_code", "refresh_token", "client_credentials", "urn:ietf:params:oauth:grant-type:device_code"});
   out["code_challenge_methods_supported"] = strings({"S256"});
   out["subject_types_supported"] = strings({"public"});
-  // What Lugh signs with; its EdDSA key is published, and signs nothing yet.
+  // What Lugh signs with; its other keys are published, and sign nothing yet.
   out["id_token_signing_alg_values_supported"] = strings({"ES256"});
   boost::json::array methods = strings({"private_key_jwt", "none"});
   if (_settings.mtls_port != 0) methods.push_back("tls_client_auth");
@@ -79,8 +79,8 @@ boost::json::object MetadataRoutes::metadata() const {
   out["token_endpoint_auth_methods_supported"] = methods;
   out["introspection_endpoint_auth_methods_supported"] = methods;
   out["revocation_endpoint_auth_methods_supported"] = methods;
-  out["token_endpoint_auth_signing_alg_values_supported"] = strings({"ES256", "EdDSA"});
-  out["dpop_signing_alg_values_supported"] = strings({"ES256", "EdDSA"});
+  out["token_endpoint_auth_signing_alg_values_supported"] = strings({"ML-DSA-65", "ES256", "EdDSA"});
+  out["dpop_signing_alg_values_supported"] = strings({"ML-DSA-65", "ES256", "EdDSA"});
   out["tls_client_certificate_bound_access_tokens"] = _settings.mtls_port != 0;
   if (_settings.mtls_port != 0) {
     const auto mtls = on_port(issuer, _settings.mtls_port);

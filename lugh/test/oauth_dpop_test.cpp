@@ -39,8 +39,16 @@ TEST(Dpop, ThumbprintIsRfc7638) {
   EXPECT_EQ(jwk_thumbprint(*key), "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I");
 }
 
-TEST(Dpop, AProofOfEitherAlgorithm) {
-  for (const auto algorithm : {lugh::client::SigningAlgorithm::es256, lugh::client::SigningAlgorithm::ed25519}) {
+// RFC 9964 appendix A.1: the ML-DSA-65 key of a seed of zeros, whose kid is its thumbprint.
+TEST(Dpop, ThumbprintOfAnAkpKeyIsRfc9964s) {
+  const auto& signer = signers().ml_dsa_65;
+  const std::vector<unsigned char> seed(32, 0);
+  const auto key = signer.derive(dannan::crypto::Secret(seed));
+  EXPECT_EQ(jwk_thumbprint({"", lugh::client::SigningAlgorithm::ml_dsa_65, signer.public_key(key)}), "Suiu29qbfuaBaR4Ats-c6XQBePB_OpAxAwcTR_0KXVM");
+}
+
+TEST(Dpop, AProofOfEachAlgorithm) {
+  for (const auto algorithm : {lugh::client::SigningAlgorithm::es256, lugh::client::SigningAlgorithm::ed25519, lugh::client::SigningAlgorithm::ml_dsa_65}) {
     DpopClient client(algorithm);
     const auto proof = parse_proof(client.proof("POST", kUrl, kNow));
     ASSERT_TRUE(proof);

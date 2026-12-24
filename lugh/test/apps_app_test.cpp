@@ -104,12 +104,15 @@ TEST(App, ClientAuthenticationByKind) {
 
 TEST(App, AJwkSetOfPublicKeysOnly) {
   App app = web();
-  for (const auto* jwks : {"", "not json", "[]", R"({"keys":[]})", R"({"keys":[{"kty":"RSA","n":"x","e":"AQAB"}]})", R"({"keys":["EC"]})",
-                           R"({"keys":[{"kty":"EC","crv":"P-256","x":"a","y":"b","d":"private"}]})"}) {
+  for (const auto* jwks :
+       {"", "not json", "[]", R"({"keys":[]})", R"({"keys":[{"kty":"RSA","n":"x","e":"AQAB"}]})", R"({"keys":["EC"]})",
+        R"({"keys":[{"kty":"EC","crv":"P-256","x":"a","y":"b","d":"private"}]})", R"({"keys":[{"kty":"AKP","alg":"ML-DSA-65","pub":"a","priv":"private"}]})"}) {
     app.jwks = jwks;
     EXPECT_EQ(fault_of(app), Fault::invalid) << jwks;
   }
   app.jwks = R"({"keys":[{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}]})";
+  EXPECT_TRUE(validate(app, false).ok());
+  app.jwks = R"({"keys":[{"kty":"AKP","alg":"ML-DSA-65","pub":"a"}]})";
   EXPECT_TRUE(validate(app, false).ok());
 }
 
@@ -277,8 +280,8 @@ TEST(App, EachRuleRefusesOnItsOwn) {
   EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = std::string(16 * 1024 + 1, ' '); }), "at most 16 KiB"));
   EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = R"({"keys":{}})"; }), "at least one key"));
   EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = R"({"other":[]})"; }), "at least one key"));
-  EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = R"({"keys":[{"crv":"P-256"}]})"; }), "kty EC or OKP"));
-  EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = R"({"keys":[{"kty":2}]})"; }), "kty EC or OKP"));
+  EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = R"({"keys":[{"crv":"P-256"}]})"; }), "kty AKP, EC or OKP"));
+  EXPECT_TRUE(refused_for(with([](App& a) { a.jwks = R"({"keys":[{"kty":2}]})"; }), "kty AKP, EC or OKP"));
   EXPECT_TRUE(refused_for(with([](App& a) { a.auth = ClientAuth::client_secret_basic; }), "jwks is for private_key_jwt"));
 
   auto tls = [&](auto change) {

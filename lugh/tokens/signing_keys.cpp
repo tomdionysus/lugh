@@ -21,10 +21,11 @@ namespace {
 
 constexpr std::uint8_t kFormat = 1;
 constexpr std::size_t kKidBytes = 16;
-constexpr std::size_t kMostPkcs8Bytes = 4096;
+// An ML-DSA-65 key's PKCS#8 may hold its seed and its 4032-byte expanded key.
+constexpr std::size_t kMostPkcs8Bytes = 8192;
 constexpr const char* kChangeLate = "the signing keys did not answer within the deadline; the change may yet be made";
 constexpr Deadline kStepDeadline = std::chrono::seconds(30);
-constexpr std::array kAlgorithms{SigningAlgorithm::es256, SigningAlgorithm::ed25519};
+constexpr std::array kAlgorithms{SigningAlgorithm::es256, SigningAlgorithm::ed25519, SigningAlgorithm::ml_dsa_65};
 
 }  // namespace
 
@@ -47,7 +48,7 @@ std::optional<SigningKeys::Record> SigningKeys::decode(std::span<const unsigned 
   return decode_whole<Record>(value, [](dannan::net::Reader& reader) -> std::optional<Record> {
     if (reader.u8() != kFormat) return std::nullopt;
     const auto algorithm = reader.u8();
-    if (algorithm > static_cast<std::uint8_t>(SigningAlgorithm::ed25519)) return std::nullopt;
+    if (algorithm > static_cast<std::uint8_t>(SigningAlgorithm::ml_dsa_65)) return std::nullopt;
     Record record;
     record.algorithm = static_cast<SigningAlgorithm>(algorithm);
     // The private key is read in place and copied straight into secure memory.
@@ -83,8 +84,9 @@ void SigningKeys::open(Deadline deadline, Executor executor, Done<Status> done) 
       dannan::contract::Lock state(self->_mutex);
       self->_held = std::move(held);
     }
-    // A new cluster's first start: a key of each algorithm, signing at once, since there is
-    // nothing yet that could have fetched an older JWKS.
+    // A key of each algorithm there is none of, signing at once: on a new cluster's first start
+    // nothing yet could have fetched an older JWKS, and on the first start of a Lugh that adds an
+    // algorithm no application uses it before an administrator says so.
     auto missing = std::make_shared<std::vector<SigningAlgorithm>>();
     for (const auto algorithm : kAlgorithms) {
       if (!self->_newest(algorithm)) missing->push_back(algorithm);

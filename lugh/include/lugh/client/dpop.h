@@ -23,7 +23,8 @@
 // none is sent.
 namespace lugh::client {
 
-// The key's public JWK as a proof carries it: kty, crv, x (and y for P-256), nothing else.
+// The key's public JWK as a proof carries it: kty, crv, x (and y for P-256), or kty, alg and pub
+// for ML-DSA-65, whose alg RFC 9964 requires; nothing else.
 boost::json::object dpop_jwk(const SigningKey& key);
 
 // A proof by `key` for `method` at `url` (no query or fragment, RFC 9449 section 4.2), made at

@@ -47,13 +47,32 @@ class SigningKeysTest : public ::testing::Test {
 // A new cluster's first start makes a key of each algorithm, signing at once.
 TEST_F(SigningKeysTest, TheFirstStartMakesAKeyOfEach) {
   const auto keys = opened();
-  ASSERT_EQ(keys->keys().size(), 2u);
+  ASSERT_EQ(keys->keys().size(), 3u);
   EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::es256));
   EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::ed25519));
+  EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::ml_dsa_65));
   const auto jwks = keys->jwks();
-  ASSERT_EQ(jwks.at("keys").as_array().size(), 2u);
-  for (const auto& jwk : jwks.at("keys").as_array()) EXPECT_FALSE(jwk.as_object().contains("d"));
+  ASSERT_EQ(jwks.at("keys").as_array().size(), 3u);
+  for (const auto& jwk : jwks.at("keys").as_array()) {
+    EXPECT_FALSE(jwk.as_object().contains("d"));
+    EXPECT_FALSE(jwk.as_object().contains("priv"));
+  }
   EXPECT_TRUE(rig.audited("key.create"));
+}
+
+// A directory from before ML-DSA-65 gets its key at the first start after: the keys it had stay
+// and sign as they did.
+TEST_F(SigningKeysTest, AnUpgradeAddsTheAlgorithmThereWasNoKeyOf) {
+  std::string es256;
+  {
+    const auto before = opened();
+    es256 = before->signer(SigningAlgorithm::es256)->kid;
+    ASSERT_TRUE(rig.store->remove_now(SigningKeys::kTable, before->signer(SigningAlgorithm::ml_dsa_65)->kid).ok());
+  }
+  const auto after = opened();
+  EXPECT_EQ(after->keys().size(), 3u);
+  EXPECT_EQ(after->signer(SigningAlgorithm::es256)->kid, es256);
+  EXPECT_TRUE(signs_and_verifies(*after, SigningAlgorithm::ml_dsa_65));
 }
 
 // The keys are the store's: a restart signs with the same ones and makes no more.
@@ -63,7 +82,7 @@ TEST_F(SigningKeysTest, AStartReadsTheKeysThereAre) {
   const auto token = jws_sign(*first->signer()->key, kid, "at+jwt", boost::json::object{{"sub", "u"}});
 
   const auto again = opened();
-  EXPECT_EQ(again->keys().size(), 2u);
+  EXPECT_EQ(again->keys().size(), 3u);
   EXPECT_EQ(again->signer()->kid, kid);
   EXPECT_TRUE(jws_verify(verifiers(), *jws_parse(token), again->published()));
 }
@@ -80,7 +99,7 @@ TEST_F(SigningKeysTest, RotationPublishesFirstAndRetiresLater) {
   ASSERT_TRUE(made.ok()) << made.message;
   EXPECT_TRUE(rig.audited("key.rotate"));
   // Published, not yet signing.
-  EXPECT_EQ(keys->published().size(), 3u);
+  EXPECT_EQ(keys->published().size(), 4u);
   EXPECT_EQ(keys->signer()->kid, old_kid);
 
   rig.advance(hours(1));
@@ -89,14 +108,14 @@ TEST_F(SigningKeysTest, RotationPublishesFirstAndRetiresLater) {
   EXPECT_TRUE(jws_verify(verifiers(), *jws_parse(old_token), keys->published()));
 
   rig.advance(hours(2));
-  EXPECT_EQ(keys->published().size(), 2u);
+  EXPECT_EQ(keys->published().size(), 3u);
   EXPECT_FALSE(jws_verify(verifiers(), *jws_parse(old_token), keys->published()));
   // Retired, not deleted.
-  EXPECT_EQ(keys->keys().size(), 3u);
+  EXPECT_EQ(keys->keys().size(), 4u);
   // And a restart agrees.
   const auto again = opened();
   EXPECT_EQ(again->signer()->kid, made.value.kid);
-  EXPECT_EQ(again->published().size(), 2u);
+  EXPECT_EQ(again->published().size(), 3u);
   // The other algorithm was not touched.
   EXPECT_TRUE(signs_and_verifies(*keys, SigningAlgorithm::ed25519));
 }
@@ -105,31 +124,35 @@ TEST_F(SigningKeysTest, RotationIsDueAfterNinetyDays) {
   const auto keys = opened();
   const auto due = [&] { return wait_for<Status>([&](lugh::Executor executor, auto done) { keys->rotate_due(kTestDeadline, executor, done); }); };
   ASSERT_TRUE(due().ok);
-  EXPECT_EQ(keys->keys().size(), 2u);
+  EXPECT_EQ(keys->keys().size(), 3u);
 
   rig.advance(hours(24 * 90));
   ASSERT_TRUE(due().ok);
-  EXPECT_EQ(keys->keys().size(), 4u);
+  EXPECT_EQ(keys->keys().size(), 6u);
   // Not again while the new ones wait to sign.
   ASSERT_TRUE(due().ok);
-  EXPECT_EQ(keys->keys().size(), 4u);
+  EXPECT_EQ(keys->keys().size(), 6u);
 }
 
 TEST(SigningKeyRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
-  SigningKeys::Record record;
-  record.algorithm = SigningAlgorithm::ed25519;
-  const auto key = SigningKey::generate(signers().ed25519);
-  const auto& pkcs8 = key.to_pkcs8();
-  record.pkcs8 = lugh::SecureBuffer(pkcs8.reveal().begin(), pkcs8.reveal().end());
-  record.created = 1;
-  record.active_from = 2;
-  record.retired_at = 3;
-  const auto bytes = SigningKeys::encode(record);
-  const auto back = SigningKeys::decode(bytes);
-  ASSERT_TRUE(back);
-  EXPECT_EQ(back->algorithm, SigningAlgorithm::ed25519);
-  EXPECT_EQ(back->pkcs8, record.pkcs8);
-  EXPECT_EQ(back->retired_at, 3u);
+  std::vector<unsigned char> bytes;
+  for (const auto of : {SigningAlgorithm::ed25519, SigningAlgorithm::ml_dsa_65}) {
+    SigningKeys::Record record;
+    record.algorithm = of;
+    const auto key = SigningKey::generate(signers().of(of));
+    const auto& pkcs8 = key.to_pkcs8();
+    record.pkcs8 = lugh::SecureBuffer(pkcs8.reveal().begin(), pkcs8.reveal().end());
+    record.created = 1;
+    record.active_from = 2;
+    record.retired_at = 3;
+    const auto encoded = SigningKeys::encode(record);
+    bytes.assign(encoded.begin(), encoded.end());
+    const auto back = SigningKeys::decode(bytes);
+    ASSERT_TRUE(back);
+    EXPECT_EQ(back->algorithm, of);
+    EXPECT_EQ(back->pkcs8, record.pkcs8);
+    EXPECT_EQ(back->retired_at, 3u);
+  }
 
   auto longer = bytes;
   longer.push_back(0);

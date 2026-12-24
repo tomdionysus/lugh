@@ -35,11 +35,23 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   `OAuthClient(..., wall, entropy)`, `TokenSource::make(..., wall, entropy, verifiers)`, `ApiClient(..., wall, entropy, dpop_key)`,
   `dpop_proof(entropy, key, ...)`. A program built on the library passes its root's (`docs/client.md`, "HTTPS" and "The
   flows"), and is rebuilt.
-  What checks a signature is handed `client::Verifiers`, Dannan's `Verifier` for ES256 and for Ed25519:
+  What checks a signature is handed `client::Verifiers`, Dannan's `Verifier` for ES256, Ed25519 and ML-DSA-65:
   `Verifier(issuers, wall, verifiers)`. `client::SigningKey` replaces `dannan::identity::SigningKey`, made over a Dannan `Signer`:
   `SigningKey::generate(signer)`, `SigningKey::from_pkcs8(signer, der)`.
 - The packages need `libdannan0.15` and `libdagda0.9`, and `lugh` now depends on `dannan-tools`, so `dannan-custody` is there
   when the upgrade asks for it. The steps for a packaged node are in `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0".
+
+### Added: ML-DSA-65 keys, assertions and DPoP proofs (RFC 9964)
+
+- Lugh makes and publishes an ML-DSA-65 signing key beside the ES256 and EdDSA ones, and `POST /api/v1/keys/rotate` takes
+  `ML-DSA-65`. An upgraded directory makes it at its first start on this release. No token is signed with it yet.
+- A client may sign its assertions and DPoP proofs with ML-DSA-65, and register such a key (`kty` `AKP`) in `jwks`.
+- **There is no way back**: an earlier Lugh does not read the stored key, and does not start on that store.
+- `lugh_client`: `SigningAlgorithm::ml_dsa_65`, and `Signers` and `Verifiers` hold a third reference, so a program names
+  `EvpVerifier(ml_dsa_65)` too. A relying party built on 0.8 skips the new key in the JWKS and goes on working.
+- A request's line and headers may be 32 KiB (8 KiB before) and a form 34 KiB (8 KiB before), since a token and a proof signed
+  with ML-DSA-65 are over 12 KiB. A proxy in front must pass that much. nginx's default takes no
+  single header over 8 KiB, which such a proof is: give it `large_client_header_buffers 4 16k;`.
 
 ### Fixed: the dashboard's tables open from the keyboard
 

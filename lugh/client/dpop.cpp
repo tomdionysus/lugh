@@ -18,7 +18,7 @@ boost::json::object dpop_jwk(const SigningKey& key) {
   auto jwk = *public_jwk({"", key.algorithm(), key.public_key()});
   jwk.erase("kid");
   jwk.erase("use");
-  jwk.erase("alg");
+  if (key.algorithm() != SigningAlgorithm::ml_dsa_65) jwk.erase("alg");
   return jwk;
 }
 

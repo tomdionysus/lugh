@@ -38,8 +38,9 @@ struct Proof {
   std::optional<std::string> ath;
 };
 
-// The proof in `text`: a JWS whose header holds typ dpop+jwt, alg ES256 or EdDSA, and a public
-// jwk and nothing else, signed by that key, with jti, htm, htu and iat. Nothing otherwise.
+// The proof in `text`: a JWS whose header holds typ dpop+jwt, alg ML-DSA-65, ES256 or
+// EdDSA, and a public jwk and nothing else, signed by that key, with jti, htm, htu and iat. Nothing
+// otherwise.
 std::optional<Proof> parse_proof(const client::Verifiers& verifiers, std::string_view text);
 
 // Checks proofs as they arrive: signed, for this request's method and URL, made within five

@@ -38,13 +38,13 @@ void KeyRoutes::register_routes(http::Router& router) {
   router.add(verb::post, "/api/v1/keys/rotate", kKeysWrite, [keys = _keys](http::RouteContext context) {
     const auto body = body_object(context, {"algorithm"});
     if (!body) return context.done();
-    const auto algorithm = http::string_field(*body, "algorithm");
-    if (!algorithm || (*algorithm != "ES256" && *algorithm != "EdDSA")) {
-      http::write_error(context.response, http::status::bad_request, "invalid", "algorithm is ES256 or EdDSA");
+    const auto name = http::string_field(*body, "algorithm");
+    const auto algorithm = name ? client::algorithm_named(*name) : std::nullopt;
+    if (!algorithm) {
+      http::write_error(context.response, http::status::bad_request, "invalid", "algorithm is ML-DSA-65, ES256 or EdDSA");
       return context.done();
     }
-    const auto chosen = *algorithm == "ES256" ? client::SigningAlgorithm::es256 : client::SigningAlgorithm::ed25519;
-    keys->rotate(actor_of(context), chosen, kRouteDeadline, context.executor, [context](Outcome<tokens::KeyInfo> made) {
+    keys->rotate(actor_of(context), *algorithm, kRouteDeadline, context.executor, [context](Outcome<tokens::KeyInfo> made) {
       if (!made.ok()) return answer_fault(context, made);
       answer_json(context, http::status::created, key_json(made.value));
     });

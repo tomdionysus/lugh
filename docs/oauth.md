@@ -69,8 +69,9 @@ Codes live 60 seconds, are redeemed once, and only on the node that made them.
 
 ## Tokens
 
-Lugh signs its tokens with ES256. An EdDSA key is also kept and published in the JWKS, but
-signs nothing. A new key is published an hour before it signs, and the one it replaces stays
+Lugh signs its tokens with ES256. An ML-DSA-65 key (RFC 9964: `kty` `AKP`) and an EdDSA key are also
+kept and published in the JWKS, but sign nothing. A client's own assertions and its DPoP proofs may
+be signed with any of the three. A new key is published an hour before it signs, and the one it replaces stays
 published two hours after. Keys rotate by themselves after 90 days.
 
 **Access tokens** are JWTs of RFC 9068 (`typ` `at+jwt`): `iss`, `sub`, `aud`, `client_id`, `exp`,

@@ -21,6 +21,17 @@ TEST(Forms, ParsesWhatABrowserSends) {
   EXPECT_EQ(parse_form("caf%C3%A9=1"), (Form{{"caf\xc3\xa9", "1"}}));
 }
 
+// A client introspecting a token sends it beside an assertion of its own (RFC 7662 section 2.1, RFC
+// 7523 section 2.2), and either may be as long as a JWS Lugh reads.
+TEST(Forms, ReadsATokenAndAnAssertionOfTheLongestSize) {
+  const std::string longest(16 * 1024, 'a');
+  const auto form = parse_form("token=" + longest + "&client_id=" + std::string(36, 'c') +
+                               "&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&client_assertion=" + longest);
+  ASSERT_TRUE(form);
+  EXPECT_EQ(form->at("token"), longest);
+  EXPECT_EQ(form->at("client_assertion"), longest);
+}
+
 TEST(Forms, RefusesWhatIsNotOneValuePerName) {
   EXPECT_FALSE(parse_form("a=1&a=2"));
   EXPECT_FALSE(parse_form("=1"));
