@@ -9,7 +9,7 @@ and test counts.
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
    order: step 2, Lugh's own crypto onto the Suite's ports (slices 1 and 2, the data at rest, passwords and MACs, are on the branch, `COMPLETED.md`; slices 3
    to 5, random ids and tokens, signatures, and the IoC check, are written, each a commit on the one before,
-   and building in turn on a node in one job, each one's named tests once); step 3, ML-DSA-65 tokens (slice 6 is written, not yet compiled; slice 7 is next); step 4, the
+   and building in turn on a node in one job, each one's named tests once); step 3, ML-DSA-65 tokens (slice 6 is written, slice 7 half written, neither compiled); step 4, the
    release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
@@ -499,6 +499,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     directory changes no token until an administrator changes a record. The token route finds it once, after the client is
     authenticated and before a code or refresh token is spent; ID and logout tokens take the app's own.
     In the record it is flag bit 4, set for ML-DSA-65, so a record written before is ES256.
+    Decided while writing it (2026-12-24): an api among the audiences that is no longer registered counts as ES256, since nothing
+    says what it reads. Before a code or a refresh token is spent the route also asks whether the directory signs with that
+    algorithm at all, so refusing ES256 costs nobody a refresh token. The ID token's `at_hash` stays SHA-256, because no
+    document names a hash for ML-DSA-65 there. The app field in the API is `token_signing_alg`, `ML-DSA-65` or `ES256`.
   - **Lugh signs with ML-DSA-65 by default; ES256 is for an external verifier only** (2026-12-24, from the maintainer's recorded
     rulings on post-quantum crypto: classical for external systems only, each a named Relaxation, logged, with a refuse
     setting). ES256 signing is the Relaxation `tokens.es256`. An app registered before the change keeps ES256 until an administrator
