@@ -13,7 +13,7 @@ What shipped, newest first, with the date and why.
 
 - `Verifier::verify_logout` and `testing::sign_logout_token` (`docs/client.md`, `docs/sign-on-plugin.md`), on `develop`.
 - **Red**: 4 of the 5 new tests failed on the code without the check; the fifth passes there too. **Green**: 1160 of 1160,
-  once, in the release build, no compiler warning, no formatter difference. No sanitizer run of its own beyond hosted CI's.
+  once, in the release build, no compiler warning, no formatter difference. Hosted CI: all six jobs passed (run 51560927974).
 - With it the 0.8 line's three gates (dependencies, CORS, this) have run on a build node without a container, against the
   pinned packages in a private prefix.
 

@@ -6,7 +6,7 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. The logout token's check in the client library is on `develop` (`COMPLETED.md`); hosted CI on that push is to be read once.
+1. The logout token's check in the client library is on `develop` (`COMPLETED.md`), hosted CI green.
 2. The shared test issuer runs on a build node (`COMPLETED.md`); the other sessions register against it by the board note.
 3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
