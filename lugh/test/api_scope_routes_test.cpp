@@ -71,6 +71,18 @@ TEST_F(ScopeRoutesTest, RefusesWhatCannotBeGranted) {
   EXPECT_EQ(rig.get("/api/v1/groups/nobody/scopes").status, 404u);
 }
 
+// A group is given a service's admin scopes through the API, once the service is registered.
+TEST_F(ScopeRoutesTest, GrantsLirsAdminScopesOnceItIsRegistered) {
+  const auto path = "/api/v1/groups/" + made_group("staff") + "/scopes";
+  const std::vector<std::pair<field, std::string>> any{{field::if_match, "*"}};
+  const auto* wanted = R"({"scopes":["lir:admin","lir:read","lir:sub:a/#"]})";
+  EXPECT_EQ(rig.request(verb::put, path, wanted, any).error(), "invalid");
+  ASSERT_EQ(rig.post("/api/v1/apps", R"({"name":"Lir","kind":"api","scope_prefix":"lir"})").status, 201u);
+  const auto set = rig.request(verb::put, path, wanted, any);
+  ASSERT_EQ(set.status, 200u) << set.response->body();
+  EXPECT_EQ(set.body.at("scopes"), (boost::json::array{"lir:admin", "lir:read", "lir:sub:a/#"}));
+}
+
 // Who holds which scope is policy: reading it needs directory.read, changing it policies.write.
 TEST_F(ScopeRoutesTest, ChangingGrantsNeedsPoliciesWrite) {
   const auto id = made_group("staff");

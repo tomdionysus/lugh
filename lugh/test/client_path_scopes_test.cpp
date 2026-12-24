@@ -159,6 +159,16 @@ TEST(PathScopes, EachActionStandsAlone) {
   EXPECT_FALSE(grants.may(PathAction::del, "a", "/old/x"));
 }
 
+// Aonbharr's admin API has scopes of its own under the same prefix: `aonbharr:read` reads no
+// tenant's paths, and is not a malformed path scope.
+TEST(PathScopes, TheAdminScopesAreNeitherGrantedNorRefused) {
+  const auto grants = PathGrants::parse(std::vector<std::string>{"aonbharr:read", "aonbharr:admin", "aonbharr:tenants.write"});
+  EXPECT_TRUE(grants.empty());
+  EXPECT_TRUE(grants.refused().empty());
+  EXPECT_FALSE(grants.may(PathAction::read, "a", "/"));
+  EXPECT_EQ(PathGrants::parse(std::vector<std::string>{"aonbharr:put"}).refused().size(), 1u);
+}
+
 TEST(PathScopes, ParseSkipsOthersAndRefusesTheMalformed) {
   const std::vector<std::string> scopes = {"openid", "lir:sub:a/#", "aonbharrx:read:a/", "aonbharr:read:a/../b", "aonbharr:read:a/x", "aonbharr:copy:a/"};
   const auto grants = PathGrants::parse(scopes);

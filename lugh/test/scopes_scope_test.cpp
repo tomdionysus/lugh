@@ -50,16 +50,33 @@ TEST(Scope, WhatIsNotGrantable) {
   EXPECT_EQ(grantable("9toms:dns").fault, Fault::invalid);
   EXPECT_EQ(grantable(":dns").fault, Fault::invalid);
   EXPECT_EQ(grantable("toms:").fault, Fault::invalid);
-  EXPECT_EQ(grantable(std::string(33, 'a') + ":x").fault, Fault::invalid);
-  // Lir's prefix holds only topic scopes.
-  EXPECT_EQ(grantable("lir:admin").fault, Fault::invalid);
+  EXPECT_EQ(grantable(std::string(33, 'a').append(":x")).fault, Fault::invalid);
+  // Lir's prefix holds topic scopes and the admin API's names, nothing else.
   EXPECT_EQ(grantable("lir:sub:a/#/b").fault, Fault::invalid);
-  // Aonbharr's prefix holds only path scopes, which are an application's otherwise.
+  // Aonbharr's holds path scopes, which are an application's otherwise, and the same names.
   EXPECT_EQ(grantable("aonbharr:upload").fault, Fault::invalid);
   EXPECT_EQ(grantable("aonbharr:read:a/../b").fault, Fault::invalid);
   EXPECT_EQ(grantable("aonbharr:read:A/b").fault, Fault::invalid);
   EXPECT_EQ(grantable("aonbharr:read:site-1/docs/").value, Kind::application);
   EXPECT_EQ(grantable("two words").fault, Fault::invalid);
+}
+
+// The stack's web and API standard: every service's admin API takes `<service>:read`,
+// `<service>:<area>.write` and `<service>:admin`, Lir's and Aonbharr's too, whose prefixes
+// otherwise hold only their own grammars.
+TEST(Scope, AServiceWithItsOwnGrammarStillHasItsAdminScopes) {
+  for (const std::string prefix : {"lir", "aonbharr"}) {
+    for (const std::string name : {"read", "admin", "clients.write", "a-1.write"}) {
+      const auto kind = grantable(prefix + ":" + name);
+      ASSERT_TRUE(kind.ok()) << prefix << ":" << name;
+      EXPECT_EQ(kind.value, Kind::application) << prefix << ":" << name;
+    }
+    // Nothing near them: a mistyped topic or path scope is still caught.
+    for (const std::string name : {"", "pub", "sub", "put", "write", ".write", "Clients.write", "a.b.write", "-a.write", "1a.write", "clients.read", "admin:", "admin:a", "read:",
+                                   "Admin", "reads"}) {
+      EXPECT_EQ(grantable(prefix + ":" + name).fault, Fault::invalid) << prefix << ":" << name;
+    }
+  }
 }
 
 TEST(Scope, PrefixIsBeforeTheFirstColon) {
