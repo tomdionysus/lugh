@@ -6,19 +6,16 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`): it builds in a private prefix with no warning (2026-12-24). The new
-   TLS test failed with its fix undone (all four listeners took X25519) and passes with it. The whole suite, once: 1134 of
-   1136. The two failures were one cause, Dannan 0.15.0's
-   new words for a refused RSA certificate, and are mended on the branch. Under way: those two and the new stored-password
-   test, once, in the prefix. Next: the upgrade journey from a real 0.8.1 state directory, whose script is written and not
-   yet run (it needs Dannan 0.15.0's `dannan-custody`; `apt`, `systemd-run` and the credential store are left to the
-   release's install test); then steps 2 to 4 below. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
+1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
+   order: step 2, Lugh's own crypto onto the Suite's ports, which begins with fixed vectors for a sealed record and a
+   keyring; step 3, ML-DSA-65 tokens; step 4, the release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
 issuer runs on the released 0.8.1 (`COMPLETED.md`). Done and waiting on another's tag: the admin verifier (Dannan 0.16.0).
-Waiting on others: the signing of the amd64 packages. Nothing waits on the maintainer; which release carries CORS will be
-asked when one is proposed.
+Waiting on others: the signing of the amd64 packages. Which release carries CORS will be
+asked when one is proposed. With the maintainer through the coordinator: the two questions under "Any number of nodes" below, and
+stopping the unused 0.6.0 trial on one build node (state kept; both recommend yes).
 
 **Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
 - **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
@@ -180,24 +177,14 @@ After it, from the coordinator (2026-12-23):
   their Relaxations), then Lugh's own crypto onto the Suite's ports, then ML-DSA-65 tokens, then the release's documents.
   It also waits on Lir: `liblir` 0.2.1 is built on Dannan 0.14, so the prefix needs Lir built on 0.15.0 (its branch for that
   exists) and the merge to `develop` needs Lir's release on it as well as Dagda's tag.
-  State of step 1 (written and committed; its first build is under way): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
-  custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
-  as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
-  as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
-  TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists; the nine
-  Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
-  Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
-  two sample configurations and the changelog; the tests' call sites. The
-  keyring's re-seal is committed there too: the port's earlier derivation, both custodies, five tests, and the
-  manager's change (open falls back to the earlier key, seals again, saves, and fails the start if it cannot save), with
-  the changelog's entry. The upgrade step is written there too (`docs/packaging.md`, "Upgrading from 0.8 to 0.9.0",
-  2026-12-24): unrun, so the upgrade journey runs its commands exactly as printed, the passphrase form and the read of
-  the ceiling from unpacked packages included, and what differs is mended in the document. With it `lugh` depends on
-  `dannan-tools` (decided 2026-12-24: a node whose custody is not upgraded refuses to start and names `dannan-custody`,
-  so the tool is there without a second install in the middle of an outage). Left after it: the build in a private prefix on an
-  ordinary claim, with `clang-format` (Aonbharr's prefix of Dagda `develop` on Dannan 0.15.0 is on all four build nodes at one path since 2026-12-24: Dagda at cbe0fbf78, library only, untagged, reporting 0.8.6, to be read and never written, so Lugh
-  copies it and builds Lir's branch on Dannan 0.15.0 into the copy, client and MQTT libraries only); an upgrade journey from a real
-  0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
+  Step 1 is done on the branch (`COMPLETED.md`, 2026-12-24): built, tested, and an 0.8.1 state directory upgraded. The
+  upgrade's text is `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0"; `lugh` depends on `dannan-tools` (decided
+  2026-12-24: a node whose custody is not upgraded refuses to start and names `dannan-custody`, so the tool is there
+  without a second install in the middle of an outage). Still unrun, for the release's install test: that text exactly
+  as printed, with `apt`, `systemd-run`, the credential store and the passphrase form. To settle before the release: at
+  each start Dagda's own warning names `dagda-migrate --to-v20`, but Lugh derives the store's key as version 1; ask Dagda
+  whether that command may be run on Lugh's store, and say so in the upgrade's text. The build is in a private prefix
+  (Dagda `develop` at cbe0fbf78, reporting 0.8.6; Lir's branch on Dannan 0.15.0). Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
   `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
 - The sign-on contract Epona asked for, for itself and Hearth, is on `develop` (`docs/sign-on-plugin.md`), with the logout token's check.
 - The stack's web and API standard (the maintainer, 2026-12-23; `../CLAUDE-STYLE-2026-web-and-api.md`, section 7), low priority,

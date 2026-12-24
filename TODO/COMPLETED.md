@@ -2,6 +2,18 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the post-quantum update, step 1: the repin onto Dannan 0.15.0 and Dagda's 0.9.0 line
+
+- On `feature/crypto-update` (3cc9cc7), not on `develop`: it waits for Dagda 0.9.0's and Lir 0.3.0's tags. In a private prefix.
+- The four TLS listeners take only the hybrid group by default: the new test failed with the fix undone (all four took
+  X25519) and passes with it. The whole suite, once: 1134 of 1136; the two failures were Dannan's new words for a refused
+  RSA certificate. Those two and the new stored-password test, once, after the mend: 3 of 3. No compiler warning. The
+  formatter's changes (layout only, five files) went in after the run and are not yet built.
+- **The upgrade, once, on a copy of a real 0.8.1 state directory**, with Dannan 0.15.0's released `dannan-custody`: the new
+  node refused to start before the custody step and named the command; after it, two starts each served the same signing
+  keys and a client's stored secret; the keyring was sealed again at the first start only; 0.8.1 refused the new state
+  and still served the copy kept from before. Not covered: `apt`, `systemd-run`, the credential store, a passphrase.
+
 ## 2026-12-24: Lir's and Aonbharr's admin scopes can be granted
 
 - On `develop`. Under `lir` and `aonbharr` Lugh also takes `read`, `admin` and `<area>.write`, the names every service's admin
