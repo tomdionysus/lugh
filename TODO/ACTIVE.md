@@ -69,16 +69,19 @@ and test counts.
   (b97df60: 13 tests in `client_admin_verifier_test.cpp`, one for `resolve_access` in `client_verifier_test.cpp`), then
   the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081), `docs/client.md` pointing at it (458ac06), then the `CHANGELOG.md` entry and
   `LUGH_DANNAN_REF` at 0.16.0 (d71d9ad: Dannan's develop says 0.16.0 and its package is found by minor; the node's Dagda
-  pin follows with Dagda 0.10.0, so until then the branch builds the client library alone). **Not compiled or run
-  anywhere yet.** No separate red run was made: for a class that did not exist, red is a failure to compile. The token
+  pin follows with Dagda 0.10.0, so until then the branch builds the client library alone).
+  No separate red run was made: for a class that did not exist, red is a failure to compile. The token
   is checked on the calling thread and only the answer is posted: the check is local and short, and the kit calls from
   its own executor. Next, in order: Dannan's develop built into a private prefix on a build node, Lugh's client library
   built there with `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once (the scratch
   project and its script are written, outside the repository); the prefix at one path on all four build nodes; then
   the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
-  **Started and yielded (2026-12-24):** the build ran five minutes on a build node against Dannan's develop at eb23c57
-  (configured, 58 objects of Dannan's library compiled) when the board's scheduler asked for its cores for a priority
-  session; it was stopped and the claim released, its tree kept there, and Lugh waits in line again. No result yet.
+  **Built and tested (2026-12-24):** Dannan's develop at eb23c57 and Lugh's client library at 458ac06 in the private
+  prefix, built on one node, its tests run once as a consumer of the prefix: 13 for the admin verifier and 11 for the
+  token check, all passing, both linked to the prefix's own `libdannan.so.0.16` (`ldd`). No sanitizer run and nothing on
+  the node build yet. The coordinator is told and tells the services. The prefix is on that node only: it goes to the
+  other three as an archive, checked by SHA-256, on a one-core claim each, together with the pins prefix. Before the
+  branch lands: `docs/admin-verifier.md` ("None is widened") must say what Dannan's `<service>:admin` rule now does.
   The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on that one node (seven packages, the
   three CMake configurations found, nothing missing from the system); three nodes to go.
   One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
