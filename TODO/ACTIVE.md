@@ -469,6 +469,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     same way). Refused, a right code is answered as a wrong one, at sign-in and at enrolment, so passkeys and recovery codes remain.
     `KeyringManager` is handed Argon2id by itself and not in `AtRest`, because the store never stretches a passphrase;
     `ClientAuthenticator`, which only checks secrets, takes Argon2id alone. A session's form token is made by the `Sessions`
+    object and no longer by a static function, since the MAC is the object's.
   - Slice (4), as designed (2026-12-24, being written in its own worktree): the JOSE algorithm is Lugh's own enum in the client library, with the values the
     stored signing keys already hold (0 ES256, 1 EdDSA), because Dannan's has no ML-DSA and step 3 adds it there. The client
     library's `SigningKey` becomes its own value over Dannan's `Signer` port: made by `generate(signer)` or
@@ -476,8 +477,8 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     change. Checking takes `Verifiers`, one reference to Dannan's `Verifier` for each algorithm, handed by the root to whatever
     checks a JWS, a DPoP proof or a passkey. WebAuthn stays on ES256 and EdDSA, what authenticators have. Reading which
     algorithm a SubjectPublicKeyInfo is for stays a free function: a parser, not a choice. The store's key keeps
-    HKDF-SHA256 and takes the root's `Kdf`.
-    object and no longer by a static function, since the MAC is the object's.
+    HKDF-SHA256 through the version 1 cluster key the root loads, as step 1 left it. `Signers` and `Verifiers` are kept by value, a pair of
+    references each; a free function takes them first and a constructor after its other cryptography or its clock.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
   `Entropy` port lets it forbid). B3 goes with the move onto Dannan's `StaticSite` (above).
