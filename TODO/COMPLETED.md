@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: a shared test issuer on the build nodes
+
+- The released 0.8.1 package, unpacked beside the pinned packages' prefix, no install and no container; a P-256 test
+  authority whose key was removed after signing a leaf per node; prepared state for each of the four nodes.
+- **Checked** from another node: an api, a service (its token request answered with the scope asked for), a single-page
+  application, a user, a group with a scope and a member, access and an enrolment link, all by the registrar's token.
+
 ## 2026-12-24: the client library checks a back-channel logout token
 
 - `Verifier::verify_logout` and `testing::sign_logout_token` (`docs/client.md`, `docs/sign-on-plugin.md`), on `develop`.

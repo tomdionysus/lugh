@@ -7,8 +7,7 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. The logout token's check in the client library is on `develop` (`COMPLETED.md`); hosted CI on that push is to be read once.
-2. The shared test issuer: queued for one core on the node that has the browser, to prepare every node's state; then the port is
-   checked unbound on all four, it starts, and the board note and the coordinator get its path, unit and port.
+2. The shared test issuer runs on a build node (`COMPLETED.md`); the other sessions register against it by the board note.
 3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
 
@@ -33,23 +32,12 @@ Nothing waits on the maintainer; which release carries CORS will be asked when o
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
   console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
-- **A test issuer on the build nodes** (the coordinator, 2026-12-24): Lugh keeps one issuer up there for the other
-  services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
-  and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
-  a board note. Not started yet; what it waited on is done.
-  Its shape (decided 2026-12-24, nothing run): the released package unpacked beside the pins prefix, no install and no
-  container; a master key in a file handed over as the credentials directory, as the development start does; a test
-  certificate authority with a leaf per node; one prepared state per node, so any of the four starts its own and
-  nothing follows between them. Root reaches a passkey sign-in once, by a virtual authenticator, and registers one
-  service client holding every scope of Lugh's but the one that rotates a signing key (it needs `lugh:policies.write`
-  to register an application or group holding a service's own scopes, since nobody reaches past what they hold; on
-  test data that is right, and a rotation would reach every session's cached keys); a client acting for itself needs no passkey
-  (`docs/api.md`), so each other session registers its test application with that client's token and no browser. The
-  coordinator's answers (2026-12-24): a board note and no claim, as the other resident services have; nice 19; the note
-  gives the one command that stops it, which anyone may run; a load test of it is a job and takes a claim; a port from
-  18400 to 18499, checked unbound on all four at the start and told to the coordinator for its list, never 8443, which
-  tests take; the note says it is a test issuer under a test authority that nothing live may trust. Its three
-  scripts are written (2026-12-24, outside the repository) and not run: they need the pins prefix and a browser on a node.
+- **The test issuer on the build nodes** (the coordinator, 2026-12-24) is up, for the other services' sign-on tests: the
+  released 0.8.1, so without CORS or the logout helper until a release has them. Startable on any of the four (none
+  preferred; it may vanish and its users must cope), each with its own data and issuer name; test data only, no RSA. A
+  resident service with a board note and no claim; anyone may stop it; a load test of it takes a claim. Its registrar
+  client holds every scope of Lugh's but `lugh:keys.write`, so registering takes no browser. Untried: its start on the
+  other three nodes, and a person's sign-in to an application registered on it. When a release carries CORS, move it there.
 - **No job of Lugh's may need one build node, and none runs in a container** (the maintainer, 2026-12-24, asked by the
   coordinator: "Move the gate off Docker"; on the standing word that the cluster's dependencies are installed
   everywhere and tallied). No container runtime goes on the other three nodes. The 0.8 line's builds (the dependency
