@@ -54,8 +54,11 @@ class Client {
  public:
   enum class Mode { ldaps, plaintext };
 
-  Client(std::uint16_t port, Mode mode, std::chrono::milliseconds timeout = std::chrono::seconds(10)) : _tls(net::ssl::context::tls_client), _timeout(timeout) {
+  // `groups`, when given, are the key exchange groups the client offers; it sends a key share for the first.
+  Client(std::uint16_t port, Mode mode, std::chrono::milliseconds timeout = std::chrono::seconds(10), const std::string& groups = "")
+      : _tls(net::ssl::context::tls_client), _timeout(timeout) {
     _tls.set_verify_mode(net::ssl::verify_none);
+    if (!groups.empty() && SSL_CTX_set1_groups_list(_tls.native_handle(), groups.c_str()) != 1) return;
     _stream = std::make_unique<net::ssl::stream<tcp::socket>>(_io, _tls);
     boost::system::error_code ec;
     _stream->next_layer().connect(tcp::endpoint(net::ip::make_address("127.0.0.1"), port), ec);
@@ -75,6 +78,12 @@ class Client {
     _run_until(done);
     _secure = ok;
     return ok;
+  }
+
+  // The key exchange group the handshake agreed; empty before one.
+  std::string group() {
+    const char* name = _secure ? SSL_get0_group_name(_stream->native_handle()) : nullptr;
+    return name ? name : "";
   }
 
   std::int64_t next_id() { return _next++; }

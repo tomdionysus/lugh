@@ -23,6 +23,7 @@
 
 #include "dannan/identity/crypto.h"
 #include "lugh/core/encoding.h"
+#include "lugh/test/fixtures/ldap_client.h"
 #include "lugh/test/fixtures/node_process.h"
 #include "lugh/test/fixtures/test_certificate.h"
 
@@ -67,6 +68,22 @@ std::string presented(std::uint16_t port) {
   const auto out = thumbprint_of(peer);
   X509_free(peer);
   return out;
+}
+
+// The key exchange group a new TLS connection to `port` agrees when the client offers `groups`, in
+// that order, with a key share for the first alone; or what went wrong.
+std::string agreed_group(std::uint16_t port, const std::string& groups) {
+  net::io_context io;
+  ssl::context context(ssl::context::tls_client);
+  context.set_verify_mode(ssl::verify_none);
+  if (SSL_CTX_set1_groups_list(context.native_handle(), groups.c_str()) != 1) return "the client cannot offer " + groups;
+  beast::ssl_stream<beast::tcp_stream> stream(io, context);
+  boost::system::error_code ec;
+  stream.next_layer().connect(net::ip::tcp::endpoint(net::ip::make_address("127.0.0.1"), port), ec);
+  if (!ec) stream.handshake(ssl::stream_base::client, ec);
+  if (ec) return ec.message();
+  const char* name = SSL_get0_group_name(stream.native_handle());
+  return name ? name : "(unnamed)";
 }
 
 template <typename Predicate>
@@ -131,6 +148,41 @@ TEST(NodeProcess, SighupReloadsTheCertificates) {
   const auto status = node.wait(Clock::now() + std::chrono::seconds(5));
   ASSERT_TRUE(status.has_value()) << read_file(log);
   EXPECT_EQ(*status, 0) << read_file(log);
+}
+
+// Post-quantum first (docs/architecture.md): a client that has the hybrid key exchange gets it on
+// every listener, even one that guessed X25519 and sent a key share for that alone; the server asks
+// it for the other (RFC 8446, HelloRetryRequest). A client without the hybrid is still served.
+TEST(NodeProcess, EveryListenerAgreesTheHybridWithAClientThatHasIt) {
+  Workspace workspace;
+  const Initialised node(workspace);
+  ASSERT_EQ(node.made.status, 0) << node.made.err;
+  const auto mtls = dannan::test::free_port();
+  const auto ldaps = dannan::test::free_port();
+  const auto starttls = dannan::test::free_port();
+  const auto config = workspace.path("config.yaml");
+  write_file(config, "mtls: { listen: { port: " + std::to_string(mtls) + " } }\nldap: { listen: { port: " + std::to_string(ldaps) +
+                         " }, starttls: { listen: { port: " + std::to_string(starttls) + " } }, base_dn: 'dc=example,dc=com' }\n");
+  Serving serving(workspace, node.state, node.credentials, std::nullopt, {"--config", config.string()});
+  ASSERT_TRUE(serving.up()) << serving.log();
+
+  const std::string hybrid = "X25519MLKEM768";
+  const std::string guessed_classical = "X25519:X25519MLKEM768";
+  const std::string classical = "X25519";
+  const auto over_starttls = [&](const std::string& groups) {
+    ldap_client::Client client(starttls, ldap_client::Client::Mode::plaintext, std::chrono::seconds(10), groups);
+    return client.connected && client.start_tls() ? client.group() : std::string("no TLS");
+  };
+
+  EXPECT_EQ(agreed_group(serving.port(), guessed_classical), hybrid) << "HTTPS";
+  EXPECT_EQ(agreed_group(mtls, guessed_classical), hybrid) << "mTLS";
+  EXPECT_EQ(agreed_group(ldaps, guessed_classical), hybrid) << "LDAPS";
+  EXPECT_EQ(over_starttls(guessed_classical), hybrid) << "StartTLS";
+
+  EXPECT_TRUE(beast::iequals(agreed_group(serving.port(), classical), classical)) << "HTTPS";
+  EXPECT_TRUE(beast::iequals(agreed_group(mtls, classical), classical)) << "mTLS";
+  EXPECT_TRUE(beast::iequals(agreed_group(ldaps, classical), classical)) << "LDAPS";
+  EXPECT_TRUE(beast::iequals(over_starttls(classical), classical)) << "StartTLS";
 }
 
 // At start the pair is checked before anything listens: a key that is not the certificate's, a
