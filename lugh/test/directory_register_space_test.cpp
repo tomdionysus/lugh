@@ -70,6 +70,25 @@ class DirectoryRegisterSpace : public ::testing::Test {
   Outcome<Head> newest(Space& space) {
     return wait<Head>([&](auto executor, auto done) { space.newest(kDeadline, executor, done); });
   }
+  // A key at the newest head.
+  Stored stored(Space& space, const std::string& key) {
+    const auto at = newest(space);
+    EXPECT_TRUE(at.ok()) << at.message;
+    if (!at.ok()) return {};
+    const auto read = wait<Stored>([&](auto executor, auto done) { space.read(at.value, key, kDeadline, executor, done); });
+    EXPECT_TRUE(read.ok()) << read.message;
+    return read.value;
+  }
+  Outcome<Committed> written(Space& space, std::vector<Write> writes) {
+    return wait<Committed>([&](auto executor, auto done) { space.commit(std::move(writes), kDeadline, executor, done); });
+  }
+  static lugh::SecureBuffer sealed(std::string_view text) { return {text.begin(), text.end()}; }
+  static std::vector<std::string> texts(const Stored& stored) {
+    std::vector<std::string> out;
+    for (const auto& value : stored.values) out.emplace_back(value.begin(), value.end());
+    std::sort(out.begin(), out.end());
+    return out;
+  }
   // Every page, with how many there were.
   Held listed(Space& space, const Head& at, std::size_t* pages = nullptr) {
     return gathered(pages, [&](auto after, auto executor, auto done) { space.list(at, after, kDeadline, executor, done); });
@@ -176,6 +195,59 @@ TEST_F(DirectoryRegisterSpace, WhatTwoNodesDidApartIsAllGiven) {
     return listed(apart, met) == both;
   })) << "the two never met on b";
   EXPECT_EQ(changed(apart, before.value, met), both) << "an advance and a whole read agree";
+
+  // Settled by naming everything the key holds, the removal too, which is no value.
+  const auto removed = stored(apart, "removed");
+  EXPECT_EQ(texts(removed), (std::vector<std::string>{"by a"}));
+  ASSERT_EQ(removed.seen.size(), 2U);
+  for (const auto& one : removed.seen) EXPECT_EQ(written(apart, {{"removed", sealed("half"), {one}}}).fault, Fault::conflict);
+  const auto edited = stored(apart, "edited");
+  EXPECT_EQ(texts(edited), (std::vector<std::string>{"by a", "by b"}));
+  const auto settled = written(apart, {{"removed", sealed("one"), removed.seen}, {"edited", sealed("both"), edited.seen}});
+  ASSERT_TRUE(settled.ok()) << settled.message;
+  EXPECT_EQ(texts(stored(apart, "removed")), (std::vector<std::string>{"one"}));
+  EXPECT_EQ(stored(apart, "removed").seen.size(), 1U);
+  EXPECT_EQ(texts(stored(apart, "edited")), (std::vector<std::string>{"both"}));
+}
+
+TEST_F(DirectoryRegisterSpace, AWriteLandsOnlyOnWhatItSaw) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  // The first commit of all has nothing to read.
+  const auto founded = written(space, {{"k", sealed("one"), {}}, {"other", sealed("same"), {}}});
+  ASSERT_TRUE(founded.ok()) << founded.message;
+  EXPECT_TRUE(founded.value.safe);
+  const auto first = stored(space, "k");
+  EXPECT_EQ(texts(first), (std::vector<std::string>{"one"}));
+  ASSERT_TRUE(written(space, {{"k", sealed("two"), first.seen}}).ok());
+
+  // One key that moved refuses the whole commit.
+  EXPECT_EQ(written(space, {{"other", sealed("changed"), stored(space, "other").seen}, {"k", sealed("three"), first.seen}}).fault, Fault::conflict);
+  EXPECT_EQ(texts(stored(space, "k")), (std::vector<std::string>{"two"}));
+  EXPECT_EQ(texts(stored(space, "other")), (std::vector<std::string>{"same"}));
+  EXPECT_EQ(written(space, {{"k", sealed("three"), {}}}).fault, Fault::conflict) << "it holds a value, and none was named";
+
+  // A key never written, and one removed, hold no value; either can be written by naming nothing.
+  EXPECT_TRUE(stored(space, "never").values.empty());
+  EXPECT_TRUE(stored(space, "never").seen.empty());
+  ASSERT_TRUE(written(space, {{"k", std::nullopt, stored(space, "k").seen}}).ok());
+  EXPECT_TRUE(stored(space, "k").values.empty());
+  ASSERT_TRUE(written(space, {{"k", sealed("again"), {}}}).ok());
+  EXPECT_EQ(texts(stored(space, "k")), (std::vector<std::string>{"again"}));
+}
+
+TEST_F(DirectoryRegisterSpace, AReadAtAHeadThatIsNotHeldFailsAndIsNotAbsence) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  ASSERT_TRUE(written(space, {{"k", sealed("v"), {}}}).ok());
+  const auto held = newest(space);
+  ASSERT_TRUE(held.ok()) << held.message;
+  const Head unknown{held.value.generation + 7, std::string(32, 'x')};
+  EXPECT_EQ(wait<Stored>([&](auto executor, auto done) { space.read(unknown, "k", kDeadline, executor, done); }).fault, Fault::failed);
+  EXPECT_THROW(space.commit({{"k", sealed("w"), {"not a token"}}}, kDeadline, cluster.io().context.get_executor(), [](Outcome<Committed>) {}),
+               std::invalid_argument);
 }
 
 TEST_F(DirectoryRegisterSpace, APeersCommitReachesTheFollower) {

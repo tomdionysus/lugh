@@ -38,6 +38,26 @@ struct Page {
   std::optional<std::string> next;
 };
 
+// What a key holds at a head, to be written over. `seen` names all of it, a removal among it, so it may be longer than `values`:
+// opaque, and only good for a Write of the same key.
+struct Stored {
+  std::vector<SecureBuffer> values;
+  std::vector<std::string> seen;
+};
+
+// One key of a commit: its new value, or none to remove it, in place of everything `seen` names. None seen: the key must hold no value.
+struct Write {
+  std::string key;
+  std::optional<SecureBuffer> value;
+  std::vector<std::string> seen;
+};
+
+// A commit that was made. Not `safe`: it stands on this node and is owed to the others, and no majority was seen to hold it.
+struct Committed {
+  bool safe = false;
+  bool operator==(const Committed&) const = default;
+};
+
 // The space the directory is kept in, as this node holds it: Dagda's register map, or a test's. Every call but the watch
 // takes the caller's executor and posts its answer there once, never inline.
 class Space {
@@ -51,6 +71,12 @@ class Space {
   // The keys that differ between two heads, each as it is at `to`. Fails when either is no longer held, or for any other
   // reason: the space at `to` can always be read whole instead.
   virtual void changed(Head from, Head to, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) = 0;
+  // One key at `at`, empty for one that holds nothing. Fails when `at` is no longer held.
+  virtual void read(Head at, std::string key, Deadline deadline, Executor executor, Done<Outcome<Stored>> done) = 0;
+  // All of `writes`, or none of them, judged on the newest head this node holds. `conflict`: a key no longer holds what its
+  // write saw, and nothing was written. `refused`: nothing was written, for another reason. Any other fault: it may yet be made,
+  // and its message says so.
+  virtual void commit(std::vector<Write> writes, Deadline deadline, Executor executor, Done<Outcome<Committed>> done) = 0;
 
   // `notice` posted to `executor` whenever the newest head moves, until unwatch() is given what this answered. Nothing is
   // delivered once unwatch() returns; it is never called holding a lock that the notice takes.

@@ -15,11 +15,19 @@ namespace lugh::directory {
 
 namespace {
 
+std::string text_of(const dagda::heads::Hash256& hash) { return {hash.bytes.begin(), hash.bytes.end()}; }
+
+dagda::heads::Hash256 hash_of(const std::string& text) {
+  dagda::heads::Hash256 out;
+  if (text.size() != out.bytes.size()) throw std::invalid_argument("a hash of another length than the directory's space gives");
+  std::copy(text.begin(), text.end(), out.bytes.begin());
+  return out;
+}
+
 dagda::heads::HeadIdentity identity_of(const Head& head) {
   dagda::heads::HeadIdentity out;
   out.generation = head.generation;
-  if (head.hash.size() != out.hash.size()) throw std::invalid_argument("a head of the directory's space with a hash of another length");
-  std::copy(head.hash.begin(), head.hash.end(), out.hash.begin());
+  out.hash = hash_of(head.hash);
   return out;
 }
 
@@ -49,7 +57,7 @@ void RegisterSpace::newest(Deadline deadline, Executor executor, Done<Outcome<He
     if (!read.finished) return done(Outcome<Head>::failure(Fault::unavailable, read.why));
     // Generation zero is a space nobody has written: no directory yet, never an empty one.
     if (!read.view || read.view->generation == 0) return done(Outcome<Head>::failure(Fault::unavailable, "this node holds no directory yet"));
-    done(Outcome<Head>::success(Head{read.view->generation, std::string(read.view->hash.begin(), read.view->hash.end())}));
+    done(Outcome<Head>::success(Head{read.view->generation, text_of(read.view->hash)}));
   });
 }
 
@@ -73,6 +81,55 @@ void RegisterSpace::changed(Head from, Head to, std::optional<std::string> after
                                  page.entries.push_back({change.key, change.after ? values_of(*change.after) : std::vector<SecureBuffer>{}});
                                done(paged(read.page, after, std::move(page)));
                              });
+}
+
+void RegisterSpace::read(Head at, std::string key, Deadline deadline, Executor executor, Done<Outcome<Stored>> done) {
+  // get_register, not get: a tombstone is part of what a write must name.
+  _dagda.registers().get_register_at(_space, identity_of(at), std::move(key), deadline, std::move(executor),
+                                     [done = std::move(done)](dagda::RegisterRead read) {
+                                       if (!read.finished) return done(Outcome<Stored>::failure(Fault::failed, read.why));
+                                       Stored out;
+                                       const auto take = [&out](const dagda::heads::Register& held) {
+                                         if (!held.tombstone) out.values.emplace_back(held.value.begin(), held.value.end());
+                                         out.seen.push_back(text_of(dagda::heads::RegisterMap::token(held)));
+                                       };
+                                       if (read.value) take(*read.value);
+                                       for (const auto& sibling : read.siblings) take(sibling);
+                                       done(Outcome<Stored>::success(std::move(out)));
+                                     });
+}
+
+void RegisterSpace::commit(std::vector<Write> writes, Deadline deadline, Executor executor, Done<Outcome<Committed>> done) {
+  using dagda::heads::RegisterExpect;
+  using dagda::heads::RegisterOp;
+  std::vector<RegisterOp> ops;
+  ops.reserve(writes.size());
+  for (auto& write : writes) {
+    std::vector<dagda::heads::RegisterToken> seen;
+    seen.reserve(write.seen.size());
+    for (const auto& token : write.seen) seen.push_back(hash_of(token));
+    auto expect = RegisterExpect::settling(std::move(seen));
+    if (write.value)
+      ops.push_back(RegisterOp::put(std::move(write.key), Bytes(write.value->begin(), write.value->end()), {}, {}, std::move(expect)));
+    else
+      ops.push_back(RegisterOp::remove(std::move(write.key), std::move(expect)));
+  }
+  _dagda.registers().commit(_space, std::move(ops), deadline, std::move(executor), [done = std::move(done)](dagda::RegisterEvidence made) {
+    using dagda::MutationSettled;
+    if (made.conflict) return done(Outcome<Committed>::failure(Fault::conflict, "the directory has changed since it was read"));
+    switch (made.mutation.settled) {
+      case MutationSettled::finished:
+        return done(Outcome<Committed>::success({true}));
+      case MutationSettled::short_of_majority:
+        return done(Outcome<Committed>::success({false}));
+      case MutationSettled::refused:
+        return done(Outcome<Committed>::failure(Fault::refused, made.mutation.why));
+      case MutationSettled::may_land:
+      case MutationSettled::stopped:
+        break;
+    }
+    done(Outcome<Committed>::failure(Fault::failed, "the change may yet be made: " + made.mutation.why));
+  });
 }
 
 std::uint64_t RegisterSpace::watch(Executor executor, std::function<void()> notice) {
