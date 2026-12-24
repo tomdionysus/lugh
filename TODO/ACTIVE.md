@@ -137,9 +137,9 @@ follow P0 directly, since the live directory waits on them.
   Admin (2026-12-24): the console sends plain bearer tokens and asks for no bound ones, so the mapping suits it. Dannan
   holds the port at its `develop` commit for 0.16.0, and its step-up reads `acr` and `auth_time` from the principal, so
   the adapter fills both. Branch `feature/admin-verifier`, over the 0.15.0 client changes.
-- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. In hand on `feature/plugin-ui`, over the dependency update (tests first, then the code and the pin, committed; its gate is prepared and waits on cores; nothing run yet): 0.1.7
+- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.5. In hand on `feature/plugin-ui`, over the dependency update (tests first, then the code and the pin): 0.1.7
   (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the confirmation as a native dialog, and the step-up offered even when the first read is what is refused), gated once
-  on a build node, and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
+  on a build node (2026-12-24, daa731b: the new tests red on the old code, 8 of 47, then 60 of 60; it lands with or after the dependency update), and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
   `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile. Tir Admin (2026-12-24): the
   shared Overview and Dannan sections come with Lugh's branch on Dannan's `develop`, not before (a screen that always
   answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
