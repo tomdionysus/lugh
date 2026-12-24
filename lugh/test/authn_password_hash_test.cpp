@@ -13,10 +13,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include "lugh/authn/password_hash.h"
 #include "lugh/crypto/argon2.h"
+#include "lugh/test/fixtures/hex.h"
 
 namespace {
 
@@ -62,6 +64,24 @@ TEST(StoredPassword, AHashStoredBeforeTheMoveStillVerifies) {
   ASSERT_TRUE(read);
   EXPECT_TRUE(lugh::authn::verify_password(kPassword, *read));
   EXPECT_FALSE(lugh::authn::verify_password(Bytes{'w', 'r', 'o', 'n', 'g'}, *read));
+}
+
+// The hash here was made apart from the stack, by `openssl kdf ... ARGON2ID` (8192 KiB, two passes, one
+// lane): whatever computes Argon2id for Lugh must still open a record written before it did.
+TEST(StoredPassword, ARecordHashedElsewhereVerifies) {
+  const auto record = from_hex(
+      "00002000"
+      "00000002"
+      "00000001"
+      "00000010"
+      "000102030405060708090a0b0c0d0e0f"
+      "00000020"
+      "a891dd91a3d123add6ea78ceedcc94a7f1dc1e4ca480e57e6f240a113662ea2f");
+  const std::string_view password = "correct horse battery staple";
+  const auto read = lugh::decode_whole<lugh::authn::PasswordHash>(record, lugh::authn::read_password_hash);
+  ASSERT_TRUE(read);
+  EXPECT_TRUE(lugh::authn::verify_password(Bytes(password.begin(), password.end()), *read));
+  EXPECT_FALSE(lugh::authn::verify_password(kPassword, *read));
 }
 
 TEST(StoredPassword, WritesTheSameBytesItReads) {
