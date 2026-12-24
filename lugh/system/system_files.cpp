@@ -189,7 +189,8 @@ Task<Result<SecureBuffer>> SystemFiles::read_secret(std::string path, std::size_
 }
 
 Task<Status> SystemFiles::write(std::string path, Bytes data, bool replace) {
-  co_return co_await offload(_blocking, [path = std::move(path), data = std::move(data), replace, disk = _disk] { return write_now(path, data, replace, *disk); });
+  co_return co_await offload(_blocking,
+                             [path = std::move(path), data = std::move(data), replace, disk = _disk] { return write_now(path, data, replace, *disk); });
 }
 
 Task<Status> SystemFiles::append(std::string path, Bytes data) {

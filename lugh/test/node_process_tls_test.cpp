@@ -136,7 +136,8 @@ TEST(NodeProcess, SighupReloadsTheCertificates) {
   write_file(workspace.certificate, rsa.certificate_pem);
   write_file(workspace.key, rsa.key_pem);
   node.signal(SIGHUP);
-  EXPECT_TRUE(within_five_seconds([&] { return read_file(log).find(workspace.certificate.string() + ": certificate 1 has an RSA key") !=std::string::npos; })) << read_file(log);
+  EXPECT_TRUE(within_five_seconds([&] { return read_file(log).find(workspace.certificate.string() + ": certificate 1 has an RSA key") != std::string::npos; }))
+      << read_file(log);
   EXPECT_EQ(presented(port), second);
   EXPECT_EQ(read_file(log).find("BEGIN"), std::string::npos) << "no key or certificate is ever logged";
 

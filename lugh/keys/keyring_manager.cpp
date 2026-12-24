@@ -215,7 +215,8 @@ Task<Result<std::optional<Keyring>>> KeyringManager::_seal_again(Bytes file, Cus
   using Answer = Result<std::optional<Keyring>>;
 
   // Neither key opening it is the wrong root or an altered file, which the caller says as it always did.
-  const auto earlier = co_await custody_call<SecureBuffer>(_hashing, [custody = _custody, source = std::move(source)] { return custody->open_earlier(source); });
+  const auto earlier =
+      co_await custody_call<SecureBuffer>(_hashing, [custody = _custody, source = std::move(source)] { return custody->open_earlier(source); });
   if (!earlier.ok) co_return Answer::success(std::nullopt);
   auto keyring = Keyring::open(file, earlier.value);
   if (!keyring.ok) co_return Answer::success(std::nullopt);
@@ -225,8 +226,9 @@ Task<Result<std::optional<Keyring>>> KeyringManager::_seal_again(Bytes file, Cus
   if (const auto rekeyed = keyring.value.rekey(keyring.value.header(), key); !rekeyed.ok) co_return Answer::failure(refused + rekeyed.error);
   if (const auto saved = co_await save(keyring.value); !saved.ok) co_return Answer::failure(refused + saved.error);
 
-  _logger.info("Keyring " + keyring.value.id_hex() + " at " + path() + " was under the key releases before 0.9 derived; sealed again under the node's key custody, holding " +
-               std::to_string(keyring.value.size()) + " data keys");
+  _logger.info("Keyring " + keyring.value.id_hex() + " at " + path() +
+               " was under the key releases before 0.9 derived; sealed again under the node's key custody, holding " + std::to_string(keyring.value.size()) +
+               " data keys");
   co_return Answer::success(std::optional<Keyring>(std::move(keyring.value)));
 }
 

@@ -457,8 +457,8 @@ void cluster_of_one(const Host& host, const dannan::config::Settings& settings, 
   }
   // As the helper reads a key the operator names: version 2, under SHA-384.
   const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
-  node.key = dannan::identity::load_cluster_key(host.disk, key, hash, std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha384),
-                                                dannan::identity::cluster_key_v2);
+  node.key = dannan::identity::load_cluster_key(
+      host.disk, key, hash, std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha384), dannan::identity::cluster_key_v2);
   node.listen_host = "127.0.0.1";
   node.advertise_host = "127.0.0.1";
   node.port = 0;
@@ -655,8 +655,11 @@ void Serving::start() {
     _flow_routes->register_routes(router);
     _logout_routes = std::make_unique<oauth::LogoutRoutes>(services.apps, services.sessions, _token_issuer);
     _logout_routes->register_routes(router);
-    _backchannel = std::make_shared<oauth::BackchannelLogout>(services.apps, _token_issuer, std::make_shared<http::HttpsOutbound>(_io, time, _host.environment, outbound_tuning(_host.suite, _program.settings(), _program.logger("tls")), _config.outbound_ca),
-                                                              services.audit, time, oauth::BackchannelLogout::Settings{});
+    _backchannel = std::make_shared<oauth::BackchannelLogout>(
+        services.apps, _token_issuer,
+        std::make_shared<http::HttpsOutbound>(_io, time, _host.environment, outbound_tuning(_host.suite, _program.settings(), _program.logger("tls")),
+                                              _config.outbound_ca),
+        services.audit, time, oauth::BackchannelLogout::Settings{});
     services.sessions->on_end([backchannel = _backchannel](const session::Session& session, const std::string&) { backchannel->session_ended(session); });
   }
 
