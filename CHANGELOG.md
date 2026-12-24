@@ -29,7 +29,8 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   own. `HttpsClient(io, time, environment, tuning, ca_path, certificate)`, `RelyingParty(io, settings, time, wall, environment)`
   with the tuning in `Settings::tls`. A program built on the library passes its root's (`docs/client.md`, "HTTPS"), and is
   rebuilt.
-- The packages need `libdannan0.15` and `libdagda0.9`.
+- The packages need `libdannan0.15` and `libdagda0.9`, and `lugh` now depends on `dannan-tools`, so `dannan-custody` is there
+  when the upgrade asks for it. The steps for a packaged node are in `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0".
 
 ### Fixed: the dashboard's tables open from the keyboard
 

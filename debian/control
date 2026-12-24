@@ -33,6 +33,8 @@ Architecture: any
 Depends:
  ${shlibs:Depends},
  ${misc:Depends},
+ dannan-tools (>= 0.15.0),
+ dannan-tools (<< 0.16~),
 Recommends:
  systemd,
 Description: directory and single sign-on for a cluster of trusted machines
