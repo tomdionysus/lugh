@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: CORS for registered single-page applications
+
+- On `develop` (631b9e8), pushed. The token, revocation and userinfo endpoints, the keys and the metadata answer the pages of
+  enabled `spa` applications, by the exact origin of a redirect URI, never with credentials (`docs/oauth.md`, "From a page").
+- **Green**: 1155 of 1155, once, in the release build, no compiler warning; 25 new tests. The tests were written first, but could not
+  build without the code, so they were never seen red. The formatter's changes (layout, one include's place) went in after
+  the run; hosted CI builds the text as it stands.
+
 ## 2026-12-24: the web dependencies and the workflow actions, and the plugin on tir-admin-ui 0.1.7
 
 - **Dependencies** (4de597f, on `develop` at GitHub and the forge): Vite 8, TypeScript 7, React 19.3, the workflow actions'
@@ -9,7 +17,7 @@ What shipped, newest first, with the date and why.
   their next majors need Node 22, and Debian trixie has 20. **Green**: 1130 of 1130, once, in the release build, no compiler
   warning; the first gate run without a container, on the released packages of the pins unpacked on a build node.
   Hosted CI: all six jobs passed (run 51533614793).
-- **The plugin** (eabff92, on local `develop`; gated as daa731b, whose code is the same): **red first**, 8 of 47 web tests on the
+- **The plugin** (eabff92, on `develop`; gated as daa731b, whose code is the same): **red first**, 8 of 47 web tests on the
   old code; then 60 of 60, the typecheck and the web build, on Node 24. Mounted in Tir Admin's console, its ten steps pass in
   three browsers over a stand-in server; what a real server must still show is in the plan.
 

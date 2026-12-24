@@ -6,17 +6,18 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. CORS (`feature/cors`, aa3a702, over local `develop`): queued for two cores on any node, on the pins prefix: the formatter's
-   diff, the build, the suite once. If green: merge, push `develop` by name, read hosted CI, tell the coordinator and Tir Admin.
-2. The plugin on `tir-admin-ui` 0.1.7 is on local `develop` (eabff92), not pushed: it goes with CORS, whose run builds it too.
-3. The logout token, rebased over all of these (red run first), on the same script. Then the coordinator is told that the
-   gates run without a container.
-4. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
-5. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
+1. The logout token (`feature/logout-gate`, 6d31d6a: its two commits over `develop`): its gate is running on a build node, the red run
+   first (4 or 5 tests must fail), then the build and the suite once. If green: `develop` takes it with this plan and the record,
+   push by name, read hosted CI. Then the coordinator is told that the three gates run without a container, and that
+   `docs/sign-on-plugin.md` is on the pushed `develop` for Epona and Hearth.
+2. Hosted CI on the pushed `develop` (631b9e8: CORS, and the plugin on `tir-admin-ui` 0.1.7) is running; when it is read, the
+   coordinator and Tir Admin are told.
+3. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+4. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
 
 Done and waiting on another's tag: the admin verifier (Dannan 0.16.0). Waiting on others: the signing of the amd64 packages.
-Nothing waits on the maintainer.
+Nothing waits on the maintainer; which release carries CORS will be asked when one is proposed.
 
 **Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
 - **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
@@ -146,9 +147,9 @@ follow P0 directly, since the live directory waits on them.
   Admin (2026-12-24): the console sends plain bearer tokens and asks for no bound ones, so the mapping suits it. Dannan
   holds the port at its `develop` commit for 0.16.0, and its step-up reads `acr` and `auth_time` from the principal, so
   the adapter fills both. Branch `feature/admin-verifier`, over the 0.15.0 client changes.
-- **Lugh's own plugin:** on local `develop` (eabff92) with `tir-admin-ui` 0.1.7
+- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.7
   (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the confirmation as a native dialog, and the step-up offered even when the first read is what is refused), gated once
-  on a build node (2026-12-24, daa731b: the new tests red on the old code, 8 of 47, then 60 of 60; pushed with CORS), and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
+  on a build node (2026-12-24, daa731b: the new tests red on the old code, 8 of 47, then 60 of 60), and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
   `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile. Tir Admin (2026-12-24): the
   shared Overview and Dannan sections come with Lugh's branch on Dannan's `develop`, not before (a screen that always
   answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
@@ -159,11 +160,8 @@ follow P0 directly, since the live directory waits on them.
   asked for straight after another, was the console's and is mended there). Not covered, and owed when Lugh's server
   carries the kit: its manifest, the module and CORS on a real node, and whether WebKit's "Refused to apply a
   stylesheet" is only the browser driver's screenshots, as it was with another service's plugin, or Lugh's own policy.
-- **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim; the job is prepared: the branch bundled, the gate script on the pins prefix, which also gives the formatter's diff), then merge to `develop`. The token, revocation and userinfo endpoints, and
-  discovery and the keys, answer a page whose `Origin` is exactly the origin of a redirect URI of an enabled application
-  of kind `spa`: no wildcard, no list in the configuration, `Vary: Origin`, the preflight answered, no credentials
-  allowed (the session cookie is never read on these routes). Any other origin gets no CORS header. Which release
-  carries it is the maintainer's yes, like any release.
+- **CORS** (the maintainer, 2026-12-24): on `develop` (`COMPLETED.md`). Which release carries it is the maintainer's yes.
+
 **0.8.1 is released (2026-12-23):** on apt for arm64, `main` (6c80b86) and the tag on GitHub and the forge. Its record is in
 `COMPLETED.md`. What is left of it, in order:
 1. Done 2026-12-23: the package is on the four live nodes, installed one at a time after a simulated install, Lugh disabled, no
@@ -235,6 +233,11 @@ After it, from the coordinator (2026-12-23):
 - Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
   principal-change events in place of polling; settle whether its plugin needs `lugh::client` on Dannan 0.16.0. Ruling: Lugh is
   a run-time plugin behind a C ABI, in its own package.
+- Anghammarad's scopes for its admin API (2026-12-24, Lugh's side confirmed; the coordinator's yes is its own): `read`,
+  `accounts.write`, `domains.write`, `aliases.write`, `queue.write` and `admin`, with `mail` for app passwords, which `admin`
+  does not include. Advised: step-up at `urn:lugh:acr:phr` alone, since Lugh aims for the highest level named; step-up too for
+  what moves where mail goes, since that takes accounts over; a local password session as a way round the passkey is an
+  operator's setting, its default not Lugh's to choose.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
