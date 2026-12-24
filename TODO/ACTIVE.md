@@ -10,8 +10,8 @@ and test counts.
    TLS test failed with its fix undone (all four listeners took X25519) and passes with it. The whole suite, once: 1134 of
    1136. The two failures are one cause: an RSA certificate is still refused with its file named, in Dannan 0.15.0's new
    words, which `SighupReloadsTheCertificates` and `StartRefusesCertificatesThatWillNotServe` spell in the old ones. Next, in
-   order: see that Dannan 0.15.0 still refuses an RSA signature on a certificate as well as an RSA key, then mend the
-   two; the upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's
+   order: the two again, once, in the prefix (mended 2026-12-24 on the branch; Dannan 0.15.0 refuses an RSA key and an RSA
+   signature alike, each with a test of its own there); the upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's
    and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. Beside the P0 build: the services' admin scopes (`feature/admin-scopes`, below), test first, then to `develop`.
@@ -439,6 +439,20 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - LDAP and TLS 1.2 (the maintainer, 2026-12-08): off by default. It is allowed only under a named Relaxation with
     its refuse setting, a WARN on each connection. TLS 1.2 cannot carry the hybrid group.
   IoC breaches B1 and B2 are fixed with it.
+  Step 2, as read on 2026-12-24 (not begun; proposed shape, no decision of the maintainer's needed):
+  - One plain struct of references, `lugh::crypto::Ports` (Dannan's `Suite` shape), built in the root and handed to
+    constructors: `Entropy`, `Mac` HMAC-SHA256, `Mac` HMAC-SHA1 (TOTP alone, admitted by its Relaxation), `Aead`, `Kdf`,
+    `PasswordHash`, and the token signers and verifiers by JOSE algorithm. A class takes only the port it uses.
+  - Random bytes: apps, app passwords, challenges, factors, the directory's ids, the keyring manager, the issuer, refresh
+    tokens, sessions, the store's log format, signing keys, and in the client library `dpop` and `oauth_client`.
+    HMAC-SHA256: challenges, pre-sessions, sessions. HMAC-SHA1: `totp`. Argon2: `crypto/argon2.h`, `password_hash`, the
+    keyring. HKDF: the keyring and `store_domain`. AEAD: `crypto/aead`. Signatures: `signing_keys`, `client/jose`,
+    `oauth/dpop`, `webauthn/ceremony`.
+  - SHA-256 and the constant-time comparison stay free functions: pure, and fixed by PKCE, RFC 7638 and WebAuthn, so a port
+    would have one implementation for ever.
+  - What is already stored must still open: a test for each of an existing PHC string, a sealed record and a keyring, with
+    vectors made by 0.8.1, before any call site moves. The client library's constructors change once more, so its users are
+    told of both changes together.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
   `Entropy` port lets it forbid). B3 goes with the move onto Dannan's `StaticSite` (above).
