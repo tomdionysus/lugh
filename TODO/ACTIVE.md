@@ -469,6 +469,14 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     same way). Refused, a right code is answered as a wrong one, at sign-in and at enrolment, so passkeys and recovery codes remain.
     `KeyringManager` is handed Argon2id by itself and not in `AtRest`, because the store never stretches a passphrase;
     `ClientAuthenticator`, which only checks secrets, takes Argon2id alone. A session's form token is made by the `Sessions`
+  - Slice (4), as designed (2026-12-24, not begun): the JOSE algorithm is Lugh's own enum in the client library, with the values the
+    stored signing keys already hold (0 ES256, 1 EdDSA), because Dannan's has no ML-DSA and step 3 adds it there. The client
+    library's `SigningKey` becomes its own value over Dannan's `Signer` port: made by `generate(signer)` or
+    `from_pkcs8(signer, der)`, and it signs, gives its public key and its PKCS#8 as now, so only the places that make a key
+    change. Checking takes `Verifiers`, one reference to Dannan's `Verifier` for each algorithm, handed by the root to whatever
+    checks a JWS, a DPoP proof or a passkey. WebAuthn stays on ES256 and EdDSA, what authenticators have. Reading which
+    algorithm a SubjectPublicKeyInfo is for stays a free function: a parser, not a choice. The store's key keeps
+    HKDF-SHA256 and takes the root's `Kdf`.
     object and no longer by a static function, since the MAC is the object's.
 - **Aonbharr's L2**: the DPoP proof check moved into `lugh_client` for relying parties (blocks nothing), after P0.
 - **IoC fixes after the mission**: the check's gaps (file reads, Dannan's free `random_bytes`, which 0.15.0's
