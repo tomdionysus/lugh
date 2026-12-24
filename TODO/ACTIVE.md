@@ -11,7 +11,8 @@ and test counts.
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
    shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). Next: the adapter of the port
-   `directory/space` on Dagda's registers, which takes Dagda's development line in a private prefix, then step 3, `Directory` over
+   `directory/space` on Dagda's registers, which takes Dagda's keep-both line (a private prefix
+   with it is made), then step 3, `Directory` over
    the space. Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
    on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
