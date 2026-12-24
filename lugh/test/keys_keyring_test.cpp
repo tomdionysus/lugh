@@ -57,6 +57,31 @@ TEST(Keyring, SealThenOpen) {
   EXPECT_EQ(plain(opened.value.current("users")->key), plain(keyring.current("users")->key));
 }
 
+// Written from the format in keyring_format.h by another implementation (Node's crypto), so a
+// keyring already on disk opens whatever seals the next one: the master key is the bytes 40 to 5f.
+TEST(Keyring, AKeyringSealedElsewhereOpens) {
+  const auto file = from_hex(
+      "4c5547484b4559530101b0b1b2b3b4b5b6b7b8b9babbbcbdbebf505152535455"
+      "565758595a5be67ce9c110548777e1755b06f2ebe569908be53c15816a5acd3b"
+      "fce5d0df1adc712406948edec0f741411e619fcd5db020102e7f25719a312437"
+      "853c0d538494caa7326a340dc952c4cbff12c880e98e10025e90774665d6c82b"
+      "6416acc55dc68bbd1056cfefda495139");
+  const auto master = from_hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");
+
+  const auto opened = Keyring::open(file, master);
+  ASSERT_TRUE(opened.ok) << opened.error;
+  EXPECT_EQ(opened.value.id_hex(), "b0b1b2b3b4b5b6b7b8b9babbbcbdbebf");
+  EXPECT_EQ(opened.value.size(), 2u);
+
+  const auto* first = opened.value.find("users", 1);
+  const auto* second = opened.value.find("users", 2);
+  ASSERT_NE(first, nullptr);
+  ASSERT_NE(second, nullptr);
+  EXPECT_EQ(to_hex(first->key), "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f");
+  EXPECT_EQ(to_hex(second->key), "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f");
+  EXPECT_EQ(opened.value.current("users"), second);
+}
+
 TEST(Keyring, TheKeysAreNotInTheFile) {
   auto keyring = made();
   ASSERT_TRUE(keyring.rotate("users").ok);

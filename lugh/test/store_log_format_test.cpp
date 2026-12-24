@@ -89,6 +89,39 @@ TEST(LogFormat, ScanReadsEveryFrame) {
   EXPECT_EQ(scan.value.entries[2].change.operation, Operation::remove);
 }
 
+// Written from the format in log_format.h by another implementation (Node's crypto), so a log
+// already on disk opens whatever seals the next one: the key is the bytes 00 to 1f, the epoch 3.
+TEST(LogFormat, ALogSealedElsewhereOpens) {
+  const auto file = from_hex(
+      // The header, then the put, then the remove.
+      "4c55474854424c31057573657273a0a1a2a3a4a5a6a7a8a9aaabacadaeaf0000"
+      "0003101112131415161718191a1b350c9bc3c08b9adb3abe44a58d241e4a"
+      "4c524543000000030000003b7c1f0590cb4f1827202122232425262728292a2b"
+      "d33aa6706c981a0e1b7c47afad71979cb1699fe8e8f2068a4c84097126f83a29"
+      "332e97caf2d0ac5d9e23d73631ab36"
+      "4c524543000000030000002c632441d73219796f303132333435363738393a3b"
+      "b13531c0e96f4a0328338b8d7ef05d0ddd8d96e92c25947937c7836b4759bd10");
+  lugh::SecureBuffer key;
+  for (unsigned char byte = 0; byte < 32; ++byte) key.push_back(byte);
+
+  const auto scan = scan_log(file, "users", [&](std::uint32_t epoch) { return epoch == 3 ? &key : nullptr; });
+  ASSERT_TRUE(scan.ok) << scan.error;
+  EXPECT_EQ(scan.value.end, Scan::End::clean) << scan.value.problem;
+  EXPECT_EQ(scan.value.valid_length, file.size());
+  ASSERT_EQ(scan.value.entries.size(), 2u);
+
+  const auto& stored = scan.value.entries[0].change;
+  EXPECT_EQ(stored.operation, Operation::put);
+  EXPECT_EQ(stored.version, 1u);
+  EXPECT_EQ(stored.key, "alice");
+  EXPECT_EQ(std::string(stored.value.begin(), stored.value.end()), "a stored record");
+
+  const auto& removed = scan.value.entries[1].change;
+  EXPECT_EQ(removed.operation, Operation::remove);
+  EXPECT_EQ(removed.version, 2u);
+  EXPECT_EQ(removed.key, "alice");
+}
+
 TEST(LogFormat, NoPlaintextOnDisk) {
   const auto file = log_of({put("u1", 1, "a secret value")});
   const std::string secret = "a secret value";
