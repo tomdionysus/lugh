@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-24: the client library checks a back-channel logout token
+
+- `Verifier::verify_logout` and `testing::sign_logout_token` (`docs/client.md`, `docs/sign-on-plugin.md`), on `develop`.
+- **Red**: 4 of the 5 new tests failed on the code without the check; the fifth passes there too. **Green**: 1160 of 1160,
+  once, in the release build, no compiler warning, no formatter difference. No sanitizer run of its own beyond hosted CI's.
+- With it the 0.8 line's three gates (dependencies, CORS, this) have run on a build node without a container, against the
+  pinned packages in a private prefix.
+
 ## 2026-12-24: CORS for registered single-page applications
 
 - On `develop` (631b9e8), pushed. The token, revocation and userinfo endpoints, the keys and the metadata answer the pages of

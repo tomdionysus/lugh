@@ -6,11 +6,7 @@ and test counts.
 ## Resume here (2026-12-24)
 
 **Where it stands, in the order of work:**
-1. The logout token (`feature/logout-gate`, 6d31d6a: its two commits over `develop`): its gate, once stopped in the red build with no test
-   run, is running again on its kept tree, the red run first (4 or 5 tests
-   must fail), then the build and the suite once. If green: `develop` takes it with this plan and the record, push by name,
-   read hosted CI. Then the coordinator is told that the three gates run without a container, and that
-   `docs/sign-on-plugin.md` carries the logout text for Epona and Hearth.
+1. The logout token's check in the client library is on `develop` (`COMPLETED.md`); hosted CI on that push is to be read once.
 2. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
 3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
@@ -104,26 +100,10 @@ Nothing waits on the maintainer; which release carries CORS will be asked when o
   check is all the admin scope satisfies, and a route's step-up is then asked of any principal); who may grant it is
   settled when that work starts (owed with Dannan 0.16.0). Dannan's develop has moved four landings
   past eb23c57 with the port untouched, so the prefix stays at eb23c57 until the tag's packages replace it.
-- Owed, found while reading (2026-12-24): `seconds_claim` (`lugh/client/claims.h`) casts a JSON number to `uint64_t`
-  without a bound, which is undefined for a value of 2^64 or more. Only a token its issuer signed, or an issuer's
-  own answer, reaches it. Test first (a token whose `exp` is 1e30 is refused), then the bound.
-- CORS, the design (2026-12-24; branch `feature/cors` off develop: the tests, the code, a process test of the wiring in the root and the docs are committed there; nothing is compiled or run yet, which waits on cores). It is part of
-  declaring a route, as a scope is: the router gains `add_open_cross_origin`, and is handed a port, `http::Origins`
-  (`allowed(origin, executor, done)`), answered by `oauth::SpaOrigins` from the applications: the origin of a redirect
-  URI of an enabled `spa` application, host in lower case, port 443 left out, compared exactly. On such a route the
-  answer always carries `Vary: Origin`; a request with an allowed `Origin` also gets `Access-Control-Allow-Origin`
-  (that origin, never `*`) and `Access-Control-Expose-Headers: WWW-Authenticate, Retry-After`; any other origin's request is
-  answered as before, without them, since CORS is the browser's rule and not Lugh's access check. A preflight (OPTIONS
-  with `Origin` and `Access-Control-Request-Method`) is answered 204 with the path's methods, the headers
-  `Authorization, Content-Type, DPoP` and a ten-minute `Access-Control-Max-Age`, or 403 for an origin not allowed; an
-  OPTIONS that is not a preflight stays 405. Never `Access-Control-Allow-Credentials`. The address limit is taken
-  before the applications are read, so a 429 carries no CORS header; and the applications are read on each such
-  request, not cached, so disabling an application closes its origin at once (a cache is a measured step, later). The
-  routes: token, revocation, userinfo (both methods), the two discovery paths and the keys. Not pushed authorisation
-  requests, introspection or the device endpoints: none is called from a page by the decision's list; PAR can be added
-  when a page needs it. Decided while writing (2026-12-24): an origin that is not https is refused without reading the
-  applications, since no redirect URI of an `spa` has another; a redirect URI with port 0 has no origin; and the
-  real node gets one process test of the wiring (preflight, a refused token call, the metadata, another origin, the API).
+- CORS as built (2026-12-24): a route is declared open to other origins where it is declared (`add_open_cross_origin`), and
+  `oauth::SpaOrigins` answers which origins from the applications. Not open: pushed authorisation requests, introspection and
+  the device endpoints; PAR can be added when a page needs it. The applications are read on each such request, not cached,
+  so disabling one closes its origin at once; a cache is a measured step, later.
 
 **Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
 stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
@@ -210,16 +190,7 @@ After it, from the coordinator (2026-12-23):
   copies it and builds Lir's branch on Dannan 0.15.0 into the copy, client and MQTT libraries only); an upgrade journey from a real
   0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
   `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
-  Found by Louhi in its own lists and then by reading in Lugh's (2026-12-24): the listeners' group list joined the
-  classical groups to the hybrid with ':', one tuple, in which OpenSSL 3.5's server takes the group the client sent a key
-  share for, so a client that has the hybrid but guessed X25519 would get X25519. Decided: '/' before the classical
-  groups, on HTTPS, mTLS, LDAPS and StartTLS (one function in the root makes all four lists), so the server asks for the hybrid at the cost of one more
-  round trip; the outbound list stays, since a client's tuples change nothing. The test is its own commit before the fix
-  (`NodeProcess.EveryListenerAgreesTheHybridWithAClientThatHasIt`), so the step's gate shows it red once, then green.
-  Both unbuilt.
-- The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
-  the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
-  `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
+- The sign-on contract Epona asked for, for itself and Hearth, is on `develop` (`docs/sign-on-plugin.md`), with the logout token's check.
 - The stack's web and API standard (the maintainer, 2026-12-23; `../CLAUDE-STYLE-2026-web-and-api.md`, section 7), low priority,
   each in the change that touches it and no release for it alone: route objects with `createBrowserRouter` in place of framework
   mode, a browser IoC test, Dannan's `StaticSite`, and the COOP, CORP and Permissions-Policy headers. The dashboard keeps its
@@ -240,8 +211,7 @@ After it, from the coordinator (2026-12-23):
 - Groups in access tokens (asked 2026-12-24 for the DNS service's administration): there are none, nor roles, by design; both
   are in the ID token and userinfo only, `groups` as names and unbounded. Advised: grant the group a scope and check that.
   Putting groups in access tokens would be the maintainer's decision; not planned, and the ask is withdrawn.
-- To mend, test first: `client/scopes.h` says a token over its cap is refused when issued, and no such check was found in
-  `oauth/issuer.cpp`. A person with very many scopes could be given a token that `jws_parse` (`kMostJws`) then refuses.
+- Smaller hardening items owed are kept in the maintainers' private notes until a release carries them.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
@@ -258,8 +228,6 @@ After it, from the coordinator (2026-12-23):
   and never an age, and `/signin` takes none); an age of 0 is passed as it stands, so the offer tests for a value and not
   its truth; the offer is drawn before anyone is read too, since a refusal of the first read otherwise leaves a page with
   no way on; the timer at the roots has no test, as no screen of Lugh's uses it yet.
-- `seconds_claim`'s bound (found 2026-12-23) stays unfixed until the crypto update and the admin verifier land: a right fix
-  changes how a malformed time claim is treated across the client library, and would collide with both branches.
 - Standing rule (the maintainer, 2026-12-23): while waiting on an upstream release, build and test against the upstream's
   `develop` in a private prefix, on a feature branch, behind the critical path and on ordinary claims. It merges to `develop`
   only after the upstream's tag, and nothing is packaged, released or deployed on an untagged pin. An integration fault goes to
