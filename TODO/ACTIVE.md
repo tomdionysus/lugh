@@ -13,9 +13,8 @@ and test counts.
    test once in the prefix; the upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only
    on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
-3. Beside the P0 build: the services' admin scopes (`feature/admin-scopes`, below), test first, then to `develop`.
 
-On `develop` and in no release: CORS, the plugin's new shape, the logout token's check (hosted CI green). The shared test
+On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
 issuer runs on the released 0.8.1 (`COMPLETED.md`). Done and waiting on another's tag: the admin verifier (Dannan 0.16.0).
 Waiting on others: the signing of the amd64 packages. Nothing waits on the maintainer; which release carries CORS will be
 asked when one is proposed.
@@ -41,7 +40,7 @@ asked when one is proposed.
   sign-on against `develop`'s code passed 11 of 11 in Chromium (2026-12-24): password and passkey, exchange and refresh
   across origins, silent sign-on after a reload, an ended session, logout with return; another origin's preflight got
   403. Untried: Firefox, WebKit, a step-up.
-- **Lir's and Aonbharr's admin scopes can be granted** (`feature/admin-scopes`, written tests first, its gate under way). Tir Admin found that Lugh
+- **Lir's and Aonbharr's admin scopes can be granted** (on `develop` since 2026-12-24, `COMPLETED.md`). Tir Admin found that Lugh
   refuses `lir:admin`: under `lir` only topic scopes were taken, and under `aonbharr` only path scopes, so neither
   service's admin API could be used with a token of Lugh's. Decided: under those two prefixes Lugh also takes the
   names the web and API standard rules for every service, `read`, `admin` and `<area>.write`, as application scopes, so
