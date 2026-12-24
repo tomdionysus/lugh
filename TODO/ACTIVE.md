@@ -27,12 +27,20 @@ and test counts.
   services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
   and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
   a board note. Not started yet: after the verifier's prefix.
-- **No job of Lugh's may need one build node** (the coordinator, 2026-12-24, on the maintainer's word that the cluster's
-  dependencies are installed everywhere and tallied): the container the 0.8 line's builds run in (the pinned Dannan and
-  Dagda packages in a clean Debian image) is on one node only, as is the container runtime. **Held, nothing installed:**
-  a container runtime on three more shared nodes is more than a build package, so the coordinator has put the choice to
-  the maintainer (the runtime on all four, or the gate moved off a container). Until the answer, the dependency gate
-  and the CORS build stay on the one node as they are. The verifier's prefix goes on all four, first.
+- **No job of Lugh's may need one build node, and none runs in a container** (the maintainer, 2026-12-24, asked by the
+  coordinator: "Move the gate off Docker"; on the standing word that the cluster's dependencies are installed
+  everywhere and tallied). No container runtime goes on the other three nodes. The 0.8 line's builds (the dependency
+  gate, the CORS build, the logout-token gate) move to a private prefix holding the stack at Lugh's pins, the same at
+  one path on all four nodes. Decided, with the reason: the prefix is the released packages themselves (Dannan 0.14.2,
+  Dagda 0.8.2, Lir 0.2.1, development and runtime, seven files checked by SHA-256) unpacked, not the three built again
+  from their tags: their CMake configurations find themselves by their own place, so they work unpacked; it is what
+  the release is built against, byte for byte, and it costs no cores. Boost is the stack's own, already a system
+  package on the nodes; everything else is the node's Debian, the same release the container was. Lugh is configured
+  with the prefix first in `CMAKE_PREFIX_PATH`. In hand: the packages gathered with their checksums, one script for
+  the prefix and one for a branch's gate, both scratch; nothing run. Order (the coordinator): after the verifier's
+  prefix and the plugin's web gate; the one node stays the only place until the prefix is on all four; its path goes
+  to the coordinator for the tally. What is lost against the container is a clean system, which the package build and
+  its install test still give a release.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
   `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
   its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `no_keys` when
