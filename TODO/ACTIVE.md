@@ -692,7 +692,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   Lugh's audit, from the code: one node today, so none of it holds yet; P8.2 to P8.6 bring all but the two points below.
   - P8.6's agreement registers take Dannan's `Admission` (0.15.0), so the nodes that vote follow joins and leaves.
   - Open, with the maintainer through the coordinator; P8's design does not change until the answer, and nothing before P8.5
-    waits on it. (1) Capacity: P8 keeps every space whole on every node that holds it, so a node adds copies and no room.
+    waits on it. (1) Capacity: the maintainer added that "there are valid cases for full replication", so small data every
+    node reads (settings, applications, groups, scopes, signing keys) stays whole on every node. What grows does not fit
+    that: users with their credentials and factors, sessions, refresh tokens, the audit log. P8 keeps those whole too.
     Suggested: names of spaces and keys that can be partitioned later, and no wait for placement. (2) Codes, refresh token
     rotation, device codes and challenges are redeemed only where they were issued, so a node that leaves takes them with
     it. Suggested: change that design before P8.5.
