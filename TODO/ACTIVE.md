@@ -3,7 +3,19 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-23)
+## Resume here (2026-12-24)
+
+**Where it stands, in the order of work:**
+1. In progress: the dependency update's gate (`feature/deps-update`, 52fba6e), the first without a container: a release build on
+   the pins prefix, then the suite once. If green: squash onto `develop`, push it by name, read hosted CI, tell the coordinator.
+2. Then on the same script, one two-core claim each: CORS (the formatter's diff, fix, the suite once, merge, push), and the
+   logout token (over the dependency update; red run first). Then the coordinator is told the gates run without a container.
+3. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+4. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
+   tags to merge; P8.3 to P8.6 directly after it.
+
+Done and waiting on another's tag or merge: the admin verifier (Dannan 0.16.0's tag); the plugin on 0.1.7 (the dependency
+update). Waiting on others: the signing of the amd64 packages. Nothing waits on the maintainer.
 
 **Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
 - **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
@@ -26,7 +38,7 @@ and test counts.
 - **A test issuer on the build nodes** (the coordinator, 2026-12-24): Lugh keeps one issuer up there for the other
   services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
   and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
-  a board note. Not started yet: after the verifier's prefix, the plugin's gate and the pins prefix.
+  a board note. Not started yet; what it waited on is done.
   Its shape (decided 2026-12-24, nothing run): the released package unpacked beside the pins prefix, no install and no
   container; a master key in a file handed over as the credentials directory, as the development start does; a test
   certificate authority with a leaf per node; one prepared state per node, so any of the four starts its own and
@@ -52,10 +64,9 @@ and test counts.
   with the prefix first in `CMAKE_PREFIX_PATH`. Node is the cluster's own on every node (24; the coordinator: use it, install
   no distribution `nodejs`), so the web half is gated on a newer Node than hosted CI's and the package build's 20, which
   those two still cover. A package found missing on one node goes on all four, inside a claim, its name to the
-  coordinator. In hand: the packages gathered with their checksums, one script for
-  the prefix and one for a branch's gate, both scratch; nothing run. Order (the coordinator): after the verifier's
-  prefix and the plugin's web gate; the one node stays the only place until the prefix is on all four; its path goes
-  to the coordinator for the tally. What is lost against the container is a clean system, which the package build and
+  coordinator. The prefix is on all four nodes since 2026-12-24 and its path is with the coordinator; the
+  dependency update's gate is the first to run on it. Until the three gates have run there, the container stays where
+  it is. What is lost against the container is a clean system, which the package build and
   its install test still give a release.
 - The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
   `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
@@ -72,10 +83,7 @@ and test counts.
   pin follows with Dagda 0.10.0, so until then the branch builds the client library alone).
   No separate red run was made: for a class that did not exist, red is a failure to compile. The token
   is checked on the calling thread and only the answer is posted: the check is local and short, and the kit calls from
-  its own executor. Next, in order: Dannan's develop built into a private prefix on a build node, Lugh's client library
-  built there with `-DLUGH_BUILD_NODE=OFF` and installed beside it, the scratch project's tests run once (the scratch
-  project and its script are written, outside the repository); the prefix at one path on all four build nodes; then
-  the coordinator and the services are told. Merges to develop only after Dannan 0.16.0's tag.
+  its own executor. Merges to develop only after Dannan 0.16.0's tag.
   **Built and tested (2026-12-24):** Dannan's develop at eb23c57 and Lugh's client library at 458ac06 in the private
   prefix, built on one node, its tests run once as a consumer of the prefix: 13 for the admin verifier and 11 for the
   token check, all passing, both linked to the prefix's own `libdannan.so.0.16` (`ldd`). No sanitizer run and nothing on
@@ -129,7 +137,7 @@ follow P0 directly, since the live directory waits on them.
   `Verdict`: resolved with the subject, the scopes that begin `<service>:`, `acr`, `auth_time` and the token's `exp` as its
   expiry (Lugh's access tokens carry no name, so none); unresolved (401) for any token the offline check refuses and for
   one bound to a key or a certificate (`cnf`), since the port sees no request to check the binding against; failed (503,
-  never 401) while no keys have been read for the token's issuer. Not yet written. Built ahead under the 2026-12-23 rule:
+  never 401) while no keys have been read for the token's issuer. Written and built ahead under the 2026-12-23 rule:
   the client library builds without the node (`-DLUGH_BUILD_NODE=OFF`: no Dagda, no Lir), so a feature branch over the
   0.15.0 client changes is built against Dannan's `develop` alone (the commit Dannan names; the coordinator has asked it
   to hold the port steady), tests first, and installed to a private prefix at one path on all four build nodes; then the
@@ -150,7 +158,7 @@ follow P0 directly, since the live directory waits on them.
   asked for straight after another, was the console's and is mended there). Not covered, and owed when Lugh's server
   carries the kit: its manifest, the module and CORS on a real node, and whether WebKit's "Refused to apply a
   stylesheet" is only the browser driver's screenshots, as it was with another service's plugin, or Lugh's own policy.
-- **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim; the job is prepared: the branch bundled, a script for the pinned container, which also gives the formatter's diff), then merge to `develop`. The token, revocation and userinfo endpoints, and
+- **CORS** (the maintainer, 2026-12-24): written on `feature/cors`, tests first; to build and run once (a 2-core claim; the job is prepared: the branch bundled, the gate script on the pins prefix, which also gives the formatter's diff), then merge to `develop`. The token, revocation and userinfo endpoints, and
   discovery and the keys, answer a page whose `Origin` is exactly the origin of a redirect URI of an enabled application
   of kind `spa`: no wildcard, no list in the configuration, `Vary: Origin`, the preflight answered, no credentials
   allowed (the session cookie is never read on these routes). Any other origin gets no CORS header. Which release
