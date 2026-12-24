@@ -9,7 +9,7 @@ and test counts.
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
    order: step 2, Lugh's own crypto onto the Suite's ports (slices 1 and 2, the data at rest, passwords and MACs, are on the branch, `COMPLETED.md`; slices 3
    to 5, random ids and tokens, signatures, and the IoC check, are written, each a commit on the one before,
-   and building in turn on a node in one job, each one's named tests once); step 3, ML-DSA-65 tokens; step 4, the
+   and building in turn on a node in one job, each one's named tests once); step 3, ML-DSA-65 tokens (slice 6 is being written); step 4, the
    release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
@@ -481,13 +481,16 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   - Slice (5) (2026-12-24, written, not yet run): the IoC check refuses Dannan's free functions (random bytes, MACs, HKDF, AES-GCM,
     X25519, Argon2id, signatures) and OpenSSL's own calls outside the root and the adapters. A plain SHA-256, a comparison in constant
     time and the public key parser stay free: they keep no secret and take no choice. The install test's program is its own root.
-  Step 3, ML-DSA-65 tokens, as designed on 2026-12-24 (RFC 9964, May 2026; nothing written yet). Two slices:
+  Step 3, ML-DSA-65 tokens, as designed on 2026-12-24 (RFC 9964, May 2026; slice 6 is being written, never compiled). Two slices:
   - Slice 6, keys and checks: `SigningAlgorithm::ml_dsa_65 = 2`; JOSE `ML-DSA-65`; the JWK is `kty` AKP with `alg` (required) and
     `pub` (1952 bytes), a `priv` refused; its thumbprint is over `alg`, `kty`, `pub`; the signature is 3309 bytes, so each
     algorithm's length is checked by its name. The verifiers, client assertions and DPoP proofs take it; `jwks` of an
     app may hold AKP keys. The store's cap on a private key (4096 bytes) rises, since OpenSSL's PKCS#8 may hold the seed and the
     4032-byte key. The HTTP server's request head cap goes from Beast's 8 KiB to 32 KiB, Dannan's own default: a token and its
     proof both signed so are over 12 KiB. WebAuthn stays on ES256 and EdDSA.
+    An upgraded directory makes its ML-DSA-65 key at its first start, able to sign at once and not after the hour a rotation
+    waits: no token is signed with it until an administrator registers an app or changes one, and by then it is published.
+    A stored key of algorithm 2 does not decode on an older Lugh, so the upgrade is one-way: the changelog says so.
   - Slice 7, what signs: ML-DSA-65 by default. An app record says when its verifier takes only ES256. ID and logout tokens
     follow the app; an access token follows its audiences, classical if any of them is. Metadata, the console's Keys and
     app pages, and `rotate` follow.
