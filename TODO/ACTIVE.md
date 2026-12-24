@@ -7,10 +7,9 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`): step 1, the repin, is done on the branch (`COMPLETED.md`). Next, in
-   order: step 2, Lugh's own crypto onto the Suite's ports (slice 1, the data at rest, is on the branch, `COMPLETED.md`; slice 2,
-   passwords and MACs, is building on a node in the same job; slice 3, random ids and tokens, is written in its own worktree and not
-   yet compiled: a class that draws takes `Entropy&` after its clock, and `Expiring::put` takes it as an argument, since most of its
-   users bring their own handle; slice 4, signatures, and slice 5, the IoC check, are written on top of it and not yet compiled); step 3, ML-DSA-65 tokens; step 4, the
+   order: step 2, Lugh's own crypto onto the Suite's ports (slice 1, the data at rest, is on the branch, `COMPLETED.md`; slices 2
+   to 5, passwords and MACs, random ids and tokens, signatures, and the IoC check, are written, each a commit on the one before,
+   and building in turn on a node in one job, each one's named tests once); step 3, ML-DSA-65 tokens; step 4, the
    release's documents. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
