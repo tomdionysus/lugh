@@ -190,13 +190,15 @@ struct Host {
 // A listener's TLS lists: the Suite's, and after them what a client without the post-quantum ones can
 // still use, each under its Relaxation (tls.relaxations.<which>.certificate and .groups). A refused
 // groups Relaxation offers the Suite's groups alone; a refused certificate Relaxation stops a listener
-// whose certificate is classical when it is built.
+// whose certificate is classical when it is built. The '/' puts the classical groups in a tuple of their
+// own: within one tuple OpenSSL's server takes whichever group the client sent a key share for, so after
+// a ':' a client that has the hybrid but guessed X25519 would be given X25519.
 dannan::listen::TlsTuning tls_tuning(const dannan::crypto::Suite& suite, const dannan::config::Settings& settings, const dannan::status::ScopedLogger& logger,
                                      const std::string& which) {
   dannan::listen::TlsTuning tuning;
   auto groups = ConfigLoader::relaxation(settings, which + ".groups");
   tuning.groups = suite.tls.groups;
-  if (!groups.refuse) tuning.groups += ":X25519:P-256";
+  if (!groups.refuse) tuning.groups += "/X25519:P-256";
   tuning.signature_algorithms = suite.tls.signature_algorithms + ":ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:ed25519";
   tuning.classical.logger.emplace(logger);
   tuning.classical.groups = std::move(groups);

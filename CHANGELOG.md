@@ -13,7 +13,8 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
 - **With the node stopped and the new packages installed**, on each node: `dannan-custody upgrade --state <cluster.state>`,
   given the credential or the passphrase the node already has (step 3 there), moves its key custody to version 2. A node
   whose custody is still version 1 does not start, and says to run this.
-- **TLS** offers the hybrid key exchange X25519MLKEM768 and ML-DSA-65 first on every listener and outbound call. What a
+- **TLS** offers the hybrid key exchange X25519MLKEM768 and ML-DSA-65 first on every listener and outbound call, and a
+  listener asks a client that has the hybrid for it even when the client first sent a key share for X25519 alone. What a
   browser, an LDAP client or another server still needs (X25519, P-256, ECDSA, Ed25519) comes after, each under a named
   Relaxation that logs one warning for every connection using it. An operator's ECDSA certificate therefore warns at each
   handshake until a certificate authority issues ML-DSA ones. `tls.relaxations.<name>.refuse` refuses one instead:
