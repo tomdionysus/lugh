@@ -3,31 +3,194 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-23)
+## Resume here (2026-12-24)
+
+**Where it stands, in the order of work:**
+1. The logout token's check in the client library is on `develop` (`COMPLETED.md`); hosted CI on that push is to be read once.
+2. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
+   tags to merge; P8.3 to P8.6 directly after it.
+
+Done and waiting on another's tag: the admin verifier (Dannan 0.16.0). Waiting on others: the signing of the amd64 packages.
+Nothing waits on the maintainer; which release carries CORS will be asked when one is proposed.
+
+**Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
+- **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
+  plan, the maintainer asked "Why isn't it a cluster with persistence, as designed?" and, told that the clustered
+  directory (state in Dagda, sign-on at any node: P8.3 to P8.6) is not built and waits behind the post-quantum update,
+  chose "Wait for the cluster". So nothing is started on the live nodes now: no proxy change, no keyring, the package
+  stays installed and disabled. After the post-quantum release, P8.3 to P8.6 are built and the directory starts once,
+  on every node, and nobody enrols twice. The private start plan is kept for what carries over (TLS ended at the proxy,
+  the renewal hook, the keyring by the maintainer's own hand, the outside tests). The DNS record for the issuer's name
+  they said to add now; whether it is held until the cluster is the coordinator's call, which was told.
+- **Lugh adds CORS** ("Add CORS", in place of a proxy rule or a shared host): for the OAuth endpoints a page calls
+  (token, revocation, userinfo, discovery, keys), allowed for "Registered apps' origins": the origin of each redirect
+  URI of an enabled application of kind `spa`. No list in the configuration. This replaces the decision below that no
+  CORS is written ahead of Dannan 0.16.0, for these endpoints; the API's CORS still comes with the admin kit. It lands
+  on `develop` with tests first; with no live node on the 0.8 line it needs no 0.8.x release of its own.
+- Order now: P0 (the post-quantum update), then P8.3 to P8.6 rise, since the live directory waits on them; beside them
+  the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
+  `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
+  console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
+- **A test issuer on the build nodes** (the coordinator, 2026-12-24): Lugh keeps one issuer up there for the other
+  services' sign-on tests, so each need not start its own: startable on any of the four (none preferred; it may vanish
+  and its users must cope), test data only, no RSA; its address and how to register a test application are posted as
+  a board note. Not started yet; what it waited on is done.
+  Its shape (decided 2026-12-24, nothing run): the released package unpacked beside the pins prefix, no install and no
+  container; a master key in a file handed over as the credentials directory, as the development start does; a test
+  certificate authority with a leaf per node; one prepared state per node, so any of the four starts its own and
+  nothing follows between them. Root reaches a passkey sign-in once, by a virtual authenticator, and registers one
+  service client holding every scope of Lugh's but the one that rotates a signing key (it needs `lugh:policies.write`
+  to register an application or group holding a service's own scopes, since nobody reaches past what they hold; on
+  test data that is right, and a rotation would reach every session's cached keys); a client acting for itself needs no passkey
+  (`docs/api.md`), so each other session registers its test application with that client's token and no browser. The
+  coordinator's answers (2026-12-24): a board note and no claim, as the other resident services have; nice 19; the note
+  gives the one command that stops it, which anyone may run; a load test of it is a job and takes a claim; a port from
+  18400 to 18499, checked unbound on all four at the start and told to the coordinator for its list, never 8443, which
+  tests take; the note says it is a test issuer under a test authority that nothing live may trust. Its three
+  scripts are written (2026-12-24, outside the repository) and not run: they need the pins prefix and a browser on a node.
+- **No job of Lugh's may need one build node, and none runs in a container** (the maintainer, 2026-12-24, asked by the
+  coordinator: "Move the gate off Docker"; on the standing word that the cluster's dependencies are installed
+  everywhere and tallied). No container runtime goes on the other three nodes. The 0.8 line's builds (the dependency
+  gate, the CORS build, the logout-token gate) move to a private prefix holding the stack at Lugh's pins, the same at
+  one path on all four nodes. Decided, with the reason: the prefix is the released packages themselves (Dannan 0.14.2,
+  Dagda 0.8.2, Lir 0.2.1, development and runtime, seven files checked by SHA-256) unpacked, not the three built again
+  from their tags: their CMake configurations find themselves by their own place, so they work unpacked; it is what
+  the release is built against, byte for byte, and it costs no cores. Boost is the stack's own, already a system
+  package on the nodes; everything else is the node's Debian, the same release the container was. Lugh is configured
+  with the prefix first in `CMAKE_PREFIX_PATH`. Node is the cluster's own on every node (24; the coordinator: use it, install
+  no distribution `nodejs`), so the web half is gated on a newer Node than hosted CI's and the package build's 20, which
+  those two still cover. A package found missing on one node goes on all four, inside a claim, its name to the
+  coordinator. The prefix is on all four nodes since 2026-12-24 and its path is with the coordinator; the
+  dependency update's gate was the first to run on it, and passed. Until the three gates have run there, the container stays where
+  it is. What is lost against the container is a clean system, which the package build and
+  its install test still give a release.
+- The verifier's design, settled while reading the port (2026-12-24): `lugh::client::AdminVerifier`, constructed from a
+  `const Verifier&` and the service's name alone, since at Lugh a service's audience and its scopes' prefix are both
+  its `scope_prefix`. `Verifier` gains `resolve_access`, which answers a typed refusal (`why`, and `no_keys` when
+  the issuer is trusted and the verifier holds no key of its, read or not), so "cannot say yet" is never told from a refusal's text; a
+  kid the issuer's keys do not hold stays a refusal (401) and still cues the key source. `acr` and `auth_time` are read
+  from the claims, absent when of the wrong type. Its test file joins `lugh_tests` when the node builds on Dannan
+  0.16.0; ahead of that it is compiled by a scratch project outside the repository against the installed prefix
+  (`find_package(lugh)`, as a consumer does), because the tests are built only with the node.
+- The verifier's state (2026-12-24): written on `feature/admin-verifier` (off `feature/crypto-update`), tests first
+  (b97df60: 13 tests in `client_admin_verifier_test.cpp`, one for `resolve_access` in `client_verifier_test.cpp`), then
+  the class, `Verifier::resolve_access` and `docs/admin-verifier.md` (63af081), `docs/client.md` pointing at it (458ac06), then the `CHANGELOG.md` entry and
+  `LUGH_DANNAN_REF` at 0.16.0 (d71d9ad: Dannan's develop says 0.16.0 and its package is found by minor; the node's Dagda
+  pin follows with Dagda 0.10.0, so until then the branch builds the client library alone).
+  No separate red run was made: for a class that did not exist, red is a failure to compile. The token
+  is checked on the calling thread and only the answer is posted: the check is local and short, and the kit calls from
+  its own executor. Merges to develop only after Dannan 0.16.0's tag.
+  **Built and tested (2026-12-24):** Dannan's develop at eb23c57 and Lugh's client library at 458ac06 in the private
+  prefix, built on one node, its tests run once as a consumer of the prefix: 13 for the admin verifier and 11 for the
+  token check, all passing, both linked to the prefix's own `libdannan.so.0.16` (`ldd`). No sanitizer run and nothing on
+  the node build yet. The coordinator is told and tells the services. The prefix is on all four nodes, from one
+  archive checked by SHA-256. Before the
+  branch lands it moves to Dannan's 0.16.0 tag. `docs/admin-verifier.md` says what the `<service>:admin` rule does (2c3dfcc).
+  The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on all four nodes (seven packages, the
+  three CMake configurations found, nothing missing from the system); no gate has run on it yet.
+  One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
+  for which Dannan it took before its prefix is told to anyone (decided 2026-12-24); the post-quantum one names
+  both `dannan_DIR` and `dagda_DIR` for the same reason.
+- Dannan's admin scope rule (2026-12-24, on its develop at 57a7fb25): a principal holding `<service>:admin`
+  passes every route of that service's API whatever scope the route names; another service's admin scope counts for
+  nothing. The port, `Verdict` and `Principal` do not change. It crosses nothing in the adapter, which hands the kit
+  the token's scopes whole (`<service>:<name>`) and only this service's. For Lugh's own API on the kit it means
+  `lugh:admin` is every scope of Lugh's at once and never a passkey sign-in (Dannan, reading its dispatch: the scope
+  check is all the admin scope satisfies, and a route's step-up is then asked of any principal); who may grant it is
+  settled when that work starts (owed with Dannan 0.16.0). Dannan's develop has moved four landings
+  past eb23c57 with the port untouched, so the prefix stays at eb23c57 until the tag's packages replace it.
+- CORS as built (2026-12-24): a route is declared open to other origins where it is declared (`add_open_cross_origin`), and
+  `oauth::SpaOrigins` answers which origins from the applications. Not open: pushed authorisation requests, introspection and
+  the device endpoints; PAR can be added when a page needs it. The applications are read on each such request, not cached,
+  so disabling one closes its origin at once; a cache is a measured step, later.
+
+**Order of work (the maintainer through the coordinator, 2026-12-24: "Your Tir Admin plugin should be higher priority"):** P0
+stays first; then the verifier for the admin kit, Lugh's own plugin and CORS, ahead of everything else here; P8.3 to P8.6
+follow P0 directly, since the live directory waits on them.
+- **The verifier other services wait on** (Aonbharr, Hearth, Manannan and Mimir, each for its own admin plugin): an adapter
+  of Dannan 0.16.0's `dannan::admin::Verifier` port over `lugh::client::Verifier` and `HttpsKeySource`, in a package they
+  link, with the registration of each service's scopes and audience, and one page to follow (`docs/admin-verifier.md`:
+  the CMake lines, the root's wiring, the settings, what each refusal means, registering the service's audience and scopes
+  and giving them to the console's application). Answered to the coordinator and Tir Admin, and accepted by the
+  coordinator (2026-12-24): one class in `lugh::client`, shipped in `lugh-dev` in the release on Dannan 0.16.0 (the minor
+  after 0.9.0, which is on 0.15.0 and cannot carry a 0.16.0 port). The port takes the token's text alone and answers a
+  `Verdict`: resolved with the subject, the scopes that begin `<service>:`, `acr`, `auth_time` and the token's `exp` as its
+  expiry (Lugh's access tokens carry no name, so none); unresolved (401) for any token the offline check refuses and for
+  one bound to a key or a certificate (`cnf`), since the port sees no request to check the binding against; failed (503,
+  never 401) while no keys have been read for the token's issuer. Written and built ahead under the 2026-12-23 rule:
+  the client library builds without the node (`-DLUGH_BUILD_NODE=OFF`: no Dagda, no Lir), so a feature branch over the
+  0.15.0 client changes is built against Dannan's `develop` alone (the commit Dannan names; the coordinator has asked it
+  to hold the port steady), tests first, and installed to a private prefix at one path on all four build nodes; then the
+  coordinator, Tir Admin, Aonbharr, Hearth, Manannan, Mimir, AthenaSIP and Anghammarad are told. Nothing packaged. Tir
+  Admin (2026-12-24): the console sends plain bearer tokens and asks for no bound ones, so the mapping suits it. Dannan
+  holds the port at its `develop` commit for 0.16.0, and its step-up reads `acr` and `auth_time` from the principal, so
+  the adapter fills both. Branch `feature/admin-verifier`, over the 0.15.0 client changes.
+- **Lugh's own plugin:** on `develop` with `tir-admin-ui` 0.1.7
+  (`TimerContext` at both roots, `max_age` through `onUnauthorised` and `reauthenticate`, the confirmation as a native dialog, and the step-up offered even when the first read is what is refused), gated once
+  on a build node (2026-12-24, daa731b: the new tests red on the old code, 8 of 47, then 60 of 60), and the commit sent to Tir Admin. CORS, the manifest's route, and `whoami`, `cluster`, `node` and
+  `/api/v1/dannan/*` come from Dannan 0.16.0's kit and are not written in Lugh meanwhile. Tir Admin (2026-12-24): the
+  shared Overview and Dannan sections come with Lugh's branch on Dannan's `develop`, not before (a screen that always
+  answers 404 says something untrue); Lugh adds the scopes `lugh:read` (what `whoami`, `cluster`, `node` and the Dannan
+  routes need) and `lugh:admin` (which includes every other scope of the service, applied by the service) and keeps its
+  own names beside them. The console's registration: kind `spa`, redirect `<console>/signed-on`, post-logout `/`.
+  **Mounted in the console by Tir Admin (2026-12-24, daa731b):** its ten steps pass in Chromium, Firefox and WebKit, over
+  Lugh's own `fakeLugh` and a stand-in sign-on, with no fault found in the plugin (the one failure, a recent sign-on
+  asked for straight after another, was the console's and is mended there). Not covered, and owed when Lugh's server
+  carries the kit: its manifest, the module and CORS on a real node, and whether WebKit's "Refused to apply a
+  stylesheet" is only the browser driver's screenshots, as it was with another service's plugin, or Lugh's own policy.
+- **CORS** (the maintainer, 2026-12-24): on `develop` (`COMPLETED.md`). Which release carries it is the maintainer's yes.
 
 **0.8.1 is released (2026-12-23):** on apt for arm64, `main` (6c80b86) and the tag on GitHub and the forge. Its record is in
 `COMPLETED.md`. What is left of it, in order:
 1. Done 2026-12-23: the package is on the four live nodes, installed one at a time after a simulated install, Lugh disabled, no
-   other package changed and no service restarted. Starting a directory there is a later question to the maintainer: the plan, the
-   issuer's name and the proxy's change together.
+   other package changed and no service restarted.
+   Not started, and not to be until the cluster (the maintainer, 2026-12-24, the top of this file). What was learned for
+   that start, kept: the proxy on those nodes routes port 443 by SNI in a TCP front-end and ends TLS only in its HTTP
+   front-ends; certificates are ECDSA, and a certbot `fullchain.pem` is not served as it stands (it can carry a
+   cross-signature by an RSA root), so a renewal deploy hook builds the proxy's file and refuses any RSA; the proxy's
+   change is made one node at a time, with a dated copy, a checked candidate, an armed revert and a reload, read first
+   by the session that knows that file, and tested from outside on every name and mail port; the keyring is made by the
+   maintainer in their own terminal (`init` puts the key alone on standard output and root's password on standard
+   error, as `NodeProcessInit.WithACredential` and the install test prove); a patch is one named package on the
+   maintainer's yes. The written plan (private, with the hosts' names) is kept for it. Each service is registered as an
+   application of kind `api` whose `scope_prefix` is its name, which is also its audience.
 2. The amd64 packages are built from the tag and staged; the maintainer signs them. Once apt serves them:
    `gh workflow run install-test.yml --ref main -f version=0.8.1`.
-3. `main` is merged into local `develop` (1222e16), and that into `feature/deps-update`. One release build and one run of the suite,
-   on the branch, prove both; then the branch is squashed onto `develop` and `develop` is pushed.
 
 After it, from the coordinator (2026-12-23):
 - The maintainer's order (low priority, after the release in hand): third-party dependencies to their latest releases (npm
   lockfiles and overrides, GitHub Actions versions, CI container images), audit before and after with the CVEs fixed recorded;
   Dannan, Dagda and Lir stay pinned; a feature branch, the suite on a claimed Pi, CI green, squash onto develop; no tag without
   the maintainer's yes; report to the coordinator. The release's own lockfile audits clean (0 vulnerabilities, 2026-12-23).
-  In progress on `feature/deps-update`: Vite 8, TypeScript 7, React 19.3; react-router stays on 7 (8 needs Node 22.22 and a
-  tir-admin-ui on 8) and Vitest on 4 (5 needs Node 22, and Debian trixie has 20); the workflow actions to their newest majors.
-  Passed on the build nodes: the audit (0 before and after), typecheck, web tests and web build. Left: the release
-  build and one run of the suite, in a trixie container against the packaged pins (the nodes have Dagda 0.8.6 installed and Lugh
-  takes 0.8.2 exactly), queued on a build node with 0.8.1 merged in; then hosted CI and the squash.
-- The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
-  the coordinator once `develop` is pushed. Owed with it: `lugh::client` checks a back-channel logout token (it cannot today),
-  tests first.
+  Done on 2026-12-24 (4de597f, `COMPLETED.md`), reported to the coordinator. Held back: react-router 8 (Node 22.22 and a
+  `tir-admin-ui` on 8) and Vitest 5 (Node 22; Debian trixie has 20).
+- The crypto update has begun (2026-12-23): Dannan 0.15.0 is tagged, Dagda 0.9.0 is not, so it is on `feature/crypto-update`
+  against Dagda's `develop` in a private prefix, by the standing rule below, and stays off `develop` until Dagda's tag. Step 1 is
+  the repin alone (the root builds the Suite, the clocks, the files and the environment; custody version 2; the TLS lists and
+  their Relaxations), then Lugh's own crypto onto the Suite's ports, then ML-DSA-65 tokens, then the release's documents.
+  It also waits on Lir: `liblir` 0.2.1 is built on Dannan 0.14, so the prefix needs Lir built on 0.15.0 (its branch for that
+  exists) and the merge to `develop` needs Lir's release on it as well as Dagda's tag.
+  State of step 1 (written, uncommitted, not yet compiled anywhere): the pins and OpenSSL 3.5 in CMake; `SystemFiles` and the
+  custody adapter take Dannan's file system port, the adapter the Suite too; the store's key is derived from the key file loaded
+  as version 1; the root whole (the Suite, the clocks, the file system, the environment, its console sink, the key file loaded
+  as both versions, Dagda's `WrapSuite` and its three new options); the HTTPS, mTLS and LDAP listeners with the clock and the
+  TLS lists; `HttpsClient`, `HttpsOutbound` and `RelyingParty` with the clock, the environment and the TLS lists; the nine
+  Relaxation settings in the config loader; the tests' shared fixture and the IoC check's names; the CI and package pins for
+  Dannan, Dagda and OpenSSL (Lir's wait for its release's number); `docs/client.md`, `docs/architecture.md` ("In flight"), the
+  two sample configurations and the changelog; the tests' call sites. Committed on `feature/crypto-update`, unbuilt. The
+  keyring's re-seal is committed there too, unbuilt: the port's earlier derivation, both custodies, five tests, and the
+  manager's change (open falls back to the earlier key, seals again, saves, and fails the start if it cannot save), with
+  the changelog's entry. The upgrade step is written there too (`docs/packaging.md`, "Upgrading from 0.8 to 0.9.0",
+  2026-12-24): unrun, so the upgrade journey runs its commands exactly as printed, the passphrase form and the read of
+  the ceiling from unpacked packages included, and what differs is mended in the document. With it `lugh` depends on
+  `dannan-tools` (decided 2026-12-24: a node whose custody is not upgraded refuses to start and names `dannan-custody`,
+  so the tool is there without a second install in the middle of an outage). Left after it: the build in a private prefix on an
+  ordinary claim, with `clang-format` (Aonbharr's prefix of Dagda `develop` on Dannan 0.15.0 is on all four build nodes at one path since 2026-12-24: Dagda at cbe0fbf78, library only, untagged, reporting 0.8.6, to be read and never written, so Lugh
+  copies it and builds Lir's branch on Dannan 0.15.0 into the copy, client and MQTT libraries only); an upgrade journey from a real
+  0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
+  `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
+- The sign-on contract Epona asked for, for itself and Hearth, is on `develop` (`docs/sign-on-plugin.md`), with the logout token's check.
 - The stack's web and API standard (the maintainer, 2026-12-23; `../CLAUDE-STYLE-2026-web-and-api.md`, section 7), low priority,
   each in the change that touches it and no release for it alone: route objects with `createBrowserRouter` in place of framework
   mode, a browser IoC test, Dannan's `StaticSite`, and the COOP, CORP and Permissions-Policy headers. The dashboard keeps its
@@ -40,10 +203,31 @@ After it, from the coordinator (2026-12-23):
 - Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
   principal-change events in place of polling; settle whether its plugin needs `lugh::client` on Dannan 0.16.0. Ruling: Lugh is
   a run-time plugin behind a C ABI, in its own package.
+- Anghammarad's scopes for its admin API (2026-12-24, agreed with it; the coordinator's yes is its own): `read`,
+  `accounts.write`, `domains.write`, `aliases.write`, `queue.write` and `admin`, with `mail` for app passwords, which `admin`
+  does not include. Advised: step-up at `urn:lugh:acr:phr` alone, since Lugh aims for the highest level named; step-up too for
+  what moves where mail goes, since that takes accounts over. The maintainer's ruling (2026-12-24, "On when Lugh set"): the
+  setting that keeps its sensitive changes for Lugh sign-ins is on by default where Lugh is configured, and off without it.
+- Groups in access tokens (asked 2026-12-24 for the DNS service's administration): there are none, nor roles, by design; both
+  are in the ID token and userinfo only, `groups` as names and unbounded. Advised: grant the group a scope and check that.
+  Putting groups in access tokens would be the maintainer's decision; not planned, and the ask is withdrawn.
+- Smaller hardening items owed are kept in the maintainers' private notes until a release carries them.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
   bearer tokens still wait on Dannan 0.16.0.
+- The move to 0.1.7 (2026-12-24, `feature/plugin-ui`) is the library's version, the step-up by age and the timer at both
+  roots, and no more. What the contract asks and Lugh does not yet do, read against 0.1.7 and owed with the node's work on
+  Dannan 0.16.0: the scopes `lugh:read` and `lugh:admin` (the sections test only `lugh:directory.read` and
+  `lugh:audit.read`, so a holder of `lugh:admin` alone would see only their account); the step-up's error code
+  `step_up_required` (Lugh answers `phr_required`); lists as `{items, next}` with a cursor, sort, filter and `q`; `If-Match`
+  on every change (none is sent for policies, group members, an application's access, factors, sessions and app
+  passwords, and a group's change falls back to `*`); the library's Overview as the first screen and its Dannan sections,
+  which read `whoami`, `node`, `cluster` and `/api/v1/dannan/*`.
+  Decided while writing, with reasons: Lugh's own page passes no age to its sign-in (Lugh's API asks a session for a level
+  and never an age, and `/signin` takes none); an age of 0 is passed as it stands, so the offer tests for a value and not
+  its truth; the offer is drawn before anyone is read too, since a refusal of the first read otherwise leaves a page with
+  no way on; the timer at the roots has no test, as no screen of Lugh's uses it yet.
 - Standing rule (the maintainer, 2026-12-23): while waiting on an upstream release, build and test against the upstream's
   `develop` in a private prefix, on a feature branch, behind the critical path and on ordinary claims. It merges to `develop`
   only after the upstream's tag, and nothing is packaged, released or deployed on an untagged pin. An integration fault goes to
@@ -113,8 +297,7 @@ Next, in order:
    shape: nothing in the P8 plan brings an existing sealed store into Dagda (P8.3 starts from a new genesis), so a directory
    installed before P8 starts again when the cluster comes, unless an import is added; and sign-in on any node needs P8.5
    and P8.6, not P8.3 alone. The coordinator accepted the answers (2026-12-11). Next:
-   the maintainer is asked, once 0.8.1 is tagged and not before: wait for the cluster (recommended), one temporary directory
-   now, or one directory now with an import added to P8.3 to P8.5.
+   Answered 2026-12-24: wait for the cluster (the top of this file). The install design's points hold for that start.
 
 Paused until the update is done: the `StaticSite` move, B1, B3, P8.2 onward (P8.3 carries the caught-up health check),
 dependants items 2 and 3, Aonbharr's L2, and anything else the update does not need.
@@ -275,6 +458,31 @@ coordinator).
     gate; the bench against Lugh's second node runs once, at that gate.
   - The durable AcceptorStore (P8.6; Dannan's register layer is already in 0.14.1): 0.11.0, the first minor after the
     v20 cut (0.10.0).
+  - 0.9.0 is held for keep-both (the maintainer, 2026-12-24, relayed by the coordinator): not tagged until no
+    acknowledged register write is dropped when a split heals. A cut-off node's write is answered "Kept, not yet safe";
+    a conflicted key refuses a blind write and is settled only by its owner naming versions. So P0's merge to `develop`
+    waits longer. Lugh told Dagda (2026-12-24) that from P8.3 it writes one register key from two nodes by design, that
+    keep-both suits its merge rules (`docs/architecture.md`, "The stack (P8)"), and what P8.3 needs to know once the
+    shape is settled: how the owner reads a conflicted key's versions and names the outcome, whether a merged value
+    that is none of the versions may be named (a per-field merge is one), what a read of a conflicted key answers, and
+    whether "Kept, not yet safe" reaches the writer. Dagda's second design (its `TODO/2026-12-24-keep-both-design-2.md`,
+    accepted by the coordinator) answers the first three: a read answers one value, the entry's greatest register, with
+    its siblings beside it; a write to an entry of more than one register is refused with every register shown, and is
+    settled by a write naming their tokens, whose value may be none of them; one commit may settle some keys and put
+    others, all or nothing. A space founded before 0.9.0 stays later-write-wins until its owner reforms it; one founded
+    by 0.9.0 keeps both. Lugh's row, as confirmed to Dagda (2026-12-24): nothing to reform, since 0.8.1 opens a store
+    and keeps nothing in it; every space is founded on 0.9.0 or later in the domains `lugh/scope` and `lugh/secrets`;
+    writes are versioned, never blind, from every node; keep-both as founded; settled by a fixed rule per kind of
+    record, so two nodes settling alike write equal bytes.
+  - What P8.3 takes from that (decided 2026-12-24, with the reply): Lugh never acts on a read's value alone where
+    siblings are present, because the greatest register may be the one that is not the removal; it applies on a read
+    the merge its settle would write. Removed, disabled and revoked stay live values that win over any sibling, so no
+    space of Lugh's is `tombstone_wins`. A credential change settles its key and revokes the losing branches' sessions
+    in one commit. Dagda corrected the row as written and confirmed the reading of a read (its 3dccd8509).
+  - Leases from 0.9.0 (Dagda's notice, 2026-12-24): `Leases::standing` and `release` hold only for the exact lease the
+    claim answered with (holder, epoch and claim time), never one built by hand or kept from an earlier claim. Lugh
+    calls neither today (read 2026-12-24); what P8 claims keeps the lease from each `acquire` or `take_over` and
+    drops the one before.
   - D9 (P8.7): not scheduled; after the rest of Dagda's plan.
   - Sanitized debs `libdagda-asan-dev` (`/opt/dagda/asan`) and `libdagda-tsan-dev` (`/opt/dagda/tsan`), with CMake
     configs and `dagda::test_fixtures`: with Dagda's first release on Dannan 0.16.0, which carries Dannan's
@@ -297,6 +505,59 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- The admin kit's parts are not written in Lugh ahead of Dannan 0.16.0 (2026-12-24, on the plugin's raised priority): CORS,
+  the manifest's route and the common routes are Dannan's, and code of Lugh's own for them would be duplicated and thrown
+  away at the repin. What can go ahead is built against Dannan's `develop` on a feature branch, as the standing rule allows.
+- Behind the live proxy the issuer's TLS ends at the proxy, which sends the client's address on and connects to Lugh again
+  over TLS (2026-12-24): 0.8.1 reads no PROXY protocol, so a connection passed through whole would give every client the
+  proxy's address, and the back-off and the limit by address would be shared by everyone.
+- The keyring's re-seal (2026-12-24):
+  - A sealing again that cannot be saved fails the start. Going on with the keyring in memory would leave the file for a
+    release that no longer has the earlier derivation (it leaves Dannan at 0.16.0), where it would not open at all.
+  - No copy of the earlier file is kept beside it: the file is replaced whole, the data keys are the same, and a custody
+    already upgraded cannot go back to the release that sealed it.
+  - So every install starts once on 0.9 before any release on Dannan 0.16.0; the changelog and the packaging document say so.
+- Lir's pins are written when its branch carries 0.3.0, not before (2026-12-24): until then `find_package` at that number
+  would not match the private prefix the branch is built into.
+- For the first console on the live nodes Lugh recommends its own issuer host with the token endpoint also presented under
+  the console's host by the proxy, over one host for both (2026-12-24): the issuer and the host the passkeys bind to outlive
+  the console's address, and Lugh's own dashboard is at `/` of the issuer's host. The maintainer chooses; both are put.
+- The crypto update keeps what a live node holds (2026-12-23, from reading Dannan 0.15.0 and Dagda's 0.9.0 on `develop`; nothing is
+  written yet):
+  - The key Lugh gives Dagda for its stored state stays on the 0.8 derivation through 0.9.0, as Dagda's own does: the cluster key
+    file is loaded a second time under the version 1 labels with the SHA-256 adapters, and the storage key derived from that. The
+    version 2 cluster key would give another key and the state would not open; the move is one way. The cut goes with Dagda 0.10.0.
+  - The keyring's key moves to the version 2 derivation (HKDF-SHA384). Opening tries it, and when the keyring does not open under
+    it, the version 1 derivation, then seals the keyring again under version 2 at once: Dannan's version 1 derivation leaves in
+    0.16.0, so the re-sealing has to happen in Lugh's release on 0.15.0. Tests first.
+  - A version 1 custody file is refused at open until the operator runs `dannan-custody upgrade` with the service stopped: the
+    release notes and the upgrade document say so, and the package does not start a node whose custody is version 1 silently.
+  - The browser and LDAP listeners serve an operator's ECDSA certificate and classical groups only under named Relaxations, each
+    with its `refuse` setting; TLS 1.2 for LDAP only under its own (ruled 2026-12-10). Outbound calls to WebPKI servers the same.
+  - `lugh::client::HttpsClient` takes a clock and the TLS tuning from its caller: a change to the shipped client library's
+    constructor, to be said in `CHANGELOG.md` and `docs/client.md`, and told to its users through the coordinator when it lands.
+  - Dannan 0.15.0 keeps `identity/crypto.h` and `identity/signing.h` unchanged, so the repin (step 1) and the move of Lugh's own
+    crypto onto the Suite's ports (step 2) stay separate commits.
+  - The root builds Lugh's own log sink from `log.format` and `log.level`, beside the helper's (2026-12-24): the helper keeps
+    its sink to itself (`Program` and `Context` give a scoped logger only) and Lugh's components take a sink. Both write a whole
+    line to stderr in one write, so lines do not tear. Moving the components to scoped loggers is not part of the repin.
+  - The Relaxations are settings of the root, not fields of `Config` (2026-12-24): `tls.relaxations.<name>.refuse` for
+    `browser.certificate`, `browser.groups`, `mtls.certificate`, `mtls.groups`, `mtls.peer` (a client's own certificate),
+    `ldap.certificate`, `ldap.groups`, `outbound.peer` and `outbound.groups`. A refused
+    groups Relaxation offers the Suite's groups alone; a refused certificate Relaxation with a classical certificate stops the
+    listener at its build, and the error says so. Each classical thing taken is one WARN a connection, which is Dannan's rule.
+  - `lugh::client::HttpsClient` and `RelyingParty` also take the environment (2026-12-24): Dannan 0.15.0 reads the system's roots
+    through it, and refuses an empty bundle path, which was how the client asked for them.
+  - The Relaxations' names and what each allows are written once, in `ConfigLoader::relaxations()`; the root asks
+    `ConfigLoader::relaxation(settings, name)` (2026-12-24). The loader declares the settings and the root uses them, so two
+    lists would drift.
+  - The tests share one fixture, `lugh/test/fixtures/test_host.h`: the adapters a test may make for itself and a TLS tuning that
+    takes the tests' ECDSA certificates, over Dannan's own `classical_tuning()` fixture (2026-12-24).
+  - The IoC check also refuses, outside the root and the adapters, Dannan's file system and environment adapters and any
+    concrete cryptography (`StandardSuite`, the EVP adapters, `SystemEntropy`) (2026-12-24): at 0.15.0 those are things a root
+    builds, as the clocks already were.
+  - The Lir package pins in `debian/control` and the CI workflows stay at 0.2.1 until Lir's release on Dannan 0.15.0 has a
+    number (2026-12-24); they move before the branch merges.
 - A gate includes one run with `char` signed (2026-12-11). The build nodes are arm64, where `char` is unsigned, and x86-64 is served
   too: a comparison of a `char` with a byte of 0x80 or more differs between them, and no node build shows it. Lugh's own code was read
   for it that day and nothing was found. Dannan 0.9.0 to 0.14.2 has such a fault in moving a slot between replica sets, on machines
