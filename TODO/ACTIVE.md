@@ -10,10 +10,10 @@ and test counts.
    passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
-   shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). Next: the adapter of the port
-   `directory/space` on Dagda's registers, which takes Dagda's keep-both line (a private prefix
-   with it is made), then step 3, `Directory` over
-   the space. Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
+   shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
+   `directory/space` on Dagda's registers and its test on Dagda's cluster fixture are written (0b2525f), not yet built or run: that
+   waits for two cores on the node with the keep-both prefix. Next: that run; then step 3, `Directory` over the space, beginning with
+   the port's `read(key)` and `commit(writes)` (the design, section 4). Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
    on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
@@ -603,6 +603,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   a change short of a majority is answered as made but not yet safe. Genesis has no lease (2026-12-24): `root`, `administrators` and the membership have fixed ids, so two nodes initialised apart merge
   into one root, where random ids would leave two ambiguous ones and lock everyone out. `init` starts the node, and is refused on a
   node told of peers. P8.3 installs no `ScopeSource`: without one, only the cluster's nodes may write, as these spaces want.
+- P8.3, how a change is written (2026-12-24, the design's section 4): it reads its key first, for Dagda's tokens name a register's
+  bytes and cannot be made from the view; a refused commit is read and applied again, one path for every kind of conflict.
 - P8.3 goes before P8.2 (2026-12-24): P8.2 puts codes, device grants and replay caches in a node-local space, redeemable only where
   they were issued, and whether that stays is with the maintainer. Built first, it may be thrown away. P8.3 depends on nothing
   of it, and the live directory waits on P8.3.
