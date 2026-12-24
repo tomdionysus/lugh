@@ -1,0 +1,202 @@
+//
+// Lugh - The Directory
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <future>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "dagda/test/fixtures/cluster.h"
+#include "lugh/directory/follower.h"
+#include "lugh/directory/register_space.h"
+#include "lugh/test/fixtures/recording_sink.h"
+
+// The directory's space on Dagda's register map, on its in-process cluster (TODO/2026-12-24-p83-directory.md, "Reading: the
+// view"): what a page says of a key, and that a peer's commit reaches this node's view.
+using namespace lugh::directory;
+using dagda::heads::RegisterOp;
+using lugh::Fault;
+using lugh::Outcome;
+using namespace std::chrono_literals;
+
+namespace {
+
+constexpr lugh::Deadline kDeadline = 10s;
+constexpr const char* kSpace = "lugh/directory";
+
+class DirectoryRegisterSpace : public ::testing::Test {
+ protected:
+  // The values of each key, as text and in order of text.
+  using Held = std::map<std::string, std::vector<std::string>>;
+
+  void add(const std::string& name) {
+    dagda::test::ClusterNodeOptions options;
+    options.maintenance.automatic = true;
+    options.maintenance.interval = 25ms;
+    options.maintenance.gc_interval = std::chrono::hours(1);
+    cluster.add(name, options);
+  }
+  dagda::heads::SpaceId open(std::size_t node) {
+    const auto opened = cluster[node].api().registers().open(kSpace, dagda::Context::Registers::defaults(), kDeadline);
+    EXPECT_TRUE(opened.opened) << opened.why;
+    return opened.space;
+  }
+  void commit(std::size_t node, std::vector<RegisterOp> ops) {
+    const auto made = cluster[node].api().registers().commit(cluster[node].api().heads().id_of(kSpace), std::move(ops), kDeadline);
+    ASSERT_TRUE(made.mutation.finished) << made.mutation.why;
+  }
+  static RegisterOp put(const std::string& key, std::string_view text) { return RegisterOp::put(key, lugh::Bytes(text.begin(), text.end())); }
+
+  template <typename T, typename Ask>
+  Outcome<T> wait(Ask&& ask) {
+    auto promise = std::make_shared<std::promise<Outcome<T>>>();
+    auto future = promise->get_future();
+    ask(cluster.io().context.get_executor(), [promise](Outcome<T> outcome) { promise->set_value(std::move(outcome)); });
+    if (future.wait_for(30s) != std::future_status::ready) return Outcome<T>::failure(Fault::timed_out, "never answered");
+    return future.get();
+  }
+  Outcome<Head> newest(Space& space) {
+    return wait<Head>([&](auto executor, auto done) { space.newest(kDeadline, executor, done); });
+  }
+  // Every page, with how many there were.
+  Held listed(Space& space, const Head& at, std::size_t* pages = nullptr) {
+    return gathered(pages, [&](auto after, auto executor, auto done) { space.list(at, after, kDeadline, executor, done); });
+  }
+  Held changed(Space& space, const Head& from, const Head& to, std::size_t* pages = nullptr) {
+    return gathered(pages, [&](auto after, auto executor, auto done) { space.changed(from, to, after, kDeadline, executor, done); });
+  }
+
+  dagda::test::Cluster cluster;
+
+ private:
+  template <typename Ask>
+  Held gathered(std::size_t* pages, Ask&& ask) {
+    Held out;
+    std::optional<std::string> after;
+    do {
+      const auto page = wait<Page>([&](auto executor, auto done) { ask(after, executor, done); });
+      EXPECT_TRUE(page.ok()) << page.message;
+      if (!page.ok()) return out;
+      if (pages != nullptr) ++*pages;
+      for (const auto& entry : page.value.entries) {
+        auto& values = out[entry.key];
+        for (const auto& value : entry.values) values.emplace_back(value.begin(), value.end());
+        std::sort(values.begin(), values.end());
+      }
+      after = page.value.next;
+    } while (after);
+    return out;
+  }
+};
+
+}  // namespace
+
+TEST_F(DirectoryRegisterSpace, PagesAHeadAndWhatDiffersFromIt) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0), 2);
+  commit(0, {put("k1", "one"), put("k2", "two"), put("k3", "three"), put("k4", "four"), put("k5", "five")});
+  const auto first = newest(space);
+  ASSERT_TRUE(first.ok()) << first.message;
+  commit(0, {RegisterOp::remove("k1"), put("k3", "drei"), put("k6", "six")});
+  const auto second = newest(space);
+  ASSERT_TRUE(second.ok()) << second.message;
+
+  std::size_t pages = 0;
+  EXPECT_EQ(listed(space, first.value, &pages), (Held{{"k1", {"one"}}, {"k2", {"two"}}, {"k3", {"three"}}, {"k4", {"four"}}, {"k5", {"five"}}}));
+  EXPECT_GT(pages, 1U);
+  pages = 0;
+  EXPECT_EQ(changed(space, first.value, second.value, &pages), (Held{{"k1", {}}, {"k3", {"drei"}}, {"k6", {"six"}}}));
+  EXPECT_GT(pages, 1U);
+  EXPECT_EQ(listed(space, second.value), (Held{{"k2", {"two"}}, {"k3", {"drei"}}, {"k4", {"four"}}, {"k5", {"five"}}, {"k6", {"six"}}}));
+}
+
+TEST_F(DirectoryRegisterSpace, ASpaceNobodyHasWrittenIsNotAnEmptyDirectory) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  EXPECT_EQ(newest(space).fault, Fault::unavailable);
+}
+
+TEST_F(DirectoryRegisterSpace, AHeadThatIsNotHeldFailsAndIsNotEmpty) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  commit(0, {put("k", "v")});
+  const auto held = newest(space);
+  ASSERT_TRUE(held.ok()) << held.message;
+  const Head unknown{held.value.generation + 7, std::string(32, 'x')};
+  EXPECT_EQ(wait<Page>([&](auto executor, auto done) { space.list(unknown, std::nullopt, kDeadline, executor, done); }).fault, Fault::failed);
+  EXPECT_EQ(wait<Page>([&](auto executor, auto done) { space.changed(unknown, held.value, std::nullopt, kDeadline, executor, done); }).fault, Fault::failed);
+}
+
+TEST_F(DirectoryRegisterSpace, WhatTwoNodesDidApartIsAllGiven) {
+  add("a");
+  add("b");
+  cluster.start_all();
+  ASSERT_TRUE(cluster.converged());
+  open(0);
+  open(1);
+  commit(0, {put("edited", "before"), put("removed", "before")});
+  ASSERT_TRUE(dagda::test::wait_until([&] {
+    RegisterSpace there(cluster[1].api(), cluster[1].api().heads().id_of(kSpace));
+    return newest(there).ok();
+  })) << "b never took a's commit";
+
+  cluster[1].stop();
+  commit(0, {put("edited", "by a"), put("removed", "by a")});
+  cluster[0].stop();
+  cluster[1].start();
+  open(1);
+  RegisterSpace apart(cluster[1].api(), cluster[1].api().heads().id_of(kSpace));
+  const auto before = newest(apart);
+  ASSERT_TRUE(before.ok()) << before.message;
+  commit(1, {put("edited", "by b"), RegisterOp::remove("removed")});
+  cluster[0].start();
+  open(0);
+
+  const Held both{{"edited", {"by a", "by b"}}, {"removed", {"by a"}}};
+  Head met;
+  ASSERT_TRUE(dagda::test::wait_until([&] {
+    const auto now = newest(apart);
+    if (!now.ok()) return false;
+    met = now.value;
+    return listed(apart, met) == both;
+  })) << "the two never met on b";
+  EXPECT_EQ(changed(apart, before.value, met), both) << "an advance and a whole read agree";
+}
+
+TEST_F(DirectoryRegisterSpace, APeersCommitReachesTheFollower) {
+  add("a");
+  add("b");
+  cluster.start_all();
+  ASSERT_TRUE(cluster.converged());
+  open(0);
+  RegisterSpace space(cluster[1].api(), open(1));
+  const auto executor = cluster.io().context.get_executor();
+  // Never tried again by time: only the space's notice can bring the change.
+  const auto follower = std::make_shared<Follower>(std::make_shared<RecordingSink>(), space, executor, [](std::chrono::milliseconds, std::function<void()>) {});
+  follower->start();
+  NewSharedUser made;
+  made.name = "alice";
+  const auto record = encode(SharedUser::make(made, 1'800'000'000'000'000));
+  commit(0, {RegisterOp::put(user_key("u1"), lugh::Bytes(record.begin(), record.end()))});
+  EXPECT_TRUE(dagda::test::wait_until([&] {
+    const auto view = follower->current();
+    const auto* user = view.ok() ? view.value->user("u1") : nullptr;
+    return user != nullptr && user->name == "alice";
+  }));
+  follower->stop();
+}
