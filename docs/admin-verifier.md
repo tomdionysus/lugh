@@ -67,8 +67,9 @@ The issuers come from the service's configuration, never from a token.
 | A token of a trusted issuer whose keys have not been read yet | That it cannot say | 503 |
 
 - **Scopes** are handed on exactly as the token carries them, and only the service's own: a token for several audiences carries
-  the others' scopes too, and they are not the kit's to weigh. None is widened: if `<name>:admin` is to include the others, the
-  service's routes say so.
+  the others' scopes too, and they are not the kit's to weigh. The verifier widens none. The kit does, for one: a
+  token holding `<name>:admin` passes every route of that service's API, whatever scope the route names, so grant it as
+  that. A route's step-up is still asked of it.
 - **Step-up.** A route that asks for a way of signing on (`acr_values`) or a recent one (`max_age`) is answered from the token's
   `acr` and `auth_time`, which a person's token carries. A program's own token (client credentials) has neither, so such a route
   refuses it, which is right: nobody signed on.
