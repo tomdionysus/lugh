@@ -323,6 +323,11 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   `lugh/signin/pages.cpp`, the form drawn again when a sign-in has ended, and the one after a refused passkey, carry no
   `acr`. The level is still enforced where it matters, since the authorisation request checks it and sends the person
   round again, so the cost is one more trip. Small: carry the wanted level through both, with a test first. After the update.
+- **Several `acr_values` are read as the highest, where a service means any of them** (found by reading, 2026-12-24, on
+  Anghammarad's step-up design). Dannan's admin kit accepts any level on a route's list and names them all in its challenge;
+  `lugh/oauth/request.cpp` keeps the highest Lugh knows, as `docs/oauth.md` says. So a client that copies a challenge of `phr`
+  and `mfa` sends a person with only a TOTP to a passkey they may not have. Never weaker than asked, so no hole. To decide: the
+  lowest level named, against OIDC Core's order of preference. Until then the client sends the lowest accepted level alone.
 - **The admin console's first plugin is Lugh's admin UI** (the maintainer's order through the coordinator, 2026-12-10: Lugh is
   the first service, all the way through, because sign-on needs it). Its contract is `../tir-admin/docs/plugins.md`, the
   example `../tir-admin/spike/service/`. The order of work:
