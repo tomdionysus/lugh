@@ -55,6 +55,7 @@ add_executable(lugh_tests
     core_secret_test.cpp
     crypto_aead_test.cpp
     crypto_argon2_test.cpp
+    directory_follower_test.cpp
     directory_image_test.cpp
     directory_records_test.cpp
     directory_shared_records_test.cpp
