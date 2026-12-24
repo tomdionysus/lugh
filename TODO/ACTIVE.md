@@ -9,7 +9,8 @@ and test counts.
 1. P0, the post-quantum update (`feature/crypto-update`): its first build is running in a private prefix, about three quarters done, with no error so far. Next, in
    order: mend what does not compile; the new TLS test red with its fix undone, then green; the whole suite once; the
    upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
-2. P8.3 to P8.6 directly after it: the live directory waits on them.
+2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+3. Beside the P0 build: the services' admin scopes (`feature/admin-scopes`, below), test first, then to `develop`.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check (hosted CI green). The shared test
 issuer runs on the released 0.8.1 (`COMPLETED.md`). Done and waiting on another's tag: the admin verifier (Dannan 0.16.0).
@@ -33,7 +34,18 @@ asked when one is proposed.
 - **The live admin console waits for the clustered directory** (the maintainer to Tir Admin, 2026-12-24, relayed by it): it is not
   installed until Lugh's directory runs on the cluster and signs people on. It needs the token endpoint's CORS (on `develop`) and
   one registration, made when the directory is live: kind `spa`, its redirect at `/signed-on`, its post-logout at `/`.
-  P8.5 waits for Dagda's follower-lag fix (below), so the console does too; Tir Admin was told.
+  P8.5 waits for Dagda's follower-lag fix (0.10.0, below), so the console does too; Tir Admin was told. Its trial of the
+  sign-on against `develop`'s code passed 11 of 11 in Chromium (2026-12-24): password and passkey, exchange and refresh
+  across origins, silent sign-on after a reload, an ended session, logout with return; another origin's preflight got
+  403. Untried: Firefox, WebKit, a step-up.
+- **Lir's and Aonbharr's admin scopes can be granted** (`feature/admin-scopes`, not built yet). Tir Admin found that Lugh
+  refuses `lir:admin`: under `lir` only topic scopes were taken, and under `aonbharr` only path scopes, so neither
+  service's admin API could be used with a token of Lugh's. Decided: under those two prefixes Lugh also takes the
+  names the web and API standard rules for every service, `read`, `admin` and `<area>.write`, as application scopes, so
+  only once an api has the prefix. A topic or path scope always has a second colon, so the two cannot be confused, and
+  any other name stays refused, which still catches a mistyped topic scope. The client library's parsers skip these
+  names instead of reporting them malformed. With that, no prefix is left whose scopes can never be granted, so
+  registration needs no new refusal.
 - Order now: P0 (the post-quantum update), then P8.3 to P8.6 rise, since the live directory waits on them; beside them
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
@@ -457,10 +469,10 @@ coordinator).
   - The durable acceptor store (P8.6), `DurableStore`: 0.9.0, on Dannan 0.15.0. What was once called 0.11.0 is 0.9.0. Guarded,
     stamped changes on its slots are refused until 0.10.0; P8.6 as planned uses none (a plain `change`, each value knowing its
     own mark), so 0.9.0 is enough for it.
-  - The follower-lag fix (P8.5): not built and not in 0.9.0. Dagda recommends 0.10.0, or a minor of its own right after 0.9.0
-    if the console needs it sooner; the maintainer decides, through the coordinator. P8.5 does not land before it: a removal
-    must be seen on another node within about a second (the maintainer, 2026-11-14). The bench against Lugh's second node runs
-    once, with that release.
+  - The follower-lag fix (P8.5): 0.10.0, on Dannan 0.16.0 (the maintainer, 2026-12-24, relayed by the coordinator and Dagda:
+    "Keep it in 0.10.0"). P8.5 does not land before it: a removal must be seen on another node within about a second (the
+    maintainer, 2026-11-14). The bench against Lugh's second node runs once, at that release's gate; Dagda sends its
+    first measured figure before then.
   - 0.9.0 is held for keep-both (the maintainer, 2026-12-24, relayed by the coordinator): not tagged until no
     acknowledged register write is dropped when a split heals. A cut-off node's write is answered "Kept, not yet safe";
     a conflicted key refuses a blind write and is settled only by its owner naming versions. So P0's merge to `develop`
