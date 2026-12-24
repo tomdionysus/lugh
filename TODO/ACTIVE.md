@@ -9,9 +9,10 @@ and test counts.
 1. P0, the post-quantum update (`feature/crypto-update`): it builds in a private prefix with no warning (2026-12-24). The new
    TLS test failed with its fix undone (all four listeners took X25519) and passes with it. The whole suite, once: 1134 of
    1136. The two failures were one cause, Dannan 0.15.0's
-   new words for a refused RSA certificate, and are mended on the branch. Next, in order: those two and the new stored-password
-   test once in the prefix; the upgrade journey from a real 0.8.1 state directory; then steps 2 to 4 below. It merges only
-   on Dagda 0.9.0's and Lir 0.3.0's tags.
+   new words for a refused RSA certificate, and are mended on the branch. Under way: those two and the new stored-password
+   test, once, in the prefix. Next: the upgrade journey from a real 0.8.1 state directory, whose script is written and not
+   yet run (it needs Dannan 0.15.0's `dannan-custody`; `apt`, `systemd-run` and the credential store are left to the
+   release's install test); then steps 2 to 4 below. It merges only on Dagda 0.9.0's and Lir 0.3.0's tags.
 2. P8.3, P8.4 and P8.6 directly after it, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
@@ -52,7 +53,7 @@ asked when one is proposed.
   the verifier for the admin kit, Lugh's plugin on `tir-admin-ui` 0.1.7 (Tir Admin, 2026-12-24: add `lugh:read` and
   `lugh:admin`, keep Lugh's own names; Overview and the Dannan sections come with the branch on Dannan's `develop`; the
   console sends plain bearer tokens), and CORS. Services test sign-on against an issuer on the build nodes meanwhile.
-- **The test issuer on the build nodes** (the coordinator, 2026-12-24) is down since its node went away on 2026-12-24 (it is started by hand, and is when the node is back), for the other services' sign-on tests: the
+- **The test issuer on the build nodes** (the coordinator, 2026-12-24) is down since its node went away on 2026-12-24 (the node is back; it is started by hand), for the other services' sign-on tests: the
   released 0.8.1, so without CORS or the logout helper until a release has them. Startable on any of the four (none
   preferred; it may vanish and its users must cope), each with its own data and issuer name; test data only, no RSA. A
   resident service with a board note and no claim; anyone may stop it; a load test of it takes a claim. Its registrar
