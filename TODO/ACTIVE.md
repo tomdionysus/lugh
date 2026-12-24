@@ -201,6 +201,13 @@ After it, from the coordinator (2026-12-23):
   copies it and builds Lir's branch on Dannan 0.15.0 into the copy, client and MQTT libraries only); an upgrade journey from a real
   0.8.1 state directory at the step's gate. Lir's release on Dannan 0.15.0 will be 0.3.0 (packages `liblir-mqtt0.3`,
   `liblir-client0.3`), not yet tagged: Lugh's Lir pins move when Lir's branch carries that number.
+  Found by Louhi in its own lists and then by reading in Lugh's (2026-12-24): the listeners' group list joined the
+  classical groups to the hybrid with ':', one tuple, in which OpenSSL 3.5's server takes the group the client sent a key
+  share for, so a client that has the hybrid but guessed X25519 would get X25519. Decided: '/' before the classical
+  groups, on HTTPS, mTLS, LDAPS and StartTLS (one function in the root makes all four lists), so the server asks for the hybrid at the cost of one more
+  round trip; the outbound list stays, since a client's tuples change nothing. The test is its own commit before the fix
+  (`NodeProcess.EveryListenerAgreesTheHybridWithAClientThatHasIt`), so the step's gate shows it red once, then green.
+  Both unbuilt.
 - The sign-on contract, asked for by Epona for itself and Hearth, is written: `docs/sign-on-plugin.md`, on local `develop`. Tell
   the coordinator once `develop` is pushed. With it, on `feature/logout-token`:
   `Verifier::verify_logout`, written and not yet built or tested; then onto `develop`.
