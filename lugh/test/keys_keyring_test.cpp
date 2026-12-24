@@ -10,6 +10,7 @@
 #include <algorithm>
 
 #include "lugh/keys/keyring.h"
+#include "lugh/test/fixtures/at_rest.h"
 #include "lugh/test/fixtures/hex.h"
 
 using namespace lugh::keys;
@@ -25,7 +26,7 @@ KeyringHeader header(unsigned char id = 0x11) {
 }
 
 Keyring made() {
-  auto keyring = Keyring::create(header(), kMaster);
+  auto keyring = Keyring::create(at_rest(), header(), kMaster);
   EXPECT_TRUE(keyring.ok) << keyring.error;
   return std::move(keyring.value);
 }
@@ -43,13 +44,13 @@ TEST(Keyring, ANewKeyringIsEmpty) {
 
 TEST(Keyring, SealThenOpen) {
   auto keyring = made();
-  ASSERT_TRUE(keyring.rotate("users").ok);
-  ASSERT_TRUE(keyring.rotate("audit").ok);
+  ASSERT_TRUE(keyring.rotate(at_rest().entropy, "users").ok);
+  ASSERT_TRUE(keyring.rotate(at_rest().entropy, "audit").ok);
 
-  const auto file = keyring.seal();
+  const auto file = keyring.seal(at_rest());
   ASSERT_TRUE(file.ok) << file.error;
 
-  const auto opened = Keyring::open(file.value, kMaster);
+  const auto opened = Keyring::open(at_rest(), file.value, kMaster);
   ASSERT_TRUE(opened.ok) << opened.error;
   EXPECT_EQ(opened.value.size(), 2u);
   EXPECT_EQ(opened.value.id_hex(), keyring.id_hex());
@@ -68,7 +69,7 @@ TEST(Keyring, AKeyringSealedElsewhereOpens) {
       "6416acc55dc68bbd1056cfefda495139");
   const auto master = from_hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");
 
-  const auto opened = Keyring::open(file, master);
+  const auto opened = Keyring::open(at_rest(), file, master);
   ASSERT_TRUE(opened.ok) << opened.error;
   EXPECT_EQ(opened.value.id_hex(), "b0b1b2b3b4b5b6b7b8b9babbbcbdbebf");
   EXPECT_EQ(opened.value.size(), 2u);
@@ -84,68 +85,68 @@ TEST(Keyring, AKeyringSealedElsewhereOpens) {
 
 TEST(Keyring, TheKeysAreNotInTheFile) {
   auto keyring = made();
-  ASSERT_TRUE(keyring.rotate("users").ok);
-  const auto file = keyring.seal().value;
+  ASSERT_TRUE(keyring.rotate(at_rest().entropy, "users").ok);
+  const auto file = keyring.seal(at_rest()).value;
   const auto key = plain(keyring.current("users")->key);
   EXPECT_EQ(std::search(file.begin(), file.end(), key.begin(), key.end()), file.end());
 }
 
 TEST(Keyring, TheWrongMasterKeyOpensNothing) {
-  const auto file = made().seal().value;
+  const auto file = made().seal(at_rest()).value;
 
   auto wrong = kMaster;
   wrong[31] ^= 1;
-  const auto opened = Keyring::open(file, wrong);
+  const auto opened = Keyring::open(at_rest(), file, wrong);
   EXPECT_FALSE(opened.ok);
   EXPECT_NE(opened.error.find("wrong key"), std::string::npos);
 
-  EXPECT_FALSE(Keyring::open(file, repeated(0x5a, 31)).ok);
-  EXPECT_FALSE(Keyring::create(header(), repeated(0x5a, 16)).ok);
+  EXPECT_FALSE(Keyring::open(at_rest(), file, repeated(0x5a, 31)).ok);
+  EXPECT_FALSE(Keyring::create(at_rest(), header(), repeated(0x5a, 16)).ok);
 }
 
 TEST(Keyring, AnyEditIsRefused) {
   auto keyring = made();
-  ASSERT_TRUE(keyring.rotate("users").ok);
-  const auto file = keyring.seal().value;
+  ASSERT_TRUE(keyring.rotate(at_rest().entropy, "users").ok);
+  const auto file = keyring.seal(at_rest()).value;
 
   for (std::size_t i = 0; i < file.size(); ++i) {
     auto edited = file;
     edited[i] ^= 0x01;
-    EXPECT_FALSE(Keyring::open(edited, kMaster).ok) << "byte " << i;
+    EXPECT_FALSE(Keyring::open(at_rest(), edited, kMaster).ok) << "byte " << i;
   }
   for (std::size_t length = 0; length < file.size(); ++length) {
-    EXPECT_FALSE(Keyring::open(std::span(file).first(length), kMaster).ok) << "length " << length;
+    EXPECT_FALSE(Keyring::open(at_rest(), std::span(file).first(length), kMaster).ok) << "length " << length;
   }
 }
 
 // The header is bound into the seal: a keyring's body moved under another header (another
 // id, so another KEK salt) does not open.
 TEST(Keyring, ABodyCannotMoveToAnotherHeader) {
-  const auto first = made().seal().value;
-  auto second = Keyring::create(header(0x99), kMaster).value.seal().value;
+  const auto first = made().seal(at_rest()).value;
+  auto second = Keyring::create(at_rest(), header(0x99), kMaster).value.seal(at_rest()).value;
 
   const auto header_length = encode_header(header()).size();
   lugh::Bytes spliced(second.begin(), second.begin() + header_length);
   spliced.insert(spliced.end(), first.begin() + header_length, first.end());
-  EXPECT_FALSE(Keyring::open(spliced, kMaster).ok);
+  EXPECT_FALSE(Keyring::open(at_rest(), spliced, kMaster).ok);
 }
 
 TEST(Keyring, EachSealIsFresh) {
   const auto keyring = made();
-  const auto a = keyring.seal().value;
-  const auto b = keyring.seal().value;
+  const auto a = keyring.seal(at_rest()).value;
+  const auto b = keyring.seal(at_rest()).value;
   EXPECT_NE(a, b);
-  EXPECT_TRUE(Keyring::open(a, kMaster).ok);
-  EXPECT_TRUE(Keyring::open(b, kMaster).ok);
+  EXPECT_TRUE(Keyring::open(at_rest(), a, kMaster).ok);
+  EXPECT_TRUE(Keyring::open(at_rest(), b, kMaster).ok);
 }
 
 TEST(Keyring, RotationAddsAnEpoch) {
   auto keyring = made();
 
-  EXPECT_EQ(keyring.rotate("users").value, 1u);
+  EXPECT_EQ(keyring.rotate(at_rest().entropy, "users").value, 1u);
   const auto first = plain(keyring.current("users")->key);
-  EXPECT_EQ(keyring.rotate("users").value, 2u);
-  EXPECT_EQ(keyring.rotate("audit").value, 1u);
+  EXPECT_EQ(keyring.rotate(at_rest().entropy, "users").value, 2u);
+  EXPECT_EQ(keyring.rotate(at_rest().entropy, "audit").value, 1u);
 
   EXPECT_EQ(keyring.current("users")->epoch, 2u);
   EXPECT_NE(plain(keyring.current("users")->key), first);
@@ -157,8 +158,8 @@ TEST(Keyring, RotationAddsAnEpoch) {
 
 TEST(Keyring, RotationRefusesBadNames) {
   auto keyring = made();
-  EXPECT_FALSE(keyring.rotate("Users").ok);
-  EXPECT_FALSE(keyring.rotate("").ok);
+  EXPECT_FALSE(keyring.rotate(at_rest().entropy, "Users").ok);
+  EXPECT_FALSE(keyring.rotate(at_rest().entropy, "").ok);
   EXPECT_EQ(keyring.size(), 0u);
 }
 
@@ -177,15 +178,15 @@ TEST(Keyring, AddTakesAKeyMadeElsewhere) {
 
 TEST(Keyring, RekeyMovesToANewMasterKey) {
   auto keyring = made();
-  ASSERT_TRUE(keyring.rotate("users").ok);
+  ASSERT_TRUE(keyring.rotate(at_rest().entropy, "users").ok);
   const auto key = plain(keyring.current("users")->key);
 
   const auto next = repeated(0x77, kMasterKeyBytes);
-  ASSERT_TRUE(keyring.rekey(header(0x12), next).ok);
-  const auto file = keyring.seal().value;
+  ASSERT_TRUE(keyring.rekey(at_rest(), header(0x12), next).ok);
+  const auto file = keyring.seal(at_rest()).value;
 
-  EXPECT_FALSE(Keyring::open(file, kMaster).ok);
-  const auto opened = Keyring::open(file, next);
+  EXPECT_FALSE(Keyring::open(at_rest(), file, kMaster).ok);
+  const auto opened = Keyring::open(at_rest(), file, next);
   ASSERT_TRUE(opened.ok) << opened.error;
   EXPECT_EQ(plain(opened.value.current("users")->key), key);
 }
@@ -193,16 +194,16 @@ TEST(Keyring, RekeyMovesToANewMasterKey) {
 TEST(Keyring, RefusesBadHeaders) {
   auto short_id = header();
   short_id.id.pop_back();
-  EXPECT_FALSE(Keyring::create(short_id, kMaster).ok);
+  EXPECT_FALSE(Keyring::create(at_rest(), short_id, kMaster).ok);
 
   KeyringHeader passphrase = header();
   passphrase.source = MasterKeySource::passphrase;
   passphrase.salt = repeated(1, 15);
-  EXPECT_FALSE(Keyring::create(passphrase, kMaster).ok);
+  EXPECT_FALSE(Keyring::create(at_rest(), passphrase, kMaster).ok);
 
   passphrase.salt = repeated(1, kPassphraseSaltBytes);
   passphrase.argon2.iterations = 0;
-  EXPECT_FALSE(Keyring::create(passphrase, kMaster).ok);
+  EXPECT_FALSE(Keyring::create(at_rest(), passphrase, kMaster).ok);
 }
 
-TEST(Keyring, AnEmptyKeyringSealsNothing) { EXPECT_FALSE(Keyring().seal().ok); }
+TEST(Keyring, AnEmptyKeyringSealsNothing) { EXPECT_FALSE(Keyring().seal(at_rest()).ok); }

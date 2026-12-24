@@ -19,6 +19,7 @@
 #include "lugh/core/async_mutex.h"
 #include "lugh/core/status.h"
 #include "lugh/core/task.h"
+#include "lugh/crypto/ports.h"
 #include "lugh/keys/keyring.h"
 #include "lugh/keys/keyring_manager.h"
 #include "lugh/store/log_format.h"
@@ -53,9 +54,11 @@ class SealedStore : public Store {
   // Compaction runs once a log is past this and more than half superseded.
   static constexpr std::size_t kCompactAfterBytes = 1024 * 1024;
 
+  // What `crypto` refers to outlives the store. Taken by value: open() is a coroutine, and a
+  // reference to a caller's temporary would not live to its first step.
   static Task<Result<std::shared_ptr<SealedStore>>> open(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files,
                                                          std::shared_ptr<keys::KeyringManager> keyrings, keys::Keyring keyring, std::string directory,
-                                                         std::vector<TableSpec> tables);
+                                                         std::vector<TableSpec> tables, crypto::AtRest crypto);
 
   Task<std::optional<Record>> get(std::string table, std::string key) const override;
   Task<std::optional<Record>> find(std::string table, std::string index, std::string value) const override;
@@ -113,7 +116,7 @@ class SealedStore : public Store {
   };
 
   SealedStore(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files, std::shared_ptr<keys::KeyringManager> keyrings,
-              keys::Keyring keyring, std::string directory);
+              keys::Keyring keyring, std::string directory, crypto::AtRest crypto);
 
   Task<Status> _open_table(TableSpec spec);
   Task<Status> _load_keys(Table& table);
@@ -128,6 +131,7 @@ class SealedStore : public Store {
   std::shared_ptr<system::Files> _files;
   std::shared_ptr<keys::KeyringManager> _keyrings;
   std::string _directory;
+  crypto::AtRest _crypto;
 
   // The keyring changes only on a rotation, under its own lock, which is taken after a
   // table's write lock and never before. Async: it is held while the keyring is saved.

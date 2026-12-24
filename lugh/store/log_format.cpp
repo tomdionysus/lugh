@@ -126,16 +126,17 @@ std::optional<Change> decode_change(std::span<const unsigned char> plaintext) {
 
 }  // namespace
 
-Result<FileHeader> make_file_header(std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key) {
+Result<FileHeader> make_file_header(const crypto::AtRest& crypto, std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key) {
   using Answer = Result<FileHeader>;
   if (table.empty() || table.size() > kMostTableNameBytes || epoch == 0) return Answer::failure("a header needs a table and an epoch");
 
   FileHeader header;
   header.table = std::string(table);
   header.epoch = epoch;
-  header.id = dannan::identity::random_bytes(kFileIdBytes);
+  header.id.resize(kFileIdBytes);
+  crypto.entropy.fill(header.id);
 
-  auto seal = crypto::seal(key, {}, header_associated(header));
+  auto seal = crypto::seal(crypto, key, {}, header_associated(header));
   if (!seal.ok) return Answer::failure(seal.error);
   header.seal = std::move(seal.value);
   return Answer::success(std::move(header));
@@ -147,8 +148,8 @@ Bytes encode_file_header(const FileHeader& header) {
   return out;
 }
 
-bool verify_file_header(const FileHeader& header, std::span<const unsigned char> key) {
-  const auto opened = crypto::open(key, header.seal, header_associated(header));
+bool verify_file_header(const crypto::AtRest& crypto, const FileHeader& header, std::span<const unsigned char> key) {
+  const auto opened = crypto::open(crypto, key, header.seal, header_associated(header));
   return opened && opened->empty();
 }
 
@@ -179,7 +180,7 @@ std::optional<ParsedFileHeader> decode_file_header(std::span<const unsigned char
   }
 }
 
-Result<Framed> seal_change(const Change& change, std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key,
+Result<Framed> seal_change(const crypto::AtRest& crypto, const Change& change, std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key,
                            std::span<const unsigned char> previous) {
   using Answer = Result<Framed>;
   if (change.key.empty() || change.key.size() > kMostKeyBytes) return Answer::failure("a key is 1 to 255 bytes");
@@ -194,7 +195,7 @@ Result<Framed> seal_change(const Change& change, std::string_view table, std::ui
   body.raw(byte_span(change.key));
   body.raw(change.value);
 
-  auto sealed = crypto::seal(key, body.data(), associated_data(table, epoch, previous));
+  auto sealed = crypto::seal(crypto, key, body.data(), associated_data(table, epoch, previous));
   if (!sealed.ok) return Answer::failure(sealed.error);
 
   Framed out;
@@ -212,13 +213,13 @@ Result<Framed> seal_change(const Change& change, std::string_view table, std::ui
   return Answer::success(std::move(out));
 }
 
-std::optional<Change> open_frame(const SealedFrame& frame, std::string_view table, std::span<const unsigned char> key) {
-  const auto plaintext = crypto::open(key, frame.sealed, associated_data(table, frame.epoch, frame.previous));
+std::optional<Change> open_frame(const crypto::AtRest& crypto, const SealedFrame& frame, std::string_view table, std::span<const unsigned char> key) {
+  const auto plaintext = crypto::open(crypto, key, frame.sealed, associated_data(table, frame.epoch, frame.previous));
   if (!plaintext) return std::nullopt;
   return decode_change(*plaintext);
 }
 
-Result<Scan> scan_log(std::span<const unsigned char> file, std::string_view table, const KeyFor& key_for) {
+Result<Scan> scan_log(const crypto::AtRest& crypto, std::span<const unsigned char> file, std::string_view table, const KeyFor& key_for) {
   using Answer = Result<Scan>;
 
   const auto parsed = decode_file_header(file);
@@ -227,7 +228,7 @@ Result<Scan> scan_log(std::span<const unsigned char> file, std::string_view tabl
 
   const auto* header_key = key_for(parsed->header.epoch);
   if (header_key == nullptr) return Answer::failure("the keyring has no data key for the log's epoch " + std::to_string(parsed->header.epoch));
-  if (!verify_file_header(parsed->header, *header_key)) {
+  if (!verify_file_header(crypto, parsed->header, *header_key)) {
     return Answer::failure("the keyring's data key does not open the log's header: this is another keyring's table, or the header was altered");
   }
 
@@ -270,7 +271,7 @@ Result<Scan> scan_log(std::span<const unsigned char> file, std::string_view tabl
     const auto sealed = file.subspan(offset + kFrameHeaderBytes, header->length);
     entry.frame.sealed.assign(sealed.begin(), sealed.end());
 
-    auto change = open_frame(entry.frame, table, *key);
+    auto change = open_frame(crypto, entry.frame, table, *key);
     if (!change) {
       stop("a frame does not open");
       break;

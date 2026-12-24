@@ -15,6 +15,7 @@
 
 #include "lugh/core/secure_bytes.h"
 #include "lugh/core/status.h"
+#include "lugh/crypto/ports.h"
 #include "lugh/keys/keyring_format.h"
 
 namespace lugh::keys {
@@ -25,6 +26,8 @@ inline constexpr std::size_t kMasterKeyBytes = 32;
 // KEK is derived from the master key, which is dropped once that is done; the keyring keeps
 // the KEK, because sealing the file again after a rotation needs it.
 //
+// A value, copied and moved, so it holds no port: each call is given what it needs.
+//
 // Not thread-safe. The store, which is its one user, serialises changes.
 class Keyring {
  public:
@@ -32,14 +35,14 @@ class Keyring {
   Keyring() = default;
 
   // A new keyring with no data keys, for a master key of kMasterKeyBytes.
-  static Result<Keyring> create(KeyringHeader header, std::span<const unsigned char> master_key);
+  static Result<Keyring> create(const crypto::AtRest& crypto, KeyringHeader header, std::span<const unsigned char> master_key);
 
   // A keyring file opened with its master key. A wrong key and an altered file are the
   // same failure: neither can be told from the other, and neither should be trusted.
-  static Result<Keyring> open(std::span<const unsigned char> file, std::span<const unsigned char> master_key);
+  static Result<Keyring> open(const crypto::AtRest& crypto, std::span<const unsigned char> file, std::span<const unsigned char> master_key);
 
   // The file, sealed again under a fresh nonce.
-  Result<Bytes> seal() const;
+  Result<Bytes> seal(const crypto::AtRest& crypto) const;
 
   const KeyringHeader& header() const { return _header; }
 
@@ -55,17 +58,17 @@ class Keyring {
 
   // A new key for the name, one epoch past the newest (the first is epoch 1). The answer is
   // the new epoch.
-  Result<std::uint32_t> rotate(std::string_view name);
+  Result<std::uint32_t> rotate(dannan::crypto::Entropy& entropy, std::string_view name);
 
   // A key made elsewhere: another node's, delivered when this one joins.
   Status add(DataKey key);
 
   // The same data keys under a new master key: rotating this node's master key, or moving
   // it from a passphrase to a credential. Nothing is re-sealed but this file.
-  Status rekey(KeyringHeader header, std::span<const unsigned char> master_key);
+  Status rekey(const crypto::AtRest& crypto, KeyringHeader header, std::span<const unsigned char> master_key);
 
  private:
-  static Result<SecureBuffer> _derive_kek(const KeyringHeader& header, std::span<const unsigned char> master_key);
+  static Result<SecureBuffer> _derive_kek(const crypto::AtRest& crypto, const KeyringHeader& header, std::span<const unsigned char> master_key);
   static Status _check(const KeyringHeader& header);
 
   KeyringHeader _header;

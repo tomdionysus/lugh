@@ -14,6 +14,7 @@
 #include "dannan/identity/crypto.h"
 #include "lugh/keys/keyring_manager.h"
 #include "lugh/store/sealed_store.h"
+#include "lugh/test/fixtures/at_rest.h"
 #include "lugh/test/fixtures/map_environment.h"
 #include "lugh/test/fixtures/memory_custody.h"
 #include "lugh/test/fixtures/memory_files.h"
@@ -29,15 +30,15 @@ class SealedStoreRig {
   explicit SealedStoreRig(std::vector<lugh::store::TableSpec> specs) : tables(std::move(specs)) {
     lugh::keys::KeyringHeader header;
     header.id = dannan::identity::random_bytes(lugh::keys::kKeyringIdBytes);
-    keyring = lugh::keys::Keyring::create(header, lugh::Bytes(lugh::keys::kMasterKeyBytes, 0x5a)).value;
+    keyring = lugh::keys::Keyring::create(at_rest(), header, lugh::Bytes(lugh::keys::kMasterKeyBytes, 0x5a)).value;
   }
 
   lugh::Result<std::shared_ptr<lugh::store::SealedStore>> open() {
     // The keyring as last saved, as a restart would have it.
     if (const auto saved = files->get("/state/keyring")) {
-      keyring = lugh::keys::Keyring::open(*saved, lugh::Bytes(lugh::keys::kMasterKeyBytes, 0x5a)).value;
+      keyring = lugh::keys::Keyring::open(at_rest(), *saved, lugh::Bytes(lugh::keys::kMasterKeyBytes, 0x5a)).value;
     }
-    return run(lugh::store::SealedStore::open(logger, files, keyrings, keyring, "/state/store", tables));
+    return run(lugh::store::SealedStore::open(logger, files, keyrings, keyring, "/state/store", tables, at_rest()));
   }
 
   std::shared_ptr<lugh::store::SealedStore> open_ok() {
@@ -52,8 +53,9 @@ class SealedStoreRig {
   std::vector<lugh::store::TableSpec> tables;
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
   std::shared_ptr<MemoryFiles> files = std::make_shared<MemoryFiles>();
-  std::shared_ptr<lugh::keys::KeyringManager> keyrings = std::make_shared<lugh::keys::KeyringManager>(
-      logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(), "/state", test_pool(), std::make_shared<MemoryCustody>(files));
+  std::shared_ptr<lugh::keys::KeyringManager> keyrings =
+      std::make_shared<lugh::keys::KeyringManager>(logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(), "/state",
+                                                   test_pool(), std::make_shared<MemoryCustody>(files), at_rest());
   lugh::keys::Keyring keyring;
 };
 

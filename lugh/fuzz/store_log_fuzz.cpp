@@ -16,6 +16,7 @@
 
 #include "lugh/fuzz/target.h"
 #include "lugh/store/log_format.h"
+#include "lugh/test/fixtures/at_rest.h"
 
 namespace {
 
@@ -29,7 +30,7 @@ int run(const std::uint8_t* data, std::size_t size) {
 
   const std::span<const unsigned char> file(data, size);
   (void)lugh::store::decode_file_header(file);
-  const auto scan = lugh::store::scan_log(file, "users", key_for);
+  const auto scan = lugh::store::scan_log(at_rest(), file, "users", key_for);
   if (scan.ok && scan.value.valid_length > size) lugh::fuzz::finding("a log scan valid past the end of its file");
   return 0;
 }
@@ -38,7 +39,7 @@ int run(const std::uint8_t* data, std::size_t size) {
 // header with a put and a remove after it.
 std::vector<lugh::fuzz::Bytes> seeds() {
   using namespace lugh::store;
-  const auto header = make_file_header("users", 1, fixed_key());
+  const auto header = make_file_header(at_rest(), "users", 1, fixed_key());
   if (!header.ok) throw std::runtime_error("no file header for the seeds: " + header.error);
   auto file = encode_file_header(header.value);
   std::vector<lugh::fuzz::Bytes> out{lugh::fuzz::Bytes(file.begin(), file.end())};
@@ -50,7 +51,7 @@ std::vector<lugh::fuzz::Bytes> seeds() {
     change.version = operation == Operation::put ? 1 : 2;
     change.key = "u1";
     if (operation == Operation::put) change.value = lugh::SecureBuffer(8, 0x66);
-    const auto framed = seal_change(change, "users", 1, fixed_key(), previous);
+    const auto framed = seal_change(at_rest(), change, "users", 1, fixed_key(), previous);
     if (!framed.ok) throw std::runtime_error("no frame for the seeds: " + framed.error);
     file.insert(file.end(), framed.value.bytes.begin(), framed.value.bytes.end());
     previous = framed.value.frame.tag();

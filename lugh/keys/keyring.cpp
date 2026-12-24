@@ -9,7 +9,6 @@
 
 #include <utility>
 
-#include "dannan/identity/crypto.h"
 #include "lugh/crypto/aead.h"
 
 namespace lugh::keys {
@@ -29,17 +28,17 @@ Status Keyring::_check(const KeyringHeader& header) {
   return Status::success();
 }
 
-Result<SecureBuffer> Keyring::_derive_kek(const KeyringHeader& header, std::span<const unsigned char> master_key) {
+Result<SecureBuffer> Keyring::_derive_kek(const crypto::AtRest& crypto, const KeyringHeader& header, std::span<const unsigned char> master_key) {
   if (master_key.size() != kMasterKeyBytes) return Result<SecureBuffer>::failure("a master key is 32 bytes");
-  const auto kek = dannan::identity::hkdf_sha256_secret(master_key, header.id, byte_span(kKekInfo));
+  const auto kek = crypto.kdf.derive(master_key, header.id, byte_span(kKekInfo), crypto::kAeadKeyBytes);
   return Result<SecureBuffer>::success(SecureBuffer(kek.reveal().begin(), kek.reveal().end()));
 }
 
-Result<Keyring> Keyring::create(KeyringHeader header, std::span<const unsigned char> master_key) {
+Result<Keyring> Keyring::create(const crypto::AtRest& crypto, KeyringHeader header, std::span<const unsigned char> master_key) {
   using Answer = Result<Keyring>;
   if (const auto checked = _check(header); !checked.ok) return Answer::failure(checked.error);
 
-  auto kek = _derive_kek(header, master_key);
+  auto kek = _derive_kek(crypto, header, master_key);
   if (!kek.ok) return Answer::failure(kek.error);
 
   Keyring keyring;
@@ -48,17 +47,17 @@ Result<Keyring> Keyring::create(KeyringHeader header, std::span<const unsigned c
   return Answer::success(std::move(keyring));
 }
 
-Result<Keyring> Keyring::open(std::span<const unsigned char> file, std::span<const unsigned char> master_key) {
+Result<Keyring> Keyring::open(const crypto::AtRest& crypto, std::span<const unsigned char> file, std::span<const unsigned char> master_key) {
   using Answer = Result<Keyring>;
 
   auto parsed = decode_header(file);
   if (!parsed) return Answer::failure("not a Lugh keyring");
 
-  auto kek = _derive_kek(parsed->header, master_key);
+  auto kek = _derive_kek(crypto, parsed->header, master_key);
   if (!kek.ok) return Answer::failure(kek.error);
 
   const auto associated = file.first(parsed->length);
-  const auto body = crypto::open(kek.value, file.subspan(parsed->length), associated);
+  const auto body = crypto::open(crypto, kek.value, file.subspan(parsed->length), associated);
   if (!body) return Answer::failure("the master key does not open the keyring: it is the wrong key, or the file has been altered");
 
   auto keys = decode_body(*body);
@@ -71,13 +70,13 @@ Result<Keyring> Keyring::open(std::span<const unsigned char> file, std::span<con
   return Answer::success(std::move(keyring));
 }
 
-Result<Bytes> Keyring::seal() const {
+Result<Bytes> Keyring::seal(const crypto::AtRest& crypto) const {
   using Answer = Result<Bytes>;
   if (_kek.empty()) return Answer::failure("the keyring has no KEK");
 
   auto file = encode_header(_header);
   const auto body = encode_body(_keys);
-  auto sealed = crypto::seal(_kek, body, file);
+  auto sealed = crypto::seal(crypto, _kek, body, file);
   if (!sealed.ok) return Answer::failure("cannot seal the keyring: " + sealed.error);
 
   file.insert(file.end(), sealed.value.begin(), sealed.value.end());
@@ -109,7 +108,7 @@ const DataKey* Keyring::find(std::string_view name, std::uint32_t epoch) const {
   return nullptr;
 }
 
-Result<std::uint32_t> Keyring::rotate(std::string_view name) {
+Result<std::uint32_t> Keyring::rotate(dannan::crypto::Entropy& entropy, std::string_view name) {
   using Answer = Result<std::uint32_t>;
   if (!valid_key_name(name)) return Answer::failure("a data key's name is 1 to 64 of a-z, 0-9 and _");
   if (_keys.size() >= kMostDataKeys) return Answer::failure("the keyring is full");
@@ -121,7 +120,8 @@ Result<std::uint32_t> Keyring::rotate(std::string_view name) {
   DataKey key;
   key.name = std::string(name);
   key.epoch = epoch;
-  key.key = secure_random(kDataKeyBytes);
+  key.key = SecureBuffer(kDataKeyBytes);
+  entropy.fill(key.key);
 
   _keys.push_back(std::move(key));
   return Answer::success(epoch);
@@ -138,10 +138,10 @@ Status Keyring::add(DataKey key) {
   return Status::success();
 }
 
-Status Keyring::rekey(KeyringHeader header, std::span<const unsigned char> master_key) {
+Status Keyring::rekey(const crypto::AtRest& crypto, KeyringHeader header, std::span<const unsigned char> master_key) {
   if (const auto checked = _check(header); !checked.ok) return checked;
 
-  auto kek = _derive_kek(header, master_key);
+  auto kek = _derive_kek(crypto, header, master_key);
   if (!kek.ok) return Status::failure(kek.error);
 
   _header = std::move(header);

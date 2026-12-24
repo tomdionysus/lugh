@@ -14,6 +14,7 @@
 #include "dannan/crypto/openssl/standard.h"
 #include "lugh/keys/custody.h"
 #include "lugh/keys/keyring.h"
+#include "lugh/test/fixtures/at_rest.h"
 #include "lugh/test/fixtures/node_process.h"
 #include "lugh/test/fixtures/test_host.h"
 
@@ -138,12 +139,12 @@ TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
     const dannan::crypto::openssl::StandardSuite crypto;
     const auto key = lugh::keys::dannan_custody(host.disk, state.string(), crypto.suite())->open(Custody::Source::credential(credentials.string()));
     const auto file = read_file(state / "keyring");
-    auto keyring = lugh::keys::Keyring::open(lugh::byte_span(file), key);
+    auto keyring = lugh::keys::Keyring::open(at_rest(), lugh::byte_span(file), key);
     ASSERT_TRUE(keyring.ok) << keyring.error;
     auto header = keyring.value.header();
     header.source = lugh::keys::MasterKeySource::credential;
-    ASSERT_TRUE(keyring.value.rekey(header, lugh::byte_span(made.out)).ok);
-    const auto sealed = keyring.value.seal();
+    ASSERT_TRUE(keyring.value.rekey(at_rest(), header, lugh::byte_span(made.out)).ok);
+    const auto sealed = keyring.value.seal(at_rest());
     ASSERT_TRUE(sealed.ok) << sealed.error;
     write_file(state / "keyring", std::string(sealed.value.begin(), sealed.value.end()));
     std::filesystem::remove(state / "identity" / "custody");

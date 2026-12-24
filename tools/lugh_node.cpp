@@ -70,6 +70,7 @@
 #include "lugh/authn/genesis.h"
 #include "lugh/client/https.h"
 #include "lugh/core/awaited.h"
+#include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/posix_numbers.h"
 #include "lugh/http/client_address.h"
@@ -176,6 +177,8 @@ std::vector<store::TableSpec> all_tables() {
 // What main makes once and everything here is handed: the process's own adapters of Dannan's ports.
 struct Host {
   const dannan::crypto::Suite& suite;
+  // What Lugh's own files are sealed with: fixed by what is on disk, not the Suite's to move.
+  const crypto::AtRest& at_rest;
   const dannan::contract::TimeSource& time;
   const dannan::contract::WallClock& wall;
   dannan::storage::FileSystem& disk;
@@ -230,6 +233,7 @@ struct Ports {
   std::shared_ptr<keys::KeyringManager> keyrings;
   Executor blocking;
   Executor hashing;
+  crypto::AtRest at_rest;
 };
 
 // Everything that is up once the store is open, for the routes.
@@ -260,7 +264,8 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
     return 1;
   };
 
-  const auto opened = co_await store::SealedStore::open(ports.log, ports.files, ports.keyrings, std::move(keyring), state_directory + "/store", all_tables());
+  const auto opened =
+      co_await store::SealedStore::open(ports.log, ports.files, ports.keyrings, std::move(keyring), state_directory + "/store", all_tables(), ports.at_rest);
   if (!opened.ok) co_return failed(opened.error);
   const auto audit = co_await awaited<Result<std::shared_ptr<audit::AuditLog>>>([&](Executor executor, Done<Result<std::shared_ptr<audit::AuditLog>>> done) {
     audit::AuditLog::open(ports.log, opened.value, ports.wall, kTransitionDeadline, std::move(executor), std::move(done));
@@ -336,7 +341,8 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   using Answer = Result<Services>;
   const dannan::status::ScopedLogger logger(ports.log, "node");
 
-  auto opened = co_await store::SealedStore::open(ports.log, ports.files, ports.keyrings, std::move(keyring), config.state_directory + "/store", all_tables());
+  auto opened = co_await store::SealedStore::open(ports.log, ports.files, ports.keyrings, std::move(keyring), config.state_directory + "/store", all_tables(),
+                                                  ports.at_rest);
   if (!opened.ok) co_return Answer::failure(opened.error);
   warn_if_unlocked(logger);
 
@@ -563,8 +569,8 @@ void Serving::start() {
   auto files = std::make_shared<system::SystemFiles>(_blocking.get_executor(), _host.disk);
   auto console = std::make_shared<system::SystemConsole>(_blocking.get_executor());
   auto keyrings = std::make_shared<keys::KeyringManager>(_log, files, console, environment, _config.state_directory, _hashing.get_executor(),
-                                                         keys::dannan_custody(_host.disk, _config.state_directory, _host.suite));
-  const Ports ports{_log, time, wall, files, console, keyrings, _blocking.get_executor(), _hashing.get_executor()};
+                                                         keys::dannan_custody(_host.disk, _config.state_directory, _host.suite), _host.at_rest);
+  const Ports ports{_log, time, wall, files, console, keyrings, _blocking.get_executor(), _hashing.get_executor(), _host.at_rest};
 
   // The store and the services, before anything is served: a node that cannot read its tables whole
   // does not serve.
@@ -827,8 +833,8 @@ int on_the_host(const Host& host, const Config& config, const std::shared_ptr<da
   auto files = std::make_shared<system::SystemFiles>(blocking.get_executor(), host.disk);
   auto console = std::make_shared<system::SystemConsole>(blocking.get_executor());
   auto keyrings = std::make_shared<keys::KeyringManager>(log, files, console, host.shared_environment(), config.state_directory, hashing.get_executor(),
-                                                         keys::dannan_custody(host.disk, config.state_directory, host.suite));
-  const Ports ports{log, host.time, host.wall, files, console, keyrings, blocking.get_executor(), hashing.get_executor()};
+                                                         keys::dannan_custody(host.disk, config.state_directory, host.suite), host.at_rest);
+  const Ports ports{log, host.time, host.wall, files, console, keyrings, blocking.get_executor(), hashing.get_executor(), host.at_rest};
   return run_until(io_context, work(ports));
 }
 
@@ -879,7 +885,7 @@ Result<keys::KeyringManager::Opened> open_keyring(const Host& host, const Config
 
   keys::KeyringManager keyrings(std::move(log), std::make_shared<system::SystemFiles>(blocking.get_executor(), host.disk),
                                 std::make_shared<system::SystemConsole>(blocking.get_executor()), host.shared_environment(), config.state_directory,
-                                hashing.get_executor(), keys::dannan_custody(host.disk, config.state_directory, host.suite));
+                                hashing.get_executor(), keys::dannan_custody(host.disk, config.state_directory, host.suite), host.at_rest);
   return run_until(io_context, keyrings.open());
 }
 
@@ -909,13 +915,16 @@ int main(int argc, char* argv[]) {
   }
 
   // The process's own adapters, made here and nowhere else, and alive until main returns.
-  const dannan::crypto::openssl::StandardSuite crypto;
+  const dannan::crypto::openssl::StandardSuite standard;
   const dannan::contract::SteadyTimeSource steady;
   const dannan::contract::SystemWallClock wall;
   dannan::storage::PosixFileSystem disk;
   const dannan::config::ProcessEnvironment environment;
   dagda::store::PosixLocalStoreFiles store_files;
-  const Host host{crypto.suite(), steady, wall, disk, environment};
+  const dannan::crypto::openssl::EvpAead sealer(dannan::crypto::algorithm::aes_256_gcm);
+  const dannan::crypto::openssl::EvpHkdf hkdf_sha256(dannan::crypto::algorithm::sha256);
+  const crypto::AtRest at_rest{standard.suite().entropy, sealer, hkdf_sha256};
+  const Host host{standard.suite(), at_rest, steady, wall, disk, environment};
   const dagda::domain::WrapSuite wrap{host.suite.exchange, host.suite.kdf, host.suite.frames, host.suite.entropy, host.suite.verifier, host.suite.hash};
 
   dannan::supervise::ProgramSpec spec;

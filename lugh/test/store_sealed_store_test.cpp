@@ -60,7 +60,7 @@ TEST(SealedStore, TheFirstOpenMakesAndSavesDataKeys) {
   rig.open_ok();
   ASSERT_TRUE(run(rig.files->exists("/state/keyring")));
 
-  const auto keyring = lugh::keys::Keyring::open(*rig.files->get("/state/keyring"), lugh::Bytes(32, 0x5a));
+  const auto keyring = lugh::keys::Keyring::open(at_rest(), *rig.files->get("/state/keyring"), lugh::Bytes(32, 0x5a));
   ASSERT_TRUE(keyring.ok) << keyring.error;
   ASSERT_NE(keyring.value.current("users"), nullptr);
   ASSERT_NE(keyring.value.current("groups"), nullptr);
@@ -321,15 +321,15 @@ TEST(SealedStore, OnDiskATornTailIsCut) {
   // Custody unused: the store only saves the keyring.
   auto keyrings =
       std::make_shared<lugh::keys::KeyringManager>(logger, files, std::make_shared<ScriptedConsole>(), std::make_shared<MapEnvironment>(), dir.path().string(),
-                                                   test_pool(), std::make_shared<MemoryCustody>(std::make_shared<MemoryFiles>()));
+                                                   test_pool(), std::make_shared<MemoryCustody>(std::make_shared<MemoryFiles>()), at_rest());
   lugh::keys::KeyringHeader header;
   header.id = dannan::identity::random_bytes(16);
   const auto master = lugh::Bytes(32, 0x11);
   const auto store_directory = (dir.path() / "store").string();
 
   {
-    auto keyring = lugh::keys::Keyring::create(header, master).value;
-    auto store = run(lugh::store::SealedStore::open(logger, files, keyrings, keyring, store_directory, specs()));
+    auto keyring = lugh::keys::Keyring::create(at_rest(), header, master).value;
+    auto store = run(lugh::store::SealedStore::open(logger, files, keyrings, keyring, store_directory, specs(), at_rest()));
     ASSERT_TRUE(store.ok) << store.error;
     run(store.value->put("users", "u1", secure("alice:x")));
   }
@@ -338,8 +338,8 @@ TEST(SealedStore, OnDiskATornTailIsCut) {
   const auto good = run(files->read(path, 1 << 20)).value;
   ASSERT_TRUE(run(files->append(path, lugh::Bytes(5000, 0))).ok);
 
-  auto keyring = lugh::keys::Keyring::open(run(files->read(dir.path().string() + "/keyring", 1 << 20)).value, master).value;
-  auto store = run(lugh::store::SealedStore::open(logger, files, keyrings, keyring, store_directory, specs()));
+  auto keyring = lugh::keys::Keyring::open(at_rest(), run(files->read(dir.path().string() + "/keyring", 1 << 20)).value, master).value;
+  auto store = run(lugh::store::SealedStore::open(logger, files, keyrings, keyring, store_directory, specs(), at_rest()));
   ASSERT_TRUE(store.ok) << store.error;
   EXPECT_EQ(text(run(store.value->get("users", "u1"))->value), "alice:x");
   EXPECT_EQ(run(files->read(path, 1 << 20)).value, good);

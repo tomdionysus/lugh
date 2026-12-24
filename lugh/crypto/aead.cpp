@@ -10,29 +10,30 @@
 #include <algorithm>
 #include <exception>
 
-#include "dannan/identity/crypto.h"
-
 namespace lugh::crypto {
 
-Result<Bytes> seal(std::span<const unsigned char> key, std::span<const unsigned char> plaintext, std::span<const unsigned char> associated) {
+Result<Bytes> seal(const AtRest& crypto, std::span<const unsigned char> key, std::span<const unsigned char> plaintext,
+                   std::span<const unsigned char> associated) {
   using Answer = Result<Bytes>;
   if (key.size() != kAeadKeyBytes) return Answer::failure("an AES-256-GCM key is 32 bytes");
   try {
-    const auto sealed = dannan::identity::aes_gcm_seal(key.first<kAeadKeyBytes>(), plaintext, associated);
-    Bytes out(sealed.nonce.begin(), sealed.nonce.end());
-    out.insert(out.end(), sealed.ciphertext.begin(), sealed.ciphertext.end());
-    out.insert(out.end(), sealed.tag.begin(), sealed.tag.end());
+    Bytes out(kAeadNonceBytes);
+    crypto.entropy.fill(out);
+    const auto sealed = crypto.aead.seal(key, out, plaintext, associated);
+    out.insert(out.end(), sealed.begin(), sealed.end());
     return Answer::success(std::move(out));
   } catch (const std::exception& e) {
     return Answer::failure(e.what());
   }
 }
 
-std::optional<SecureBuffer> open(std::span<const unsigned char> key, std::span<const unsigned char> sealed, std::span<const unsigned char> associated) {
+std::optional<SecureBuffer> open(const AtRest& crypto, std::span<const unsigned char> key, std::span<const unsigned char> sealed,
+                                 std::span<const unsigned char> associated) {
   if (key.size() != kAeadKeyBytes || sealed.size() < kAeadOverhead) return std::nullopt;
   try {
-    return dannan::identity::aes_gcm_open_secure(key.first<kAeadKeyBytes>(), sealed.first<kAeadNonceBytes>(), sealed.last<kAeadTagBytes>(),
-                                                 sealed.subspan(kAeadNonceBytes, sealed.size() - kAeadOverhead), associated);
+    const auto plaintext = crypto.aead.open(key, sealed.first<kAeadNonceBytes>(), sealed.subspan(kAeadNonceBytes), associated);
+    if (!plaintext) return std::nullopt;
+    return SecureBuffer(plaintext->reveal().begin(), plaintext->reveal().end());
   } catch (const std::exception&) {
     return std::nullopt;
   }

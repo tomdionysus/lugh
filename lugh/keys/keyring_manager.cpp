@@ -10,8 +10,6 @@
 #include <exception>
 #include <utility>
 
-#include "dannan/identity/crypto.h"
-
 namespace lugh::keys {
 
 namespace {
@@ -31,18 +29,25 @@ Task<Result<T>> custody_call(const Executor& pool, Call call) {
   });
 }
 
+Bytes fresh_id(dannan::crypto::Entropy& entropy) {
+  Bytes id(kKeyringIdBytes);
+  entropy.fill(id);
+  return id;
+}
+
 }  // namespace
 
 KeyringManager::KeyringManager(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files, std::shared_ptr<system::Console> console,
                                std::shared_ptr<const system::Environment> environment, std::string state_directory, Executor hashing,
-                               std::shared_ptr<Custody> custody)
+                               std::shared_ptr<Custody> custody, const crypto::AtRest& crypto)
     : _logger(std::move(log), "keys"),
       _files(std::move(files)),
       _console(std::move(console)),
       _environment(std::move(environment)),
       _state_directory(std::move(state_directory)),
       _hashing(std::move(hashing)),
-      _custody(std::move(custody)) {}
+      _custody(std::move(custody)),
+      _crypto(crypto) {}
 
 std::string KeyringManager::path() const { return _state_directory + "/" + kFileName; }
 
@@ -63,8 +68,8 @@ Task<Result<KeyringManager::Created>> KeyringManager::create_for_credential() {
 
   KeyringHeader header;
   header.source = MasterKeySource::custody_credential;
-  header.id = dannan::identity::random_bytes(kKeyringIdBytes);
-  auto keyring = Keyring::create(std::move(header), made.value.keyring_key);
+  header.id = fresh_id(_crypto.entropy);
+  auto keyring = Keyring::create(_crypto, std::move(header), made.value.keyring_key);
   if (!keyring.ok) co_return Answer::failure(keyring.error);
 
   co_return Answer::success(Created{std::move(keyring.value), std::move(*made.value.root)});
@@ -89,8 +94,8 @@ Task<Result<Keyring>> KeyringManager::create_with_passphrase() {
 
   KeyringHeader header;
   header.source = MasterKeySource::custody_passphrase;
-  header.id = dannan::identity::random_bytes(kKeyringIdBytes);
-  auto keyring = Keyring::create(std::move(header), made.value.keyring_key);
+  header.id = fresh_id(_crypto.entropy);
+  auto keyring = Keyring::create(_crypto, std::move(header), made.value.keyring_key);
   if (keyring.ok) {
     if (const auto saved = co_await save_new(keyring.value); !saved.ok) keyring = Answer::failure(saved.error);
   }
@@ -109,7 +114,7 @@ Task<Status> KeyringManager::discard_new() {
 Task<Status> KeyringManager::save_new(const Keyring& keyring) {
   if (const auto made = co_await _files->make_directory(_state_directory); !made.ok) co_return made;
 
-  auto sealed = keyring.seal();
+  auto sealed = keyring.seal(_crypto);
   if (!sealed.ok) co_return Status::failure(sealed.error);
   if (const auto written = co_await _files->write(path(), std::move(sealed.value), false); !written.ok) co_return written;
 
@@ -118,7 +123,7 @@ Task<Status> KeyringManager::save_new(const Keyring& keyring) {
 }
 
 Task<Status> KeyringManager::save(const Keyring& keyring) {
-  auto sealed = keyring.seal();
+  auto sealed = keyring.seal(_crypto);
   if (!sealed.ok) co_return Status::failure(sealed.error);
   co_return co_await _files->write(path(), std::move(sealed.value), true);
 }
@@ -151,7 +156,7 @@ Task<Result<KeyringManager::Opened>> KeyringManager::open() {
   if (from_custody(source)) {
     auto key = co_await _from_custody(custody_source);
     if (!key.ok) co_return Answer::failure(key.error);
-    auto keyring = Keyring::open(file.value, key.value);
+    auto keyring = Keyring::open(_crypto, file.value, key.value);
     if (!keyring.ok) {
       // Sealed before the post-quantum move, perhaps: under the key the earlier derivation gave.
       auto sealed_again = co_await _seal_again(std::move(file.value), custody_source, std::move(key.value));
@@ -173,7 +178,7 @@ Task<Result<KeyringManager::Opened>> KeyringManager::open() {
     });
   }
   if (!master_key.ok) co_return Answer::failure(master_key.error);
-  auto keyring = Keyring::open(file.value, master_key.value);
+  auto keyring = Keyring::open(_crypto, file.value, master_key.value);
   if (!keyring.ok) co_return Answer::failure(path() + ": " + keyring.error);
   auto moved = co_await _move_under_custody(std::move(file.value), std::move(keyring.value), custody_source);
   if (!moved.ok) co_return Answer::failure(moved.error);
@@ -203,7 +208,7 @@ Task<Result<Keyring>> KeyringManager::_move_under_custody(Bytes file, Keyring ke
   header.source = was == MasterKeySource::credential ? MasterKeySource::custody_credential : MasterKeySource::custody_passphrase;
   header.salt.clear();
   header.argon2 = {};
-  if (const auto rekeyed = keyring.rekey(std::move(header), key.value); !rekeyed.ok) co_return Answer::failure(rekeyed.error);
+  if (const auto rekeyed = keyring.rekey(_crypto, std::move(header), key.value); !rekeyed.ok) co_return Answer::failure(rekeyed.error);
   if (const auto saved = co_await save(keyring); !saved.ok) co_return Answer::failure(saved.error);
 
   _logger.info("Keyring " + keyring.id_hex() + " moved under the node's key custody (" + (made.value ? "adopted" : "already there") + "), holding " +
@@ -218,12 +223,12 @@ Task<Result<std::optional<Keyring>>> KeyringManager::_seal_again(Bytes file, Cus
   const auto earlier =
       co_await custody_call<SecureBuffer>(_hashing, [custody = _custody, source = std::move(source)] { return custody->open_earlier(source); });
   if (!earlier.ok) co_return Answer::success(std::nullopt);
-  auto keyring = Keyring::open(file, earlier.value);
+  auto keyring = Keyring::open(_crypto, file, earlier.value);
   if (!keyring.ok) co_return Answer::success(std::nullopt);
 
   // The file is replaced whole, so a start that stops here finds the keyring as it was and does this again.
   const auto refused = "cannot seal the keyring again under the node's key custody: ";
-  if (const auto rekeyed = keyring.value.rekey(keyring.value.header(), key); !rekeyed.ok) co_return Answer::failure(refused + rekeyed.error);
+  if (const auto rekeyed = keyring.value.rekey(_crypto, keyring.value.header(), key); !rekeyed.ok) co_return Answer::failure(refused + rekeyed.error);
   if (const auto saved = co_await save(keyring.value); !saved.ok) co_return Answer::failure(refused + saved.error);
 
   _logger.info("Keyring " + keyring.value.id_hex() + " at " + path() +

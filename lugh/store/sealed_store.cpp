@@ -30,19 +30,20 @@ std::map<std::string, std::vector<std::string>> index_values(const TableSpec& sp
 }  // namespace
 
 SealedStore::SealedStore(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files, std::shared_ptr<keys::KeyringManager> keyrings,
-                         keys::Keyring keyring, std::string directory)
+                         keys::Keyring keyring, std::string directory, crypto::AtRest crypto)
     : _logger(std::move(log), "store"),
       _files(std::move(files)),
       _keyrings(std::move(keyrings)),
       _directory(std::move(directory)),
+      _crypto(crypto),
       _keyring(std::move(keyring)) {}
 
 Task<Result<std::shared_ptr<SealedStore>>> SealedStore::open(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<system::Files> files,
                                                              std::shared_ptr<keys::KeyringManager> keyrings, keys::Keyring keyring, std::string directory,
-                                                             std::vector<TableSpec> tables) {
+                                                             std::vector<TableSpec> tables, crypto::AtRest crypto) {
   using Answer = Result<std::shared_ptr<SealedStore>>;
 
-  std::shared_ptr<SealedStore> store(new SealedStore(std::move(log), std::move(files), std::move(keyrings), std::move(keyring), std::move(directory)));
+  std::shared_ptr<SealedStore> store(new SealedStore(std::move(log), std::move(files), std::move(keyrings), std::move(keyring), std::move(directory), crypto));
 
   if (const auto made = co_await store->_files->make_directory(store->_directory); !made.ok) co_return Answer::failure(made.error);
 
@@ -61,7 +62,7 @@ Task<Status> SealedStore::_load_keys(Table& table) {
   const auto& name = table.spec.name;
 
   if (_keyring.current(name) == nullptr) {
-    if (const auto made = _keyring.rotate(name); !made.ok) co_return Status::failure(made.error);
+    if (const auto made = _keyring.rotate(_crypto.entropy, name); !made.ok) co_return Status::failure(made.error);
     if (const auto saved = co_await _keyrings->save(_keyring); !saved.ok) co_return saved;
     _logger.info("Made the first data key for table " + name);
   }
@@ -87,9 +88,9 @@ Task<Status> SealedStore::_open_table(TableSpec spec) {
   if (const auto loaded = co_await _load_keys(*table); !loaded.ok) co_return refuse(path, loaded.error);
 
   if (!co_await _files->exists(path)) {
-    const auto header = [&table] {
+    const auto header = [this, &table] {
       dannan::contract::Lock state(table->mutex);
-      return make_file_header(table->spec.name, table->epoch, table->keys.at(table->epoch));
+      return make_file_header(_crypto, table->spec.name, table->epoch, table->keys.at(table->epoch));
     }();
     if (!header.ok) co_return refuse(path, header.error);
     if (const auto written = co_await _files->write(path, encode_file_header(header.value), false); !written.ok) co_return written;
@@ -106,7 +107,7 @@ Task<Status> SealedStore::_open_table(TableSpec spec) {
       const auto found = table->keys.find(epoch);
       return found == table->keys.end() ? nullptr : &found->second;
     };
-    auto scanned = scan_log(file.value, table->spec.name, key_for);
+    auto scanned = scan_log(_crypto, file.value, table->spec.name, key_for);
     if (!scanned.ok) return fail(scanned.error);
     if (scanned.value.end == Scan::End::damaged) {
       return fail("damaged at byte " + std::to_string(scanned.value.problem_offset) + " (" + scanned.value.problem +
@@ -176,7 +177,7 @@ std::optional<Record> SealedStore::_open_entry(const Table& table, const std::st
   const auto data_key = table.keys.find(entry.frame.epoch);
   if (data_key == table.keys.end()) return std::nullopt;
 
-  auto change = open_frame(entry.frame, table.spec.name, data_key->second);
+  auto change = open_frame(_crypto, entry.frame, table.spec.name, data_key->second);
   if (!change || change->key != key || change->version != entry.version) {
     _logger.error(table.path + ": record " + key + " does not open in memory");
     return std::nullopt;
@@ -292,7 +293,7 @@ Task<Write> SealedStore::_write(Table& table, Operation operation, std::string k
     change.key = key;
     change.value = std::move(value);
 
-    auto framed = seal_change(change, name, table.epoch, table.keys.at(table.epoch), table.last_tag);
+    auto framed = seal_change(_crypto, change, name, table.epoch, table.keys.at(table.epoch), table.last_tag);
     if (!framed.ok) co_return Write::failure(StoreError::failed, framed.error);
     frame = std::move(framed.value.frame);
     bytes = std::move(framed.value.bytes);
@@ -365,7 +366,7 @@ Task<Status> SealedStore::_compact(Table& table) {
     was = table.length;
 
     const auto& key = table.keys.at(epoch);
-    const auto header = make_file_header(name, epoch, key);
+    const auto header = make_file_header(_crypto, name, epoch, key);
     if (!header.ok) co_return Status::failure(header.error);
 
     file = encode_file_header(header.value);
@@ -373,10 +374,10 @@ Task<Status> SealedStore::_compact(Table& table) {
     for (const auto& [record, entry] : table.entries) {
       const auto old_key = table.keys.find(entry.frame.epoch);
       if (old_key == table.keys.end()) co_return Status::failure("no data key for " + record + "'s epoch");
-      auto change = open_frame(entry.frame, name, old_key->second);
+      auto change = open_frame(_crypto, entry.frame, name, old_key->second);
       if (!change) co_return Status::failure("record " + record + " does not open");
 
-      auto framed = seal_change(*change, name, epoch, key, previous);
+      auto framed = seal_change(_crypto, *change, name, epoch, key, previous);
       if (!framed.ok) co_return Status::failure(framed.error);
       file.insert(file.end(), framed.value.bytes.begin(), framed.value.bytes.end());
       previous = framed.value.frame.tag();
@@ -406,7 +407,7 @@ Task<Status> SealedStore::rotate(std::string name) {
   std::uint32_t epoch = 0;
   {
     auto keyring = co_await _keyring_lock.lock();
-    const auto rotated = _keyring.rotate(table->spec.name);
+    const auto rotated = _keyring.rotate(_crypto.entropy, table->spec.name);
     if (!rotated.ok) co_return Status::failure(rotated.error);
     // Saved before anything is sealed under it: a crash after this leaves a key unused,
     // never a record without its key.

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "lugh/keys/keyring_manager.h"
+#include "lugh/test/fixtures/at_rest.h"
 #include "lugh/test/fixtures/hex.h"
 #include "lugh/test/fixtures/map_environment.h"
 #include "lugh/test/fixtures/memory_custody.h"
@@ -27,16 +28,16 @@ const std::string kCredentials = "/run/credentials/lugh.service";
 
 class KeyringManagerTest : public ::testing::Test {
  protected:
-  KeyringManager manager() { return KeyringManager(logger, files, console, environment, "/var/lib/lugh", test_pool(), custody); }
+  KeyringManager manager() { return KeyringManager(logger, files, console, environment, "/var/lib/lugh", test_pool(), custody, at_rest()); }
 
   // A keyring as Lugh made it before custody (P8.1): under the credential's bytes as its master key,
   // holding one data key, and the credential where systemd puts it.
   lugh::Bytes before_custody_by_credential() {
     const auto master = repeated(7, kMasterKeyBytes);
-    auto keyring = Keyring::create(KeyringHeader{MasterKeySource::credential, repeated(1, kKeyringIdBytes), {}, {}}, master);
+    auto keyring = Keyring::create(at_rest(), KeyringHeader{MasterKeySource::credential, repeated(1, kKeyringIdBytes), {}, {}}, master);
     EXPECT_TRUE(keyring.ok) << keyring.error;
-    EXPECT_TRUE(keyring.value.rotate("users").ok);
-    auto sealed = keyring.value.seal();
+    EXPECT_TRUE(keyring.value.rotate(at_rest().entropy, "users").ok);
+    auto sealed = keyring.value.seal(at_rest());
     files->put("/var/lib/lugh/keyring", sealed.value);
     files->put(kCredentials + "/lugh-master-key", lugh::Bytes(master.begin(), master.end()));
     environment->set("CREDENTIALS_DIRECTORY", kCredentials);
@@ -57,12 +58,12 @@ class KeyringManagerTest : public ::testing::Test {
   // The keyring there, turned back to how a release before 0.9 sealed it: under the key custody's
   // earlier derivation gave, holding one data key.
   lugh::Bytes under_the_earlier_derivation(const Custody::Source& source) {
-    auto keyring = Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source));
+    auto keyring = Keyring::open(at_rest(), *files->get("/var/lib/lugh/keyring"), custody->open(source));
     EXPECT_TRUE(keyring.ok) << keyring.error;
-    EXPECT_TRUE(keyring.value.rotate("users").ok);
-    EXPECT_TRUE(keyring.value.rekey(keyring.value.header(), custody->open_earlier(source)).ok);
+    EXPECT_TRUE(keyring.value.rotate(at_rest().entropy, "users").ok);
+    EXPECT_TRUE(keyring.value.rekey(at_rest(), keyring.value.header(), custody->open_earlier(source)).ok);
     custody->opened_earlier = 0;
-    auto sealed = keyring.value.seal();
+    auto sealed = keyring.value.seal(at_rest());
     files->put("/var/lib/lugh/keyring", sealed.value);
     return sealed.value;
   }
@@ -153,7 +154,7 @@ TEST_F(KeyringManagerTest, InitNeverReplacesAKeyring) {
 TEST_F(KeyringManagerTest, SaveNewRefusesToReplace) {
   initialise();
   auto keys = manager();
-  auto other = Keyring::create(KeyringHeader{MasterKeySource::credential, repeated(1, kKeyringIdBytes), {}, {}}, repeated(2, kMasterKeyBytes));
+  auto other = Keyring::create(at_rest(), KeyringHeader{MasterKeySource::credential, repeated(1, kKeyringIdBytes), {}, {}}, repeated(2, kMasterKeyBytes));
   EXPECT_FALSE(run(keys.save_new(other.value)).ok);
 }
 
@@ -249,7 +250,7 @@ TEST_F(KeyringManagerTest, ARotationIsSavedAndReopened) {
   initialise();
   auto keys = manager();
   auto keyring = run(keys.open()).value.keyring;
-  ASSERT_TRUE(keyring.rotate("users").ok);
+  ASSERT_TRUE(keyring.rotate(at_rest().entropy, "users").ok);
   ASSERT_TRUE(run(keys.save(keyring)).ok);
 
   const auto reopened = run(manager().open());
@@ -300,9 +301,9 @@ TEST_F(KeyringManagerTest, APassphraseKeyringFromBeforeCustodyMoves) {
   const auto salt = repeated(3, kPassphraseSaltBytes);
   const auto master = lugh::crypto::stretch(lugh::byte_span(kPassphrase), salt, kCheap, kMasterKeyBytes);
   ASSERT_TRUE(master.ok) << master.error;
-  auto keyring = Keyring::create(KeyringHeader{MasterKeySource::passphrase, repeated(1, kKeyringIdBytes), kCheap, salt}, master.value);
+  auto keyring = Keyring::create(at_rest(), KeyringHeader{MasterKeySource::passphrase, repeated(1, kKeyringIdBytes), kCheap, salt}, master.value);
   ASSERT_TRUE(keyring.ok) << keyring.error;
-  files->put("/var/lib/lugh/keyring", keyring.value.seal().value);
+  files->put("/var/lib/lugh/keyring", keyring.value.seal(at_rest()).value);
 
   console->type(kPassphrase);
   const auto opened = run(manager().open());
@@ -331,7 +332,7 @@ TEST_F(KeyringManagerTest, AKeyringUnderTheEarlierDerivationIsSealedAgainAtItsFi
   EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_credential);
   ASSERT_NE(opened.value.keyring.current("users"), nullptr) << "the same data keys";
   EXPECT_NE(files->get("/var/lib/lugh/keyring"), before);
-  EXPECT_TRUE(Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source)).ok) << "the file is under custody's key now";
+  EXPECT_TRUE(Keyring::open(at_rest(), *files->get("/var/lib/lugh/keyring"), custody->open(source)).ok) << "the file is under custody's key now";
   EXPECT_NE(logger->text().find("sealed again"), std::string::npos) << logger->text();
 
   const auto again = run(manager().open());
@@ -369,17 +370,17 @@ TEST_F(KeyringManagerTest, APassphraseKeyringUnderTheEarlierDerivationIsSealedAg
   EXPECT_EQ(opened.value.keyring.header().source, MasterKeySource::custody_passphrase);
   ASSERT_NE(opened.value.keyring.current("users"), nullptr);
   EXPECT_EQ(console->prompts.size(), asked + 1) << "the passphrase is asked for once, not again for the earlier key";
-  EXPECT_TRUE(Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source)).ok);
+  EXPECT_TRUE(Keyring::open(at_rest(), *files->get("/var/lib/lugh/keyring"), custody->open(source)).ok);
 }
 
 // A keyring neither derivation opens is refused as a wrong key always was, and left as it is.
 TEST_F(KeyringManagerTest, AKeyringNeitherDerivationOpensIsRefused) {
   initialise();
   const auto source = Custody::Source::credential(kCredentials);
-  auto keyring = Keyring::open(*files->get("/var/lib/lugh/keyring"), custody->open(source));
+  auto keyring = Keyring::open(at_rest(), *files->get("/var/lib/lugh/keyring"), custody->open(source));
   ASSERT_TRUE(keyring.ok) << keyring.error;
-  ASSERT_TRUE(keyring.value.rekey(keyring.value.header(), repeated(9, kMasterKeyBytes)).ok);
-  const auto before = keyring.value.seal().value;
+  ASSERT_TRUE(keyring.value.rekey(at_rest(), keyring.value.header(), repeated(9, kMasterKeyBytes)).ok);
+  const auto before = keyring.value.seal(at_rest()).value;
   files->put("/var/lib/lugh/keyring", before);
 
   const auto opened = run(manager().open());

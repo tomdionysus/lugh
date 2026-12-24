@@ -18,6 +18,7 @@
 
 #include "lugh/core/secure_bytes.h"
 #include "lugh/core/status.h"
+#include "lugh/crypto/ports.h"
 
 namespace lugh::store {
 
@@ -89,7 +90,7 @@ struct FileHeader {
 };
 
 // A new header for a table, with a fresh id, sealed under the epoch's key.
-Result<FileHeader> make_file_header(std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key);
+Result<FileHeader> make_file_header(const crypto::AtRest& crypto, std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key);
 
 Bytes encode_file_header(const FileHeader& header);
 
@@ -101,7 +102,7 @@ struct ParsedFileHeader {
 // The fields, not yet proven: verify_file_header() does that.
 std::optional<ParsedFileHeader> decode_file_header(std::span<const unsigned char> file);
 
-bool verify_file_header(const FileHeader& header, std::span<const unsigned char> key);
+bool verify_file_header(const crypto::AtRest& crypto, const FileHeader& header, std::span<const unsigned char> key);
 
 // A frame as it sits on disk, for the store to keep and open again on a read.
 struct SealedFrame {
@@ -124,11 +125,11 @@ struct Framed {
   Bytes bytes;
 };
 
-Result<Framed> seal_change(const Change& change, std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key,
+Result<Framed> seal_change(const crypto::AtRest& crypto, const Change& change, std::string_view table, std::uint32_t epoch, std::span<const unsigned char> key,
                            std::span<const unsigned char> previous);
 
 // Opens a frame the store kept.
-std::optional<Change> open_frame(const SealedFrame& frame, std::string_view table, std::span<const unsigned char> key);
+std::optional<Change> open_frame(const crypto::AtRest& crypto, const SealedFrame& frame, std::string_view table, std::span<const unsigned char> key);
 
 // The data key for an epoch, or null when the keyring has none.
 using KeyFor = std::function<const SecureBuffer*(std::uint32_t epoch)>;
@@ -157,6 +158,6 @@ struct Scan {
 // under the keyring's key for its epoch, is a failure. Frames are read until one does not
 // open; what follows decides whether that was a torn tail or damage, and the scan says
 // which. Fuzzed (fuzz/store_log_fuzz.cpp).
-Result<Scan> scan_log(std::span<const unsigned char> file, std::string_view table, const KeyFor& key_for);
+Result<Scan> scan_log(const crypto::AtRest& crypto, std::span<const unsigned char> file, std::string_view table, const KeyFor& key_for);
 
 }  // namespace lugh::store
