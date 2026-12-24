@@ -7,7 +7,8 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. The logout token's check in the client library is on `develop` (`COMPLETED.md`); hosted CI on that push is to be read once.
-2. The shared test issuer: the pins prefix it needs is on every node, the browser on one, which is enough to prepare it.
+2. The shared test issuer: queued for one core on the node that has the browser, to prepare every node's state; then the port is
+   checked unbound on all four, it starts, and the board note and the coordinator get its path, unit and port.
 3. P0, the post-quantum update (`feature/crypto-update`), which waits on cores to build and on Dagda 0.9.0's and Lir 0.3.0's
    tags to merge; P8.3 to P8.6 directly after it.
 
@@ -212,6 +213,8 @@ After it, from the coordinator (2026-12-23):
   are in the ID token and userinfo only, `groups` as names and unbounded. Advised: grant the group a scope and check that.
   Putting groups in access tokens would be the maintainer's decision; not planned, and the ask is withdrawn.
 - Smaller hardening items owed are kept in the maintainers' private notes until a release carries them.
+- Containers (2026-12-24): the build and test gates need none any more. What is left is a package's install test in a clean
+  Debian before a release; the coordinator is told, so that taking docker off its last node waits for another clean Debian.
 - Lugh's admin plugin moves to the shared shape with `tir-admin-ui` 0.1.7 (contract 1: `../tir-admin/docs/plugins.md`,
   `admin-api.md`, `components.md`), asked by Tir Admin. It sits after the dependency update and the sign-on contract, as one
   dashboard change with the route objects above, and replaces the move to 0.1.6 in item 2 below. Its manifest route, CORS and
