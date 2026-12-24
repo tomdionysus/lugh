@@ -125,6 +125,7 @@ add_library(lugh STATIC
     authn/totp.cpp
     crypto/aead.cpp
     directory/directory.cpp
+    directory/image.cpp
     directory/records.cpp
     directory/posix_numbers.cpp
     directory/shared_records.cpp

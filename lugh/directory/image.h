@@ -1,0 +1,92 @@
+//
+// Lugh - The Directory
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "lugh/core/secure_bytes.h"
+#include "lugh/directory/records.h"
+#include "lugh/directory/shared_records.h"
+#include "lugh/merge/record_merge.h"
+
+namespace lugh::directory {
+
+// The directory's keys in its space. The kind comes first, so that a kind can be moved elsewhere whole.
+inline constexpr std::string_view kUserKeys = "user/";
+inline constexpr std::string_view kGroupKeys = "group/";
+inline constexpr std::string_view kMembershipKeys = "member/";
+
+std::string user_key(std::string_view id);
+std::string group_key(std::string_view id);
+std::string membership_key(std::string_view group_id, std::string_view user_id, std::string_view instance);
+
+// What a unique value leads to: the record, or nothing, and whether that is because more than one holds it. Whatever looks
+// a person up by such a value (a sign-in, a bind) refuses until an administrator changes one.
+template <typename Record>
+struct Held {
+  const Record* record = nullptr;
+  bool ambiguous = false;
+};
+
+// The live users, groups and memberships of one head of the space, with their indexes: pure, fed one key at a time, and
+// copied to make the next one, so that readers keep the one they hold. A copy shares its records. Pointers it gives live as
+// long as it does, unchanged. Not locked: a published image is const.
+class Image {
+ public:
+  // `key` holds these values now: none when it was removed, more than one when nodes wrote it apart, read as their merge.
+  // False, and nothing changed, for a key or a value that is not the directory's: whoever is reading a head must not then
+  // serve it, since what cannot be read is not absent.
+  [[nodiscard]] bool put(const std::string& key, const std::vector<SecureBuffer>& values);
+
+  const User* user(const std::string& id) const;
+  Held<User> user_by_name(const std::string& name) const;
+  Held<User> user_by_email(const std::string& email) const;
+  const Group* group(const std::string& id) const;
+  Held<Group> group_by_name(const std::string& name) const;
+  // In order of id.
+  std::vector<User> users() const;
+  std::vector<Group> groups() const;
+
+  // Of live users in live groups only; a membership outliving either counts for nothing. IDs in order, each once.
+  std::vector<std::string> members(const std::string& group_id) const;
+  std::vector<std::string> groups_of(const std::string& user_id) const;
+  std::vector<Membership> memberships() const;
+
+  // Whether more than one live record has the number: LDAP then serves it for none of them.
+  bool user_number_repeated(std::uint32_t number) const;
+  bool group_number_repeated(std::uint32_t number) const;
+
+  // The keys holding more than one value, for a node to write their merge.
+  const std::set<std::string>& unsettled() const { return _unsettled; }
+
+ private:
+  bool _put_user(const std::string& id, const std::vector<SecureBuffer>& values);
+  bool _put_group(const std::string& id, const std::vector<SecureBuffer>& values);
+  bool _put_membership(const std::string& place, const std::vector<SecureBuffer>& values);
+  bool _counts(const Membership& membership) const;
+
+  std::map<std::string, std::shared_ptr<const User>> _users;
+  std::map<std::string, std::shared_ptr<const Group>> _groups;
+  // By "<group>/<user>/<instance>", and the same places by user.
+  std::map<std::string, std::shared_ptr<const Membership>> _memberships;
+  std::map<std::string, std::set<std::string>> _places_of;
+  merge::UniqueIndex _user_names;
+  merge::UniqueIndex _user_emails;
+  merge::UniqueIndex _user_numbers;
+  merge::UniqueIndex _group_names;
+  merge::UniqueIndex _group_numbers;
+  std::set<std::string> _unsettled;
+};
+
+}  // namespace lugh::directory
