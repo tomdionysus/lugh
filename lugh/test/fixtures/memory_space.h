@@ -52,15 +52,16 @@ class MemorySpace final : public lugh::directory::Space {
   void list(Head at, std::optional<std::string> after, lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Page>> done) override {
     listed.push_back(at.generation);
     const auto held = _heads.find(at.generation);
-    if (held == _heads.end()) return _answer(executor, std::move(done), Outcome<Page>::failure(lugh::Fault::not_found, "head not held"));
+    if (held == _heads.end()) return _answer(executor, std::move(done), Outcome<Page>::failure(lugh::Fault::failed, "head not held"));
     _answer(executor, std::move(done), Outcome<Page>::success(_page(held->second, after)));
   }
   void changed(Head from, Head to, std::optional<std::string> after, lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Page>> done) override {
     compared.emplace_back(from.generation, to.generation);
     const auto before = _heads.find(from.generation);
     const auto now = _heads.find(to.generation);
-    if (before == _heads.end() || now == _heads.end())
-      return _answer(executor, std::move(done), Outcome<Page>::failure(lugh::Fault::not_found, "head not held"));
+    if (const auto fault = std::exchange(fail_next_changed, std::nullopt))
+      return _answer(executor, std::move(done), Outcome<Page>::failure(*fault, "the comparison failed as the test asked"));
+    if (before == _heads.end() || now == _heads.end()) return _answer(executor, std::move(done), Outcome<Page>::failure(lugh::Fault::failed, "head not held"));
     std::map<std::string, Values> differing;
     for (const auto& [key, _] : before->second)
       if (!now->second.contains(key)) differing[key] = {};
@@ -87,6 +88,8 @@ class MemorySpace final : public lugh::directory::Space {
   bool telling = true;
   // The next question of any kind is answered with this instead.
   std::optional<lugh::Fault> fail_next;
+  // The next comparison of two heads is.
+  std::optional<lugh::Fault> fail_next_changed;
   std::size_t page = 100;
   std::size_t asked_newest = 0;
   std::vector<std::uint64_t> listed;

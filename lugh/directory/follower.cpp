@@ -121,8 +121,8 @@ void Follower::_next_page(std::shared_ptr<Advance> advance, std::optional<std::s
 }
 
 void Follower::_take(std::shared_ptr<Advance> advance, Outcome<Page> page) {
-  if (page.fault == Fault::not_found && !advance->whole) {
-    _logger.info("the head last read is no longer held; the directory is read whole again");
+  if (!page.ok() && !advance->whole) {
+    _logger.info("what changed in the directory could not be read, so it is read whole: " + page.message);
     return _load(advance->to);
   }
   if (!page.ok()) return _end(Outcome<View>::from(page), true);

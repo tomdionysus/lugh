@@ -189,6 +189,23 @@ TEST_F(DirectoryFollower, ReadsWholeAgainWhenItsHeadIsNoLongerHeld) {
   EXPECT_EQ(name_of("u2"), "bob");
 }
 
+// Dagda says that a head is gone only in words, so no reason for a difference that cannot be read is told from another.
+TEST_F(DirectoryFollower, ReadsWholeAtOnceWhateverKeptItFromReadingTheDifference) {
+  space.commit({{user_key("u1"), person("alice")}, {user_key("u2"), person("bob")}});
+  start();
+  space.listed.clear();
+  space.telling = false;
+  space.commit({{user_key("u1"), {}}});
+  space.fail_next_changed = Fault::timed_out;
+  const auto answer = covered();
+  settle();
+  ASSERT_TRUE(answer->has_value());
+  EXPECT_TRUE((*answer)->ok());
+  EXPECT_EQ(space.listed, (std::vector<std::uint64_t>{2}));
+  EXPECT_EQ(name_of("u1"), "(absent)");
+  EXPECT_EQ(name_of("u2"), "bob");
+}
+
 TEST_F(DirectoryFollower, ServesNothingWhileARecordCannotBeReadAndSaysWhichOnce) {
   space.commit({{user_key("u1"), person("alice")}});
   start();

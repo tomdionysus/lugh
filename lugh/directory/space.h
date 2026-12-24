@@ -46,9 +46,10 @@ class Space {
 
   // The newest head this node holds; `unavailable` before it has one.
   virtual void newest(Deadline deadline, Executor executor, Done<Outcome<Head>> done) = 0;
-  // Every live key at `at`, in order, a page at a time. `not_found` when `at` is no longer held.
+  // Every live key at `at`, in order, a page at a time. Fails when `at` is no longer held.
   virtual void list(Head at, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) = 0;
-  // The keys that differ between two heads, each as it is at `to`. `not_found` when either is no longer held.
+  // The keys that differ between two heads, each as it is at `to`. Fails when either is no longer held, or for any other
+  // reason: the space at `to` can always be read whole instead.
   virtual void changed(Head from, Head to, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) = 0;
 
   // `notice` posted to `executor` whenever the newest head moves, until unwatch() is given what this answered. Nothing is
