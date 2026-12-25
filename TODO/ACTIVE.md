@@ -17,7 +17,7 @@ and test counts.
      unread memberships, and the LDAP lost race, which fails an assertion only where the request made one.
    - `feature/p8-numbers` (1c5f2ae): step 4, not run: `turn.h` and `posix_numbers` over it, the adapter `lease_turn` with its cluster
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
-   - `feature/p8-three-nodes` (24496d3): step 5, not run: the port's `caught_up` and its bound, the counter's mark,
+   - `feature/p8-three-nodes` (00c33d5): step 5, not run: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
      Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
      and the case of two nodes writing apart, whose commits are now short of a majority.
@@ -28,10 +28,10 @@ and test counts.
      and its tests (954497d); the sealed store without the directory's tables (a3c16d2);
      the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
      `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the first compile and
-     the run at its tip (eb9e705), with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
-   Now on a build node, restarted after three compile faults in steps 4 and 5 were mended: the cut-off case alone at ec8e246 (branch
-   `p83-red`: the commit before the bound, with those mends), where it should fail with `timed_out`; then at 24496d3 every test but
-   the process tests, once.
+     the run at its tip (45f5117), with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
+   Now on a build node, four compile faults in the tests of steps 4 and 5 mended: at 00c33d5 every test but the process tests,
+   once. The cut-off case ran alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those mends) and failed, but
+   not as it should have (`timed_out`): its set-up failed first, genesis answering "this node holds no directory yet".
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
    changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
