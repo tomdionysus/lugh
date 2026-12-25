@@ -349,6 +349,8 @@ TEST(Config, ThePosixNumbers) {
   EXPECT_TRUE(refused("d.yaml", "ldap: { posix: { uid_range: 0-5, gid_range: 1-5, primary_group: staff } }\n")) << "root's is not given out";
   EXPECT_TRUE(refused("e.yaml", "ldap: { posix: { uid_range: many, gid_range: 1-5, primary_group: staff } }\n"));
   EXPECT_TRUE(refused("f.yaml", "ldap: { posix: { uid_range: 1-99999999999, gid_range: 1-5, primary_group: staff } }\n"));
+  EXPECT_TRUE(refused("g2.yaml", "ldap: { posix: { uid_range: 1-4294967295, gid_range: 1-5, primary_group: staff } }\n")) << "no account's number";
+  EXPECT_FALSE(refused("h.yaml", "ldap: { posix: { uid_range: 1-4294967294, gid_range: 1-5, primary_group: staff } }\n"));
 }
 
 TEST(Config, TheMtlsListener) {

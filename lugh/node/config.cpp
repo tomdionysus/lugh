@@ -43,8 +43,8 @@ std::vector<dannan::config::Setting> ConfigLoader::settings() {
       {"ldap.most_pending", Kind::value, "", "", "a number of operations, 1 to 256"},
       {"ldap.idle", Kind::value, "", "", "a number of seconds, 1 to 86400"},
       {"ldap.anonymous_bind", Kind::toggle, "", "", "true or false"},
-      {"ldap.posix.uid_range", Kind::value, "", "", "two numbers, first-last, from 1"},
-      {"ldap.posix.gid_range", Kind::value, "", "", "two numbers, first-last, from 1"},
+      {"ldap.posix.uid_range", Kind::value, "", "", "two numbers, first-last, from 1 to 4294967294"},
+      {"ldap.posix.gid_range", Kind::value, "", "", "two numbers, first-last, from 1 to 4294967294"},
       {"ldap.posix.primary_group", Kind::value, "", "", "a group's name"},
       {"ldap.posix.home", Kind::value, "", "", "a path, with {name} for the user's"},
       {"ldap.posix.shell", Kind::value, "", "", "a path"},
@@ -134,12 +134,13 @@ Result<Config> ConfigLoader::read(const dannan::config::Settings& read, Purpose 
       const auto number = [](std::string_view part) -> std::optional<std::uint32_t> {
         std::uint32_t out = 0;
         const auto [at, error] = std::from_chars(part.data(), part.data() + part.size(), out);
-        if (error != std::errc() || at != part.data() + part.size() || out == 0) return std::nullopt;
+        // The greatest is (uid_t)-1, which means "nobody given" to the kernel and is no account's.
+        if (error != std::errc() || at != part.data() + part.size() || out == 0 || out == UINT32_MAX) return std::nullopt;
         return out;
       };
       const auto first = dash == std::string::npos ? std::nullopt : number(std::string_view(*text).substr(0, dash));
       const auto last = dash == std::string::npos ? std::nullopt : number(std::string_view(*text).substr(dash + 1));
-      if (!first || !last || *first > *last) throw read.refuse(key, "two numbers, first-last, from 1");
+      if (!first || !last || *first > *last) throw read.refuse(key, "two numbers, first-last, from 1 to 4294967294");
       return std::make_pair(*first, *last);
     };
     config.ldap_uid_range = range_of("ldap.posix.uid_range");

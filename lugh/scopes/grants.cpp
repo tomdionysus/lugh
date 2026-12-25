@@ -59,6 +59,20 @@ void Grants::_read(std::string group_id, Executor executor, Done<Outcome<Granted
   });
 }
 
+void Grants::_write(audit::Actor actor, std::string group_id, std::vector<std::string> sorted, std::optional<std::uint64_t> expected, Executor executor,
+                    Done<Outcome<Granted>> done) {
+  using Answer = Outcome<Granted>;
+  auto self = shared_from_this();
+  auto value = encode(sorted);
+  _calls.put_settled(kTable, group_id, std::move(value), expected, executor, [=, sorted = std::move(sorted)](store::Write written) {
+    if (!written.ok()) return done(Answer::failure(directory::fault_of(written.error), written.message));
+    Granted made{sorted, written.version};
+    // A failure is logged by the audit log itself; the change has been made.
+    self->_audit->record(audit::Event{"scopes.set", actor.id, group_id, actor.source, join(sorted)}, kStepDeadline, executor,
+                         [done, made](Status) { done(Answer::success(made)); });
+  });
+}
+
 void Grants::group(std::string group_id, Deadline deadline, Executor executor, Done<Outcome<Granted>> done) const {
   using Answer = Outcome<Granted>;
   auto answer = answering<Granted>(deadline, executor, std::move(done), kReadLate);
@@ -93,16 +107,16 @@ void Grants::group_set(audit::Actor actor, std::string group_id, std::vector<std
         if (expected && *expected != current.value.version)
           return answer->finish(Answer::failure(Fault::conflict, "the group's scopes have changed since they were read"));
         if (current.value.version != 0 && current.value.scopes == *sorted) return answer->finish(std::move(current));
-        self->_calls.put_settled(kTable, group_id, encode(*sorted), current.value.version, executor, [=](store::Write written) {
-          if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
-          Granted made{*sorted, written.version};
-          // A failure is logged by the audit log itself; the change has been made.
-          self->_audit->record(audit::Event{"scopes.set", actor.id, group_id, actor.source, join(*sorted)}, kStepDeadline, executor,
-                               [answer, made](Status) { answer->finish(Answer::success(made)); });
-        });
+        self->_write(actor, group_id, *sorted, current.value.version, executor, [answer](Answer written) { answer->finish(std::move(written)); });
       });
     });
   });
+}
+
+void Grants::founders_set(audit::Actor actor, std::string group_id, Deadline deadline, Executor executor, Done<Outcome<Granted>> done) {
+  auto answer = answering<Granted>(deadline, executor, std::move(done), kChangeLate);
+  _write(std::move(actor), std::move(group_id), united(lugh_scopes()), std::nullopt, executor,
+         [answer](Outcome<Granted> written) { answer->finish(std::move(written)); });
 }
 
 void Grants::effective(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const {

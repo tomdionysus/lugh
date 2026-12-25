@@ -67,6 +67,11 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   with ML-DSA-65 are over 12 KiB. A proxy in front must pass that much. nginx's default takes no
   single header over 8 KiB, which such a proof is: give it `large_client_header_buffers 4 16k;`.
 
+### Fixed: a POSIX number range ends at 4294967294
+
+`ldap.posix.uid_range` and `gid_range` took 4294967295 as their last number. That number stands for "no user" on every POSIX
+system, and past it the count would have begun again. A configuration that names it is refused at the start.
+
 ### Fixed: the dashboard's tables open from the keyboard
 
 - A row in Users, Groups or Applications could be opened only with a mouse. It takes the focus now, and Enter opens it.

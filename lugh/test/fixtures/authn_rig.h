@@ -58,7 +58,8 @@ inline constexpr lugh::crypto::Argon2Costs kTestArgon2{64, 1, 1};
 class AuthnRig {
  public:
   explicit AuthnRig(lugh::authn::BreachedPasswords breached = {}, lugh::authn::Authenticator::Settings settings = {},
-                    lugh::authn::TotpCrypto totp = totp_crypto()) {
+                    lugh::authn::TotpCrypto totp = totp_crypto(), FollowedSpace::Begun begun = FollowedSpace::Begun::yes)
+      : shared(logger, begun) {
     audit = audit_open(logger, store, wall).value;
     directory = std::make_shared<lugh::directory::Directory>(logger, shared.space, shared.follower, wall, password_ports().entropy, audit);
     passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
@@ -138,7 +139,7 @@ class AuthnRig {
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
   std::shared_ptr<MemoryStore> store = std::make_shared<MemoryStore>(all_tables());
   // What the directory keeps, which is no longer in the store.
-  FollowedSpace shared{logger};
+  FollowedSpace shared;
   // Steady and wall time, moved together; the wall starts at 2026-10-18T00:00:00Z.
   void advance(std::chrono::milliseconds by) {
     time.advance(by);

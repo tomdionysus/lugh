@@ -8,16 +8,20 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <future>
 #include <memory>
 #include <set>
 
 #include "lugh/api/ldap_routes.h"
+#include "lugh/directory/image.h"
 #include "lugh/directory/posix_numbers.h"
 #include "lugh/directory/records.h"
+#include "lugh/directory/shared_records.h"
 #include "lugh/ldap/operations.h"
 #include "lugh/ldap/tree.h"
 #include "lugh/scopes/scope.h"
 #include "lugh/test/fixtures/api_rig.h"
+#include "lugh/test/fixtures/shared_turn.h"
 
 using lugh::Executor;
 using lugh::Outcome;
@@ -32,8 +36,35 @@ namespace {
 
 class PosixTest : public ::testing::Test {
  protected:
+  std::shared_ptr<PosixNumbers> counting(PosixNumbers::Range users = {10000, 19999}, PosixNumbers::Range groups = {20000, 29999}) {
+    return std::make_shared<PosixNumbers>(rig.shared.space, turn, test_pool().get_executor(), users, groups);
+  }
   void numbered(PosixNumbers::Range users = {10000, 19999}, PosixNumbers::Range groups = {20000, 29999}) {
-    rig.directory->numbers_set(std::make_shared<PosixNumbers>(rig.store, users, groups));
+    rig.directory->numbers_set(counting(users, groups));
+  }
+  void counter_is(const std::vector<std::uint32_t>& values) {
+    MemorySpace::Values held;
+    for (const auto value : values) held.push_back(lugh::directory::encode_counter(value));
+    rig.shared.space.commit({{std::string(lugh::directory::kUserNumberKey), held}});
+  }
+
+  // Asked for all together, each of one of `counters` in turn.
+  std::vector<std::future<Outcome<std::uint32_t>>> ask(const std::vector<std::shared_ptr<PosixNumbers>>& counters, std::size_t count) {
+    std::vector<std::future<Outcome<std::uint32_t>>> answers;
+    for (std::size_t i = 0; i < count; ++i) {
+      auto given = std::make_shared<std::promise<Outcome<std::uint32_t>>>();
+      answers.push_back(given->get_future());
+      counters[i % counters.size()]->next_user(test_pool().get_executor(), [given](Outcome<std::uint32_t> one) { given->set_value(std::move(one)); });
+    }
+    return answers;
+  }
+  static void all_different(std::vector<std::future<Outcome<std::uint32_t>>> answers) {
+    std::set<std::uint32_t> seen;
+    for (auto& answer : answers) {
+      const auto one = answer.get();
+      ASSERT_TRUE(one.ok()) << one.message;
+      EXPECT_TRUE(seen.insert(one.value).second) << one.value;
+    }
   }
 
   Outcome<User> person(const std::string& name) {
@@ -58,6 +89,7 @@ class PosixTest : public ::testing::Test {
     return *read_value<std::optional<Group>>([&](Executor executor, auto done) { rig.directory->group(id, kTestDeadline, executor, done); });
   }
 
+  std::shared_ptr<SharedTurn> turn = std::make_shared<SharedTurn>();
   ApiRig rig;
 };
 
@@ -113,30 +145,63 @@ TEST_F(PosixTest, ARefusedCreationSpendsNothing) {
   EXPECT_EQ(person("bob").value.posix_number, 10001u);
 }
 
-// A new node over the same store goes on from where the counter is.
-TEST_F(PosixTest, TheCounterIsInTheStore) {
+// A node over the same space goes on from where the counter is.
+TEST_F(PosixTest, TheCounterIsInTheSpace) {
   numbered();
   ASSERT_EQ(person("alice").value.posix_number, 10000u);
   numbered();
   EXPECT_EQ(person("bob").value.posix_number, 10001u);
 }
 
+// Everyone waiting when the turn comes is served in it.
 TEST_F(PosixTest, ManyAtOnceNeverShare) {
+  turn->holding = true;
+  auto answers = ask({counting()}, 32);
+  turn->release();
+  all_different(std::move(answers));
+  EXPECT_EQ(turn->asked, 1u);
+  EXPECT_EQ(turn->given_back, 1u);
+}
+
+TEST_F(PosixTest, TwoNodesNeverShare) { all_different(ask({counting(), counting()}, 32)); }
+
+// Of a counter two nodes wrote apart, the greater; and one that moves while it is being counted is read again.
+TEST_F(PosixTest, GoesOnFromTheGreatestCounterThereIs) {
   numbered();
-  const int count = 32;
-  auto numbers = std::make_shared<PosixNumbers>(rig.store, PosixNumbers::Range{10000, 19999}, PosixNumbers::Range{20000, 29999});
-  boost::asio::io_context io;
-  std::vector<Outcome<std::uint32_t>> got(static_cast<std::size_t>(count));
-  for (int i = 0; i < count; ++i) {
-    numbers->next_user(io.get_executor(), [&got, i](Outcome<std::uint32_t> one) { got[static_cast<std::size_t>(i)] = std::move(one); });
+  counter_is({10005, 10007});
+  EXPECT_EQ(person("alice").value.posix_number, 10007u);
+  rig.shared.space.before_commit = [this] { counter_is({10020}); };
+  EXPECT_EQ(person("bob").value.posix_number, 10020u);
+  EXPECT_EQ(turn->given_back, turn->asked);
+}
+
+// Without the turn nothing is counted, and nobody made; the next to ask asks for it again.
+TEST_F(PosixTest, WithoutTheTurnNobodyIsMade) {
+  numbered();
+  turn->fail_next = lugh::Fault::unavailable;
+  EXPECT_EQ(person("alice").fault, lugh::Fault::unavailable);
+  EXPECT_EQ(turn->given_back, 0u) << "it never had it";
+  EXPECT_EQ(person("alice").value.posix_number, 10000u);
+}
+
+// The next node to have the turn may not see a count that too few nodes were seen to hold, and would give its numbers again.
+TEST_F(PosixTest, ACountTooFewNodesHoldGivesNoNumber) {
+  numbered();
+  rig.shared.space.safe = false;
+  EXPECT_EQ(person("alice").fault, lugh::Fault::unavailable);
+  rig.shared.space.safe = true;
+  EXPECT_EQ(person("alice").value.posix_number, 10001u) << "passed over, never given twice";
+  EXPECT_EQ(turn->given_back, turn->asked);
+}
+
+TEST_F(PosixTest, ASpaceThatCannotBeReadGivesNoNumber) {
+  const auto counters = counting();
+  for (const auto fault : {lugh::Fault::unavailable, lugh::Fault::failed}) {
+    rig.shared.space.fail_next = fault;
+    EXPECT_EQ(ask({counters}, 1).front().get().fault, fault);
   }
-  io.run();
-  std::set<std::uint32_t> seen;
-  for (const auto& one : got) {
-    ASSERT_TRUE(one.ok()) << one.message;
-    EXPECT_TRUE(seen.insert(one.value).second) << one.value;
-  }
-  EXPECT_EQ(seen.size(), static_cast<std::size_t>(count));
+  EXPECT_EQ(turn->given_back, 2u);
+  EXPECT_EQ(ask({counters}, 1).front().get().value, 10000u);
 }
 
 TEST_F(PosixTest, ARangeUsedUp) {
@@ -281,7 +346,7 @@ TEST_F(PosixTest, NoPrimaryGroupNoPosixAccount) {
 }
 
 TEST_F(PosixTest, TheRoute) {
-  rig.directory->numbers_set(std::make_shared<PosixNumbers>(rig.store, PosixNumbers::Range{10000, 19999}, PosixNumbers::Range{20000, 29999}));
+  numbered();
   lugh::api::LdapRoutes routes(rig.directory);
   routes.register_routes(*rig.router);
   ASSERT_TRUE(person("someone").ok());
@@ -331,11 +396,13 @@ TEST_F(PosixTest, AnAllocationThatCannotFinish) {
   rig.shared.spoil();
   EXPECT_EQ(allocate().fault, lugh::Fault::failed);
   rig.shared.mend();
-  rig.store->fail_writes(PosixNumbers::kTable, lugh::store::StoreError::failed);
+  // The counter.
+  rig.shared.space.fail_next_commit = lugh::Fault::failed;
   EXPECT_EQ(allocate().fault, lugh::Fault::failed);
   EXPECT_FALSE(read_user(alice.value.id).posix_number);
   EXPECT_FALSE(read_user(bob.value.id).posix_number) << "the first failure stops the pass";
-  rig.shared.space.fail_next_commit = lugh::Fault::failed;
+  // The person it was counted for.
+  rig.shared.fail_commit_after(1);
   EXPECT_EQ(allocate().fault, lugh::Fault::failed);
   EXPECT_FALSE(read_user(alice.value.id).posix_number);
   EXPECT_FALSE(read_user(bob.value.id).posix_number) << "the first failure stops the pass";

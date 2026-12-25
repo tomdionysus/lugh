@@ -15,7 +15,7 @@ operator schema, no LDAP ACL and no replication over LDAP.
 | `ldap.most_pending` | Operations a connection may have queued before Lugh stops reading it, 1 to 256. 8 by default |
 | `ldap.idle` | Seconds a connection may do nothing before it is closed, 1 to 86400. 600 by default |
 | `ldap.anonymous_bind` | Whether a bind with no name and no password succeeds. Off by default |
-| `ldap.posix.uid_range`, `gid_range` | Where POSIX numbers come from, each `first-last`. Left out, nothing is numbered |
+| `ldap.posix.uid_range`, `gid_range` | Where POSIX numbers come from, each `first-last`, from 1 to 4294967294. Left out, nothing is numbered |
 | `ldap.posix.primary_group` | The group whose number is every person's `gidNumber`. The two ranges and this go together: any one without the others stops the node at start |
 | `ldap.posix.home`, `shell` | `homeDirectory`, with `{name}` for the user's, and `loginShell`: `/home/{name}` and `/bin/bash` by default. Neither is stored |
 

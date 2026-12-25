@@ -119,6 +119,14 @@ std::optional<SharedGroup> decode_shared_group(std::span<const unsigned char> va
 std::optional<SharedUser> read_user(const std::vector<SecureBuffer>& values);
 std::optional<SharedGroup> read_group(const std::vector<SecureBuffer>& values);
 
+// A counter that only goes up: of values written apart, the greatest.
+SecureBuffer encode_counter(std::uint32_t next);
+std::optional<std::uint32_t> read_counter(const std::vector<SecureBuffer>& values);
+
+// When the directory was begun: of two geneses made apart, the earlier.
+SecureBuffer encode_genesis(Stamp at);
+std::optional<Stamp> read_genesis(const std::vector<SecureBuffer>& values);
+
 // The version the API shows as an ETag: a digest of the merged record's bytes, 53 bits so that JSON holds it exactly, never
 // zero. The same on every node and unchanged by settling; a counter would give two nodes' different edits one version.
 std::uint64_t version_of(std::span<const unsigned char> encoded);

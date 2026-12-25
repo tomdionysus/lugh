@@ -132,7 +132,8 @@ void EnrolmentLinks::first_sign_in_allow(audit::Actor actor, std::string user_id
   link.issued = (_wall.unix_ms() / 1000);
   // Until it is spent.
   link.expires = UINT64_MAX;
-  _calls.put_settled(kTable, kFirstSignIn + link.user_id, encode(link), 0, executor,
+  // Over one there already: a genesis that did not finish is run again.
+  _calls.put_settled(kTable, kFirstSignIn + link.user_id, encode(link), std::nullopt, executor,
                      [self = shared_from_this(), answer, actor, link, executor](store::Write written) {
                        if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
                        self->_record(audit::Event{"enrolment.first_sign_in", actor.id, link.user_id, actor.source, {}}, executor,

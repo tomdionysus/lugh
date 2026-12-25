@@ -59,6 +59,10 @@ class Grants : public std::enable_shared_from_this<Grants> {
   void group_set(audit::Actor actor, std::string group_id, std::vector<std::string> scopes, std::optional<std::uint64_t> expected, Deadline deadline,
                  Executor executor, Done<Outcome<Granted>> done);
 
+  // For genesis alone: every one of Lugh's own scopes to the group it is about to make, over whatever is granted there. The
+  // group is not looked up, since there is no directory yet to find it in.
+  void founders_set(audit::Actor actor, std::string group_id, Deadline deadline, Executor executor, Done<Outcome<Granted>> done);
+
   // Every scope the user's groups grant, sorted, each once. Empty for a user in no group,
   // or one who does not exist.
   void effective(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const;
@@ -68,6 +72,8 @@ class Grants : public std::enable_shared_from_this<Grants> {
 
  private:
   void _read(std::string group_id, Executor executor, Done<Outcome<Granted>> done) const;
+  void _write(audit::Actor actor, std::string group_id, std::vector<std::string> sorted, std::optional<std::uint64_t> expected, Executor executor,
+              Done<Outcome<Granted>> done);
 
   store::StoreCalls _calls;
   std::shared_ptr<directory::Directory> _directory;

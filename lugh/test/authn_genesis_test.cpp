@@ -8,7 +8,9 @@
 #include <gtest/gtest.h>
 
 #include "lugh/authn/genesis.h"
+#include "lugh/directory/image.h"
 #include "lugh/directory/records.h"
+#include "lugh/directory/shared_records.h"
 #include "lugh/scopes/scope.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
@@ -23,15 +25,22 @@ namespace {
 
 constexpr const char* kSource = "192.0.2.1";
 
+// One whose directory nobody has begun.
+struct NewRig : AuthnRig {
+  NewRig() : AuthnRig({}, {}, totp_crypto(), FollowedSpace::Begun::no) {}
+};
+
+lugh::Outcome<Secret> genesis_of(AuthnRig& rig) {
+  return wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
+    Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
+  });
+}
+
 class GenesisTest : public ::testing::Test {
  protected:
-  lugh::Outcome<Secret> genesis() {
-    return wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
-      Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
-    });
-  }
+  lugh::Outcome<Secret> genesis() { return genesis_of(rig); }
 
-  AuthnRig rig;
+  NewRig rig;
 };
 
 }  // namespace
@@ -65,28 +74,50 @@ TEST_F(GenesisTest, RootInAdministratorsWithARandomPassword) {
 }
 
 TEST_F(GenesisTest, OnceOnly) {
-  ASSERT_TRUE(genesis().ok());
+  const auto password = genesis();
+  ASSERT_TRUE(password.ok()) << password.message;
   EXPECT_EQ(genesis().fault, Fault::refused);
-  EXPECT_EQ(
-      read_value<std::vector<lugh::directory::User>>([&](lugh::Executor executor, auto done) { rig.directory->users(kTestDeadline, executor, done); }).size(),
-      1u);
+  const auto users =
+      read_value<std::vector<lugh::directory::User>>([&](lugh::Executor executor, auto done) { rig.directory->users(kTestDeadline, executor, done); });
+  ASSERT_EQ(users.size(), 1u);
+  EXPECT_TRUE(read_value<bool>([&](lugh::Executor executor, auto done) {
+    rig.passwords->verify(users[0].id, copy_of(password.value), kTestDeadline, executor, done);
+  })) << "root's password is still the first one";
 }
 
-TEST_F(GenesisTest, NotOnADirectoryWithAnyoneInIt) {
-  rig.person("alice");
-  EXPECT_EQ(genesis().fault, Fault::refused);
+TEST(GenesisElsewhere, NotOnADirectoryAlreadyBegun) {
+  AuthnRig rig;
+  EXPECT_EQ(genesis_of(rig).fault, Fault::refused);
   EXPECT_FALSE(read_value<std::optional<lugh::directory::User>>(
       [&](lugh::Executor executor, auto done) { rig.directory->user_by_name("root", kTestDeadline, executor, done); }));
+}
+
+// A space nobody has begun is not an empty directory: it answers nobody, and takes no change.
+TEST_F(GenesisTest, BeforeItThereIsNoDirectory) {
+  const auto read = wait_for<lugh::Outcome<std::vector<lugh::directory::User>>>(
+      [&](lugh::Executor executor, auto done) { rig.directory->users(kTestDeadline, executor, done); });
+  EXPECT_EQ(read.fault, Fault::unavailable);
+  EXPECT_NE(read.message.find("genesis"), std::string::npos) << read.message;
+  EXPECT_EQ(wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
+              rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "alice", "", "Alice", "", ""}, kTestDeadline, executor, done);
+            }).fault,
+            Fault::unavailable);
+  EXPECT_EQ(wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
+              rig.directory->create_group(rig.admin, "staff", "", kTestDeadline, executor, done);
+            }).fault,
+            Fault::unavailable);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+              rig.directory->remove_user(rig.admin, Genesis::kRootId, std::nullopt, kTestDeadline, executor, done);
+            }).fault,
+            Fault::unavailable);
+  EXPECT_TRUE(genesis().ok()) << "and none of that was a beginning";
 }
 
 TEST_F(GenesisTest, EachGenesisAPasswordOfItsOwn) {
   const auto first = genesis().value;
   // Another cluster.
-  AuthnRig other;
-  const auto second =
-      wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
-        Genesis(password_ports().entropy, other.directory, other.passwords, other.links, other.grants, other.audit).run(kTestDeadline, executor, done);
-      }).value;
+  NewRig other;
+  const auto second = genesis_of(other).value;
   EXPECT_FALSE(first == second);
 }
 
@@ -153,35 +184,66 @@ TEST_F(GenesisTest, AWrongPasswordIsStillWrong) {
   EXPECT_EQ(step.sign_in.stage, Stage::ended);
 }
 
-// Genesis fails at whichever step the directory or the store refuses, saying so, and shows no
-// password: the read, and each write of root, administrators, the membership, the scopes, the
-// password and the first sign-in.
-TEST(GenesisSteps, EachStepTheStoreRefuses) {
+// Genesis fails at whichever step the directory or the store refuses, saying so, and shows no password: the read, each write of
+// the scopes, the password and the first sign-in, and the commit. There is no directory then, so it is run again, and is whole.
+TEST(GenesisSteps, EachStepRefusedIsRunAgain) {
   using lugh::store::StoreError;
-  const auto run_genesis = [](AuthnRig& rig) {
-    return wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
-      lugh::authn::Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
-    });
+  const auto whole_after = [](AuthnRig& rig, const std::string& step) {
+    EXPECT_EQ(wait_for<lugh::Outcome<std::vector<lugh::directory::User>>>([&](lugh::Executor executor, auto done) {
+                rig.directory->users(kTestDeadline, executor, done);
+              }).fault,
+              Fault::unavailable)
+        << step;
+    const auto password = genesis_of(rig);
+    ASSERT_TRUE(password.ok()) << step << ": " << password.message;
+    const auto first = wait_for<lugh::authn::Step>(
+        [&](lugh::Executor executor, auto done) { rig.authenticator->password("root", copy_of(password.value), kSource, kTestDeadline, executor, done); });
+    EXPECT_EQ(first.sign_in.stage, Stage::enrolment) << step;
   };
   {
-    AuthnRig unread;
+    NewRig unread;
     unread.shared.spoil();
-    EXPECT_EQ(run_genesis(unread).fault, lugh::Fault::failed);
-  }
-  for (const std::size_t made : {0u, 1u, 2u}) {
-    AuthnRig rig;
-    rig.shared.fail_commit_after(made);
-    EXPECT_FALSE(run_genesis(rig).ok()) << "with " << made << " of root, administrators and the membership made";
+    EXPECT_EQ(genesis_of(unread).fault, Fault::failed);
+    unread.shared.mend();
+    whole_after(unread, "the read");
   }
   for (const char* table : {lugh::scopes::Grants::kTable, lugh::authn::Passwords::kTable, lugh::authn::EnrolmentLinks::kTable}) {
-    AuthnRig rig;
+    NewRig rig;
     rig.store->fail_writes(table, StoreError::failed);
-    EXPECT_FALSE(run_genesis(rig).ok()) << table;
+    EXPECT_FALSE(genesis_of(rig).ok()) << table;
+    whole_after(rig, table);
   }
-  // A group there already is a cluster that has had its genesis.
-  AuthnRig rig;
-  ASSERT_TRUE(wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
-                rig.directory->create_group(rig.admin, "staff", "", kTestDeadline, executor, done);
-              }).ok());
-  EXPECT_EQ(run_genesis(rig).fault, lugh::Fault::refused);
+  NewRig rig;
+  rig.shared.fail_commit_after(0);
+  EXPECT_FALSE(genesis_of(rig).ok());
+  whole_after(rig, "the commit");
+}
+
+// Two nodes begun apart keep both writes of each entry when they meet, and read one directory from them, in either order.
+TEST(GenesisTwice, TwoBegunApartAreOneDirectory) {
+  NewRig one;
+  NewRig other;
+  other.advance(std::chrono::seconds(90));
+  ASSERT_TRUE(genesis_of(one).ok());
+  ASSERT_TRUE(genesis_of(other).ok());
+  const auto first = one.shared.space.everything();
+  const auto second = other.shared.space.everything();
+  ASSERT_EQ(first.size(), 4u);
+
+  for (const bool swapped : {false, true}) {
+    std::map<std::string, MemorySpace::Values> both = swapped ? second : first;
+    for (const auto& [key, values] : swapped ? first : second) both[key].insert(both[key].end(), values.begin(), values.end());
+    ASSERT_EQ(both.size(), 4u) << "the same keys";
+    NewRig met;
+    met.shared.space.commit(both);
+    const auto view = met.shared.followed();
+    ASSERT_TRUE(view.ok()) << view.message;
+    EXPECT_TRUE(view.value->has_begun());
+    ASSERT_EQ(view.value->users().size(), 1u);
+    EXPECT_EQ(view.value->users()[0].id, Genesis::kRootId);
+    EXPECT_EQ(view.value->users()[0].created, 1792281600u) << "the earlier, whichever is met first";
+    const auto administrators = read_value<std::vector<std::string>>(
+        [&](lugh::Executor executor, auto done) { met.directory->groups_of(Genesis::kRootId, kTestDeadline, executor, done); });
+    EXPECT_EQ(administrators, std::vector<std::string>{Genesis::kAdministratorsId});
+  }
 }

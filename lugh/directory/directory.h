@@ -65,6 +65,17 @@ struct GroupChange {
   std::optional<std::string> description;
 };
 
+// The first user, in the first group. Their ids are given, not made, so that two nodes each begun alone hold one of each when
+// they meet.
+struct Founders {
+  std::string user_id;
+  std::string user_name;
+  std::string display_name;
+  std::string group_id;
+  std::string group_name;
+  std::string group_description;
+};
+
 // What a backfill numbered.
 struct Numbered {
   std::size_t users = 0;
@@ -78,6 +89,9 @@ struct Numbered {
 // while the space holds a record this node cannot read, and never nothing in place of either. A name or an address that two
 // users came to hold on two nodes finds neither: `refused`, until one is changed.
 //
+// A space nobody has begun holds no directory, which is not an empty one: every read and every change but begin() is
+// `unavailable` until this node sees that somebody has.
+//
 // A change is one commit, made against what its keys hold and made again from there when another writer came first, so no edit
 // is silently overwritten. It takes the version the caller last saw, for the API's ETags. It is answered once this node's view
 // has it, so whoever made it reads it. A change past its deadline is answered `timed_out`, saying it may yet be made. Two
@@ -90,6 +104,11 @@ class Directory : public std::enable_shared_from_this<Directory> {
  public:
   Directory(std::shared_ptr<dannan::status::LogSink> log, Space& space, std::shared_ptr<Follower> follower, const dannan::contract::WallClock& wall,
             dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit);
+
+  // Whether there is a directory in the space, as this node sees it.
+  void has_begun(Deadline deadline, Executor executor, Done<Outcome<bool>> done) const;
+  // The directory begun with its founders, in one commit: all of it or nothing. `refused` once it has been.
+  void begin(audit::Actor actor, Founders founders, Deadline deadline, Executor executor, Done<Outcome<>> done);
 
   // Told, in the order added, when a user is removed. Set up before anything is served. Held
   // weakly: whoever made it keeps it, and a dependent such as AppPasswords holds this directory,

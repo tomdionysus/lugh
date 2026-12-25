@@ -21,6 +21,7 @@
 #include "lugh/oauth/consents.h"
 #include "lugh/oauth/refresh_tokens.h"
 #include "lugh/session/sessions.h"
+#include "lugh/test/fixtures/shared_turn.h"
 #include "lugh/test/fixtures/signin_rig.h"
 
 using lugh::Fault;
@@ -299,9 +300,10 @@ TEST_F(StoreFaultsTest, AnApplicationThatCannotBeWrittenIsNotChanged) {
 
 // A POSIX number that cannot be counted out makes no user: the number is never given twice.
 TEST_F(StoreFaultsTest, APosixNumberThatCannotBeCountedMakesNoUser) {
-  rig.directory->numbers_set(std::make_shared<lugh::directory::PosixNumbers>(rig.store, lugh::directory::PosixNumbers::Range{10000, 19999},
-                                                                             lugh::directory::PosixNumbers::Range{20000, 29999}));
-  rig.store->fail_writes(lugh::directory::PosixNumbers::kTable, StoreError::failed);
+  using lugh::directory::PosixNumbers;
+  rig.directory->numbers_set(std::make_shared<PosixNumbers>(rig.shared.space, std::make_shared<SharedTurn>(), test_pool().get_executor(),
+                                                            PosixNumbers::Range{10000, 19999}, PosixNumbers::Range{20000, 29999}));
+  rig.shared.space.fail_next_commit = Fault::failed;
   const auto made = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
     rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "carol", "carol@example.com", "Carol", "", ""}, kTestDeadline, executor, done);
   });

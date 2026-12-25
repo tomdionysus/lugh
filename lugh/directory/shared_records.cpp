@@ -8,6 +8,7 @@
 #include "lugh/directory/shared_records.h"
 
 #include <algorithm>
+#include <limits>
 
 #include "dannan/identity/crypto.h"
 #include "lugh/core/codec.h"
@@ -19,6 +20,8 @@ namespace {
 constexpr std::uint8_t kFormat = 1;
 constexpr std::uint8_t kUserRecord = 1;
 constexpr std::uint8_t kGroupRecord = 2;
+constexpr std::uint8_t kCounterRecord = 3;
+constexpr std::uint8_t kGenesisRecord = 4;
 constexpr std::uint8_t kLive = 0;
 constexpr std::uint8_t kRemoved = 1;
 constexpr std::uint64_t kSecond = 1'000'000;
@@ -117,6 +120,28 @@ std::optional<Record> merged(const std::vector<SecureBuffer>& values, Decode dec
     const auto one = decode(value);
     if (!one) return std::nullopt;
     out = out ? merge(*out, *one) : *one;
+  }
+  return out;
+}
+
+SecureBuffer encoded_number(std::uint8_t type, std::uint64_t number) {
+  SecureWriter writer;
+  writer.u8(kFormat);
+  writer.u8(type);
+  writer.u64(number);
+  return writer.take();
+}
+
+template <typename Choose>
+std::optional<std::uint64_t> read_numbers(std::uint8_t type, const std::vector<SecureBuffer>& values, Choose choose) {
+  std::optional<std::uint64_t> out;
+  for (const auto& value : values) {
+    const auto one = decode_whole<std::uint64_t>(value, [&](dannan::net::Reader& reader) -> std::optional<std::uint64_t> {
+      if (reader.u8() != kFormat || reader.u8() != type) return std::nullopt;
+      return reader.u64();
+    });
+    if (!one) return std::nullopt;
+    out = out ? choose(*out, *one) : *one;
   }
   return out;
 }
@@ -261,6 +286,20 @@ std::optional<SharedUser> read_user(const std::vector<SecureBuffer>& values) {
 
 std::optional<SharedGroup> read_group(const std::vector<SecureBuffer>& values) {
   return merged<SharedGroup>(values, [](const SecureBuffer& value) { return decode_shared_group(value); });
+}
+
+SecureBuffer encode_counter(std::uint32_t next) { return encoded_number(kCounterRecord, next); }
+
+std::optional<std::uint32_t> read_counter(const std::vector<SecureBuffer>& values) {
+  const auto next = read_numbers(kCounterRecord, values, [](std::uint64_t a, std::uint64_t b) { return std::max(a, b); });
+  if (!next || *next > std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
+  return static_cast<std::uint32_t>(*next);
+}
+
+SecureBuffer encode_genesis(Stamp at) { return encoded_number(kGenesisRecord, at); }
+
+std::optional<Stamp> read_genesis(const std::vector<SecureBuffer>& values) {
+  return read_numbers(kGenesisRecord, values, [](std::uint64_t a, std::uint64_t b) { return std::min(a, b); });
 }
 
 std::uint64_t version_of(std::span<const unsigned char> encoded) {

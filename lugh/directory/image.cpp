@@ -66,6 +66,11 @@ bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values)
     read = _put_group(after(kGroupKeys), values);
   } else if (key.starts_with(kMembershipKeys)) {
     read = _put_membership(after(kMembershipKeys), values);
+  } else if (key == kUserNumberKey || key == kGroupNumberKey) {
+    read = values.empty() || read_counter(values);
+  } else if (key == kGenesisKey) {
+    read = values.empty() || read_genesis(values);
+    if (read) _begun = !values.empty();
   }
   if (!read) return false;
   if (values.size() > 1) {
@@ -130,11 +135,13 @@ bool Image::_put_membership(const std::string& place, const std::vector<SecureBu
   const auto user_id = place.substr(first + 1, second - first - 1);
   if (!plain_id(group_id) || !plain_id(user_id) || !plain_id(std::string_view(place).substr(second + 1))) return false;
 
-  // Written once and never edited, so any of its values says what the others do.
+  // Never edited, and only genesis writes one place twice, on two nodes apart: then the earlier.
   std::optional<Membership> now;
   for (const auto& value : values) {
-    now = decode_membership(value);
-    if (!now || now->group_id != group_id || now->user_id != user_id) return false;
+    auto one = decode_membership(value);
+    if (!one || one->group_id != group_id || one->user_id != user_id) return false;
+    if (now && now->added <= one->added) continue;
+    now = std::move(one);
     now->key = place;
   }
 

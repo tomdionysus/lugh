@@ -42,6 +42,11 @@ class MemorySpace final : public lugh::directory::Space {
     dannan::contract::Lock lock(_mutex);
     _heads.erase(_heads.begin(), std::prev(_heads.end()));
   }
+  // What the newest head holds.
+  std::map<std::string, Values> everything() const {
+    dannan::contract::Lock lock(_mutex);
+    return _newest();
+  }
 
   void newest(lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Head>> done) override {
     dannan::contract::Lock lock(_mutex);

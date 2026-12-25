@@ -26,6 +26,11 @@ namespace lugh::directory {
 inline constexpr std::string_view kUserKeys = "user/";
 inline constexpr std::string_view kGroupKeys = "group/";
 inline constexpr std::string_view kMembershipKeys = "member/";
+// The next uidNumber and gidNumber to give (posix_numbers.h). Never removed.
+inline constexpr std::string_view kUserNumberKey = "number/uid";
+inline constexpr std::string_view kGroupNumberKey = "number/gid";
+// Written by genesis with root. A space without it holds no directory yet, which is not an empty one.
+inline constexpr std::string_view kGenesisKey = "genesis";
 
 std::string user_key(std::string_view id);
 std::string group_key(std::string_view id);
@@ -67,6 +72,9 @@ class Image {
   bool user_number_repeated(std::uint32_t number) const;
   bool group_number_repeated(std::uint32_t number) const;
 
+  // Whether the directory has had its genesis.
+  bool has_begun() const { return _begun; }
+
   // The keys holding more than one value, for a node to write their merge.
   const std::set<std::string>& unsettled() const { return _unsettled; }
 
@@ -87,6 +95,7 @@ class Image {
   merge::UniqueIndex _group_names;
   merge::UniqueIndex _group_numbers;
   std::set<std::string> _unsettled;
+  bool _begun = false;
 };
 
 }  // namespace lugh::directory

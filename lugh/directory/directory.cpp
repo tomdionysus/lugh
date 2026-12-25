@@ -28,6 +28,9 @@ constexpr const char* kDescriptionRule = "a description is printable UTF-8, at m
 constexpr const char* kNoUser = "no such user";
 constexpr const char* kNoGroup = "no such group";
 constexpr const char* kChangeLate = "the directory did not answer within the deadline; the change may yet be made";
+constexpr const char* kNotBegun = "there is no directory here yet: genesis makes it, or it comes from the other nodes";
+// The founders' membership, given for the same reason as their ids.
+constexpr const char* kFoundersInstance = "0000000000000001";
 
 constexpr Deadline kBackfillDeadline = std::chrono::seconds(30);
 // What the audit log is given to record a change the directory has made.
@@ -90,10 +93,16 @@ Outcome<std::optional<Record>> only(const Held<Record>& held, const std::string&
   return Answer::success(held.record ? std::optional<Record>(*held.record) : std::nullopt);
 }
 
+// `view`, unless it is of a space with no directory in it.
+Outcome<Follower::View> begun(Outcome<Follower::View> view) {
+  if (view.ok() && !view.value->has_begun()) return Outcome<Follower::View>::failure(Fault::unavailable, kNotBegun);
+  return view;
+}
+
 // Answered from the view as it stands.
 template <typename T, typename Ask>
 void answer_from(const Follower& follower, Executor executor, Done<Outcome<T>> done, Ask ask) {
-  const auto view = follower.current();
+  const auto view = begun(follower.current());
   answer_now(executor, std::move(done), view.ok() ? ask(*view.value) : Outcome<T>::from(view));
 }
 
@@ -192,6 +201,8 @@ struct Directory::Change {
   Deadline deadline;
   Executor executor;
   Done<Outcome<T>> done;
+  // Set only by begin(): every other change is of a directory there already.
+  bool begins = false;
 
   Follower::View view;
   Head at;
@@ -212,6 +223,52 @@ Directory::Directory(std::shared_ptr<dannan::status::LogSink> log, Space& space,
 void Directory::dependent_add(const std::shared_ptr<Dependent>& dependent) { _dependents.push_back(dependent); }
 
 void Directory::numbers_set(std::shared_ptr<PosixNumbers> numbers) { _numbers = std::move(numbers); }
+
+// ---------------------------------------------------------------- the beginning
+
+void Directory::has_begun(Deadline deadline, Executor executor, Done<Outcome<bool>> done) const {
+  _follower->covered(deadline, std::move(executor), [done = std::move(done)](Outcome<Follower::View> view) {
+    done(view.ok() ? Outcome<bool>::success(view.value->has_begun()) : Outcome<bool>::from(view));
+  });
+}
+
+void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, Executor executor, Done<Outcome<>> done) {
+  auto answer = answering<Nothing>(deadline, executor, std::move(done), kChangeLate);
+  const auto user = user_key(founders.user_id);
+  const auto group = group_key(founders.group_id);
+  const auto membership = membership_key(founders.group_id, founders.user_id, kFoundersInstance);
+  const std::string genesis(kGenesisKey);
+
+  auto change = std::make_shared<Change<Nothing>>();
+  change->begins = true;
+  change->actor = std::move(actor);
+  change->keys = [=](const Image&) { return std::vector<std::string>{user, group, membership, genesis}; };
+  change->judge = [=, self = shared_from_this()](const Image&, const Read& read) {
+    Judged<Nothing> judged;
+    if (!read.at(genesis).values.empty()) {
+      judged.outcome = Outcome<>::failure(Fault::refused, "the directory has been begun already");
+      return judged;
+    }
+    const auto now = self->_wall.unix_us();
+    Membership member;
+    member.group_id = founders.group_id;
+    member.user_id = founders.user_id;
+    member.added = now / 1'000'000;
+    judged.writes.push_back({user, encode(SharedUser::make({Kind::person, founders.user_name, "", founders.display_name, "", "", std::nullopt}, now)), {}});
+    judged.writes.push_back({group, encode(SharedGroup::make(founders.group_name, founders.group_description, std::nullopt, now)), {}});
+    judged.writes.push_back({membership, encode(member), {}});
+    judged.writes.push_back({genesis, encode_genesis(now), {}});
+    judged.action = "directory.begin";
+    judged.subject = "directory";
+    judged.detail = founders.user_name + " in " + founders.group_name;
+    return judged;
+  };
+  change->over = answered(answer);
+  change->deadline = deadline;
+  change->executor = std::move(executor);
+  change->done = finishing(answer);
+  _begin(std::move(change));
+}
 
 // ---------------------------------------------------------------- users
 
@@ -270,7 +327,8 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
   };
 
   // Looked at before a number is asked for, so that a creation refused for its name spends none.
-  _follower->covered(deadline, executor, [=](Outcome<Follower::View> view) {
+  _follower->covered(deadline, executor, [=](Outcome<Follower::View> covered) {
+    const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto unclaimed = free(); !unclaimed.ok()) return refuse(unclaimed);
     // A service cannot have a posixAccount, so it spends no number.
@@ -472,7 +530,8 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
     self->_begin(std::move(change));
   };
 
-  _follower->covered(deadline, executor, [=](Outcome<Follower::View> view) {
+  _follower->covered(deadline, executor, [=](Outcome<Follower::View> covered) {
+    const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) return refuse(free);
     if (!self->_numbers) return put(std::nullopt);
@@ -648,7 +707,8 @@ void Directory::allocate_numbers(audit::Actor actor, Deadline deadline, Executor
   auto answer = answering<Numbered>(deadline, executor, std::move(done), kChangeLate);
   if (!_numbers) return answer->finish(Answer::failure(Fault::refused, "no POSIX number range is configured"));
   auto self = shared_from_this();
-  _follower->covered(kBackfillDeadline, executor, [=](Outcome<Follower::View> view) {
+  _follower->covered(kBackfillDeadline, executor, [=](Outcome<Follower::View> covered) {
+    const auto view = begun(std::move(covered));
     if (!view.ok()) return answer->finish(Answer::from(view));
     auto people = std::make_shared<std::vector<User>>(view.value->users());
     std::erase_if(*people, [](const User& one) { return one.kind != Kind::person || one.posix_number; });
@@ -728,7 +788,8 @@ void Directory::_begin(std::shared_ptr<Change<T>> change) {
   // Only after a conflict, when nothing of this change was made.
   if (change->over()) return change->end(Outcome<T>::failure(Fault::timed_out, kChangeLate));
   auto self = shared_from_this();
-  _follower->covered(change->deadline, change->executor, [self, change](Outcome<Follower::View> view) {
+  _follower->covered(change->deadline, change->executor, [self, change](Outcome<Follower::View> covered) {
+    auto view = change->begins ? std::move(covered) : begun(std::move(covered));
     if (!view.ok()) return change->end(Outcome<T>::from(view));
     change->view = std::move(view.value);
     self->_space.newest(change->deadline, change->executor, [self, change](Outcome<Head> newest) {

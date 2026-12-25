@@ -42,6 +42,27 @@ class DirectoryImage : public ::testing::Test {
 
 }  // namespace
 
+// Without the genesis record there is no directory, whatever else the space holds.
+TEST_F(DirectoryImage, HasBegunOnceTheGenesisIsThere) {
+  put("u1", person("alice"));
+  EXPECT_FALSE(image.has_begun());
+  ASSERT_TRUE(image.put(std::string(kGenesisKey), {encode_genesis(kStart), encode_genesis(kStart + 1)}));
+  EXPECT_TRUE(image.has_begun());
+}
+
+// Two geneses made apart write one membership at two times.
+TEST_F(DirectoryImage, OfOneMembershipWrittenTwiceTheEarlierStands) {
+  put("u1", person("alice"));
+  put("g1", SharedGroup::make("staff", "", std::nullopt, kStart));
+  const Membership early{"", "g1", "u1", 100};
+  const Membership late{"", "g1", "u1", 200};
+  for (const auto& values : {std::vector<SecureBuffer>{encode(early), encode(late)}, std::vector<SecureBuffer>{encode(late), encode(early)}}) {
+    ASSERT_TRUE(image.put(membership_key("g1", "u1", "0a"), values));
+    ASSERT_EQ(image.memberships().size(), 1u);
+    EXPECT_EQ(image.memberships()[0].added, 100u);
+  }
+}
+
 TEST_F(DirectoryImage, FindsAPersonByIdNameAndAddress) {
   put("u1", person("alice", "alice@example.test"));
   ASSERT_NE(image.user("u1"), nullptr);

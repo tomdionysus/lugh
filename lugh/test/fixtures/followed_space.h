@@ -20,10 +20,16 @@
 
 // The directory's space in memory and a follower of it, loaded: what a Directory is made with. The follower has a thread of its
 // own, stopped before the space goes, so nothing asked of the space outlives it. Its own deadlines never pass: a caller's do.
+// Begun, with nobody in it, unless told otherwise.
 class FollowedSpace {
  public:
-  explicit FollowedSpace(std::shared_ptr<dannan::status::LogSink> log) {
-    space.commit({});
+  enum class Begun { yes, no };
+
+  explicit FollowedSpace(std::shared_ptr<dannan::status::LogSink> log, Begun begun = Begun::yes) {
+    if (begun == Begun::yes)
+      space.commit({{std::string(lugh::directory::kGenesisKey), {lugh::directory::encode_genesis(1)}}});
+    else
+      space.commit({});
     follower = std::make_shared<lugh::directory::Follower>(std::move(log), space, _pool.get_executor(), [](auto, auto) {});
     follower->start();
     followed();
