@@ -32,7 +32,11 @@ and test counts.
    an entropy source now; the query in `Directory` before a name, an address or genesis is judged (`_covered`); and the unit cases
    for all of these but genesis. Left there: a genesis in a minority, the adapter's `caught_up` on Dagda's cluster (a minority, and a
    joiner without peers), and the design's cases on three nodes, over a register space as `directory_register_space_test.cpp` opens
-   one. Watch at its first run: a creation now asks the space more often, so a case that counts questions or fails the next one may
+   one. Found while reading for them (2026-12-25): no code opens the space with `majority = true`, which the design's section 1 asks
+   for and step 5's rule rests on; the cluster test opens it with Dagda's defaults, where `majority` is off. To write first: the
+   space's options as one function beside `RegisterSpace` (Dagda's defaults with `majority` on), used by the tests, and by the root
+   at step 6. Dagda counts a majority of the agreed members, so a node cut off from most of them is never caught up. Watch at
+   step 5's first run: a creation now asks the space more often, so a case that counts questions or fails the next one may
    move. Then step 6, where the root, `tools/lugh_node.cpp`, changes once. Merging waits on Dagda 0.9.0's tag. After it
    P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
