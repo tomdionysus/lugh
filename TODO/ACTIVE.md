@@ -441,6 +441,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      manifest's `entry` loses its leading slash (the console refuses the old form from its 0.2.0); the plugin finds its own files
      beside its module, and builds paths with the library's helper; the gate runs the library's source check and its
      `checkRouting` tests. Order, after the trial: the library, Dannan's part in 0.17.0, then Lugh's admin.
+     At `signed-on` with a `state` unknown, used or missing, the shell exchanges nothing and goes to the base (accepted, with its
+     browser test). Open, with the maintainer: whether a refresh after a sign-on by Lugh is tokens in memory and one redirect;
+     nothing of it is built before the answer. User apps follow the same routing rule (the maintainer, 2026-12-25), so the
+     account page does too, by the design's items 1 to 3, 7, 8, 10 and 11.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
