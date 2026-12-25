@@ -12,21 +12,18 @@ verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
 and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
-added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Asked for:
-a token for Louhi with `louhi` in its audiences, from a test person of ours in the operators group, `louhi:read` alone, made when
-Louhi says "ready" (its node then holds the issuer's keys), written under another name and renamed to
-`/root/louhi-work/trial-token`, 0600, ours to remove afterwards; it lives five minutes. Louhi needs no other scope. Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
+added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Louhi's token was made, used and
+removed (`COMPLETED.md`). Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
 for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
 `feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
 yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
 (`settings.keys.logger`). On the same branch, found by Aonbharr's session by reading, and asked
 for in P0 by the coordinator: a fetch still under way when a `RelyingParty` is destroyed went on to use its client and verifier. c9d823a
 has the three tests (one is for the address sanitizer to see), the commit after it the mend: `stop()` ends their use under the source's own lock, and
-a late answer is dropped. Not built yet; it joins the key log's run, so that the services rebuild once. A test person of ours,
-`louhi-check`, is enrolled with a passkey (2026-12-25, the first person through an enrolment link on a running node); the token follows when Louhi
-says its node waits. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
+a late answer is dropped. Not built yet; it joins the key log's run, so that the services rebuild once. The test person, `louhi-check`, stays enrolled until
+the trial ends. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
-trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) and Louhi's token removed.
+trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) removed, `louhi-check` with the directory.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, a01bc8f): all four steps are written on the branch, and the whole suite
@@ -39,11 +36,12 @@ trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cj
      dropped. Next, once each on the node that has the branch's prefix: `HttpServer.*:Config.*` at f52552f, where
      `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and `Config.TheMostHttpsHeaderBytes` must
      fail, then at a01bc8f, all green.
-   - **The system's roots, a test to write** (the coordinator, after Fintan found that Dannan 0.16.0 refuses `ClientTrust("")`): `HttpsClient`,
-     Lugh's one outgoing TLS client, makes `ClientTrust(environment)` when no CA path is given and never the other, checked by reading; no
-     test covers it. Two cases on this branch: a real key fetch with no CA path and `SSL_CERT_FILE` naming the test's root, and one
-     naming another, refused. The fault is not there, so they are guards, not a red test. Perhaps with it, if cheap (Louhi's
-     suggestion): a constructor that takes the caller's own `ClientTrust`, so a service reads its roots once.
+   - **The system's roots** (the coordinator, after Fintan found that Dannan 0.16.0 refuses `ClientTrust("")`): `HttpsClient`, Lugh's one
+     outgoing TLS client, makes `ClientTrust(environment)` when no CA path is given and never the other, checked by reading. eb3b128, not
+     built: `SystemRootsTest`, two cases of a real key fetch with `SSL_CERT_FILE` naming the test's root and another; and a second
+     constructor that takes the caller's own `ClientTrust` (`HttpsTest.TheCallersOwnRootsAreUsed`). The fault is not there, so each case is
+     seen to fail once against a build broken on purpose (the coordinator): the empty path given to `ClientTrust`, and the server's
+     check turned off, both on throwaway branches (`trust-red-roots`, `trust-red-check`), then the whole green at eb3b128.
    - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
      for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one

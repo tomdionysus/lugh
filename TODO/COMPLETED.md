@@ -2,6 +2,15 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: a person's token from the trial's issuer, taken by a service
+
+- `louhi-check`, a test person in the operators group, was enrolled by a link (a password, then a passkey) in a headless Chromium on the
+  issuer's node, and signed in with the passkey through the console's client at `urn:lugh:acr:phr`. The first person through an
+  enrolment link and the first authorization code flow on a running node of the admin console's build (b4388b6).
+- Louhi's node took the token: `whoami`, `cluster`, `node` and `nodes` answered 200, `projects` 403 (`louhi:read` names no project), and the
+  token with one character of its signature changed 401. It had read the issuer's keys over the ML-DSA-65 front with classical TLS refused.
+- Found on the way, in our script and not in Lugh: `openid` without a `nonce` is refused, `invalid_request`, "nonce is required with openid".
+
 ## 2026-12-25: the console trial's issuer, rehearsed
 
 `develop`'s node (built at b4388b6, 1164 of 1164) set up once on a build node under a throwaway name, then removed: genesis, root's
