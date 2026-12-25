@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -19,7 +18,6 @@
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
-#include "lugh/core/secure_bytes.h"
 #include "lugh/directory/changes.h"
 #include "lugh/directory/follower.h"
 #include "lugh/directory/image.h"
