@@ -26,7 +26,7 @@ and test counts.
    adapter `lease_turn` on Dagda's leases with its cluster test, the counter and genesis records, `Directory::has_begun` and `begin`,
    and genesis in its new order. Left: the build and one run of what it touches, then the merge into `feature/p8-directory`.
    Step 5 also adds the fresh read after a
-   counter's commit, which is what makes a number unique (the design, step 4). Then steps 5 and 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
+   counter's commit, and a mark on each counter write, which together make a number unique (the design, step 5; not begun in code). Then steps 5 and 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
    P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
