@@ -239,7 +239,7 @@ After it, from the coordinator (2026-12-23):
   session cookie and CSRF token: Lugh is the identity provider.
 - The new build node joins Lugh's cluster as a node (the maintainer's word): plan it, a board note first, tell the coordinator when done.
 - Units order themselves `After=time-sync.target` without `Wants=` (systemd.special(7)): Lugh's already does (checked 2026-12-23).
-- Versions: Dagda 0.9.0 is on Dannan 0.16.0 (the maintainer, 2026-12-25, as Dagda's plan records it: the background shares need
+- Versions: Dagda 0.9.0 is on Dannan 0.16.0 (the maintainer, 2026-12-25, confirmed by the coordinator: the background shares need
   what 0.16.0 carries; it was 0.15.0) and Dagda 0.10.0 after it, both one-way; the per-client bound is Dannan 0.17.0's. Where this
   file or a design still puts 0.9.0 on 0.15.0, this replaces it. What it changes for Lugh:
   - P0 is released on Dannan 0.16.0, never on 0.15.0, so it now waits on that tag as well, and the branch has a second move to make.
@@ -247,7 +247,9 @@ After it, from the coordinator (2026-12-23):
   - From Dannan's 92b859af every schedule returns a `contract::Cancel`. Lugh's own are `schedule_on` in the root
     (`feature/p8-root` and what follows it) and the directory tests' schedules; the client library and P0's branch have none.
   - The admin verifier (`feature/admin-verifier`) no longer needs a Dannan newer than the release's own.
-  - Whether P8.6's part B still waits on Dagda 0.10.0 is asked of the coordinator; until answered it does.
+  - P8.6's part B (founding, `Admission`, the sets of five) stays on Dagda 0.10.0 (the coordinator, 2026-12-25): 0.9.0 takes no new
+    items, and the founders' mends it rests on are only now landing in Dannan 0.16.0.
+  - The node is not built on Dannan's `develop` until Dagda names a commit for it; the coordinator tells us.
 - Interim collector rule until Dagda 0.10.0: a Dagda object named from a Dannan agreement register is also named from a Dagda
   register or head space, or stays claimed until the agreement change that stops naming it has committed.
 - Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
