@@ -118,7 +118,7 @@ TEST_F(GenesisTest, OnANodeCutOffFromMostOfTheOthersNothingIsBegun) {
   rig.shared.space.majority = false;
   const auto refused = genesis();
   EXPECT_EQ(refused.fault, Fault::unavailable);
-  EXPECT_TRUE(refused.value.empty()) << "no password is shown for a root that is not there";
+  EXPECT_EQ(refused.value.size(), 0u) << "no password is shown for a root that is not there";
   rig.shared.space.majority = true;
   const auto password = genesis();
   ASSERT_TRUE(password.ok()) << password.message;

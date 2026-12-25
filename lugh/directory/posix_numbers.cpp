@@ -36,7 +36,7 @@ struct Counter {
   bool readable = true;
   bool moved = false;
   // What this batch last committed.
-  SecureBuffer written;
+  SecureBuffer written = {};
 
   void read(Stored now) {
     stored = std::move(now);
