@@ -22,6 +22,7 @@ add_executable(lugh_tests
     api_session_routes_test.cpp
     api_user_routes_test.cpp
     apps_app_test.cpp
+    apps_shared_app_test.cpp
     apps_test.cpp
     audit_log_test.cpp
     authn_app_passwords_test.cpp
@@ -59,6 +60,7 @@ add_executable(lugh_tests
     directory_follower_test.cpp
     directory_image_test.cpp
     directory_lease_turn_test.cpp
+    directory_marks_test.cpp
     directory_readiness_test.cpp
     directory_records_test.cpp
     directory_register_space_test.cpp

@@ -112,6 +112,7 @@ add_library(lugh STATIC
     api/user_routes.cpp
     apps/app.cpp
     apps/apps.cpp
+    apps/shared_app.cpp
     audit/audit_log.cpp
     authn/app_passwords.cpp
     authn/authenticator.cpp
@@ -132,7 +133,9 @@ add_library(lugh STATIC
     directory/posix_numbers.cpp
     directory/readiness.cpp
     directory/register_space.cpp
+    directory/shared_access.cpp
     directory/shared_records.cpp
+    directory/stamps.cpp
     http/client_address.cpp
     http/forms.cpp
     http/health_routes.cpp

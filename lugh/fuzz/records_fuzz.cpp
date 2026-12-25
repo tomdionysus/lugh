@@ -22,10 +22,12 @@
 #include <vector>
 
 #include "lugh/apps/app.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/enrolment_links.h"
 #include "lugh/authn/factors.h"
 #include "lugh/core/encoding.h"
+#include "lugh/directory/shared_access.h"
 #include "lugh/directory/shared_records.h"
 #include "lugh/fuzz/target.h"
 #include "lugh/scopes/grants.h"
@@ -45,7 +47,7 @@ int run(const std::uint8_t* data, std::size_t size) {
   const std::string_view text(reinterpret_cast<const char*>(input.data()), input.size());
 
   using namespace lugh;
-  switch (data[0] % 11) {
+  switch (data[0] % 14) {
     case 0:
       if (const auto user = directory::decode_shared_user(input)) same(directory::encode(*user), input);
       break;
@@ -79,6 +81,18 @@ int run(const std::uint8_t* data, std::size_t size) {
         auto upper = std::string(text);
         for (auto& c : upper) c = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
         if (encoding::base32(*decoded) != upper) fuzz::finding("base32 that does not write back as itself, upper case");
+      }
+      break;
+    case 11:
+      if (const auto granted = directory::decode_shared_scopes(input)) same(directory::encode(*granted), input);
+      break;
+    case 12:
+      if (const auto policy = directory::decode_shared_policy(input)) same(directory::encode(*policy), input);
+      break;
+    case 13:
+      if (const auto app = apps::decode_shared_app(input)) {
+        same(apps::encode(*app), input);
+        (void)apps::app_of("client", *app);
       }
       break;
     default:
@@ -117,6 +131,9 @@ std::vector<lugh::fuzz::Bytes> seeds() {
       written(9, scopes::Grants::decode, [](const auto& v) { return scopes::Grants::encode(v); }),
       text(10, "alice.smith"),
       text(10, "Alice@Example.COM"),
+      written(11, directory::decode_shared_scopes, [](const auto& v) { return directory::encode(v); }),
+      written(12, directory::decode_shared_policy, [](const auto& v) { return directory::encode(v); }),
+      written(13, apps::decode_shared_app, [](const auto& v) { return apps::encode(v); }),
   };
 }
 
