@@ -49,10 +49,12 @@ and test counts.
    `feature/p8-root`): all six steps are written with their
    tests. Everything compiles with no warning and 1237 of 1238 unit tests pass (0e5f96e, 2026-12-25; the one,
    `OAuthEndpointsTest.TheDevicePagesWhenTheApplicationOrTheStoreFails`, still looked for the groups' message where one view now
-   misses the application first: the test's own fault, mended at b716bb2, which has not run). Its three-node cases and process
+   misses the application first: the test's own fault, mended at b716bb2, and passes). Its three-node cases and process
    tests wait on Dagda's mend, as P8.3's do.
-   Then P8.6 (`2026-12-25-p86-registers.md`). Part A, on `feature/p8-registers` (ecda013), is written whole, the port, `Factors` over
-   it and the adapter on the registers: its first compile and unit run is queued for a build node. It stays on its branch until
+   Then P8.6 (`2026-12-25-p86-registers.md`). Part A, on `feature/p8-registers` (780bcb8), is written whole, the port, `Factors` over
+   it and the adapter on the registers: it compiles with no warning and 1249 of 1251 unit tests pass (ecda013, 2026-12-25), the
+   adapter's on Dannan's simulation among them. The two, `StoreFaultsTest.ACodeSpentAtTheSameMomentElsewhereIsRefused` and
+   `ARecoveryCode...`, forced the race in the store's table, where a use no longer is; mended at 780bcb8, in a build now. It stays on its branch until
    part B, the founding and placement, on Dagda 0.10.0 with Dannan 0.16.0. P8.5 is on Dagda 0.10.0. The live directory waits on
    all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
