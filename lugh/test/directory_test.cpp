@@ -9,13 +9,12 @@
 
 #include <gtest/gtest.h>
 
-#include <boost/asio/steady_timer.hpp>
-#include <boost/asio/this_coro.hpp>
-#include <boost/asio/use_awaitable.hpp>
+#include <boost/asio/io_context.hpp>
 
 #include "lugh/test/fixtures/authn_rig.h"
 
 using lugh::Fault;
+using lugh::SecureBuffer;
 using namespace lugh::directory;
 
 namespace {
@@ -31,7 +30,41 @@ class RecordingDependent : public Dependent {
 
 class DirectoryTest : public ::testing::Test {
  protected:
+  std::optional<User> read(const std::string& id) {
+    return read_value<std::optional<User>>([&](lugh::Executor executor, auto done) { directory->user(id, kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<std::optional<User>> find(const std::string& name) {
+    return wait_for<lugh::Outcome<std::optional<User>>>(
+        [&](lugh::Executor executor, auto done) { directory->user_by_name(name, kTestDeadline, executor, done); });
+  }
+  lugh::Outcome<User> update(const std::string& id, const UserChange& change, std::optional<std::uint64_t> expected = std::nullopt) {
+    return wait_for<lugh::Outcome<User>>(
+        [&](lugh::Executor executor, auto done) { directory->update_user(admin, id, change, expected, kTestDeadline, executor, done); });
+  }
+  Head newest() {
+    return read_value<Head>([&](lugh::Executor executor, auto done) { space.newest(kTestDeadline, executor, done); });
+  }
+  std::uint64_t generation() {
+    return newest().generation;
+  }
+  std::vector<SecureBuffer> values_of(const std::string& key) {
+    const auto at = newest();
+    return read_value<Stored>([&](lugh::Executor executor, auto done) { space.read(at, key, kTestDeadline, executor, done); }).values;
+  }
+  // The record as the space holds it, for a test to edit as another node would.
+  SharedUser stored(const std::string& id) { return read_user(values_of(user_key(id))).value(); }
+  // The same with one field edited there.
+  SharedUser edited(SharedUser user, Stamped<std::string> SharedUser::* field, const std::string& to) {
+    const auto stamp = user.next_stamp(rig.wall.unix_us());
+    (user.*field).set(to, stamp);
+    user.touch(stamp);
+    return user;
+  }
+
+  // Made first, for a test whose change is still under way when its caller has been answered.
+  boost::asio::io_context io;
   AuthnRig rig;
+  MemorySpace& space = rig.shared.space;
   std::shared_ptr<Directory>& directory = rig.directory;
   lugh::audit::Actor admin = rig.admin;
 };
@@ -44,7 +77,7 @@ TEST_F(DirectoryTest, APersonStartsNotEnrolled) {
   });
   ASSERT_TRUE(made.ok()) << made.message;
   EXPECT_EQ(made.value.id.size(), 32u);
-  EXPECT_EQ(made.value.version, 1u);
+  EXPECT_NE(made.value.version, 0u);
   EXPECT_EQ(made.value.name, "alice");
   EXPECT_EQ(made.value.email, "alice@example.com");
   EXPECT_FALSE(made.value.enrolled);
@@ -127,7 +160,7 @@ TEST_F(DirectoryTest, NamePartsAreOptionalAndChecked) {
   ASSERT_TRUE(named.ok()) << named.message;
   EXPECT_EQ(named.value.given_name, "Alice");
   EXPECT_EQ(named.value.family_name, "Smith");
-  EXPECT_EQ(named.value.version, 2u);
+  EXPECT_NE(named.value.version, alice.version);
   const auto read =
       read_value<std::optional<lugh::directory::User>>([&](lugh::Executor executor, auto done) { directory->user(alice.id, kTestDeadline, executor, done); });
   ASSERT_TRUE(read);
@@ -138,7 +171,7 @@ TEST_F(DirectoryTest, NamePartsAreOptionalAndChecked) {
               directory->update_user(admin, alice.id, {std::nullopt, std::nullopt, std::nullopt, "Alice", std::nullopt}, std::nullopt, kTestDeadline, executor,
                                      done);
             }).value.version,
-            2u);
+            named.value.version);
   EXPECT_EQ(wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
               directory->update_user(admin, alice.id, {std::nullopt, std::nullopt, std::nullopt, std::nullopt, "tab\there"}, std::nullopt, kTestDeadline,
                                      executor, done);
@@ -165,7 +198,7 @@ TEST_F(DirectoryTest, UpdatesAreChangedFieldsOnlyAndCheckTheVersion) {
   ASSERT_TRUE(renamed.ok()) << renamed.message;
   EXPECT_EQ(renamed.value.name, "alicia");
   EXPECT_EQ(renamed.value.email, "alice@example.com");
-  EXPECT_EQ(renamed.value.version, 2u);
+  EXPECT_NE(renamed.value.version, alice.version);
   EXPECT_FALSE(read_value<std::optional<lugh::directory::User>>(
       [&](lugh::Executor executor, auto done) { directory->user_by_name("alice", kTestDeadline, executor, done); }));
 
@@ -195,7 +228,7 @@ TEST_F(DirectoryTest, UpdatesAreChangedFieldsOnlyAndCheckTheVersion) {
               directory->update_user(admin, alice.id, {"alicia", std::nullopt, std::nullopt, std::nullopt, std::nullopt}, std::nullopt, kTestDeadline, executor,
                                      done);
             }).value.version,
-            2u);
+            renamed.value.version);
 }
 
 TEST_F(DirectoryTest, DisablingIsAuditedAndReversible) {
@@ -356,57 +389,44 @@ TEST_F(DirectoryTest, EveryChangeNamesItsActor) {
   EXPECT_EQ(entry.event.source, "192.0.2.10");
 }
 
-namespace {
+// A change past its deadline says it may yet be made. A creation that had not begun by then is not. A read waits on nothing: it
+// is answered from what this node holds, though the space answers no one.
+TEST_F(DirectoryTest, PastItsDeadlineACreationNotYetBegunIsNotMade) {
+  const auto alice = rig.person("alice");
+  const auto before = generation();
+  space.holding = true;
+  std::optional<lugh::Outcome<User>> made;
+  directory->create_user(admin, {Kind::person, "bob", "", "", "", ""}, std::chrono::milliseconds(20), io.get_executor(),
+                         [&](lugh::Outcome<User> answer) { made = std::move(answer); });
+  io.run();
+  ASSERT_TRUE(made);
+  EXPECT_EQ(made->fault, Fault::timed_out);
+  EXPECT_NE(made->message.find("may yet be made"), std::string::npos) << made->message;
+  EXPECT_TRUE(read(alice.id));
 
-// A store whose reads take longer than any deadline the test gives: the answer arrives,
-// late, after the caller has been told.
-class SlowStore : public lugh::store::Store {
- public:
-  explicit SlowStore(std::shared_ptr<lugh::store::Store> inner) : _inner(std::move(inner)) {}
-  lugh::Task<std::optional<lugh::store::Record>> get(std::string table, std::string key) const override {
-    co_await _pause();
-    co_return co_await _inner->get(std::move(table), std::move(key));
-  }
-  lugh::Task<std::optional<lugh::store::Record>> find(std::string table, std::string index, std::string value) const override {
-    co_await _pause();
-    co_return co_await _inner->find(std::move(table), std::move(index), std::move(value));
-  }
-  lugh::Task<std::vector<lugh::store::Record>> list(std::string table) const override {
-    co_await _pause();
-    co_return co_await _inner->list(std::move(table));
-  }
-  lugh::Task<bool> removed(std::string table, std::string key) const override { co_return co_await _inner->removed(std::move(table), std::move(key)); }
-  lugh::Task<lugh::store::Write> put(std::string table, std::string key, lugh::SecureBuffer value, std::optional<std::uint64_t> expected) override {
-    co_return co_await _inner->put(std::move(table), std::move(key), std::move(value), expected);
-  }
-  lugh::Task<lugh::store::Write> remove(std::string table, std::string key, std::optional<std::uint64_t> expected) override {
-    co_return co_await _inner->remove(std::move(table), std::move(key), expected);
-  }
+  space.holding = false;
+  space.release();
+  rig.shared.followed();
+  io.restart();
+  io.run();
+  EXPECT_EQ(generation(), before);
+}
 
- private:
-  static lugh::Task<void> _pause() {
-    boost::asio::steady_timer timer(co_await boost::asio::this_coro::executor, std::chrono::milliseconds(300));
-    co_await timer.async_wait(boost::asio::use_awaitable);
-  }
-  std::shared_ptr<lugh::store::Store> _inner;
-};
+// One whose commit was made and whose answer came late was made, and is read once this node has met it.
+TEST_F(DirectoryTest, PastItsDeadlineAChangeCommittedIsMade) {
+  space.before_commit = [&] { space.holding = true; };
+  std::optional<lugh::Outcome<User>> made;
+  directory->create_user(admin, {Kind::person, "bob", "", "", "", ""}, std::chrono::seconds(1), io.get_executor(),
+                         [&](lugh::Outcome<User> answer) { made = std::move(answer); });
+  io.run();
+  ASSERT_TRUE(made);
+  EXPECT_EQ(made->fault, Fault::timed_out);
 
-}  // namespace
-
-// A read past its deadline timed out, never "no such user": a timeout must not pass for
-// absence. A write past its deadline says it may yet be made.
-TEST_F(DirectoryTest, PastTheDeadlineIsATimeoutNeverAbsence) {
-  auto slow = std::make_shared<lugh::directory::Directory>(rig.logger, std::make_shared<SlowStore>(rig.store), rig.wall, password_ports().entropy, rig.audit);
-  const auto read = wait_for<lugh::Outcome<std::optional<lugh::directory::User>>>(
-      [&](lugh::Executor executor, auto done) { slow->user_by_name("alice", std::chrono::milliseconds(20), executor, done); });
-  EXPECT_EQ(read.fault, Fault::timed_out);
-  EXPECT_NE(read.message.find("deadline"), std::string::npos) << read.message;
-
-  const auto made = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
-    slow->create_user(admin, {Kind::person, "alice", "", "", "", ""}, std::chrono::milliseconds(20), executor, done);
-  });
-  EXPECT_EQ(made.fault, Fault::timed_out);
-  EXPECT_NE(made.message.find("may yet be made"), std::string::npos) << made.message;
+  space.holding = false;
+  space.release();
+  rig.shared.followed();
+  EXPECT_TRUE(
+      read_value<std::optional<User>>([&](lugh::Executor executor, auto done) { directory->user_by_name("bob", kTestDeadline, executor, done); }));
 }
 
 // The store's refusals as the directory says them: what is gone is not found, a stale version
@@ -457,95 +477,91 @@ TEST_F(DirectoryTest, DisplayNamesAndDescriptionsArePrintable) {
       << "nothing changed";
 }
 
-namespace {
-
-// What a call answers with the next read of `table` failing, as a failed disk's does.
-template <class Answer, class Call>
-Answer with_read_failing(AuthnRig& rig, const char* table, Call call) {
-  rig.store->fail_reads(table);
-  return wait_for<Answer>(call);
-}
-
-}  // namespace
-
-// A read the store fails is a failure, never an absence (lugh/store/store_calls.h): not "no such
-// user", not an empty list, and not a change made on what could not be read.
-TEST_F(DirectoryTest, AStoreThatCannotBeReadIsNeverTakenForAbsence) {
+// While the space holds a record this node cannot read, every read is a failure, never an absence: not "no such user", not an
+// empty list, and not a change made on what could not be read. It ends when the record is mended.
+TEST_F(DirectoryTest, ADirectoryThatCannotBeReadIsNeverTakenForAbsence) {
   const auto alice = rig.person("alice");
   const auto staff =
       wait_for<lugh::Outcome<Group>>([&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "", kTestDeadline, executor, done); });
   ASSERT_TRUE(staff.ok());
+  rig.shared.spoil();
   using OneUser = lugh::Outcome<std::optional<User>>;
   using OneGroup = lugh::Outcome<std::optional<Group>>;
   using Names = lugh::Outcome<std::vector<std::string>>;
-  EXPECT_FALSE((with_read_failing<OneUser>(rig, kUsers, [&](lugh::Executor e, auto d) { directory->user(alice.id, kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE((with_read_failing<OneUser>(rig, kUsers, [&](lugh::Executor e, auto d) { directory->user_by_name("alice", kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE(
-      (with_read_failing<OneUser>(rig, kUsers, [&](lugh::Executor e, auto d) { directory->user_by_email("alice@example.com", kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE(
-      (with_read_failing<lugh::Outcome<std::vector<User>>>(rig, kUsers, [&](lugh::Executor e, auto d) { directory->users(kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE((with_read_failing<OneGroup>(rig, kGroups, [&](lugh::Executor e, auto d) { directory->group(staff.value.id, kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE((with_read_failing<OneGroup>(rig, kGroups, [&](lugh::Executor e, auto d) { directory->group_by_name("staff", kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE(
-      (with_read_failing<lugh::Outcome<std::vector<Group>>>(rig, kGroups, [&](lugh::Executor e, auto d) { directory->groups(kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE((with_read_failing<Names>(rig, kMemberships, [&](lugh::Executor e, auto d) { directory->members(staff.value.id, kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE((with_read_failing<Names>(rig, kMemberships, [&](lugh::Executor e, auto d) { directory->groups_of(alice.id, kTestDeadline, e, d); }).ok()));
+  using Users = lugh::Outcome<std::vector<User>>;
+  using Groups = lugh::Outcome<std::vector<Group>>;
+  using Members = lugh::Outcome<std::vector<Membership>>;
+  EXPECT_EQ(wait_for<OneUser>([&](lugh::Executor e, auto d) { directory->user(alice.id, kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<OneUser>([&](lugh::Executor e, auto d) { directory->user_by_name("alice", kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<OneUser>([&](lugh::Executor e, auto d) { directory->user_by_email("alice@example.com", kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Users>([&](lugh::Executor e, auto d) { directory->users(kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<OneGroup>([&](lugh::Executor e, auto d) { directory->group(staff.value.id, kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<OneGroup>([&](lugh::Executor e, auto d) { directory->group_by_name("staff", kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Groups>([&](lugh::Executor e, auto d) { directory->groups(kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Names>([&](lugh::Executor e, auto d) { directory->members(staff.value.id, kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Names>([&](lugh::Executor e, auto d) { directory->groups_of(alice.id, kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Members>([&](lugh::Executor e, auto d) { directory->memberships(kTestDeadline, e, d); }).fault, Fault::failed);
 
   // Changes read first, and a failed read changes nothing.
+  const auto before = generation();
   using Changed = lugh::Outcome<User>;
   UserChange renamed;
   renamed.display_name = "Alice B";
-  EXPECT_FALSE((with_read_failing<Changed>(rig, kUsers, [&](lugh::Executor e, auto d) {
-                  directory->update_user(admin, alice.id, renamed, std::nullopt, kTestDeadline, e, d);
-                }).ok()));
-  EXPECT_FALSE((with_read_failing<Changed>(rig, kUsers, [&](lugh::Executor e, auto d) {
-                  directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d);
-                }).ok()));
-  EXPECT_FALSE(
-      (with_read_failing<Changed>(rig, kUsers, [&](lugh::Executor e, auto d) { directory->enrolled_set(admin, alice.id, true, kTestDeadline, e, d); }).ok()));
-  EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(rig, kUsers, [&](lugh::Executor e, auto d) {
-                  directory->remove_user(admin, alice.id, std::nullopt, kTestDeadline, e, d);
-                }).ok()));
   GroupChange described;
   described.description = "everyone";
-  EXPECT_FALSE((with_read_failing<lugh::Outcome<Group>>(rig, kGroups, [&](lugh::Executor e, auto d) {
-                  directory->update_group(admin, staff.value.id, described, std::nullopt, kTestDeadline, e, d);
-                }).ok()));
-  EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(rig, kGroups, [&](lugh::Executor e, auto d) {
-                  directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d);
-                }).ok()));
-  for (const auto* table : {kGroups, kUsers, kMemberships}) {
-    EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(
-                      rig, table, [&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); })
-                      .ok()))
-        << table;
-  }
-  EXPECT_FALSE((with_read_failing<lugh::Outcome<>>(rig, kMemberships, [&](lugh::Executor e, auto d) {
-                  directory->remove_member(admin, staff.value.id, alice.id, kTestDeadline, e, d);
-                }).ok()));
+  EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) {
+              directory->create_user(admin, {Kind::person, "bob", "", "", "", ""}, kTestDeadline, e, d);
+            }).fault,
+            Fault::failed);
+  EXPECT_EQ(
+      wait_for<Changed>([&](lugh::Executor e, auto d) { directory->update_user(admin, alice.id, renamed, std::nullopt, kTestDeadline, e, d); }).fault,
+      Fault::failed);
+  EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) { directory->enrolled_set(admin, alice.id, true, kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_user(admin, alice.id, std::nullopt, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) {
+              directory->update_group(admin, staff.value.id, described, std::nullopt, kTestDeadline, e, d);
+            }).fault,
+            Fault::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) {
+              directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d);
+            }).fault,
+            Fault::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).fault,
+            Fault::failed);
+  EXPECT_EQ(generation(), before);
 
+  rig.shared.mend();
   const auto after = read_value<std::optional<User>>([&](lugh::Executor e, auto d) { directory->user(alice.id, kTestDeadline, e, d); });
   ASSERT_TRUE(after);
   EXPECT_EQ(after->version, alice.version) << "nothing changed";
   EXPECT_TRUE(read_value<std::vector<std::string>>([&](lugh::Executor e, auto d) { directory->groups_of(alice.id, kTestDeadline, e, d); }).empty());
 }
 
-// A write the store refuses changes nothing, and says why.
-TEST_F(DirectoryTest, AWriteTheStoreRefusesChangesNothing) {
+// A commit the space does not make changes nothing, and what the space said of it is what the caller is told: refused is not
+// the same as one that may yet land.
+TEST_F(DirectoryTest, ACommitTheSpaceDoesNotMakeChangesNothing) {
   const auto alice = rig.person("alice");
   const auto staff =
       wait_for<lugh::Outcome<Group>>([&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "", kTestDeadline, executor, done); });
   ASSERT_TRUE(staff.ok());
-  rig.store->fail_writes(kUsers, lugh::store::StoreError::failed);
-  EXPECT_EQ(
-      wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d); }).fault,
-      Fault::failed);
-  rig.store->fail_writes(kMemberships, lugh::store::StoreError::failed);
+  for (const auto fault : {Fault::failed, Fault::refused, Fault::unavailable, Fault::timed_out}) {
+    space.fail_next_commit = fault;
+    EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
+                directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d);
+              }).fault,
+              fault);
+  }
+  space.fail_next_commit = Fault::failed;
   EXPECT_FALSE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
-  rig.store->fail_writes(kGroups, lugh::store::StoreError::failed);
+  space.fail_next_commit = Fault::failed;
   EXPECT_FALSE(
       wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d); }).ok());
-  rig.store->fail_writes(kUsers, lugh::store::StoreError::failed);
+  space.fail_next_commit = Fault::failed;
   EXPECT_FALSE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_user(admin, alice.id, std::nullopt, kTestDeadline, e, d); }).ok());
 
   const auto after = read_value<std::optional<User>>([&](lugh::Executor e, auto d) { directory->user(alice.id, kTestDeadline, e, d); });
@@ -619,19 +635,165 @@ TEST_F(DirectoryTest, UnknownStaleAndUnchanged) {
   EXPECT_FALSE(read_value<std::optional<Group>>([&](lugh::Executor e, auto d) { directory->group_by_name("two words", kTestDeadline, e, d); }));
 }
 
-// A record that does not decode is not a user, a group or a membership: lists leave it out, and a
-// read of it finds nothing.
-TEST_F(DirectoryTest, RecordsThatDoNotDecodeAreLeftOut) {
+// A record that does not decode, of any of the three kinds, stops every read: what cannot be read is not left out as though it
+// were not there.
+TEST_F(DirectoryTest, ARecordThatDoesNotDecodeStopsEveryRead) {
   const auto alice = rig.person("alice");
-  const std::vector<unsigned char> garbage{0xff, 0x00, 0x13, 0x37};
-  ASSERT_TRUE(rig.store->put_now(kUsers, "garbage", garbage).ok());
-  ASSERT_TRUE(rig.store->put_now(kGroups, "garbage", garbage).ok());
-  ASSERT_TRUE(rig.store->put_now(kMemberships, "garbage/" + alice.id + "/00", garbage).ok());
-  const auto users = read_value<std::vector<User>>([&](lugh::Executor e, auto d) { directory->users(kTestDeadline, e, d); });
-  ASSERT_EQ(users.size(), 1u);
-  EXPECT_EQ(users[0].id, alice.id);
-  EXPECT_TRUE(read_value<std::vector<Group>>([&](lugh::Executor e, auto d) { directory->groups(kTestDeadline, e, d); }).empty());
-  EXPECT_FALSE(read_value<std::optional<User>>([&](lugh::Executor e, auto d) { directory->user("garbage", kTestDeadline, e, d); }));
-  EXPECT_FALSE(read_value<std::optional<Group>>([&](lugh::Executor e, auto d) { directory->group("garbage", kTestDeadline, e, d); }));
-  EXPECT_TRUE(read_value<std::vector<std::string>>([&](lugh::Executor e, auto d) { directory->groups_of(alice.id, kTestDeadline, e, d); }).empty());
+  for (const auto& key : {user_key("garbage"), group_key("garbage"), membership_key("garbage", alice.id, "00")}) {
+    space.commit({{key, {SecureBuffer{0xff, 0x00, 0x13, 0x37}}}});
+    rig.shared.followed();
+    EXPECT_EQ(find("alice").fault, Fault::failed) << key;
+    EXPECT_EQ(wait_for<lugh::Outcome<std::vector<Group>>>([&](lugh::Executor e, auto d) { directory->groups(kTestDeadline, e, d); }).fault, Fault::failed)
+        << key;
+    space.commit({{key, {}}});
+    rig.shared.followed();
+    EXPECT_TRUE(read(alice.id)) << key;
+  }
+}
+
+// Another node's edit between a change's read and its commit is not lost, and neither is the change: it is made again over what
+// is there now.
+TEST_F(DirectoryTest, AChangeOvertakenIsMadeOverWhatOvertookIt) {
+  const auto alice = rig.person("alice");
+  const auto theirs = edited(stored(alice.id), &SharedUser::family_name, "Jones");
+  space.before_commit = [&] { space.commit({{user_key(alice.id), {encode(theirs)}}}); };
+  UserChange ours;
+  ours.display_name = "Alice J";
+  const auto made = update(alice.id, ours);
+  ASSERT_TRUE(made.ok()) << made.message;
+  EXPECT_EQ(made.value.family_name, "Jones");
+  EXPECT_EQ(made.value.display_name, "Alice J");
+  EXPECT_EQ(read(alice.id)->version, made.value.version);
+}
+
+// A change that names the version it was made on is refused once another node has moved it, even between the read and the commit.
+TEST_F(DirectoryTest, AChangeToAVersionOvertakenIsAConflict) {
+  const auto alice = rig.person("alice");
+  const auto theirs = edited(stored(alice.id), &SharedUser::family_name, "Jones");
+  space.before_commit = [&] { space.commit({{user_key(alice.id), {encode(theirs)}}}); };
+  UserChange ours;
+  ours.display_name = "Alice J";
+  EXPECT_EQ(update(alice.id, ours, alice.version).fault, Fault::conflict);
+  rig.shared.followed();
+  const auto after = read(alice.id);
+  ASSERT_TRUE(after);
+  EXPECT_EQ(after->family_name, "Jones");
+  EXPECT_EQ(after->display_name, alice.display_name);
+}
+
+// Two nodes' edits to one person read as their merge. Writing the merge changes no version, so a caller who read before it may
+// still name what they read; and a change leaves one value.
+TEST_F(DirectoryTest, SettlingAnEntryKeepsItsVersion) {
+  const auto alice = rig.person("alice");
+  const auto base = stored(alice.id);
+  const auto one = edited(base, &SharedUser::family_name, "Jones");
+  const auto other = edited(base, &SharedUser::given_name, "Alicia");
+  space.commit({{user_key(alice.id), {encode(one), encode(other)}}});
+  rig.shared.followed();
+  const auto apart = read(alice.id);
+  ASSERT_TRUE(apart);
+  EXPECT_EQ(apart->family_name, "Jones");
+  EXPECT_EQ(apart->given_name, "Alicia");
+  EXPECT_NE(apart->version, alice.version);
+
+  space.commit({{user_key(alice.id), {encode(merge(one, other))}}});
+  rig.shared.followed();
+  EXPECT_EQ(read(alice.id)->version, apart->version);
+
+  space.commit({{user_key(alice.id), {encode(one), encode(other)}}});
+  UserChange ours;
+  ours.display_name = "Alice J";
+  const auto made = update(alice.id, ours, apart->version);
+  ASSERT_TRUE(made.ok()) << made.message;
+  EXPECT_EQ(made.value.family_name, "Jones");
+  EXPECT_EQ(made.value.given_name, "Alicia");
+  EXPECT_EQ(values_of(user_key(alice.id)).size(), 1u);
+}
+
+// A person and their memberships go together, in one commit: no head shows one without the other.
+TEST_F(DirectoryTest, ARemovalTakesItsMembershipsInTheSameCommit) {
+  const auto alice = rig.person("alice");
+  const auto staff =
+      wait_for<lugh::Outcome<Group>>([&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "", kTestDeadline, executor, done); });
+  ASSERT_TRUE(staff.ok());
+  ASSERT_TRUE(
+      wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+  const auto memberships = read_value<std::vector<Membership>>([&](lugh::Executor e, auto d) { directory->memberships(kTestDeadline, e, d); });
+  ASSERT_EQ(memberships.size(), 1u);
+  const auto key = std::string(kMembershipKeys) + memberships[0].key;
+  ASSERT_EQ(values_of(key).size(), 1u);
+
+  const auto before = generation();
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_user(admin, alice.id, std::nullopt, kTestDeadline, e, d); }).ok());
+  EXPECT_EQ(generation(), before + 1);
+  EXPECT_TRUE(values_of(key).empty());
+  EXPECT_TRUE(stored(alice.id).is_removed());
+}
+
+// Two nodes each made an "alice", neither having seen the other's. The name leads to neither until one of them is renamed; each
+// is still read by its id.
+TEST_F(DirectoryTest, ANameTwoPeopleHoldIsRefusedUntilOneIsRenamed) {
+  const auto alice = rig.person("alice");
+  const std::string other(32, 'b');
+  space.commit({{user_key(other), {encode(SharedUser::make({Kind::person, "alice", "", "", "", "", std::nullopt}, rig.wall.unix_us()))}}});
+  rig.shared.followed();
+  const auto found = find("alice");
+  EXPECT_EQ(found.fault, Fault::refused);
+  EXPECT_NE(found.message.find("alice"), std::string::npos) << found.message;
+  EXPECT_TRUE(read(alice.id));
+  EXPECT_TRUE(read(other));
+  EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
+              directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, e, d);
+            }).fault,
+            Fault::duplicate);
+
+  UserChange renamed;
+  renamed.name = "alison";
+  ASSERT_TRUE(update(other, renamed).ok());
+  const auto one = find("alice");
+  ASSERT_TRUE(one.ok()) << one.message;
+  ASSERT_TRUE(one.value);
+  EXPECT_EQ(one.value->id, alice.id);
+}
+
+// Two creations of one name under way at once on one node: one is made, and the other is told the name is taken.
+TEST_F(DirectoryTest, OfTwoCreationsOfOneNameAtOnceOneIsMade) {
+  std::vector<lugh::Outcome<User>> answers;
+  const auto create = [&] {
+    directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, io.get_executor(),
+                           [&](lugh::Outcome<User> answer) { answers.push_back(std::move(answer)); });
+  };
+  create();
+  create();
+  io.run();
+  ASSERT_EQ(answers.size(), 2u);
+  EXPECT_NE(answers[0].ok(), answers[1].ok());
+  EXPECT_EQ((answers[0].ok() ? answers[1] : answers[0]).fault, Fault::duplicate);
+  EXPECT_TRUE(find("alice").ok());
+
+  // The name is held by the record now, and by no change: once that is renamed it is free.
+  UserChange renamed;
+  renamed.name = "alison";
+  ASSERT_TRUE(update((answers[0].ok() ? answers[0] : answers[1]).value.id, renamed).ok());
+  EXPECT_TRUE(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
+                directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, e, d);
+              }).ok());
+}
+
+// A commit that stands here and that no majority was seen to hold is made all the same; the log says what is owed.
+TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
+  const auto log = std::make_shared<RecordingSink>();
+  const auto logged = std::make_shared<Directory>(log, space, rig.shared.follower, rig.wall, password_ports().entropy, rig.audit);
+  const auto create = [&](const std::string& name) {
+    return wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
+      logged->create_user(admin, {Kind::person, name, "", "", "", ""}, kTestDeadline, e, d);
+    });
+  };
+  ASSERT_TRUE(create("alice").ok());
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 0u);
+  space.safe = false;
+  const auto bob = create("bob");
+  ASSERT_TRUE(bob.ok()) << bob.message;
+  EXPECT_TRUE(read(bob.value.id));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 1u);
 }

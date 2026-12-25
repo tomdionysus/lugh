@@ -11,9 +11,11 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
+#include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
 #include "dannan/crypto/ports.h"
 #include "dannan/status/log.h"
@@ -22,10 +24,12 @@
 #include "lugh/core/outcome.h"
 #include "lugh/core/status.h"
 #include "lugh/core/task.h"
+#include "lugh/directory/follower.h"
 #include "lugh/directory/posix_numbers.h"
 #include "lugh/directory/records.h"
+#include "lugh/directory/shared_records.h"
+#include "lugh/directory/space.h"
 #include "lugh/store/store.h"
-#include "lugh/store/store_calls.h"
 
 namespace lugh::directory {
 
@@ -67,19 +71,24 @@ struct Numbered {
   std::size_t groups = 0;
 };
 
-// Users, groups and who is in which, over the store, with every change audited. Names and
-// addresses are checked and folded here, so the store holds them one way only. A write
-// takes the version the caller last saw, for the API's ETags; without one it is made
-// against the version just read, so two writers never silently overwrite each other.
+// Users, groups and who is in which, over the space every node holds, with every change audited. Names and
+// addresses are checked and folded here, so the space holds them one way only.
+//
+// A read is answered from this node's view of the space and waits on nothing: `unavailable` until the view is loaded, `failed`
+// while the space holds a record this node cannot read, and never nothing in place of either. A name or an address that two
+// users came to hold on two nodes finds neither: `refused`, until one is changed.
+//
+// A change is one commit, made against what its keys hold and made again from there when another writer came first, so no edit
+// is silently overwritten. It takes the version the caller last saw, for the API's ETags. It is answered once this node's view
+// has it, so whoever made it reads it. A change past its deadline is answered `timed_out`, saying it may yet be made. Two
+// changes on this node never both take one name; two nodes apart may.
 //
 // Every operation takes Dannan's shape: its arguments, a deadline, the caller's executor
-// and `done`, posted there once. A read answers what it found, nothing for what is absent,
-// or `failed` when the store fails or the deadline passes, never nothing in its place. A
-// change past its deadline is answered `failed`, saying it may yet be made. Safe from any
-// number of threads; made with std::make_shared.
+// and `done`, posted there once. Safe from any number of threads; made with std::make_shared.
+// The space outlives it; whoever made the follower starts and stops it.
 class Directory : public std::enable_shared_from_this<Directory> {
  public:
-  Directory(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
+  Directory(std::shared_ptr<dannan::status::LogSink> log, Space& space, std::shared_ptr<Follower> follower, const dannan::contract::WallClock& wall,
             dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit);
 
   // Told, in the order added, when a user is removed. Set up before anything is served. Held
@@ -137,33 +146,58 @@ class Directory : public std::enable_shared_from_this<Directory> {
 
  private:
   using Then = std::function<void()>;
+  using Keys = std::function<std::vector<std::string>(const Image&)>;
 
-  // A user's or a group's id: Dannan's RandomId, sixteen random bytes. A store record's key
-  // stays its text, as P8's register map keys it.
+  // A user's or a group's id: Dannan's RandomId, sixteen random bytes, spelled in hex.
   struct RecordIdTag {};
   std::string _new_id() const;
-  // The steps every operation is made of, each with the store's real answer, no deadline of
-  // their own: the operation's Completion keeps that.
-  void _user(std::string id, Executor executor, Done<Outcome<std::optional<User>>> done) const;
-  void _group(std::string id, Executor executor, Done<Outcome<std::optional<Group>>> done) const;
-  void _memberships(Executor executor, Done<Outcome<std::vector<Membership>>> done) const;
-  // `then` if no live record has `value` in `index`; otherwise `refused` with the message,
-  // or the store's failure. An empty value is free.
-  void _free(std::string table, std::string index, std::string value, std::string taken, Executor executor, Done<Outcome<Nothing>> refused, Then then) const;
-  void _put_user(audit::Actor actor, User user, std::uint64_t expected, std::string action, std::string detail, Executor executor, Done<Outcome<User>> done);
-  void _put_group(audit::Actor actor, Group group, std::uint64_t expected, std::string action, Executor executor, Done<Outcome<Group>> done);
-  // The memberships matching `matches` removed, one after another; their failures are
-  // tidying a retry finishes, and do not stop the rest.
-  void _remove_memberships(std::function<bool(const Membership&)> matches, Executor executor, Then then);
+
+  // The unique values one change is taking, until its view has them.
+  class Claims;
+  // What an edit does to a record: how it is audited, or no action when it changes nothing.
+  struct Edit;
+  // What a change makes of the keys it read, and a change under way.
+  template <typename T>
+  struct Judged;
+  template <typename T>
+  struct Change;
+
+  // The steps of a change, in order: the view and the newest head, each key at that head, what to make of them, the commit,
+  // the audit entry, and the view again. A conflict begins it anew.
+  template <typename T>
+  void _begin(std::shared_ptr<Change<T>> change);
+  template <typename T>
+  void _read(std::shared_ptr<Change<T>> change);
+  template <typename T>
+  void _commit(std::shared_ptr<Change<T>> change);
+  template <typename T>
+  void _made(std::shared_ptr<Change<T>> change, std::shared_ptr<Judged<T>> judged, bool safe);
+
+  // One live record edited by `apply`, which may be called again with a newer one.
+  void _edit_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedUser&, Stamp)> apply,
+                  std::shared_ptr<Claims> claims, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<User>> done);
+  void _edit_group(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedGroup&, Stamp)> apply,
+                   std::shared_ptr<Claims> claims, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<Group>> done);
+
+  // `value` claimed for this change, unless another change or a live record has it: then `duplicate`. An empty value is free.
+  Outcome<> _claim_user_name(Claims& claims, const std::string& name) const;
+  Outcome<> _claim_user_email(Claims& claims, const std::string& email) const;
+  Outcome<> _claim_group_name(Claims& claims, const std::string& name) const;
+
   void _audit(const audit::Actor& actor, std::string action, std::string subject, std::string detail, Executor executor, Then then);
 
   dannan::status::ScopedLogger _logger;
-  store::StoreCalls _calls;
+  Space& _space;
+  std::shared_ptr<Follower> _follower;
   const dannan::contract::WallClock& _wall;
   dannan::crypto::Entropy& _entropy;
   std::shared_ptr<audit::AuditLog> _audit_log;
   std::vector<std::weak_ptr<Dependent>> _dependents;
   std::shared_ptr<PosixNumbers> _numbers;
+
+  // Held for a moment and never while anything is called.
+  mutable dannan::contract::Mutex _claimed_mutex;
+  std::set<std::string> _claimed DANNAN_GUARDED_BY(_claimed_mutex);
 };
 
 // The store's refusal, as the directory says it.

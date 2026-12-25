@@ -1,0 +1,64 @@
+//
+// Lugh - The Directory
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#pragma once
+
+#include <boost/asio/thread_pool.hpp>
+#include <future>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "lugh/directory/follower.h"
+#include "lugh/directory/shared_records.h"
+#include "lugh/test/fixtures/memory_space.h"
+#include "lugh/test/fixtures/run.h"
+
+// The directory's space in memory and a follower of it, loaded: what a Directory is made with. The follower has a thread of its
+// own, stopped before the space goes, so nothing asked of the space outlives it. Its own deadlines never pass: a caller's do.
+class FollowedSpace {
+ public:
+  explicit FollowedSpace(std::shared_ptr<dannan::status::LogSink> log) {
+    space.commit({});
+    follower = std::make_shared<lugh::directory::Follower>(std::move(log), space, _pool.get_executor(), [](auto, auto) {});
+    follower->start();
+    followed();
+  }
+  ~FollowedSpace() {
+    follower->stop();
+    _pool.stop();
+    _pool.join();
+  }
+  FollowedSpace(const FollowedSpace&) = delete;
+  FollowedSpace& operator=(const FollowedSpace&) = delete;
+
+  // Returns once the follower has met every commit made so far, with what it says then.
+  lugh::Outcome<lugh::directory::Follower::View> followed() {
+    auto met = std::make_shared<std::promise<lugh::Outcome<lugh::directory::Follower::View>>>();
+    auto answer = met->get_future();
+    follower->covered(kTestDeadline, _pool.get_executor(), [met](auto view) { met->set_value(std::move(view)); });
+    return answer.get();
+  }
+
+  // A record no node can read, so that every read of the directory fails until mend().
+  void spoil() {
+    space.commit({{lugh::directory::user_key("spoiled"), {lugh::SecureBuffer{'?'}}}});
+    followed();
+  }
+  void mend() {
+    space.commit({{lugh::directory::user_key("spoiled"), {}}});
+    followed();
+  }
+
+  MemorySpace space;
+
+ private:
+  boost::asio::thread_pool _pool{1};
+
+ public:
+  std::shared_ptr<lugh::directory::Follower> follower;
+};

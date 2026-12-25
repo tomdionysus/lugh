@@ -110,6 +110,17 @@ std::optional<Record> decoded(std::uint8_t type, std::span<const unsigned char> 
   });
 }
 
+template <typename Record, typename Decode>
+std::optional<Record> merged(const std::vector<SecureBuffer>& values, Decode decode) {
+  std::optional<Record> out;
+  for (const auto& value : values) {
+    const auto one = decode(value);
+    if (!one) return std::nullopt;
+    out = out ? merge(*out, *one) : *one;
+  }
+  return out;
+}
+
 }  // namespace
 
 SharedUser SharedUser::make(NewSharedUser user, Stamp stamp) {
@@ -242,6 +253,14 @@ std::optional<SharedGroup> decode_shared_group(std::span<const unsigned char> va
     group.posix_number = *number;
     return true;
   });
+}
+
+std::optional<SharedUser> read_user(const std::vector<SecureBuffer>& values) {
+  return merged<SharedUser>(values, [](const SecureBuffer& value) { return decode_shared_user(value); });
+}
+
+std::optional<SharedGroup> read_group(const std::vector<SecureBuffer>& values) {
+  return merged<SharedGroup>(values, [](const SecureBuffer& value) { return decode_shared_group(value); });
 }
 
 std::uint64_t version_of(std::span<const unsigned char> encoded) {

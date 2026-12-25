@@ -324,35 +324,35 @@ TEST_F(PosixTest, ABackfillThatRunsOut) {
 // An allocation pass that cannot read what it numbers, or cannot count or write, says so; the
 // first failure stops it, and what it did number stays numbered.
 TEST_F(PosixTest, AnAllocationThatCannotFinish) {
-  using lugh::store::StoreError;
   const auto alice = person("alice");
   const auto bob = person("bob");
   ASSERT_TRUE(alice.ok() && bob.ok());
   numbered();
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(allocate().fault, lugh::Fault::failed);
-  rig.store->fail_reads(lugh::directory::kGroups);
-  EXPECT_EQ(allocate().fault, lugh::Fault::failed);
-  rig.store->fail_writes(PosixNumbers::kTable, StoreError::failed);
+  rig.shared.mend();
+  rig.store->fail_writes(PosixNumbers::kTable, lugh::store::StoreError::failed);
   EXPECT_EQ(allocate().fault, lugh::Fault::failed);
   EXPECT_FALSE(read_user(alice.value.id).posix_number);
   EXPECT_FALSE(read_user(bob.value.id).posix_number) << "the first failure stops the pass";
-  rig.store->fail_writes(lugh::directory::kUsers, StoreError::failed);
+  rig.shared.space.fail_next_commit = lugh::Fault::failed;
   EXPECT_EQ(allocate().fault, lugh::Fault::failed);
+  EXPECT_FALSE(read_user(alice.value.id).posix_number);
+  EXPECT_FALSE(read_user(bob.value.id).posix_number) << "the first failure stops the pass";
   const auto done = allocate();
   ASSERT_TRUE(done.ok()) << done.message;
   EXPECT_TRUE(read_user(alice.value.id).posix_number);
   EXPECT_TRUE(read_user(bob.value.id).posix_number);
 }
 
-// A membership the store will not remove leaves the person in the group, and says so.
-TEST_F(PosixTest, AMembershipTheStoreWillNotRemove) {
+// A membership the space will not remove leaves the person in the group, and says so.
+TEST_F(PosixTest, AMembershipTheSpaceWillNotRemove) {
   const auto alice = person("alice");
   const auto staff = group("staff");
   ASSERT_TRUE(wait_for<Outcome<>>([&](Executor executor, auto done) {
                 rig.directory->add_member(rig.admin, staff.value.id, alice.value.id, kTestDeadline, executor, done);
               }).ok());
-  rig.store->fail_writes(lugh::directory::kMemberships, lugh::store::StoreError::failed);
+  rig.shared.space.fail_next_commit = lugh::Fault::failed;
   EXPECT_EQ(wait_for<Outcome<>>([&](Executor executor, auto done) {
               rig.directory->remove_member(rig.admin, staff.value.id, alice.value.id, kTestDeadline, executor, done);
             }).fault,

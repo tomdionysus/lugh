@@ -15,18 +15,6 @@ namespace lugh::directory {
 
 namespace {
 
-// The values merged; nothing when any cannot be read. `values` is not empty.
-template <typename Record, typename Decode>
-std::optional<Record> merged(const std::vector<SecureBuffer>& values, Decode decode) {
-  std::optional<Record> out;
-  for (const auto& value : values) {
-    const auto one = decode(value);
-    if (!one) return std::nullopt;
-    out = out ? merge(*out, *one) : *one;
-  }
-  return out;
-}
-
 void index(merge::UniqueIndex& in, const std::string& value, const std::string& id) {
   if (!value.empty()) in.add(value, id);
 }
@@ -92,7 +80,7 @@ bool Image::_put_user(const std::string& id, const std::vector<SecureBuffer>& va
   if (!plain_id(id)) return false;
   std::optional<SharedUser> now;
   if (!values.empty()) {
-    now = merged<SharedUser>(values, [](const SecureBuffer& value) { return decode_shared_user(value); });
+    now = read_user(values);
     if (!now) return false;
   }
 
@@ -116,7 +104,7 @@ bool Image::_put_group(const std::string& id, const std::vector<SecureBuffer>& v
   if (!plain_id(id)) return false;
   std::optional<SharedGroup> now;
   if (!values.empty()) {
-    now = merged<SharedGroup>(values, [](const SecureBuffer& value) { return decode_shared_group(value); });
+    now = read_group(values);
     if (!now) return false;
   }
 

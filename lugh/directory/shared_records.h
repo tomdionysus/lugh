@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "lugh/core/secure_bytes.h"
 #include "lugh/directory/records.h"
@@ -112,6 +113,11 @@ SecureBuffer encode(const SharedUser& user);
 SecureBuffer encode(const SharedGroup& group);
 std::optional<SharedUser> decode_shared_user(std::span<const unsigned char> value);
 std::optional<SharedGroup> decode_shared_group(std::span<const unsigned char> value);
+
+// What an entry's values say together: their merge. Nothing when any of them cannot be read, or there are none; whoever asks
+// tells the two apart first, since what cannot be read is not absent.
+std::optional<SharedUser> read_user(const std::vector<SecureBuffer>& values);
+std::optional<SharedGroup> read_group(const std::vector<SecureBuffer>& values);
 
 // The version the API shows as an ETag: a digest of the merged record's bytes, 53 bits so that JSON holds it exactly, never
 // zero. The same on every node and unchanged by settling; a counter would give two nodes' different edits one version.

@@ -23,6 +23,7 @@
 #include "lugh/scopes/reach.h"
 #include "lugh/store/tables.h"
 #include "lugh/test/fixtures/audit_calls.h"
+#include "lugh/test/fixtures/followed_space.h"
 #include "lugh/test/fixtures/memory_store.h"
 #include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/pools.h"
@@ -51,15 +52,15 @@ inline std::vector<lugh::store::TableSpec> all_tables() {
 // Costs small enough for a test to hash freely; the hashing is Argon2id all the same.
 inline constexpr lugh::crypto::Argon2Costs kTestArgon2{64, 1, 1};
 
-// The directory and authn, wired as main wires them, over a MemoryStore and stepped time,
-// with hashing on a pool of real threads. The helpers here run their
+// The directory and authn, wired as main wires them, over a space in memory, a MemoryStore and
+// stepped time, with hashing on a pool of real threads. The helpers here run their
 // coroutines to the end, for tests that are not coroutines.
 class AuthnRig {
  public:
   explicit AuthnRig(lugh::authn::BreachedPasswords breached = {}, lugh::authn::Authenticator::Settings settings = {},
                     lugh::authn::TotpCrypto totp = totp_crypto()) {
     audit = audit_open(logger, store, wall).value;
-    directory = std::make_shared<lugh::directory::Directory>(logger, store, wall, password_ports().entropy, audit);
+    directory = std::make_shared<lugh::directory::Directory>(logger, shared.space, shared.follower, wall, password_ports().entropy, audit);
     passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
                                                          std::move(breached));
     factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), verifiers(), kTestArgon2);
@@ -136,6 +137,8 @@ class AuthnRig {
   lugh::audit::Actor admin{"admin", "192.0.2.10"};
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
   std::shared_ptr<MemoryStore> store = std::make_shared<MemoryStore>(all_tables());
+  // What the directory keeps, which is no longer in the store.
+  FollowedSpace shared{logger};
   // Steady and wall time, moved together; the wall starts at 2026-10-18T00:00:00Z.
   void advance(std::chrono::milliseconds by) {
     time.advance(by);
