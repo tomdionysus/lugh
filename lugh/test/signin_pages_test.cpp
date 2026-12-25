@@ -158,7 +158,7 @@ TEST(SigninPages, EnrolmentFromALink) {
 
 // Root's first sign-in goes from genesis's password to enrolment, once.
 TEST(SigninPages, RootsFirstSignIn) {
-  SigninRig rig;
+  SigninRig rig(false, FollowedSpace::Begun::no);
   const auto password = wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
     lugh::authn::Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
   });

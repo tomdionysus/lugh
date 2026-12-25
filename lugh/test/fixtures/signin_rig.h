@@ -99,7 +99,7 @@ class SigninRig : public AuthnRig {
     return {{"tokens.es256", "a token signed with ES256", refuse}, dannan::status::ScopedLogger(logger, "tokens")};
   }
 
-  explicit SigninRig(bool refuse_es256 = false) {
+  explicit SigninRig(bool refuse_es256 = false, FollowedSpace::Begun begun = FollowedSpace::Begun::yes) : AuthnRig({}, {}, totp_crypto(), begun) {
     auto& entropy = password_ports().entropy;
     keys = std::make_shared<lugh::tokens::SigningKeys>(store, wall, entropy, signers(), audit, lugh::tokens::SigningKeys::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); }).ok);

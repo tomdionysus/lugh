@@ -68,6 +68,9 @@ class DirectoryThreeNodes : public ::testing::Test {
     cluster.start_all();
     ASSERT_TRUE(cluster.converged());
     for (std::size_t node = 0; node < members.size(); ++node) serve(node);
+    // Any of the three may found the space, and more than one at once. These cases are of what comes after: DirectoryRegisterSpace
+    // has a space nobody has founded.
+    meet();
     const auto begun = wait<lugh::Nothing>([&](auto executor, auto done) {
       members[0].directory->begin(admin, {"root-id", "root", "Root", "administrators-id", "administrators", ""}, kDeadline, executor, done);
     });
