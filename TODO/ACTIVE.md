@@ -415,15 +415,21 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 ## Open, owned by Lugh
 
 - **One admin, two frames** (the maintainer's ruling through the coordinator, 2026-12-25: an admin interface does not care what it
-  is served under, is a container for its system's plugin, and looks like the others). Checked by reading, sent to the
-  coordinator, and nothing shipped changes before it answers. The gaps: factors and a password are changed only on the
+  is served under, is a container for its system's plugin, and looks like the others). Checked by reading and
+  answered by the coordinator the same day (Standing decisions). The gaps: factors and a password are changed only on the
   standalone page; that page has a root of its own (`main.tsx`) and does not mount the plugin; the user's pages, the admin's
   and the API share one listener; the enrolment link and "your account at Lugh" are built from the address the API was reached at
-  and not from the issuer; plain tables and secrets where the library has `DataTable` and `SecretOnce`. Proposed, after P8 with the admin kit's
-  work: the API answers the enrolment link whole (first, test first); the account becomes a user's page beside sign-in; the
-  standalone admin becomes a thin shell, a `spa` client of Lugh, on its own listener, best kept once in `tir-admin-ui`.
-  Open, for the maintainer: that split, and the way in when sign-on is broken (proposed: `init` registers the client,
-  `recover` stays). To confirm: `oauth.issuer` stays a full URL, and whether a path prefix is meant as well as a host.
+  and not from the issuer; plain tables and secrets where the library has `DataTable` and `SecretOnce`. The work,
+  after P8 with the admin kit's and none of it in P0:
+  1. The API answers the enrolment link whole, built on the issuer (test first).
+  2. The account (factors, password, sessions, app passwords) becomes a user's page beside sign-in and leaves the dashboard,
+     and the QR symbol and the code grid go with it.
+  3. The standalone admin becomes `tir-admin-ui`'s shared host (Tir Admin writes it, once for every project) mounting Lugh's
+     plugin, on a listener of its own; `init` registers its client.
+  4. `DataTable` and `SecretOnce` throughout, with the `{items, next}` lists.
+  5. Read the sign-in against the coordinator's Origin rule: on each listener, Origin is `https://` and the request's Host, under any name,
+     the front door passing Host unchanged. Lugh's passkey ceremonies take the issuer's origin only, as they must.
+  Waits on the maintainer, through the coordinator: a path prefix or host names only, a light theme, and the web standard's text.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
   in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
   - No share is reserved for loader or background work, and there is no option for one. Session refresh, key rotation and logout
@@ -719,6 +725,11 @@ coordinator).
 fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
+
+- **The admin is the plugin** (2026-12-25, the coordinator on the maintainer's ruling; the maintainer may overrule): the account page leaves the
+  dashboard, since a user's app is never a Tir Admin plugin; the standalone admin is the library's shared host and no project writes its
+  own; `recover` stays the way in when sign-on is broken, since it does not depend on the console. `oauth.issuer` stays a full
+  URL, being the issuer's identity and what passkeys are bound to, and redirect URIs are registration data.
 
 - **`HttpsKeySource::stop()` ends the use of what it was lent** (2026-12-25): the verifier, the client and the clock are used only under its lock
   and while it runs. Shared ownership was the other choice; a host lends an `Https` and a clock it cannot always share, and a stop
