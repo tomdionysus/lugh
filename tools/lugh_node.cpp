@@ -718,6 +718,7 @@ void Serving::start() {
 
   http::HttpPipeline::Limits limits;
   limits.connections = _config.https_most_connections;
+  limits.header_bytes = _config.https_most_header_bytes;
   _server = std::make_shared<http::HttpServer>(_log, _io, _certificates, _client_address, time, browser_tls, limits);
   // The router first, under the paths it owns; then the dashboard, when there is one, for every
   // other path; anything left is a 404.

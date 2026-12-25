@@ -101,6 +101,8 @@ secret.
 | 409 | `duplicate` | A name or address another record has |
 | 409 | `refused` | Understood and not allowed: the last administrator, the last factor, a link for someone enrolled, disabled or a service, a wrong TOTP confirmation code |
 | 412 | `changed` | `If-Match` is not the current version, or not a version at all |
+| 413 | `too_large` | A request body over 64 KiB; the connection closes |
+| 431 | `headers_too_large` | A request line and headers over `https.most_header_bytes`, 32 KiB unless set; the connection closes |
 | 428 | `if_match_required` | A write to something that exists, without `If-Match` |
 | 429 | `rate_limited` | Too many requests; see `Retry-After` |
 | 503 | `busy` | 256 requests are already in flight; `Retry-After: 1` |

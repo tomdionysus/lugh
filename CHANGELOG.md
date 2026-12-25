@@ -48,6 +48,9 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   0.9.0 or register it with `token_signing_alg` `ES256`.
 - An application registered before the upgrade stays on ES256 until an administrator changes `token_signing_alg`, in the
   API or on the dashboard's Applications page.
+- **The order for a service**: rebuild it on `lugh_client` 0.9.0 first, then change its `api` to ML-DSA-65. In a directory
+  founded on this release every `api` starts on ML-DSA-65, so one whose service is not yet rebuilt is registered with
+  `token_signing_alg` `ES256`.
 - An access token for several `api`s is ES256 if any one of them is, and so is one for an `api` since removed.
 - ES256 is the Relaxation `tokens.es256`: one warning for each token signed with it. `tls.relaxations.tokens.es256.refuse`
   refuses it, and an application on ES256 then gets no tokens.
@@ -67,6 +70,9 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   with ML-DSA-65 are over 12 KiB. A proxy in front must pass that much. nginx's default takes no
   single header over 8 KiB, which such a proof is: give it `large_client_header_buffers 4 16k;`. HAProxy's
   default buffer of 16 KiB leaves too little room beside them: set `tune.bufsize 32768`.
+- `https.most_header_bytes` sets that limit, 32768 by default and 16384 to 262144, for the HTTPS and the mTLS listener each. A
+  request over it is answered `431` with the code `headers_too_large`; before, the connection closed with no answer, which a
+  proxy showed as a 502.
 
 ### Fixed: the dashboard's tables open from the keyboard
 

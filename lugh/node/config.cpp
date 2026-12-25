@@ -29,6 +29,7 @@ std::vector<dannan::config::Setting> ConfigLoader::settings() {
   return {
       {"passphrase", Kind::toggle, "--passphrase", "", "for init: a passphrase typed at each start, in place of a systemd credential"},
       {"https.most_connections", Kind::value, "", "", "a number of connections, 1 to 4096"},
+      {"https.most_header_bytes", Kind::value, "", "", "a number of bytes, 16384 to 262144"},
       {"proxy.trusted_networks", Kind::list, "", "", "networks, as 10.0.0.0/8"},
       {"static.directory", Kind::value, "--static-directory", "LUGH_STATIC_DIRECTORY", "a path"},
       {"authn.breached_passwords", Kind::value, "", "", "a path"},
@@ -98,6 +99,7 @@ Result<Config> ConfigLoader::read(const dannan::config::Settings& read, Purpose 
     }
     config.port = https.port;
     if (const auto most = read.number("https.most_connections", 1, 4096)) config.https_most_connections = static_cast<std::size_t>(*most);
+    if (const auto most = read.number("https.most_header_bytes", 16384, 262144)) config.https_most_header_bytes = static_cast<std::uint32_t>(*most);
     if (https.tls) {
       // The HTTPS listener never asks for a client certificate, so a browser is never shown a picker.
       if (!https.tls->client_ca.empty()) throw read.refuse("https.tls.ca", "unset: the mTLS listener's is mtls.tls.ca");

@@ -59,12 +59,8 @@ class HttpSession : public std::enable_shared_from_this<HttpSession> {
   }
 
   void _on_read(boost::system::error_code ec) {
-    if (ec == error::body_limit) {
-      auto response = std::make_shared<HttpResponse>(status::payload_too_large, 11);
-      write_error(response, status::payload_too_large, "too_large", "the request body is too large");
-      response->keep_alive(false);
-      return _write(response);
-    }
+    if (ec == error::body_limit) return _refuse(status::payload_too_large, "too_large", "the request body is too large");
+    if (ec == error::header_limit) return _refuse(status::request_header_fields_too_large, "headers_too_large", "the request line and headers are too large");
 
     // The client went, said nothing for the idle time, or the connection was closed under the
     // read (operation_aborted): nothing to answer.
@@ -84,6 +80,15 @@ class HttpSession : public std::enable_shared_from_this<HttpSession> {
     _remote = _pipeline->client_address->resolve(_peer, _request);
 
     _run(0, std::make_shared<HttpResponse>(status::ok, _request.version()));
+  }
+
+  // Answers a request that was never read whole, and closes: what follows on the connection is the
+  // rest of it.
+  void _refuse(status code, const std::string& name, const std::string& message) {
+    auto response = std::make_shared<HttpResponse>(code, 11);
+    write_error(response, code, name, message);
+    response->keep_alive(false);
+    _write(std::move(response));
   }
 
   // Runs the middleware at index; next(true) moves on, next(false) sends the response. A
