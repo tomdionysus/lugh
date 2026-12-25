@@ -10,11 +10,13 @@
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
+#include <boost/json/object.hpp>
 #include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "dannan/contract/thread_safety.h"
@@ -68,8 +70,9 @@ class HttpsKeySource : public std::enable_shared_from_this<HttpsKeySource> {
 
   // Fetches every issuer's keys at once, then keeps them fresh until stop().
   void start();
-  // Stops the schedule and the verifier's hint; a fetch under way still hands in its keys, and
-  // nothing more is fetched. The verifier keeps the keys it has.
+  // Stops the schedule and the verifier's hint. Once it returns, a fetch under way is dropped when
+  // it answers, and the verifier, the client and the time source are not touched again: they may go,
+  // with the io context's threads still running. The verifier keeps the keys it has.
   void stop();
   // The operator's action: every issuer fetched now, whatever its backoff.
   void refresh_now();
@@ -87,11 +90,14 @@ class HttpsKeySource : public std::enable_shared_from_this<HttpsKeySource> {
 
   HttpsKeySource(Verifier& verifier, Https& https, Executor executor, const dannan::contract::TimeSource& time, Settings settings);
 
-  // On the strand.
+  // On the strand. The verifier, the client and the time source are used with the lock held and only
+  // while running, so that stop() ends their use; the verifier's own lock nests inside this one.
   void _tick();
-  void _arm();
-  void _fetch(std::size_t index);
-  void _fetched(std::size_t index, std::string error, std::size_t keys);
+  void _arm() DANNAN_REQUIRES(_mutex);
+  void _fetch(std::size_t index) DANNAN_REQUIRES(_mutex);
+  void _fetch_keys(std::size_t index, std::string url);
+  // The keys as answered, or why there are none.
+  void _fetched(std::size_t index, std::variant<boost::json::object, std::string> answer);
   void _missing(const std::string& issuer);
 
   Verifier& _verifier;

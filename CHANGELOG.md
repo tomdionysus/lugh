@@ -19,6 +19,9 @@ code. Newest first. The tags are on `main`.
   keys cannot be read was visible only in `status()`, so an operator saw 503s and no reason; it is now one warning when the fault
   begins or its reason changes, and one info line when the keys are read. Without a logger nothing is written, as before.
 - The client library is built on Dannan 0.16.0.
+- **Fixed:** a `RelyingParty` destroyed, or a `HttpsKeySource` stopped and its verifier and client destroyed, while a fetch of
+  keys was under way: the fetch went on to use them when its answer came. `stop()` now ends their use before it returns, and an
+  answer that comes later is dropped, where its keys were still taken before.
 
 ### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first
 

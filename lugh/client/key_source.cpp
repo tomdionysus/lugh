@@ -48,6 +48,7 @@ void HttpsKeySource::stop() {
     dannan::contract::Lock lock(_mutex);
     _running = false;
   }
+  // Whoever holds the lock may be using the verifier or the client; from here nobody will.
   _verifier.on_missing_keys(nullptr);
   boost::asio::post(_strand, [self = shared_from_this()] { self->_timer.cancel(); });
 }
@@ -68,40 +69,31 @@ std::vector<HttpsKeySource::IssuerStatus> HttpsKeySource::status() const {
 }
 
 void HttpsKeySource::_tick() {
-  std::vector<std::size_t> due;
-  {
-    dannan::contract::Lock lock(_mutex);
-    if (!_running) return;
-    const auto now = _time.now();
-    for (std::size_t i = 0; i < _issuers.size(); ++i) {
-      auto& issuer = _issuers[i];
-      if (issuer.in_flight || now < issuer.due) continue;
-      issuer.in_flight = true;
-      issuer.attempted = true;
-      issuer.last_attempt = now;
-      due.push_back(i);
-    }
+  dannan::contract::Lock lock(_mutex);
+  if (!_running) return;
+  const auto now = _time.now();
+  for (std::size_t i = 0; i < _issuers.size(); ++i) {
+    auto& issuer = _issuers[i];
+    if (issuer.in_flight || now < issuer.due) continue;
+    issuer.in_flight = true;
+    issuer.attempted = true;
+    issuer.last_attempt = now;
+    _fetch(i);
   }
-  for (const auto index : due) _fetch(index);
   _arm();
 }
 
 void HttpsKeySource::_arm() {
-  std::chrono::milliseconds remaining{0};
-  {
-    dannan::contract::Lock lock(_mutex);
-    if (!_running) return;
-    const auto now = _time.now();
-    bool any = false;
-    dannan::contract::TimePoint next{};
-    for (const auto& issuer : _issuers) {
-      if (issuer.in_flight) continue;
-      if (!any || issuer.due < next) next = issuer.due;
-      any = true;
-    }
-    if (!any) return;
-    remaining = std::max(std::chrono::ceil<std::chrono::milliseconds>(next - now), std::chrono::milliseconds(1));
+  const auto now = _time.now();
+  bool any = false;
+  dannan::contract::TimePoint next{};
+  for (const auto& issuer : _issuers) {
+    if (issuer.in_flight) continue;
+    if (!any || issuer.due < next) next = issuer.due;
+    any = true;
   }
+  if (!any) return;
+  const auto remaining = std::max(std::chrono::ceil<std::chrono::milliseconds>(next - now), std::chrono::milliseconds(1));
   _timer.expires_after(_time.wake_within(remaining));
   _timer.async_wait([weak = weak_from_this()](const boost::system::error_code& ec) {
     if (ec) return;
@@ -110,46 +102,56 @@ void HttpsKeySource::_arm() {
 }
 
 void HttpsKeySource::_fetch(std::size_t index) {
-  std::string issuer;
-  {
-    dannan::contract::Lock lock(_mutex);
-    issuer = _issuers[index].status.issuer;
-  }
+  const auto issuer = _issuers[index].status.issuer;
   _https.send(discovery_request(issuer), _settings.fetch_deadline, _strand, [self = shared_from_this(), index, issuer](Outcome<HttpsResponse> answered) {
     auto document = json_answer(answered, "the discovery document");
-    if (const auto* why = std::get_if<std::string>(&document)) return self->_fetched(index, *why, 0);
+    if (const auto* why = std::get_if<std::string>(&document)) return self->_fetched(index, *why);
     const auto& metadata = std::get<boost::json::object>(document);
     const auto said = metadata.if_contains("issuer");
-    if (!said || !said->is_string() || said->as_string() != issuer) return self->_fetched(index, "the discovery document names another issuer", 0);
+    if (!said || !said->is_string() || said->as_string() != issuer) return self->_fetched(index, "the discovery document names another issuer");
     const auto jwks_uri = metadata.if_contains("jwks_uri");
     if (!jwks_uri || !jwks_uri->is_string() || !https_target(jwks_uri->as_string())) {
-      return self->_fetched(index, "the discovery document has no https jwks_uri", 0);
+      return self->_fetched(index, "the discovery document has no https jwks_uri");
     }
-    HttpsRequest keys;
-    keys.url = std::string(jwks_uri->as_string());
-    keys.headers = {{"Accept", "application/json"}};
-    self->_https.send(std::move(keys), self->_settings.fetch_deadline, self->_strand, [self, index, issuer](Outcome<HttpsResponse> fetched) {
-      auto jwks = json_answer(fetched, "the JWKS");
-      if (const auto* why = std::get_if<std::string>(&jwks)) return self->_fetched(index, *why, 0);
-      try {
-        const auto taken = self->_verifier.set_keys(issuer, std::get<boost::json::object>(jwks));
-        self->_fetched(index, {}, taken);
-      } catch (const std::exception& refused) {
-        self->_fetched(index, refused.what(), 0);
-      }
-    });
+    self->_fetch_keys(index, std::string(jwks_uri->as_string()));
   });
+}
+
+void HttpsKeySource::_fetch_keys(std::size_t index, std::string url) {
+  HttpsRequest request;
+  request.url = std::move(url);
+  request.headers = {{"Accept", "application/json"}};
+  dannan::contract::Lock lock(_mutex);
+  if (!_running) {
+    _issuers[index].in_flight = false;
+    return;
+  }
+  _https.send(std::move(request), _settings.fetch_deadline, _strand,
+              [self = shared_from_this(), index](Outcome<HttpsResponse> fetched) { self->_fetched(index, json_answer(fetched, "the JWKS")); });
 }
 
 // Says to the host's log only what changed: a fault that begins or whose reason is another one, and
 // the keys of an issuer that had none or was failing.
-void HttpsKeySource::_fetched(std::size_t index, std::string error, std::size_t keys) {
+void HttpsKeySource::_fetched(std::size_t index, std::variant<boost::json::object, std::string> answer) {
   auto level = dannan::status::LogLevel::info;
   std::string line;
   {
     dannan::contract::Lock lock(_mutex);
     auto& issuer = _issuers[index];
     issuer.in_flight = false;
+    // Stopped: the verifier, the client and the clock may be gone.
+    if (!_running) return;
+    std::string error;
+    std::size_t keys = 0;
+    if (const auto* why = std::get_if<std::string>(&answer)) {
+      error = *why;
+    } else {
+      try {
+        keys = _verifier.set_keys(issuer.status.issuer, std::get<boost::json::object>(answer));
+      } catch (const std::exception& refused) {
+        error = refused.what();
+      }
+    }
     const auto now = _time.now();
     if (error.empty()) {
       if (issuer.status.state != State::fresh) line = "read the keys of " + issuer.status.issuer + " (" + std::to_string(keys) + ")";
@@ -159,8 +161,7 @@ void HttpsKeySource::_fetched(std::size_t index, std::string error, std::size_t 
       issuer.status.last_error.clear();
       issuer.due = now + _settings.refresh;
     } else {
-      // After stop() a failure is the host's own ending, not a fault.
-      if (_running && (issuer.status.failures == 0 || error != issuer.status.last_error)) {
+      if (issuer.status.failures == 0 || error != issuer.status.last_error) {
         level = dannan::status::LogLevel::warn;
         line = issuer.status.state == State::waiting
                    ? "no keys from " + issuer.status.issuer + ": " + error + "; its tokens cannot be checked until they are read, which is tried again"
@@ -175,9 +176,9 @@ void HttpsKeySource::_fetched(std::size_t index, std::string error, std::size_t 
       for (std::uint32_t i = 1; i < issuer.status.failures && backoff < _settings.most_backoff; ++i) backoff *= 2;
       issuer.due = now + std::min(backoff, _settings.most_backoff);
     }
+    _arm();
   }
   if (_settings.logger && !line.empty()) _settings.logger->log(level, line);
-  _arm();
 }
 
 void HttpsKeySource::_missing(const std::string& name) {

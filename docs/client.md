@@ -72,7 +72,10 @@ keys->start();
   minute per issuer, so a stream of forged kids costs one fetch a minute.
 - A failure keeps the keys already held and is tried again after a backoff of 5 seconds doubling to 5 minutes. `status()` shows
   each issuer as waiting for its first keys, fresh, or stale, with its failures and last error; `refresh_now()` fetches every
-  issuer at once; `stop()` ends the schedule, and the verifier keeps its keys.
+  issuer at once.
+- `stop()` ends the schedule, and the verifier keeps its keys. Once it returns, a fetch still under way is dropped when it
+  answers, and the source touches neither the verifier, the HTTPS client nor the clock again, so a host may destroy them while
+  its io threads still run. Destroying a `RelyingParty` stops it first.
 - Hand it the host's log, `settings.logger.emplace(log, "lugh")` (Dannan's `status::ScopedLogger`), or a fault shows only in
   `status()`. An issuer that cannot be read is a warning naming it and the reason, once when the fault begins and again only when
   the reason changes; its keys are an info line when first read and when a fault ends. No token and no repeated try adds a line.
