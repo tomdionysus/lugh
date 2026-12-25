@@ -11,16 +11,17 @@ issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code
 verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has not met a running `lugh-node` before.
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
-and works once), and any scopes the services still name. A finding of Mimir's, asked
+and works once), and any scopes the services still name (eighteen now; `lir:clients.write` and `lir:retained.write` were added
+2026-12-25; Mimir has still to answer). Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
 for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
 `feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
 yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
-(`settings.keys.logger`). Not yet seen: the proxy in front, a user enrolling, the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
+(`settings.keys.logger`). Not yet seen: a user enrolling, the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped and its directory removed.
 
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
+1. P0, the post-quantum update (`feature/crypto-update`, 581bb7b): all four steps are written on the branch, and the whole suite
    passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
    see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
