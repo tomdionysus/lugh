@@ -8,8 +8,13 @@ What shipped, newest first, with the date and why.
   - Step 1, records with a stamp for each field and their merge, and step 2's image with its indexes (70f065c, 27dc68c):
     `SharedRecords.*` and `DirectoryImage.*`, 22 of 22.
   - Step 2's follower, over a port with a fake (48512b6): `DirectoryFollower.*`, 12 of 12.
-- Not yet run: the follower on a real Dagda space (its adapter comes with step 3), the whole suite on this branch, and the sanitizers,
-  which come at the phase's end.
+  - The port's adapter on Dagda's registers, on Dagda's own cluster fixture, with the follower's again (751defa):
+    `DirectoryFollower.*` and `DirectoryRegisterSpace.*`, 19 of 20. The one that failed,
+    `ASpaceNobodyHasWrittenIsNotAnEmptyDirectory`, asked for what Dagda does not do: a node with no peers founds the space on its
+    first read. The adapter's own check was wrong with it (it looked for generation zero, which never occurs). Both are mended in
+    e86cf6b, and the test is now two, `ANodeStillWaitingForItsPeersHoldsNoHead` and `ASpaceFoundedHereIsAHeadToWriteOver`, not yet
+    run when this was written.
+- Not yet run: the whole suite on this branch, and the sanitizers, which come at the phase's end.
 - These builds are also the first of the formatted post-quantum tree under them (the test binary and what it links).
 
 ## 2026-12-24: the post-quantum update, steps 2 and 3 whole: signatures through ports, and ML-DSA-65 tokens

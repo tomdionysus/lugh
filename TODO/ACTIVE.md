@@ -11,14 +11,14 @@ and test counts.
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
    shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
-   `directory/space` on Dagda's registers is whole (751defa: `read(head, key)` and `commit(writes)` beside the reads), and its first
-   run on Dagda's cluster fixture is under way. In hand: step 3, `Directory` over the space (the design, sections 4 and 7). Its code is
+   `directory/space` on Dagda's registers ran on Dagda's cluster fixture (751defa): 19 of 20 with the follower's; the one that failed
+   had the rule wrong, and is replaced (e86cf6b; "What a node holds before the directory", the design, section 5). In hand: step 3, `Directory` over the space (the design, sections 4 and 7). Its code is
    on the branch (6501618). The authentication rig already
    makes its directory over the space in memory with a follower (`test/fixtures/followed_space.h`: a thread of its own, joined before
    the space goes; `spoil()` puts in a record no node can read, so that reads fail; `mend()` takes it out; `fail_commit_after(n)`
-   fails the commit after `n` others). Every test that failed the directory's tables now fails its space instead (96839ec),
-   none of it compiled yet. Next: build the test binary without `lugh-node`, which cannot compile until step 6 rewires the root
-   (the build script leaves the dependency out in its own tree), and run every test but the process tests once.
+   fails the commit after `n` others). Every test that failed the directory's tables now fails its space instead. The first
+   build of it all, e86cf6b without `lugh-node`, which cannot compile until step 6 rewires the root (the build script leaves the
+   dependency out in its own tree), runs on a build node, then every test but the process tests once.
    To record in `COMPLETED.md` when they
    pass, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
    unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Then steps 4 to 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
