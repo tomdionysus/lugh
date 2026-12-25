@@ -243,6 +243,9 @@ TEST_F(SystemRootsTest, KeysAreReadWhenTheyHoldTheIssuersRoot) {
   EXPECT_EQ(status.failures, 0u) << status.last_error;
 }
 
+// Seen red with the server's check turned off. Taking the trust away instead would not do it:
+// Dannan refuses to check a server against nothing, so no keys would be read, for another reason,
+// and this would pass.
 TEST_F(SystemRootsTest, NoKeysAreReadWhenTheyDoNot) {
   const TestCertificate other;
   const auto status = first_fetch(dir.write("other.pem", other.certificate_pem).string());
