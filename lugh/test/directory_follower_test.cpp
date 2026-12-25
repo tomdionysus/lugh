@@ -80,8 +80,14 @@ class DirectoryFollower : public ::testing::Test {
   std::multimap<std::chrono::milliseconds, std::function<void()>> timers;
   MemorySpace space;
   std::shared_ptr<RecordingSink> log = std::make_shared<RecordingSink>();
-  std::shared_ptr<Follower> follower = std::make_shared<Follower>(
-      log, space, io.get_executor(), [this](std::chrono::milliseconds after, std::function<void()> task) { timers.emplace(now + after, std::move(task)); });
+  std::shared_ptr<Follower> follower =
+      std::make_shared<Follower>(log, space, io.get_executor(), [this](std::chrono::milliseconds after, std::function<void()> task) {
+        const auto booked = std::make_shared<std::function<void()>>(std::move(task));
+        timers.emplace(now + after, [booked] {
+          if (const auto due = std::exchange(*booked, nullptr)) due();
+        });
+        return [booked] { *booked = nullptr; };
+      });
 };
 
 }  // namespace

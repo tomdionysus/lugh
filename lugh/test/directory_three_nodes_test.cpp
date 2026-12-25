@@ -230,7 +230,10 @@ class ThreeNodes : public ::testing::Test {
     member.space = std::make_unique<RegisterSpace>(cluster[node].api(), opened.space);
     member.asked = std::make_unique<HeldSpace>(*member.space, held);
     member.follower = std::make_shared<Follower>(logger, *member.asked, cluster.io().context.get_executor(),
-                                                 [this](std::chrono::milliseconds delay, std::function<void()> then) { later(delay, std::move(then)); });
+                                                 [this](std::chrono::milliseconds delay, std::function<void()> then) {
+                                                   later(delay, std::move(then));
+                                                   return [] {};
+                                                 });
     member.audit = audit_open(logger, member.store, wall).value;
     const auto changes = std::make_shared<Changes>(logger, *member.asked, member.follower, member.audit);
     member.directory = std::make_shared<Directory>(logger, changes, member.follower, wall, password_ports().entropy);

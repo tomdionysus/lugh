@@ -279,14 +279,10 @@ struct Services {
   std::shared_ptr<authn::Passwords> passwords;
 };
 
-// Runs what is asked of it on `io`, after the wait. What still waits when `io` goes is dropped.
-dannan::contract::Schedule schedule_on(boost::asio::io_context& io) {
-  return [&io](std::chrono::milliseconds wait, std::function<void()> then) {
-    auto timer = std::make_shared<boost::asio::steady_timer>(io, wait);
-    timer->async_wait([timer, then = std::move(then)](const boost::system::error_code& ec) {
-      if (!ec) then();
-    });
-  };
+// The node's own timer, on its injected time. Not to be asked once the node is gone. Dannan 0.16.0's returns what takes the task back,
+// which is passed on.
+dannan::contract::Schedule schedule_of(dannan::Time& time) {
+  return [&time](std::chrono::milliseconds wait, std::function<void()> then) { return time.after(wait, std::move(then)); };
 }
 
 // The directory's space, open on this node, and what stands on it: made in this one place for the service and for the command words.
@@ -319,10 +315,10 @@ class SharedDirectory {
  private:
   SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers,
                   Say say, const dagda::heads::SpaceId& space)
-      : _space(dagda, space), _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))) {
+      : _space(dagda, space), _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_of(node.time()))) {
     if (say) _watchkeeper = std::make_shared<directory::Watchkeeper>(dagda, space, _follower, boost::asio::make_strand(io), std::move(say));
     if (numbers) {
-      _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_on(io));
+      _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_of(node.time()));
     }
   }
 
