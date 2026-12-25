@@ -24,6 +24,8 @@ namespace lugh::directory {
 // nothing runs that could.
 class RegisterSpace final : public Space {
  public:
+  // The space's name, the same on every node.
+  static constexpr const char* kName = "lugh/scope";
   // What every node opens the space with: a change is safe once most of the cluster's agreed members hold it. The space does
   // not record that, so it is no setting.
   static dagda::heads::RegisterOptions options();

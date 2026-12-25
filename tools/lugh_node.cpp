@@ -31,6 +31,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -39,6 +40,7 @@
 #include "dagda/node.h"
 #include "dagda/store/local_store_files.h"
 #include "dannan/config/environment.h"
+#include "dannan/config/node_settings.h"
 #include "dannan/contract/time_source.h"
 #include "dannan/crypto/algorithm.h"
 #include "dannan/crypto/openssl/adapters.h"
@@ -73,7 +75,10 @@
 #include "lugh/core/awaited.h"
 #include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
+#include "lugh/directory/follower.h"
+#include "lugh/directory/lease_turn.h"
 #include "lugh/directory/posix_numbers.h"
+#include "lugh/directory/register_space.h"
 #include "lugh/http/client_address.h"
 #include "lugh/http/health_routes.h"
 #include "lugh/http/http_server.h"
@@ -82,6 +87,7 @@
 #include "lugh/http/router.h"
 #include "lugh/http/static_site.h"
 #include "lugh/keys/custody.h"
+#include "lugh/keys/held_credential.h"
 #include "lugh/keys/keyring_manager.h"
 #include "lugh/ldap/ldap_server.h"
 #include "lugh/ldap/operations.h"
@@ -192,6 +198,9 @@ struct Host {
   const dannan::contract::WallClock& wall;
   dannan::storage::FileSystem& disk;
   const dannan::config::Environment& environment;
+  // Of Dagda's node.
+  dagda::store::LocalStoreFiles& store_files;
+  const dagda::domain::WrapSuite& wrap;
 
   // The environment as the keyring takes it: shared, and never freed, since main holds it.
   std::shared_ptr<const system::Environment> shared_environment() const {
@@ -274,9 +283,68 @@ struct Services {
   std::shared_ptr<authn::Passwords> passwords;
 };
 
-// The cluster's birth, once its first keyring is saved: the store under it, then root,
+// Runs what is asked of it on `io`, after the wait. What still waits when `io` goes is dropped.
+dannan::contract::Schedule schedule_on(boost::asio::io_context& io) {
+  return [&io](std::chrono::milliseconds wait, std::function<void()> then) {
+    auto timer = std::make_shared<boost::asio::steady_timer>(io, wait);
+    timer->async_wait([timer, then = std::move(then)](const boost::system::error_code& ec) {
+      if (!ec) then();
+    });
+  };
+}
+
+// The directory's space, open on this node, and what stands on it: made in this one place for the service and for the command words.
+// Stopped before Dagda's node is, and kept until the io threads have ended, since a request that comes late still asks it.
+class SharedDirectory {
+ public:
+  // Waits on the devices. `numbers`: whether POSIX numbers are given out here.
+  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers)
+      : _space(dagda, _opened(dagda)), _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))) {
+    if (numbers) {
+      _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_on(io));
+    }
+  }
+
+  void start() {
+    _follower->start();
+    if (_turn) _turn->start();
+  }
+  void stop() {
+    _follower->stop();
+    if (_turn) _turn->stop();
+    _space.close();
+  }
+
+  directory::Space& space() { return _space; }
+  const std::shared_ptr<directory::Follower>& follower() const { return _follower; }
+  // Null when no numbers are given out here.
+  const std::shared_ptr<directory::LeaseTurn>& turn() const { return _turn; }
+
+ private:
+  static dagda::heads::SpaceId _opened(dagda::Context& dagda) {
+    const auto opened = dagda.registers().open(directory::RegisterSpace::kName, directory::RegisterSpace::options(), kTransitionDeadline);
+    if (!opened.opened) throw std::runtime_error("The directory's space cannot be opened: " + opened.why);
+    return opened.space;
+  }
+
+  directory::RegisterSpace _space;
+  std::shared_ptr<directory::Follower> _follower;
+  std::shared_ptr<directory::LeaseTurn> _turn;
+};
+
+// Starts the node a command word works on, under the custody its keyring was opened with, and the root of it where only the caller has that.
+using StartNode = std::function<SharedDirectory&(const keys::Custody::Source&, std::optional<SecureBuffer>)>;
+
+// This node's view of the directory, once it has everything the space held at the call.
+Task<Outcome<directory::Follower::View>> loaded_view(SharedDirectory& shared) {
+  co_return co_await awaited<Outcome<directory::Follower::View>>([&](Executor executor, Done<Outcome<directory::Follower::View>> done) {
+    shared.follower()->covered(kTransitionDeadline, std::move(executor), std::move(done));
+  });
+}
+
+// The cluster's birth, once its first keyring is saved: the store under it, then root in the directory's space,
 // whose password is shown once and is the only credential there will ever have been.
-Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_directory) {
+Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_directory, SharedDirectory& shared) {
   const dannan::status::ScopedLogger logger(ports.log, "node");
   const auto failed = [&](const std::string& why) {
     logger.error(why + "; nothing is protected yet: remove " + state_directory + " and run init again");
@@ -291,7 +359,8 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   });
   if (!audit.ok) co_return failed(audit.error);
 
-  auto directory = std::make_shared<directory::Directory>(ports.log, opened.value, ports.wall, ports.entropy, audit.value);
+  if (const auto view = co_await loaded_view(shared); !view.ok()) co_return failed(view.message);
+  auto directory = std::make_shared<directory::Directory>(ports.log, shared.space(), shared.follower(), ports.wall, ports.entropy, audit.value);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, opened.value, ports.wall, audit.value, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, authn::BreachedPasswords{});
   auto links = std::make_shared<authn::EnrolmentLinks>(opened.value, ports.wall, ports.entropy, directory, audit.value);
@@ -307,10 +376,22 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   co_return 0;
 }
 
+// Genesis on a node started for it.
+Task<int> genesis_on(const StartNode& start, Ports ports, keys::Keyring keyring, std::string state_directory, keys::Custody::Source source,
+                     std::optional<SecureBuffer> root) {
+  try {
+    co_return co_await genesis(ports, std::move(keyring), state_directory, start(source, std::move(root)));
+  } catch (const std::exception& refused) {
+    dannan::status::ScopedLogger(ports.log, "node")
+        .error(std::string(refused.what()) + "; nothing is protected yet: remove " + state_directory + " and run init again");
+  }
+  co_return 1;
+}
+
 // `lugh-node init`. With a credential, the root of the node's new key custody goes to standard
 // output, for systemd-creds to encrypt, and only once it has gone is the keyring saved; if it cannot
 // go, the custody is removed, so a failed init leaves nothing behind.
-Task<int> run_init(bool passphrase, Ports ports, std::string state_directory) {
+Task<int> run_init(bool passphrase, Ports ports, std::string state_directory, const StartNode& start) {
   auto& keyrings = *ports.keyrings;
   const dannan::status::ScopedLogger logger(ports.log, "node");
   if (passphrase) {
@@ -321,7 +402,7 @@ Task<int> run_init(bool passphrase, Ports ports, std::string state_directory) {
     }
     logger.info("Every start will ask for the passphrase");
     warn_if_unlocked(logger);
-    co_return co_await genesis(ports, std::move(made.value), state_directory);
+    co_return co_await genesis_on(start, ports, std::move(made.value.keyring), state_directory, made.value.source, std::nullopt);
   }
 
   if (::isatty(STDOUT_FILENO) == 1) {
@@ -351,12 +432,12 @@ Task<int> run_init(bool passphrase, Ports ports, std::string state_directory) {
   logger.info(std::string("The master key went to standard output. Load it as the credential ") + keys::kCredentialName +
               "; nothing under this keyring can be opened without it");
   warn_if_unlocked(logger);
-  co_return co_await genesis(ports, std::move(made.value.keyring), state_directory);
+  co_return co_await genesis_on(start, ports, std::move(made.value.keyring), state_directory, {}, std::move(made.value.master_key));
 }
 
 // The store under the keyring opened before the node was built, then the services over it, before
 // the service says it is up: a node that cannot read its tables whole does not serve.
-Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyring) {
+Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyring, SharedDirectory& shared) {
   using Answer = Result<Services>;
   const dannan::status::ScopedLogger logger(ports.log, "node");
 
@@ -382,7 +463,7 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   }
 
   const auto& store = services.store;
-  services.directory = std::make_shared<directory::Directory>(ports.log, store, ports.wall, ports.entropy, services.audit);
+  services.directory = std::make_shared<directory::Directory>(ports.log, shared.space(), shared.follower(), ports.wall, ports.entropy, services.audit);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, store, ports.wall, services.audit, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, std::move(breached));
   services.factors =
@@ -413,27 +494,42 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   services.authenticator = std::make_shared<authn::Authenticator>(ports.log, ports.time, services.directory, passwords, services.factors, services.policies,
                                                                   services.links, services.audit, authn::Authenticator::Settings{});
 
-  logger.info(std::to_string((co_await awaited_value<std::vector<directory::User>>([&](Executor executor, Done<Outcome<std::vector<directory::User>>> done) {
-                               services.directory->users(kTransitionDeadline, std::move(executor), std::move(done));
-                             })).size()) +
-              " users, " +
-              std::to_string((co_await awaited_value<std::vector<directory::Group>>([&](Executor executor, Done<Outcome<std::vector<directory::Group>>> done) {
-                               services.directory->groups(kTransitionDeadline, std::move(executor), std::move(done));
-                             })).size()) +
-              " groups, " + std::to_string(services.audit->size()) + " audit entries");
+  logger.info(std::to_string(services.audit->size()) + " audit entries");
   co_return Answer::success(std::move(services));
+}
+
+// Whether this node has what most of the cluster has. One just started may not have met the others yet, so it asks until the deadline.
+Task<Outcome<>> caught_up(Ports ports, SharedDirectory& shared) {
+  boost::asio::steady_timer pause(co_await boost::asio::this_coro::executor);
+  const auto until = ports.time.now() + kTransitionDeadline;
+  for (;;) {
+    const auto asked = co_await awaited<Outcome<directory::Head>>(
+        [&](Executor executor, Done<Outcome<directory::Head>> done) { shared.space().caught_up(kTransitionDeadline, std::move(executor), std::move(done)); });
+    if (asked.ok()) break;
+    if (ports.time.now() >= until) co_return Outcome<>::failure(asked.fault, asked.message);
+    pause.expires_after(std::chrono::seconds(1));
+    co_await pause.async_wait(boost::asio::use_awaitable);
+  }
+  const auto view = co_await loaded_view(shared);
+  co_return view.ok() ? Outcome<>::success({}) : Outcome<>::failure(view.fault, view.message);
 }
 
 // `lugh-node recover <name>`, on the host with the service stopped: everything that signs the person in
 // goes, and a new enrolment link is shown once, on the terminal.
-Task<int> run_recover(Ports ports, Config config, std::string name) {
+Task<int> run_recover(Ports ports, Config config, std::string name, const StartNode& start) {
   const dannan::status::ScopedLogger logger(ports.log, "node");
   auto keyring = co_await ports.keyrings->open();
   if (!keyring.ok) {
     logger.error(keyring.error);
     co_return 1;
   }
-  const auto services = co_await lugh_start(ports, config, std::move(keyring.value.keyring));
+  auto& shared = start(keyring.value.source, std::nullopt);
+  // Before anything of theirs goes: a person whose record this node has not seen the last of is not to be changed from here.
+  if (const auto asked = co_await caught_up(ports, shared); !asked.ok()) {
+    logger.error("Not recovered, and nothing changed: " + asked.message);
+    co_return 1;
+  }
+  const auto services = co_await lugh_start(ports, config, std::move(keyring.value.keyring), shared);
   if (!services.ok) {
     logger.error(services.error);
     co_return 1;
@@ -490,13 +586,58 @@ void cluster_of_one(const Host& host, const dannan::config::Settings& settings, 
   node.port = 0;
 }
 
+// Lugh's store key is the cluster key's: a node that proves itself by certificate alone has none to
+// derive it from.
+bool holds_cluster_key(const std::optional<dannan::identity::ClusterKey>& key) {
+  if (!key) return false;
+  const auto master = key->master().reveal();
+  return std::any_of(master.begin(), master.end(), [](uint8_t byte) { return byte != 0; });
+}
+
+// The key file again, as every release before the post-quantum one derived from it (SHA-256 and the
+// version 1 labels): the store's key stays the one its data is sealed under, until the store moves it.
+dannan::identity::ClusterKey earlier_cluster_key(const Host& host, const std::filesystem::path& file) {
+  const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha256);
+  return dannan::identity::load_cluster_key(host.disk, file, hash, std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha256),
+                                            dannan::identity::cluster_key_v1);
+}
+
+// Where Dagda's store is, and what its key is derived from.
+struct StoreRoot {
+  std::filesystem::path state;
+  dannan::identity::ClusterKey key;
+};
+
+// What Lugh decides of any Dannan node it runs on, the service's or a command word's: where its state is, and its cluster.
+StoreRoot settle_node(const Host& host, const dannan::config::Settings& settings, const Config& config, dannan::NodeConfig& node) {
+  if (node.state_path.empty()) node.state_path = config.state_directory;
+  cluster_of_one(host, settings, node, node.state_path);
+  if (!holds_cluster_key(node.key)) throw std::runtime_error("cluster.key is required: Lugh's store key is derived from it");
+  // The operator's file, or the cluster of one's in the state directory.
+  const auto named = settings.path_of("cluster.key");
+  return {node.state_path / "dagda", earlier_cluster_key(host, named ? std::filesystem::path(*named) : node.state_path / "cluster.key")};
+}
+
+// Dagda's node, prepared on the Dannan node before that starts (its message types and readiness planes) and opened once it has: heads
+// only, in Lugh's own domain.
+std::unique_ptr<dagda::Node> prepared_store(const Host& host, dannan::Context& node, const StoreRoot& root) {
+  dagda::NodeOptions options;
+  options.state = root.state;
+  options.domain = lugh_domain();
+  options.wall = &host.wall;
+  options.files = &host.disk;
+  options.store_files = &host.store_files;
+  return std::make_unique<dagda::Node>(node, host.wrap, lugh_storage_key(root.key), std::move(options), dagda::Node::OpenLater{});
+}
+
 // What serves, once the node has started: the pools, the services, the routes and the listeners,
 // and the loops that keep the keys and the sessions current. One shared object: a loop's pending
 // wait holds it, so a wait that completes after the stop still finds it whole.
 class Serving : public std::enable_shared_from_this<Serving> {
  public:
-  // `keyring`: opened before the node was built, and handed to the store at start().
-  Serving(const Host& host, dannan::supervise::Program& program, Config config, std::shared_ptr<dannan::status::LogSink> log, keys::Keyring keyring)
+  // `keyring`: opened before the node was built, and handed to the store at start(). `shared`: started, and stopped after this.
+  Serving(const Host& host, dannan::supervise::Program& program, Config config, std::shared_ptr<dannan::status::LogSink> log, keys::Keyring keyring,
+          SharedDirectory& shared)
       : _host(host),
         _program(program),
         _io(program.io()),
@@ -504,6 +645,7 @@ class Serving : public std::enable_shared_from_this<Serving> {
         _keyring(std::move(keyring)),
         _log(std::move(log)),
         _logger(_log, "node"),
+        _shared(shared),
         _blocking(kBlockingThreads),
         _hashing(kHashingThreads),
         _rotation(_io),
@@ -536,6 +678,7 @@ class Serving : public std::enable_shared_from_this<Serving> {
   keys::Keyring _keyring;
   std::shared_ptr<dannan::status::LogSink> _log;
   dannan::status::ScopedLogger _logger;
+  SharedDirectory& _shared;
   std::atomic<bool> _stopping{false};
 
   // Joined at the stop, after everything that suspends on them has finished.
@@ -609,7 +752,7 @@ void Serving::start() {
 
   // The store and the services, before anything is served: a node that cannot read its tables whole
   // does not serve.
-  auto started = boost::asio::co_spawn(_io, lugh_start(ports, _config, std::move(_keyring)), boost::asio::use_future).get();
+  auto started = boost::asio::co_spawn(_io, lugh_start(ports, _config, std::move(_keyring), _shared), boost::asio::use_future).get();
   if (!started.ok) throw std::runtime_error(started.error);
   _services = std::move(started.value);
   const auto& services = _services;
@@ -710,7 +853,8 @@ void Serving::start() {
   // POSIX numbers, whether or not LDAP is listening here.
   if (_config.ldap_uid_range) {
     services.directory->numbers_set(
-        std::make_shared<directory::PosixNumbers>(services.store, directory::PosixNumbers::Range{_config.ldap_uid_range->first, _config.ldap_uid_range->second},
+        std::make_shared<directory::PosixNumbers>(_shared.space(), _shared.turn(), _host.suite.entropy, _io.get_executor(),
+                                                  directory::PosixNumbers::Range{_config.ldap_uid_range->first, _config.ldap_uid_range->second},
                                                   directory::PosixNumbers::Range{_config.ldap_gid_range->first, _config.ldap_gid_range->second}));
     _ldap_routes = std::make_unique<api::LdapRoutes>(services.directory);
     _ldap_routes->register_routes(router);
@@ -892,20 +1036,100 @@ int on_the_host(const Host& host, const dannan::config::Settings& settings, cons
   return run_until(io_context, work(ports));
 }
 
-// `lugh-node init`.
+// The node a command word runs its work on: Dannan's helper builds none for a command, and the directory is in the store of one. As
+// the service's, but that nothing of Lugh's listens on it and it is not advertised. It has an io_context and threads of its own, so
+// that starting and stopping it may wait where the command's work runs.
+class CommandNode {
+ public:
+  // `source`: the custody the keyring was opened under. `disk`: where the node finds it.
+  CommandNode(const Host& host, const dannan::config::Settings& settings, const Config& config, std::shared_ptr<dannan::status::LogSink> log,
+              const keys::Custody::Source& source, dannan::storage::FileSystem& disk)
+      : _log(std::move(log)), _work(boost::asio::make_work_guard(_io)) {
+    const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
+    const auto kdf = std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha384);
+    auto node = dannan::config::node_config(settings, host.environment, [&](const std::filesystem::path& file) {
+      return dannan::identity::load_cluster_key(host.disk, file, hash, kdf, dannan::identity::cluster_key_v2);
+    });
+    node.version = LUGH_VERSION;
+    const auto root = settle_node(host, settings, config, node);
+    if (!node.custody) node.custody = keys::dannan_key_source(source);
+    _node.emplace(_io, dannan::Ports{host.time, host.wall, host.environment, disk, *_log, host.suite}, std::move(node));
+    _store = prepared_store(host, _node->context(), root);
+    _revoked = dannan::config::node_revocations(settings);
+  }
+  ~CommandNode() { _stop(); }
+  CommandNode(const CommandNode&) = delete;
+  CommandNode& operator=(const CommandNode&) = delete;
+
+  // Waits on the devices, and throws when the node cannot start: another has the state directory, say.
+  SharedDirectory& start() {
+    for (std::size_t i = 0; i < kCommandThreads; ++i) _threads.emplace_back([this] { _io.run(); });
+    _node->start();
+    for (const auto& revocation : _revoked) _node->context().identity().revoke(revocation);
+    _store->open_store();
+    _shared = std::make_unique<SharedDirectory>(_log, _node->context(), _store->context(), _io, false);
+    _shared->start();
+    return *_shared;
+  }
+
+ private:
+  static constexpr std::size_t kCommandThreads = 2;
+
+  void _stop() {
+    if (_shared) _shared->stop();
+    if (!_threads.empty()) {
+      _store->stop();
+      _node->stop();
+    }
+    _work.reset();
+    _io.stop();
+    for (auto& thread : _threads) thread.join();
+    _threads.clear();
+  }
+
+  std::shared_ptr<dannan::status::LogSink> _log;
+  // Before the io_context, as main holds its own.
+  std::unique_ptr<SharedDirectory> _shared;
+  boost::asio::io_context _io;
+  boost::asio::executor_work_guard<boost::asio::io_context::executor_type> _work;
+  std::optional<dannan::Node> _node;
+  std::unique_ptr<dagda::Node> _store;
+  decltype(dannan::config::node_revocations(std::declval<const dannan::config::Settings&>())) _revoked;
+  std::vector<std::thread> _threads;
+};
+
+// `lugh-node init`. It begins a directory, so it is refused where the settings name a cluster to join: that one has its own.
 int init(const Host& host, const dannan::config::Settings& settings) {
   const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::init);
   if (!loaded.ok) throw std::runtime_error(loaded.error);
   const auto& config = loaded.value;
-  return on_the_host(host, settings, config, command_log(host, settings),
-                     [&](Ports ports) { return run_init(config.passphrase, std::move(ports), config.state_directory); });
+  if (!settings.list("cluster.bootstrap").empty()) {
+    throw std::runtime_error("cluster.bootstrap names a cluster to join, and init begins a directory of its own: run it before any node is named there");
+  }
+  const auto log = command_log(host, settings);
+  // The node opens the custody init has just made. A credential's root is only in memory then, so the node reads it from there, at a
+  // path where nothing is ever written.
+  std::optional<keys::HeldCredential> held;
+  std::optional<CommandNode> node;
+  const StartNode start = [&](const keys::Custody::Source& made, std::optional<SecureBuffer> root) -> SharedDirectory& {
+    auto source = made;
+    if (root) {
+      const auto directory = std::filesystem::path(config.state_directory) / "init-credential";
+      held.emplace(host.disk, directory / keys::kCredentialName, std::move(*root));
+      source = keys::Custody::Source::credential(directory.string());
+    }
+    node.emplace(host, settings, config, log, source, held ? static_cast<dannan::storage::FileSystem&>(*held) : host.disk);
+    return node->start();
+  };
+  return on_the_host(host, settings, config, log, [&](Ports ports) { return run_init(config.passphrase, std::move(ports), config.state_directory, start); });
 }
 
 // The name of the lock a Dannan node takes on its state directory.
 constexpr std::string_view kNodeStateLock = ".dannan.lock";
 
 // `lugh-node recover <name>`. The state directory's lock is the one the node holds while it runs, so
-// this refuses while the service is up, and the service does not start under it.
+// this refuses while the service is up, and the service does not start under it. The command's own node takes the same lock, so it is
+// let go just before; should the service start in between, that node refuses.
 int recover(const Host& host, const dannan::config::Settings& settings) {
   const auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::recover);
   if (!loaded.ok) throw std::runtime_error(loaded.error);
@@ -925,7 +1149,13 @@ int recover(const Host& host, const dannan::config::Settings& settings) {
     dannan::status::ScopedLogger(log, "node").error(std::string("Stop the service first: ") + held.what());
     return 1;
   }
-  return on_the_host(host, settings, config, log, [&](Ports ports) { return run_recover(std::move(ports), config, settings.positional[1]); });
+  std::optional<CommandNode> node;
+  const StartNode start = [&](const keys::Custody::Source& source, std::optional<SecureBuffer>) -> SharedDirectory& {
+    lock.reset();
+    node.emplace(host, settings, config, log, source, host.disk);
+    return node->start();
+  };
+  return on_the_host(host, settings, config, log, [&](Ports ports) { return run_recover(std::move(ports), config, settings.positional[1], start); });
 }
 
 // At a start, before the Dannan node is built, on pools of its own as init's: the keyring, opened under
@@ -942,22 +1172,6 @@ Result<keys::KeyringManager::Opened> open_keyring(const Host& host, const Config
                                 hashing.get_executor(), keys::dannan_custody(host.disk, config.state_directory, host.suite), host.at_rest,
                                 host.passwords.argon2id);
   return run_until(io_context, keyrings.open());
-}
-
-// Lugh's store key is the cluster key's: a node that proves itself by certificate alone has none to
-// derive it from.
-bool holds_cluster_key(const std::optional<dannan::identity::ClusterKey>& key) {
-  if (!key) return false;
-  const auto master = key->master().reveal();
-  return std::any_of(master.begin(), master.end(), [](uint8_t byte) { return byte != 0; });
-}
-
-// The key file again, as every release before the post-quantum one derived from it (SHA-256 and the
-// version 1 labels): the store's key stays the one its data is sealed under, until the store moves it.
-dannan::identity::ClusterKey earlier_cluster_key(const Host& host, const std::filesystem::path& file) {
-  const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha256);
-  return dannan::identity::load_cluster_key(host.disk, file, hash, std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha256),
-                                            dannan::identity::cluster_key_v1);
 }
 
 }  // namespace
@@ -991,8 +1205,9 @@ int main(int argc, char* argv[]) {
   const dannan::crypto::openssl::EvpVerifier check_ed25519(dannan::crypto::algorithm::ed25519);
   const dannan::crypto::openssl::EvpVerifier check_ml_dsa_65(dannan::crypto::algorithm::ml_dsa_65);
   const client::Verifiers verifiers{check_es256, check_ed25519, check_ml_dsa_65};
-  const Host host{standard.suite(), at_rest, passwords, hmac_sha256, hmac_sha1, signers, verifiers, steady, wall, disk, environment};
-  const dagda::domain::WrapSuite wrap{host.suite.exchange, host.suite.kdf, host.suite.frames, host.suite.entropy, host.suite.verifier, host.suite.hash};
+  const auto& suite = standard.suite();
+  const dagda::domain::WrapSuite wrap{suite.exchange, suite.kdf, suite.frames, suite.entropy, suite.verifier, suite.hash};
+  const Host host{suite, at_rest, passwords, hmac_sha256, hmac_sha1, signers, verifiers, steady, wall, disk, environment, store_files, wrap};
 
   dannan::supervise::ProgramSpec spec;
   spec.name = "lugh-node";
@@ -1005,22 +1220,15 @@ int main(int argc, char* argv[]) {
   // (exit 2), naming it.
   Config config;
   std::shared_ptr<dannan::status::LogSink> log;
-  std::filesystem::path state;
-  std::optional<dannan::identity::ClusterKey> earlier;
+  std::optional<StoreRoot> root;
   spec.configure = [&](const dannan::config::Settings& settings, dannan::NodeConfig& node) {
     auto loaded = ConfigLoader::read(settings, ConfigLoader::Purpose::serve);
     if (!loaded.ok) throw std::runtime_error(loaded.error);
     config = std::move(loaded.value);
-    if (node.state_path.empty()) node.state_path = config.state_directory;
-    cluster_of_one(host, settings, node, node.state_path);
-    if (!holds_cluster_key(node.key)) throw std::runtime_error("cluster.key is required: Lugh's store key is derived from it");
     log = command_log(host, settings);
-    state = node.state_path;
-    // The operator's file, or the cluster of one's in the state directory.
-    const auto named = settings.path_of("cluster.key");
-    earlier = earlier_cluster_key(host, named ? std::filesystem::path(*named) : node.state_path / "cluster.key");
+    root = settle_node(host, settings, config, node);
     dannan::status::ScopedLogger(log, "node")
-        .warn("The store's key is still the cluster key's version 1 derivation (HKDF-SHA256), which keeps " + (state / "dagda").string() +
+        .warn("The store's key is still the cluster key's version 1 derivation (HKDF-SHA256), which keeps " + root->state.string() +
               " readable; it moves to version 2 when the store can re-seal");
   };
   spec.commands["init"] = [&host](const dannan::config::Settings& settings) { return init(host, settings); };
@@ -1043,22 +1251,13 @@ int main(int argc, char* argv[]) {
     return std::nullopt;
   };
 
-  // Dagda's node, prepared on the Dannan node before it starts (its message types and readiness
-  // planes) and opened once it has: heads only, in Lugh's own domain, nothing in it used until P8.2.
+  // Outlives the Dannan node and its io: what still holds a part of it goes with them.
+  std::unique_ptr<SharedDirectory> shared;
   std::unique_ptr<dagda::Node> store;
-  spec.prepare = [&](dannan::Node& node) {
-    dagda::NodeOptions options;
-    options.state = state / "dagda";
-    options.domain = lugh_domain();
-    options.wall = &wall;
-    options.files = &disk;
-    options.store_files = &store_files;
-    store = std::make_unique<dagda::Node>(node.context(), wrap, lugh_storage_key(*earlier), std::move(options), dagda::Node::OpenLater{});
-  };
+  spec.prepare = [&](dannan::Node& node) { store = prepared_store(host, node.context(), *root); };
 
   std::shared_ptr<Serving> serving;
   const auto code = dannan::supervise::run_node_program(argc, argv, host.suite, std::move(spec), [&](dannan::supervise::Program& program) {
-    serving = std::make_shared<Serving>(host, program, config, log, std::move(keyring));
     program.on_drain([&](dannan::contract::Deadline, std::function<void()> done) {
       if (serving) serving->drain();
       done();
@@ -1067,8 +1266,9 @@ int main(int argc, char* argv[]) {
       if (serving) serving->stop();
       serving.reset();
     });
-    // After Serving, which uses the store from P8.2, and before the Dannan node stops.
+    // After Serving, which asks them, and before the Dannan node stops.
     program.on_stop([&] {
+      if (shared) shared->stop();
       if (store) store->stop();
       store.reset();
     });
@@ -1078,6 +1278,9 @@ int main(int argc, char* argv[]) {
     program.on_exit([&] { dannan::status::ScopedLogger(log, "node").info("Stopped"); });
     // On the main thread: it waits on the devices.
     store->open_store();
+    shared = std::make_unique<SharedDirectory>(log, program.context(), store->context(), program.io(), config.ldap_uid_range.has_value());
+    shared->start();
+    serving = std::make_shared<Serving>(host, program, config, log, std::move(keyring), *shared);
     serving->start();
     program.context().nodes().advertise(std::string(kLughAdvert), {});
   });

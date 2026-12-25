@@ -34,7 +34,7 @@ using namespace std::chrono_literals;
 namespace {
 
 constexpr lugh::Deadline kDeadline = 10s;
-constexpr const char* kSpace = "lugh/directory";
+constexpr const char* kSpace = RegisterSpace::kName;
 
 class DirectoryThreeNodes : public ::testing::Test {
  protected:
