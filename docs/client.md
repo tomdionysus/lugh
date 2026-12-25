@@ -92,6 +92,8 @@ keys->start();
   answers at once.
   `stop()` ends its use of the HTTPS client and the clocks before it returns, as the key source's does; the token held stays.
   Stop it before letting go of it, since a request under way keeps it alive.
+  `settings.logger` takes the host's log: a warning when an issuer begins to fail or its reason changes, an info line for the
+  first token and the first after a fault, never a token and never a line for each try.
 - `discover()` reads an issuer's endpoints, and `bearer_token()` takes the token from an `Authorization` value of at most 16 KiB.
 
 ## HTTPS

@@ -18,6 +18,7 @@ code. Newest first. The tags are on `main`.
 - `HttpsKeySource::Settings::logger` (through `RelyingParty`, `Settings::keys.logger`) takes the host's log. An issuer whose
   keys cannot be read was visible only in `status()`, so an operator saw 503s and no reason; it is now one warning when the fault
   begins or its reason changes, and one info line when the keys are read. Without a logger nothing is written, as before.
+  `TokenSource::Settings::logger` does the same for a service's own token, once for each issuer that fails.
 - The client library is built on Dannan 0.16.0.
 - **Fixed:** a `RelyingParty` destroyed, or a `HttpsKeySource` stopped and its verifier and client destroyed, while a fetch of
   keys was under way: the fetch went on to use them when its answer came. `stop()` now ends their use before it returns, and an

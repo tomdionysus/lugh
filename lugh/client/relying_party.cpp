@@ -125,6 +125,7 @@ TokenSource::TokenSource(Https& https, Executor executor, Settings settings, con
       _strand(boost::asio::make_strand(std::move(executor))),
       _timer(_strand) {
   _clients.resize(_settings.issuers.size());
+  _faults.resize(_settings.issuers.size());
 }
 
 void TokenSource::start() {
@@ -182,7 +183,19 @@ void TokenSource::_wait() {
   });
 }
 
+// On the strand, after the locks are let go: the host's sink may do anything, stop() included.
+void TokenSource::_say(dannan::status::LogLevel level, std::string line) {
+  if (!_settings.logger) return;
+  boost::asio::post(_strand, [logger = *_settings.logger, level, line = std::move(line)] { logger.log(level, line); });
+}
+
+// `why` names the issuer. Each one's fault is remembered apart, since the tries go round them: only
+// one that begins or changes its reason is said.
 void TokenSource::_failed(std::string why) {
+  if (auto& known = _faults[_next]; known != why) {
+    known = why;
+    _say(dannan::status::LogLevel::warn, "no access token: " + why + "; it is tried again, and the token held, if any, stays in use");
+  }
   {
     dannan::contract::Lock lock(_mutex);
     ++_status.failures;
@@ -226,14 +239,18 @@ void TokenSource::_answered(std::size_t index, Outcome<TokenSet> got) {
   if (!_running) return;
   const auto& from = _settings.issuers[index];
   if (!got.ok() || !got.value.access_token) return _failed(from + ": " + (got.ok() ? "no access token in the answer" : got.message));
+  bool news = false;
   {
     dannan::contract::Lock lock(_mutex);
     _token = text_of(*got.value.access_token);
+    news = !_status.has_token || _status.failures > 0;
     _status.issuer = from;
     _status.has_token = true;
     _status.failures = 0;
     _status.last_error.clear();
   }
+  for (auto& fault : _faults) fault.clear();
+  if (news) _say(dannan::status::LogLevel::info, "an access token from " + from);
   _retries.succeeded();
   const auto life = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::seconds(got.value.expires_in));
   _later(std::max<std::chrono::milliseconds>(kLeastRefresh, life * 2 / 3));

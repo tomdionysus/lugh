@@ -163,6 +163,7 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
   void _failed(std::string why) DANNAN_REQUIRES(_use);
   void _later(std::chrono::milliseconds delay) DANNAN_REQUIRES(_use);
   void _wait() DANNAN_REQUIRES(_use);
+  void _say(dannan::status::LogLevel level, std::string line);
 
   Https& _https;
   const Settings _settings;
@@ -178,6 +179,8 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
   std::size_t _next DANNAN_GUARDED_BY(_use) = 0;
   dannan::contract::TimePoint _due DANNAN_GUARDED_BY(_use){};
   dannan::sched::RetryState _retries DANNAN_GUARDED_BY(_use);
+  // Each issuer's last reason since a token was last had, empty for none.
+  std::vector<std::string> _faults DANNAN_GUARDED_BY(_use);
   bool _running DANNAN_GUARDED_BY(_use) = false;
   // One request at a time, across a stop and a start.
   bool _in_flight DANNAN_GUARDED_BY(_use) = false;
