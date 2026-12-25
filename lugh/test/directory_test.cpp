@@ -789,3 +789,77 @@ TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
   EXPECT_TRUE(read(bob.value.id));
   EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 1u);
 }
+
+// Cut off from most of the nodes, this one cannot know that a name or an address is free, so nobody is made or renamed on it.
+TEST_F(DirectoryTest, CutOffNothingTakesANameOrAnAddress) {
+  const auto alice = rig.person("alice");
+  const auto staff = wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->create_group(admin, "staff", "", kTestDeadline, e, d); });
+  ASSERT_TRUE(staff.ok());
+  const auto before = generation();
+
+  space.majority = false;
+  for (const auto kind : {Kind::person, Kind::service}) {
+    EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
+                directory->create_user(admin, {kind, "bob", "", "", "", ""}, kTestDeadline, e, d);
+              }).fault,
+              Fault::unavailable);
+  }
+  EXPECT_EQ(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->create_group(admin, "wheel", "", kTestDeadline, e, d); }).fault,
+            Fault::unavailable);
+  UserChange name;
+  name.name = "alison";
+  EXPECT_EQ(update(alice.id, name).fault, Fault::unavailable);
+  UserChange email;
+  email.email = "alison@example.com";
+  EXPECT_EQ(update(alice.id, email).fault, Fault::unavailable);
+  GroupChange group;
+  group.name = "everyone";
+  EXPECT_EQ(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) {
+              directory->update_group(admin, staff.value.id, group, std::nullopt, kTestDeadline, e, d);
+            }).fault,
+            Fault::unavailable);
+  EXPECT_EQ(generation(), before);
+
+  // None of them holds what it asked for once the others are heard again.
+  space.majority = true;
+  EXPECT_TRUE(update(alice.id, name).ok());
+}
+
+// What takes no name is made there all the same, a disable and a removal above all.
+TEST_F(DirectoryTest, CutOffEveryOtherChangeIsMade) {
+  const auto alice = rig.person("alice");
+  const auto bob = rig.person("bob");
+  const auto staff = wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->create_group(admin, "staff", "", kTestDeadline, e, d); });
+  ASSERT_TRUE(staff.ok());
+
+  space.majority = false;
+  space.safe = false;
+  UserChange shown;
+  shown.display_name = "Alice J";
+  EXPECT_TRUE(update(alice.id, shown).ok());
+  GroupChange described;
+  described.description = "the staff";
+  EXPECT_TRUE(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) {
+                directory->update_group(admin, staff.value.id, described, std::nullopt, kTestDeadline, e, d);
+              }).ok());
+  EXPECT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+  EXPECT_TRUE(
+      wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+  const auto disabled =
+      wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d); });
+  ASSERT_TRUE(disabled.ok()) << disabled.message;
+  EXPECT_TRUE(disabled.value.disabled);
+  EXPECT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_user(admin, bob.id, std::nullopt, kTestDeadline, e, d); }).ok());
+  EXPECT_FALSE(read(bob.id));
+}
+
+// A name another node gave out and this one had not heard of is taken: the others are asked before it is judged free.
+TEST_F(DirectoryTest, ANameTakenOnANodeNotYetHeardIsTaken) {
+  space.before_caught_up = [&] {
+    space.commit({{user_key(std::string(32, 'b')), {encode(SharedUser::make({Kind::person, "alice", "", "", "", "", std::nullopt}, rig.wall.unix_us()))}}});
+  };
+  EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
+              directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, e, d);
+            }).fault,
+            Fault::duplicate);
+}

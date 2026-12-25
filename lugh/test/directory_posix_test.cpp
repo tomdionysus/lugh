@@ -37,15 +37,20 @@ namespace {
 class PosixTest : public ::testing::Test {
  protected:
   std::shared_ptr<PosixNumbers> counting(PosixNumbers::Range users = {10000, 19999}, PosixNumbers::Range groups = {20000, 29999}) {
-    return std::make_shared<PosixNumbers>(rig.shared.space, turn, test_pool(), users, groups);
+    return std::make_shared<PosixNumbers>(rig.shared.space, turn, password_ports().entropy, test_pool(), users, groups);
   }
   void numbered(PosixNumbers::Range users = {10000, 19999}, PosixNumbers::Range groups = {20000, 29999}) {
     rig.directory->numbers_set(counting(users, groups));
   }
+  // Written by other nodes, each with a mark of its own.
   void counter_is(const std::vector<std::uint32_t>& values) {
     MemorySpace::Values held;
-    for (const auto value : values) held.push_back(lugh::directory::encode_counter(value));
+    for (const auto value : values) held.push_back(lugh::directory::encode_counter(value, held.size() + 1));
     rig.shared.space.commit({{std::string(lugh::directory::kUserNumberKey), held}});
+  }
+  // `arrives` run between the next commit through the port and the read that follows it.
+  void after_the_commit(std::function<void()> arrives) {
+    rig.shared.space.before_commit = [this, arrives = std::move(arrives)] { rig.shared.space.before_caught_up = arrives; };
   }
 
   // Asked for all together, each of one of `counters` in turn.
@@ -202,6 +207,49 @@ TEST_F(PosixTest, ASpaceThatCannotBeReadGivesNoNumber) {
   }
   EXPECT_EQ(turn->given_back, 2u);
   EXPECT_EQ(ask({counters}, 1).front().get().value, 10000u);
+}
+
+// Two nodes that each think it is their turn count on from the same value and write the same next one, and each is held by a
+// majority. This node finds the other's write beside its own, so the number is given by neither or by the other, never here.
+TEST_F(PosixTest, TheSameCountMadeByAnotherNodeGivesNoNumberTwice) {
+  numbered();
+  after_the_commit([this] {
+    const std::string key(lugh::directory::kUserNumberKey);
+    auto both = rig.shared.space.everything().at(key);
+    both.push_back(lugh::directory::encode_counter(10001, 7));
+    rig.shared.space.commit({{key, both}});
+  });
+  EXPECT_EQ(person("alice").value.posix_number, 10001u) << "10000 may be the other node's";
+  EXPECT_EQ(person("bob").value.posix_number, 10002u);
+  EXPECT_EQ(turn->given_back, turn->asked);
+}
+
+TEST_F(PosixTest, ACountAnotherNodeWroteOverIsMadeAgain) {
+  numbered();
+  after_the_commit([this] { counter_is({10005}); });
+  EXPECT_EQ(person("alice").value.posix_number, 10005u);
+}
+
+// Cut off from most of the nodes, a creation is refused before a turn is asked for.
+TEST_F(PosixTest, CutOffNoNumberIsGiven) {
+  numbered();
+  rig.shared.space.majority = false;
+  EXPECT_EQ(person("alice").fault, lugh::Fault::unavailable);
+  EXPECT_EQ(turn->asked, 0u);
+  EXPECT_EQ(ask({counting()}, 1).front().get().fault, lugh::Fault::unavailable) << "nor to whoever asks for a number itself";
+  EXPECT_EQ(turn->given_back, 1u);
+  rig.shared.space.majority = true;
+  EXPECT_EQ(person("alice").value.posix_number, 10000u);
+}
+
+// Cut off once the count is made, it cannot be known to be the only one.
+TEST_F(PosixTest, CutOffAfterTheCountNoNumberIsGiven) {
+  numbered();
+  after_the_commit([this] { rig.shared.space.majority = false; });
+  EXPECT_EQ(person("alice").fault, lugh::Fault::unavailable);
+  rig.shared.space.majority = true;
+  EXPECT_EQ(person("alice").value.posix_number, 10001u) << "passed over, never given twice";
+  EXPECT_EQ(turn->given_back, turn->asked);
 }
 
 TEST_F(PosixTest, ARangeUsedUp) {

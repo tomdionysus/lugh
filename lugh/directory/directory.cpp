@@ -194,7 +194,7 @@ struct Directory::Change {
   // Both are called again after a conflict, with the newer view and what the keys hold then.
   Keys keys;
   std::function<Judged<T>(const Image&, const Read&)> judge;
-  // May be null.
+  // Null for a change that names nothing that must be unique, which is made whether or not the other nodes are heard.
   std::shared_ptr<Claims> claims;
   // Whether the caller has had an answer, so that nothing more is begun for them.
   std::function<bool()> over;
@@ -326,8 +326,8 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
     self->_begin(std::move(change));
   };
 
-  // Looked at before a number is asked for, so that a creation refused for its name spends none.
-  _follower->covered(deadline, executor, [=](Outcome<Follower::View> covered) {
+  // Looked at before a number is asked for, so that a creation refused for its name, or for want of a majority, spends none.
+  _covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
     const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto unclaimed = free(); !unclaimed.ok()) return refuse(unclaimed);
@@ -373,7 +373,7 @@ void Directory::update_user(audit::Actor actor, std::string id, UserChange chang
                             Done<Outcome<User>> done) {
   auto answer = answering<User>(deadline, executor, std::move(done), kChangeLate);
   auto self = shared_from_this();
-  auto claims = std::make_shared<Claims>(self);
+  auto claims = change.name || change.email ? std::make_shared<Claims>(self) : nullptr;
   const auto apply = [self, claims, change](SharedUser& user, Stamp stamp) {
     using Answer = Outcome<Edit>;
     // Checked first, all of them, before anything is looked up.
@@ -530,7 +530,7 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
     self->_begin(std::move(change));
   };
 
-  _follower->covered(deadline, executor, [=](Outcome<Follower::View> covered) {
+  _covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
     const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) return refuse(free);
@@ -563,7 +563,7 @@ void Directory::update_group(audit::Actor actor, std::string id, GroupChange cha
                              Executor executor, Done<Outcome<Group>> done) {
   auto answer = answering<Group>(deadline, executor, std::move(done), kChangeLate);
   auto self = shared_from_this();
-  auto claims = std::make_shared<Claims>(self);
+  auto claims = change.name ? std::make_shared<Claims>(self) : nullptr;
   const auto apply = [self, claims, change](SharedGroup& group, Stamp stamp) {
     using Answer = Outcome<Edit>;
     std::optional<std::string> name;
@@ -783,12 +783,22 @@ void Directory::allocate_numbers(audit::Actor actor, Deadline deadline, Executor
 
 std::string Directory::_new_id() const { return dannan::identity::to_string(dannan::identity::RandomId<RecordIdTag>::random(_entropy)); }
 
+void Directory::_covered(bool unique, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const {
+  if (!unique) return _follower->covered(deadline, std::move(executor), std::move(done));
+  // The space has what the others hold first, and the view what the space has after.
+  _space.caught_up(deadline, executor, [self = shared_from_this(), deadline, executor, done = std::move(done)](Outcome<Head> at) {
+    if (!at.ok()) return done(Outcome<Follower::View>::from(at));
+    self->_follower->covered(deadline, executor, done);
+  });
+}
+
 template <typename T>
 void Directory::_begin(std::shared_ptr<Change<T>> change) {
   // Only after a conflict, when nothing of this change was made.
   if (change->over()) return change->end(Outcome<T>::failure(Fault::timed_out, kChangeLate));
   auto self = shared_from_this();
-  _follower->covered(change->deadline, change->executor, [self, change](Outcome<Follower::View> covered) {
+  const bool unique = change->claims || change->begins;
+  _covered(unique, change->deadline, change->executor, [self, change](Outcome<Follower::View> covered) {
     auto view = change->begins ? std::move(covered) : begun(std::move(covered));
     if (!view.ok()) return change->end(Outcome<T>::from(view));
     change->view = std::move(view.value);

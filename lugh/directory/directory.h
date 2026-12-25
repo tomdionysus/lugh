@@ -97,6 +97,10 @@ struct Numbered {
 // has it, so whoever made it reads it. A change past its deadline is answered `timed_out`, saying it may yet be made. Two
 // changes on this node never both take one name; two nodes apart may.
 //
+// A change that gives a user or a group a name or an address, and begin(), first ask whether this node is caught up with the
+// others, and are `unavailable` when it is not, as on a node cut off from most of them. Every other change is made there all
+// the same: someone disabled is disabled at once on every node that can be told.
+//
 // Every operation takes Dannan's shape: its arguments, a deadline, the caller's executor
 // and `done`, posted there once. Safe from any number of threads; made with std::make_shared.
 // The space outlives it; whoever made the follower starts and stops it.
@@ -185,6 +189,8 @@ class Directory : public std::enable_shared_from_this<Directory> {
   // the audit entry, and the view again. A conflict begins it anew.
   template <typename T>
   void _begin(std::shared_ptr<Change<T>> change);
+  // The view with the newest head here in it; and for what must be `unique`, first with whatever the other nodes hold.
+  void _covered(bool unique, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const;
   template <typename T>
   void _read(std::shared_ptr<Change<T>> change);
   template <typename T>
