@@ -199,6 +199,20 @@ TEST_F(AppsTest, PrefixesAreNeverReused) {
   EXPECT_EQ(remove(toms.value.app.client_id).fault, Fault::not_found);
 }
 
+// Another node registers the prefix between this one's reading that it is free and its commit: the change is judged again over what
+// is there now, so one api holds the prefix and the other is told.
+TEST_F(AppsTest, APrefixTakenBeforeTheCommitIsRefused) {
+  const auto theirs = encode(SharedApp::make(api_draft("toms"), 1));
+  rig.shared.space.before_commit = [&] { rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {theirs}}}); };
+  EXPECT_EQ(create(api_draft("toms")).fault, Fault::duplicate);
+  rig.shared.followed();
+  const auto all = read_value<std::vector<App>>([&](lugh::Executor executor, auto done) { rig.apps->apps(kTestDeadline, executor, done); });
+  ASSERT_EQ(all.size(), 1u);
+  EXPECT_EQ(all[0].client_id, "app_elsewhere");
+  EXPECT_TRUE(serves(all[0]));
+  EXPECT_FALSE(rig.audited("app.create")) << "nothing was made here";
+}
+
 TEST_F(AppsTest, ReplaceKeepsWhatNeverChanges) {
   const auto made = create(service_draft());
   ASSERT_TRUE(made.ok());
@@ -495,4 +509,33 @@ TEST_F(AppsTest, AccessAndRolesAtTheirEdges) {
   EXPECT_EQ(
       wait_for<Outcome<Apps::Made>>([&](lugh::Executor e, auto d) { rig.apps->secret_rotate(rig.admin, api.value.app.client_id, kTestDeadline, e, d); }).fault,
       Fault::refused);
+}
+
+// Nodes apart each let groups in and gave them roles, and the merge holds more than one change may leave: no more go in, and those
+// there can still be taken out.
+TEST_F(AppsTest, OneOverALimitCanBeMended) {
+  const auto staff = group("staff");
+  auto over = service_draft();
+  for (int i = 0; i < 257; ++i) {
+    over.access.push_back("g" + std::to_string(i));
+    over.roles.push_back(RoleMapping{"g" + std::to_string(i), {"r"}});
+  }
+  arrive(rig.shared, "app_over", over);
+  ASSERT_TRUE(read("app_over"));
+  ASSERT_EQ(read("app_over")->access.size(), 257u);
+  const auto access = [&](const std::string& group_id, bool allowed) {
+    return wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, "app_over", group_id, allowed, kTestDeadline, e, d); });
+  };
+  const auto roles = [&](const std::string& group_id, std::vector<std::string> names) {
+    return wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->roles_set(rig.admin, "app_over", group_id, names, kTestDeadline, e, d); });
+  };
+  EXPECT_EQ(access(staff.id, true).fault, Fault::invalid);
+  EXPECT_EQ(roles(staff.id, {"r"}).fault, Fault::invalid);
+
+  const auto fewer = access("g0", false);
+  ASSERT_TRUE(fewer.ok()) << fewer.message;
+  EXPECT_EQ(fewer.value.access.size(), 256u);
+  const auto fewer_roles = roles("g0", {});
+  ASSERT_TRUE(fewer_roles.ok()) << fewer_roles.message;
+  EXPECT_EQ(fewer_roles.value.roles.size(), 256u);
 }
