@@ -361,7 +361,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
     the names and Dagda collects.
   - A compaction runs inside the write that makes a table due for one, so that client waits for all of it. The sealed store is
     frozen and goes with P8.5, so it is not worth mending there unless the live directory waits long.
-  The shares want a design first, on what Dannan's work classes give by then, so that Lugh does not write its own scheduler.
+  The shares come from Dannan 0.16.0, its item (g5), for every project: `Context::shares()`, a `Demand` for each kind of work
+  (`lugh/refresh` and so on), a floor for each class, all of an idle node, a rise with demand to a bound, and the options. Lugh
+  writes no scheduler: when it moves to 0.16.0 it declares a demand for session refresh, key rotation, logout delivery and the
+  removal of what has expired. The other two are P8.5's (both agreed with the coordinator, 2026-12-25).
 - **A step-up that starts again forgets the level it wanted** (found by reading, 2026-12-11; not reproduced). In
   `lugh/signin/pages.cpp`, the form drawn again when a sign-in has ended, and the one after a refused passkey, carry no
   `acr`. The level is still enforced where it matters, since the authorisation request checks it and sends the person
