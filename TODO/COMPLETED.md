@@ -13,6 +13,8 @@ What shipped, newest first, with the date and why.
   `StoreFaultsTest.ARecoveryCodeSpentAtTheSameMomentElsewhereIsRefused`, failed a write of the store's table, where a use is no longer
   kept. They now race the use through the port, and a cluster that cannot be asked answers `unavailable` where a failed write
   answered `failed`; `StoreFaultsTest.*` 12 of 12 at 780bcb8.
+- `feature/p8-registers` at 780bcb8 besides: `IocCheck.*`, `Config.*` and `StoreDomainTest.*` 31 of 31, the dashboard's type check clean
+  and its web tests 59 of 59.
 - Still to pass: the three-node cases, on Dagda's mend, and the process tests; the sanitizers at the phase's end.
 
 ## 2026-12-25: the directory's move, step 6: the root over Dagda's node, its unit run
