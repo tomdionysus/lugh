@@ -15,6 +15,9 @@ namespace lugh::directory {
 
 namespace {
 
+// The most a question of being caught up may take. A node that hears the others is answered in one round trip.
+constexpr Deadline kMostToCatchUp = std::chrono::seconds(5);
+
 std::string text_of(const dagda::heads::Hash256& hash) { return {hash.bytes.begin(), hash.bytes.end()}; }
 
 dagda::heads::Hash256 hash_of(const std::string& text) {
@@ -68,7 +71,10 @@ void RegisterSpace::newest(Deadline deadline, Executor executor, Done<Outcome<He
 }
 
 void RegisterSpace::caught_up(Deadline deadline, Executor executor, Done<Outcome<Head>> done) {
-  _dagda.heads().caught_up(_space, dagda::heads::Freshness::fresh, deadline, std::move(executor), [done = std::move(done)](dagda::CaughtUp answer) {
+  // Dagda says no only when its deadline passes. Given all of the caller's, the answer would come as the caller stops waiting for
+  // it, and they would be told that a change never begun may yet be made.
+  const auto within = std::min(Deadline(deadline / 2), kMostToCatchUp);
+  _dagda.heads().caught_up(_space, dagda::heads::Freshness::fresh, within, std::move(executor), [done = std::move(done)](dagda::CaughtUp answer) {
     if (!answer.finished) return done(Outcome<Head>::failure(Fault::unavailable, answer.why));
     if (!answer.caught_up) {
       const auto nodes = std::to_string(answer.unheard.size()) + " nodes not heard and " + std::to_string(answer.behind.size()) + " heads not held here";
