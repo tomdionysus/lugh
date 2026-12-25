@@ -20,7 +20,7 @@ and test counts.
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
    - `feature/p8-three-nodes` (a82e96b): step 5, in the joint run, but for its last commit, the founding cases: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
-   - `feature/p8-root` (e0a94c1, off the last, whose founding cases it now has): step 6. At 4900299 `lugh-node` compiled at the first
+   - `feature/p8-root` (a18c304, off the last, whose founding cases it now has): step 6. At 4900299 `lugh-node` compiled at the first
      attempt with no warnings, and `lugh_tests` had one fault, a brace in a test, mended at e0a94c1, where every test
      but the process tests and the three suites that found a cluster passed, 1194 of 1194 (`COMPLETED.md`). Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
@@ -49,9 +49,9 @@ and test counts.
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
    until Dagda's mend is in.
    Merging to `develop` waits on Dagda 0.9.0's tag.
-   - `feature/p8-access` (b716bb2, off `feature/p8-root`): P8.4 (`2026-12-25-p84-access.md`), all six steps, whole and passed but for
+   - `feature/p8-access` (3f01c5c, off `feature/p8-root`): P8.4 (`2026-12-25-p84-access.md`), all six steps, whole and passed but for
      its three-node cases and process tests, which wait on Dagda's mend as P8.3's do.
-   - `feature/p8-registers` (780bcb8, off the last): P8.6 part A (`2026-12-25-p86-registers.md`), whole and its unit tests passed
+   - `feature/p8-registers` (3b3c518, off the last): P8.6 part A (`2026-12-25-p86-registers.md`), whole and its unit tests passed
      (`COMPLETED.md`). It stays on its branch until part B, the founding and placement, on Dagda 0.10.0 with Dannan 0.16.0: until
      then a real node refuses every TOTP and recovery code. P8.5 is on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
@@ -250,8 +250,10 @@ After it, from the coordinator (2026-12-23):
   file or a design still puts 0.9.0 on 0.15.0, this replaces it. What it changes for Lugh:
   - P0 is released on Dannan 0.16.0, never on 0.15.0, so it now waits on that tag as well, and the branch has a second move to make.
     Dannan keeps the version 1 derivations through 0.16.x for reading existing state, so the store's key stays as step 1 has it.
-  - From Dannan's 92b859af every schedule returns a `contract::Cancel`. Lugh's own are `schedule_on` in the root
-    (`feature/p8-root` and what follows it) and the directory tests' schedules; the client library and P0's branch have none.
+  - From Dannan's 92b859af every schedule returns a `contract::Cancel`. Ready since a18c304 (`feature/p8-root`, merged into the two
+    after it at 3f01c5c and 3b3c518), not built yet: the root's own timer is gone, the follower and the lease turn wait on the node's
+    (`Time::after`), and the tests' schedules return a cancel. It is written to compile on 0.15.0 and on 0.16.0. The client library
+    and P0's branch have none.
   - The admin verifier (`feature/admin-verifier`) no longer needs a Dannan newer than the release's own.
   - P8.6's part B (founding, `Admission`, the sets of five) stays on Dagda 0.10.0 (the coordinator, 2026-12-25): 0.9.0 takes no new
     items, and the founders' mends it rests on are only now landing in Dannan 0.16.0.
