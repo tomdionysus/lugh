@@ -357,6 +357,8 @@ App app_of(std::string client_id, const SharedApp& app) {
     if (auto hash = hash_of(bytes)) out.secrets.push_back(ClientSecret{std::move(*hash), expires / kSecond});
   }
   std::ranges::stable_partition(out.secrets, [](const ClientSecret& one) { return one.expires == 0; });
+  // The policy on client secrets is for a change, and not for what stands.
+  if (const auto sound = validate(out, true); !sound.ok()) out.fault = sound.message;
   return out;
 }
 

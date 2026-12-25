@@ -77,7 +77,7 @@ std::variant<AuthorizationRequest, RequestError> check_request(const apps::App& 
   // Until the redirect URI is known to be the client's, nothing goes back to it.
   if (request.redirect_uri.empty()) return RequestError{"invalid_request", "redirect_uri is required", false};
   if (!redirect_registered(app, request.redirect_uri)) return RequestError{"invalid_request", "redirect_uri is not one registered for this application", false};
-  if (app.state != apps::State::enabled) return RequestError{"unauthorized_client", "this application is disabled", false};
+  if (!apps::serves(app)) return RequestError{"unauthorized_client", "this application is disabled", false};
 
   request.state = value_of(parameters, "state");
   if (parameters.count("request")) return RequestError{"request_not_supported", "request objects are not accepted; use PAR"};

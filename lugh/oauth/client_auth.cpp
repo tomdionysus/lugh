@@ -119,7 +119,7 @@ void ClientAuthenticator::authenticate(const http::HttpRequest& request, const P
     if (!found.ok()) return answer->finish(Answer::from(found));
     if (!found.value) return answer->finish(refused("no such client"));
     const auto app = *found.value;
-    if (app.state != apps::State::enabled) return answer->finish(refused("this client is disabled"));
+    if (!apps::serves(app)) return answer->finish(refused("this client is disabled"));
 
     switch (app.auth) {
       case apps::ClientAuth::none:

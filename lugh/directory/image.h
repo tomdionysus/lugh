@@ -103,6 +103,8 @@ class Image {
   // The prefixes of the registered apis, in order, without those more than one has. A disabled api is registered: it is
   // only not served.
   std::vector<std::string> prefixes() const;
+  // `app` with the fault the other records give it, where it has none of its own: another api has its prefix.
+  apps::App judged(apps::App app) const;
 
   // Whether more than one live record has the number: LDAP then serves it for none of them.
   bool user_number_repeated(std::uint32_t number) const;
@@ -122,7 +124,6 @@ class Image {
   bool _put_group_policy(const std::string& group_id, const std::vector<SecureBuffer>& values);
   bool _put_app(const std::string& client_id, const std::vector<SecureBuffer>& values);
   bool _counts(const Membership& membership) const;
-  apps::App _judged(const apps::App& app) const;
 
   std::map<std::string, std::shared_ptr<const User>> _users;
   std::map<std::string, std::shared_ptr<const Group>> _groups;

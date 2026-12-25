@@ -7,6 +7,7 @@
 
 #include "lugh/api/app_routes.h"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -104,11 +105,11 @@ Answer choice_of(const boost::json::value& value, const char* name, const std::a
   return Answer::success();
 }
 
-void write_app(const http::RouteContext& context, http::status status, const App& app, std::optional<std::string> secret = std::nullopt) {
+void write_app(const http::RouteContext& context, http::status status, const App& app, bool owed = false, std::optional<std::string> secret = std::nullopt) {
   auto body = app_json(app);
   // Shown this once; only its hash is kept.
   if (secret) body["client_secret"] = *secret;
-  http::write_json(context.response, status, body);
+  write_made(context, status, std::move(body), owed);
   context.response->set(http::field::etag, etag(app.version));
 }
 
@@ -135,10 +136,10 @@ boost::json::object app_json(const App& app) {
   if (!app.tls_subject.empty()) out["tls_client_auth_subject_dn"] = app.tls_subject;
   if (!app.tls_thumbprint.empty()) out["tls_client_auth_thumbprint"] = app.tls_thumbprint;
   if (app.auth == apps::ClientAuth::client_secret_basic) {
-    // When the rotated secret stops working, if there is one: never the secret.
-    for (const auto& secret : app.secrets) {
-      if (secret.expires != 0) out["previous_secret_expires_at"] = timestamp(secret.expires);
-    }
+    // When the last of the rotated secrets stops working, or did, if there is one: never the secret.
+    decltype(apps::ClientSecret::expires) last = 0;
+    for (const auto& secret : app.secrets) last = std::max(last, secret.expires);
+    if (last != 0) out["previous_secret_expires_at"] = timestamp(last);
   }
   out["redirect_uris"] = strings(app.redirect_uris);
   out["post_logout_redirect_uris"] = strings(app.post_logout_uris);
@@ -166,6 +167,8 @@ boost::json::object app_json(const App& app) {
                       {"refresh_idle", app.refresh_idle_seconds},
                       {"refresh_absolute", app.refresh_absolute_seconds}};
   out["enabled"] = app.state == apps::State::enabled;
+  // Why it serves nobody, enabled or not, until it is mended.
+  if (!app.fault.empty()) out["fault"] = app.fault;
   out["created_at"] = timestamp(app.created);
   out["updated_at"] = timestamp(app.updated);
   return out;
@@ -323,7 +326,7 @@ void AppRoutes::_create(http::RouteContext context) {
       if (!made.ok()) return answer_fault(context, made);
       std::optional<std::string> secret;
       if (made.value.secret) secret = std::string(secret_text(*made.value.secret));
-      write_app(context, http::status::created, made.value.app, secret);
+      write_app(context, http::status::created, made.value.app, directory::owed(made), secret);
       context.response->set(http::field::location, "/api/v1/apps/" + made.value.app.client_id);
       context.done();
     });
@@ -359,7 +362,7 @@ void AppRoutes::_update(http::RouteContext context) {
     within_reach(reach, context, to_client({changed.client_id}, changed), [=](scopes::Reach::Turn turn) {
       apps->replace(actor_of(context), changed, expected, kRouteDeadline, context.executor, [context, turn](Outcome<App> made) {
         if (!made.ok()) return answer_fault(context, made);
-        write_app(context, http::status::ok, made.value);
+        write_app(context, http::status::ok, made.value, directory::owed(made));
         context.done();
       });
     });
@@ -372,8 +375,7 @@ void AppRoutes::_remove(http::RouteContext context) {
   within_reach(_reach, context, to_client({context.parameter("id")}, {}), [=, apps = _apps](scopes::Reach::Turn turn) {
     apps->remove(actor_of(context), context.parameter("id"), precondition.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
-      http::write_no_content(context.response);
-      context.done();
+      answer_made(context, directory::owed(removed));
     });
   });
 }
@@ -383,7 +385,7 @@ void AppRoutes::_access(http::RouteContext context, bool allowed) {
     apps->access_set(actor_of(context), context.parameter("id"), context.parameter("group"), allowed, kRouteDeadline, context.executor,
                      [context, turn](Outcome<App> made) {
                        if (!made.ok()) return answer_fault(context, made);
-                       write_app(context, http::status::ok, made.value);
+                       write_app(context, http::status::ok, made.value, directory::owed(made));
                        context.done();
                      });
   });
@@ -403,7 +405,7 @@ void AppRoutes::_roles(http::RouteContext context) {
     apps->roles_set(actor_of(context), context.parameter("id"), context.parameter("group"), roles, kRouteDeadline, context.executor,
                     [context, turn](Outcome<App> made) {
                       if (!made.ok()) return answer_fault(context, made);
-                      write_app(context, http::status::ok, made.value);
+                      write_app(context, http::status::ok, made.value, directory::owed(made));
                       context.done();
                     });
   });
@@ -414,7 +416,7 @@ void AppRoutes::_secret(http::RouteContext context) {
   within_reach(_reach, context, to_client({context.parameter("id")}, {}), [context, apps = _apps](scopes::Reach::Turn turn) {
     apps->secret_rotate(actor_of(context), context.parameter("id"), kRouteDeadline, context.executor, [context, turn](Outcome<apps::Apps::Made> made) {
       if (!made.ok()) return answer_fault(context, made);
-      write_app(context, http::status::created, made.value.app, std::string(secret_text(*made.value.secret)));
+      write_app(context, http::status::created, made.value.app, directory::owed(made), std::string(secret_text(*made.value.secret)));
       context.done();
     });
   });

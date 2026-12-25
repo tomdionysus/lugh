@@ -111,7 +111,7 @@ void decide(const std::shared_ptr<Shared>& shared, const RouteContext& context, 
   shared->parts.apps->app(pending.request.client_id, kStepDeadline, context.executor, [shared, context, pending](Outcome<std::optional<apps::App>> found) {
     const auto& request = pending.request;
     if (!found.ok()) return error_back(*shared, context, request, "server_error", "the application could not be read");
-    if (!found.value || found.value->state != apps::State::enabled) return error_page(context, "This application is not allowed to sign anyone in.");
+    if (!found.value || !apps::serves(*found.value)) return error_page(context, "This application is not allowed to sign anyone in.");
     const auto app = *found.value;
 
     // How sure Lugh must be: the application's least, and what this request asks for.

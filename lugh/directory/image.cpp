@@ -220,10 +220,6 @@ bool Image::_put_app(const std::string& client_id, const std::vector<SecureBuffe
   if (!now) return true;
 
   auto app = apps::app_of(client_id, *now);
-  if (app.state != apps::State::removed) {
-    // Two edits, each sound where it was made, can come to one that is not.
-    if (const auto sound = apps::validate(app, true); !sound.ok()) app.fault = sound.message;
-  }
   index(_given_prefixes, app.prefix, client_id);
   if (registered(app)) index(_api_prefixes, app.prefix, client_id);
   _apps.emplace(client_id, std::make_shared<const apps::App>(std::move(app)));
@@ -294,23 +290,22 @@ std::optional<authn::Assurance> Image::group_policy(const std::string& group_id)
   return found->second;
 }
 
-apps::App Image::_judged(const apps::App& app) const {
-  auto out = app;
-  if (out.fault.empty() && registered(out) && _api_prefixes.find(out.prefix).ambiguous)
-    out.fault = "another api is registered with the scope prefix " + out.prefix;
-  return out;
+apps::App Image::judged(apps::App app) const {
+  if (app.fault.empty() && registered(app) && _api_prefixes.find(app.prefix).ambiguous)
+    app.fault = "another api is registered with the scope prefix " + app.prefix;
+  return app;
 }
 
 std::optional<apps::App> Image::app(const std::string& client_id) const {
   const auto* found = at(_apps, client_id);
   if (!found || found->state == apps::State::removed) return std::nullopt;
-  return _judged(*found);
+  return judged(*found);
 }
 
 std::vector<apps::App> Image::apps() const {
   std::vector<apps::App> out;
   for (const auto& [client_id, app] : _apps) {
-    if (app->state != apps::State::removed) out.push_back(_judged(*app));
+    if (app->state != apps::State::removed) out.push_back(judged(*app));
   }
   return out;
 }

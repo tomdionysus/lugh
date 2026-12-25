@@ -93,7 +93,8 @@ std::optional<SharedApp> decode_shared_app(std::span<const unsigned char> value)
 // What an entry's values say together; nothing when any of them cannot be read.
 std::optional<SharedApp> read_app(const std::vector<SecureBuffer>& values);
 
-// As the rest of Lugh sees it: the lists sorted, times in seconds, current secrets before expiring ones.
+// As the rest of Lugh sees it: the lists sorted, times in seconds, current secrets before expiring ones. Two edits, each sound
+// where it was made, can come to an application that is not: its `fault` then says why.
 App app_of(std::string client_id, const SharedApp& app);
 
 }  // namespace lugh::apps

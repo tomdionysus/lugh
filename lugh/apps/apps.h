@@ -17,23 +17,27 @@
 
 #include "dannan/contract/time_source.h"
 #include "lugh/apps/app.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
 #include "lugh/core/secret.h"
 #include "lugh/crypto/argon2.h"
 #include "lugh/crypto/ports.h"
-#include "lugh/directory/directory.h"
-#include "lugh/store/store.h"
-#include "lugh/store/store_calls.h"
+#include "lugh/directory/changes.h"
+#include "lugh/directory/follower.h"
+#include "lugh/directory/image.h"
 
 namespace lugh::apps {
 
-// The applications, in the `apps` table, one record each (app.h). Only an administrator
+// The applications, in the shared directory, one record each (shared_app.h). Only an administrator
 // registers one; there is no dynamic registration. A client_id is random and never used
 // again; an api's prefix is never used again either, because a removed application stays as
 // a tombstone holding both, so a new one can never take an old one's grants. Every change is
 // audited.
+//
+// Read from this node's view. Two nodes apart can each register an api with one prefix: neither then serves, nor is a token
+// made for the prefix, until one of them is removed (App::fault).
 //
 // Every operation takes Dannan's shape (core/completion.h). Made with std::make_shared.
 class Apps : public std::enable_shared_from_this<Apps> {
@@ -58,8 +62,8 @@ class Apps : public std::enable_shared_from_this<Apps> {
 
   static constexpr std::size_t kSecretBytes = 32;
 
-  Apps(std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall, std::shared_ptr<directory::Directory> directory,
-       std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, Settings settings);
+  Apps(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall, Executor hashing,
+       crypto::PasswordPorts crypto, Settings settings);
 
   // `draft` as validate() takes it, without client_id, version, secrets, access or roles,
   // which the application gains here and through access_set() and roles_set().
@@ -87,14 +91,14 @@ class Apps : public std::enable_shared_from_this<Apps> {
   // never used again.
   void remove(audit::Actor actor, std::string client_id, std::optional<std::uint64_t> expected, Deadline deadline, Executor executor, Done<Outcome<>> done);
 
-  // The prefixes of every api not removed: the audiences there are, and the prefixes an
-  // application's scopes may have.
+  // The prefixes of every api not removed, but for one that two of them have: the audiences there are, and the prefixes
+  // an application's scopes may have.
   void prefixes(Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const;
 
   // What signs an access token made for `app`. Whoever checks one is its audience, so each
   // registered api it names says by its own record, and the application's record says for the
   // audience lugh, or for one with no audience. ES256 when any of them needs it, or is an api
-  // no longer registered.
+  // no longer registered. refused where two apis have a prefix it names: nobody can say whose the token would be.
   void access_signing(const App& app, Deadline deadline, Executor executor, Done<Outcome<client::SigningAlgorithm>> done) const;
 
   // Whether every application scope in `scopes` belongs to an api not removed (`own`, an
@@ -104,22 +108,25 @@ class Apps : public std::enable_shared_from_this<Apps> {
                                  const std::vector<std::string>& audiences);
 
  private:
-  using Then = std::function<void()>;
+  using Edit = directory::Changes::Edit;
+  // An edit of one application, made of its record, how the rest of Lugh reads it, and the view.
+  struct Asked {
+    audit::Actor actor;
+    std::string client_id;
+    // A group that must be there for it, or none.
+    std::string group_id;
+    std::optional<std::uint64_t> expected;
+    std::function<Outcome<Edit>(SharedApp& shared, const App& now, const directory::Image& image, directory::Stamp stamp)> apply;
+  };
 
-  void _read(std::string client_id, Executor executor, Done<Outcome<std::optional<App>>> done) const;
-  void _all(Executor executor, Done<Outcome<std::vector<App>>> done) const;
-  // A change made to the stored application by `change`, which answers whether there was
-  // anything to change, or why not; then written at the version read, and audited.
-  void _change(audit::Actor actor, std::string client_id, std::optional<std::uint64_t> expected, std::string action,
-               std::function<Outcome<bool>(App&, std::string& detail)> change, Executor executor, Done<Outcome<App>> done);
-  void _put(audit::Actor actor, App app, std::uint64_t expected, std::string action, std::string detail, Executor executor, Done<Outcome<App>> done);
+  void _change(Asked asked, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<App>> done);
+  Outcome<> _claim_prefix(directory::Changes::Claims& claims, const std::string& prefix) const;
   // A new secret and its hash, made on the hashing pool.
   void _new_secret(Executor executor, Done<Outcome<std::pair<Secret, ClientSecret>>> done) const;
 
-  store::StoreCalls _calls;
+  std::shared_ptr<directory::Changes> _changes;
+  std::shared_ptr<directory::Follower> _follower;
   const dannan::contract::WallClock& _wall;
-  std::shared_ptr<directory::Directory> _directory;
-  std::shared_ptr<audit::AuditLog> _audit;
   Executor _hashing;
   crypto::PasswordPorts _crypto;
   Settings _settings;
