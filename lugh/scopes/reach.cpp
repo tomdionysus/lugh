@@ -8,11 +8,13 @@
 #include "lugh/scopes/reach.h"
 
 #include <algorithm>
+#include <map>
 #include <optional>
-#include <set>
 
 #include "lugh/core/awaited.h"
 #include "lugh/core/steps.h"
+#include "lugh/directory/changes.h"
+#include "lugh/directory/image.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::scopes {
@@ -23,7 +25,9 @@ constexpr Deadline kStepDeadline = std::chrono::seconds(30);
 
 using Answer = Reach::Answer;
 
-Answer undecided_by(Fault fault, std::string why) { return Answer{Answer::Kind::undecided, Outcome<>::failure(fault, std::move(why)), nullptr}; }
+Answer undecided(Outcome<> why) { return Answer{Answer::Kind::undecided, std::move(why), nullptr}; }
+
+Answer undecided_by(Fault fault, std::string why) { return undecided(Outcome<>::failure(fault, std::move(why))); }
 
 bool holds(const std::vector<std::string>& scopes, const std::string& scope) { return std::find(scopes.begin(), scopes.end(), scope) != scopes.end(); }
 
@@ -36,16 +40,18 @@ struct Reach::Asked {
   Executor executor;
   std::shared_ptr<Completion<Answer>> answer;
   Turn turn;
+  // The directory as it stood when the turn came: all of the question is judged by this one view.
+  Outcome<directory::Follower::View> view;
   // What all that is changed holds, and the first thing that could not be read.
   std::vector<std::string> held;
   std::optional<Outcome<>> unread;
-  // Who administers now, and who would after the change.
-  std::set<std::string> before, after;
+  // Whether anyone administers now, and whether anyone would after the change.
+  bool before = false, after = false;
 };
 
-Reach::Reach(std::shared_ptr<Grants> grants, std::shared_ptr<directory::Directory> directory, std::shared_ptr<apps::Apps> apps,
-             std::shared_ptr<authn::Factors> factors, std::shared_ptr<audit::AuditLog> audit)
-    : _grants(std::move(grants)), _directory(std::move(directory)), _apps(std::move(apps)), _factors(std::move(factors)), _audit(std::move(audit)) {}
+Reach::Reach(std::shared_ptr<directory::Follower> follower, std::shared_ptr<apps::Apps> apps, std::shared_ptr<authn::Factors> factors,
+             std::shared_ptr<audit::AuditLog> audit)
+    : _follower(std::move(follower)), _apps(std::move(apps)), _factors(std::move(factors)), _audit(std::move(audit)) {}
 
 void Reach::ask(Asking asking, Change change, Deadline deadline, Executor executor, Done<Answer> done) {
   auto asked = std::make_shared<Asked>();
@@ -64,6 +70,7 @@ void Reach::ask(Asking asking, Change change, Deadline deadline, Executor execut
       [self, asked](Turn turn) {
         if (!turn) return asked->answer->finish(undecided_by(Fault::failed, "the change could not be given its turn"));
         asked->turn = std::move(turn);
+        asked->view = directory::begun(self->_follower->current());
         self->_compare(asked);
       },
       [](const std::string&) { return Turn(); });
@@ -71,15 +78,17 @@ void Reach::ask(Asking asking, Change change, Deadline deadline, Executor execut
 
 void Reach::_compare(std::shared_ptr<Asked> asked) {
   if (holds(asked->asking.scopes, kPoliciesWrite)) return _last_administrator(std::move(asked));
-  asked->held = asked->change.scopes;
+  if (!asked->view.ok()) return asked->answer->finish(undecided(Outcome<>::from(asked->view)));
+
+  const auto add = [asked](const std::vector<std::string>& scopes) { asked->held.insert(asked->held.end(), scopes.begin(), scopes.end()); };
+  add(asked->change.scopes);
+  for (const auto& id : asked->change.groups) add(asked->view.value->granted(id).scopes);
+  for (const auto& id : asked->change.people) add(asked->view.value->scopes_of(id));
 
   auto self = shared_from_this();
   using Next = std::function<void()>;
-  const auto add = [asked](const std::vector<std::string>& scopes) { asked->held.insert(asked->held.end(), scopes.begin(), scopes.end()); };
-  const auto list = [](const std::vector<std::string>& ids) { return std::make_shared<std::vector<std::string>>(ids); };
-
   const Next decide = [self, asked] {
-    if (asked->unread) return asked->answer->finish(Answer{Answer::Kind::undecided, *asked->unread, nullptr});
+    if (asked->unread) return asked->answer->finish(undecided(*asked->unread));
     const auto names = oidc_scopes();
     std::vector<std::string> missing;
     for (const auto& scope : united(asked->held)) {
@@ -97,50 +106,20 @@ void Reach::_compare(std::shared_ptr<Asked> asked) {
                                                         Outcome<>::failure(Fault::refused, "that holds more than you do, so you may not change it"), nullptr});
                          });
   };
-  const Next clients = [self, asked, add, list, decide] {
-    in_turn<std::string>(
-        list(asked->change.clients), 0,
-        [=](const std::string& id, Next next) {
-          self->_apps->app(id, kStepDeadline, asked->executor, [=](Outcome<std::optional<apps::App>> found) {
-            if (!found.ok()) {
-              asked->unread = Outcome<>::from(found);
-            } else if (found.value) {
-              add(found.value->scopes);
-              add(found.value->client_scopes);
-            }
-            next();
-          });
-        },
-        decide);
-  };
-  const Next people = [self, asked, add, list, clients] {
-    in_turn<std::string>(
-        list(asked->change.people), 0,
-        [=](const std::string& id, Next next) {
-          self->_grants->effective(id, kStepDeadline, asked->executor, [=](Outcome<std::vector<std::string>> found) {
-            if (!found.ok()) {
-              asked->unread = Outcome<>::from(found);
-            } else {
-              add(found.value);
-            }
-            next();
-          });
-        },
-        clients);
-  };
   in_turn<std::string>(
-      list(asked->change.groups), 0,
-      [=](const std::string& id, Next next) {
-        self->_grants->group(id, kStepDeadline, asked->executor, [=](Outcome<Granted> found) {
-          if (found.ok()) {
-            add(found.value.scopes);
-          } else if (found.fault != Fault::not_found) {
+      std::make_shared<std::vector<std::string>>(asked->change.clients), 0,
+      [self, asked, add](const std::string& id, Next next) {
+        self->_apps->app(id, kStepDeadline, asked->executor, [=](Outcome<std::optional<apps::App>> found) {
+          if (!found.ok()) {
             asked->unread = Outcome<>::from(found);
+          } else if (found.value) {
+            add(found.value->scopes);
+            add(found.value->client_scopes);
           }
           next();
         });
       },
-      people);
+      decide);
 }
 
 // Nobody left who may set grants is a directory that cannot be mended from inside. Counted are the
@@ -148,64 +127,46 @@ void Reach::_compare(std::shared_ptr<Asked> asked) {
 // it. Recovery codes are no such factor: they run out.
 void Reach::_last_administrator(std::shared_ptr<Asked> asked) {
   const auto allow = [asked] { asked->answer->finish(Answer{Answer::Kind::allowed, Outcome<>::success(), std::move(asked->turn)}); };
-  if (!asked->change.takes && asked->change.factor.empty()) return allow();
+  const auto& change = asked->change;
+  if (!change.takes && change.factor.empty()) return allow();
+  if (!asked->view.ok()) return asked->answer->finish(undecided(Outcome<>::from(asked->view)));
 
-  auto self = shared_from_this();
-  using Next = std::function<void()>;
-  const auto unread = [asked](const auto& outcome) { asked->unread = Outcome<>::from(outcome); };
-  const auto executor = asked->executor;
+  // Who may administer by the view, and whether a group would still grant it to them after the change.
+  const auto& image = *asked->view.value;
+  auto keeps = std::make_shared<std::map<std::string, bool>>();
+  auto people = std::make_shared<std::vector<std::string>>();
+  for (const auto& group : image.groups()) {
+    if (!holds(image.granted(group.id).scopes, kPoliciesWrite)) continue;
+    for (const auto& user_id : image.members(group.id)) {
+      const auto* const user = image.user(user_id);
+      if (!user || user->kind != directory::Kind::person || !user->enrolled || user->disabled) continue;
+      const auto [place, added] = keeps->try_emplace(user_id, false);
+      if (added) people->push_back(user_id);
+      if (!change.takes || !change.takes(group.id, user_id)) place->second = true;
+    }
+  }
 
-  const auto person = [=](const std::string& group_id, const std::string& user_id, Next next) {
-    if (asked->unread) return next();
-    self->_directory->user(user_id, kStepDeadline, executor, [=](Outcome<std::optional<directory::User>> found) {
-      if (!found.ok()) {
-        unread(found);
-        return next();
-      }
-      if (!found.value || found.value->kind != directory::Kind::person || !found.value->enrolled || found.value->disabled) return next();
-      self->_factors->list(user_id, kStepDeadline, executor, [=](Outcome<std::vector<authn::FactorInfo>> factors) {
-        if (!factors.ok()) {
-          unread(factors);
-          return next();
+  in_turn<std::string>(
+      people, 0,
+      [self = shared_from_this(), asked, keeps](const std::string& user_id, std::function<void()> next) {
+        if (asked->unread || asked->after) return next();
+        self->_factors->list(user_id, kStepDeadline, asked->executor, [=](Outcome<std::vector<authn::FactorInfo>> factors) {
+          if (!factors.ok()) asked->unread = Outcome<>::from(factors);
+          for (const auto& factor : factors.value) {
+            if (!factor.confirmed || factor.kind == authn::FactorKind::recovery) continue;
+            asked->before = true;
+            if (factor.id != asked->change.factor && keeps->at(user_id)) asked->after = true;
+          }
+          next();
+        });
+      },
+      [asked, allow] {
+        if (asked->unread) return asked->answer->finish(undecided(*asked->unread));
+        if (asked->before && !asked->after) {
+          return asked->answer->finish(undecided_by(Fault::refused, "that would leave nobody who can administer the directory"));
         }
-        const auto& change = asked->change;
-        for (const auto& factor : factors.value) {
-          if (!factor.confirmed || factor.kind == authn::FactorKind::recovery) continue;
-          asked->before.insert(user_id);
-          if (factor.id != change.factor && !(change.takes && change.takes(group_id, user_id))) asked->after.insert(user_id);
-        }
-        next();
+        allow();
       });
-    });
-  };
-  const auto group = [=](const directory::Group& one, Next next) {
-    if (asked->unread) return next();
-    self->_grants->group(one.id, kStepDeadline, executor, [=, id = one.id](Outcome<Granted> granted) {
-      if (!granted.ok()) {
-        if (granted.fault != Fault::not_found) unread(granted);
-        return next();
-      }
-      if (!holds(granted.value.scopes, kPoliciesWrite)) return next();
-      self->_directory->members(id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> members) {
-        if (!members.ok()) {
-          unread(members);
-          return next();
-        }
-        in_turn<std::string>(
-            std::make_shared<std::vector<std::string>>(std::move(members.value)), 0, [=](const std::string& user_id, Next then) { person(id, user_id, then); },
-            next);
-      });
-    });
-  };
-  _directory->groups(kStepDeadline, executor, [=](Outcome<std::vector<directory::Group>> groups) {
-    if (!groups.ok()) return asked->answer->finish(Answer{Answer::Kind::undecided, Outcome<>::from(groups), nullptr});
-    in_turn<directory::Group>(std::make_shared<std::vector<directory::Group>>(std::move(groups.value)), 0, group, [=] {
-      if (asked->unread) return asked->answer->finish(Answer{Answer::Kind::undecided, *asked->unread, nullptr});
-      if (!asked->before.empty() && asked->after.empty())
-        return asked->answer->finish(undecided_by(Fault::refused, "that would leave nobody who can administer the directory"));
-      allow();
-    });
-  });
 }
 
 }  // namespace lugh::scopes

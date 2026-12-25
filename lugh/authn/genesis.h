@@ -18,7 +18,6 @@
 #include "lugh/core/secret.h"
 #include "lugh/core/task.h"
 #include "lugh/directory/directory.h"
-#include "lugh/scopes/grants.h"
 
 namespace lugh::authn {
 
@@ -42,7 +41,7 @@ class Genesis {
   static constexpr std::size_t kPasswordBytes = 18;
 
   Genesis(dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory, std::shared_ptr<Passwords> passwords,
-          std::shared_ptr<EnrolmentLinks> links, std::shared_ptr<scopes::Grants> grants, std::shared_ptr<audit::AuditLog> audit);
+          std::shared_ptr<EnrolmentLinks> links, std::shared_ptr<audit::AuditLog> audit);
 
   // Root's password. refused where there is a directory already: genesis happens once. The
   // directory is begun last and in one commit, so a genesis that failed made none, and is run
@@ -54,7 +53,6 @@ class Genesis {
   std::shared_ptr<directory::Directory> _directory;
   std::shared_ptr<Passwords> _passwords;
   std::shared_ptr<EnrolmentLinks> _links;
-  std::shared_ptr<scopes::Grants> _grants;
   std::shared_ptr<audit::AuditLog> _audit;
 };
 

@@ -65,14 +65,14 @@ class AuthnRig {
     directory->dependent_add(factors);
     app_passwords = std::make_shared<lugh::authn::AppPasswords>(store, wall, directory, audit, test_pool(), password_ports(), kTestArgon2);
     directory->dependent_add(app_passwords);
-    policies = std::make_shared<lugh::authn::Policies>(store, directory, audit);
+    policies = std::make_shared<lugh::authn::Policies>(changes, shared.follower, wall);
     links = std::make_shared<lugh::authn::EnrolmentLinks>(store, wall, password_ports().entropy, directory, audit);
     lugh::apps::Apps::Settings app_settings;
     app_settings.allow_client_secrets = true;
     app_settings.secret_costs = kTestArgon2;
     apps = std::make_shared<lugh::apps::Apps>(store, wall, directory, audit, test_pool(), password_ports(), app_settings);
-    grants = std::make_shared<lugh::scopes::Grants>(store, directory, apps, audit);
-    reach = std::make_shared<lugh::scopes::Reach>(grants, directory, apps, factors, audit);
+    grants = std::make_shared<lugh::scopes::Grants>(changes, shared.follower, wall, apps);
+    reach = std::make_shared<lugh::scopes::Reach>(shared.follower, apps, factors, audit);
     authenticator = std::make_shared<lugh::authn::Authenticator>(logger, time, directory, passwords, factors, policies, links, audit, settings);
   }
 

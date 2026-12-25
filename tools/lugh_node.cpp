@@ -375,10 +375,8 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   auto passwords = std::make_shared<authn::Passwords>(ports.log, opened.value, ports.wall, audit.value, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, authn::BreachedPasswords{});
   auto links = std::make_shared<authn::EnrolmentLinks>(opened.value, ports.wall, ports.entropy, directory, audit.value);
-  auto applications = std::make_shared<apps::Apps>(opened.value, ports.wall, directory, audit.value, ports.hashing, ports.passwords, apps::Apps::Settings{});
-  auto grants = std::make_shared<scopes::Grants>(opened.value, directory, applications, audit.value);
   const auto password = co_await awaited<Outcome<Secret>>([&](Executor executor, Done<Outcome<Secret>> done) {
-    authn::Genesis(ports.entropy, directory, passwords, links, grants, audit.value).run(kTransitionDeadline, std::move(executor), std::move(done));
+    authn::Genesis(ports.entropy, directory, passwords, links, audit.value).run(kTransitionDeadline, std::move(executor), std::move(done));
   });
   if (!password.ok()) co_return failed(password.message);
 
@@ -485,14 +483,14 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   services.app_passwords = std::make_shared<authn::AppPasswords>(store, ports.wall, services.directory, services.audit, ports.hashing, ports.passwords);
   services.directory->dependent_add(services.app_passwords);
   services.consents = std::make_shared<oauth::Consents>(store, services.audit);
-  services.policies = std::make_shared<authn::Policies>(store, services.directory, services.audit);
+  services.policies = std::make_shared<authn::Policies>(changes, shared.follower(), ports.wall);
   services.links = std::make_shared<authn::EnrolmentLinks>(store, ports.wall, ports.entropy, services.directory, services.audit);
   services.passwords = passwords;
   apps::Apps::Settings app_settings;
   app_settings.allow_client_secrets = config.allow_client_secrets;
   services.apps = std::make_shared<apps::Apps>(store, ports.wall, services.directory, services.audit, ports.hashing, ports.passwords, app_settings);
-  services.grants = std::make_shared<scopes::Grants>(store, services.directory, services.apps, services.audit);
-  services.reach = std::make_shared<scopes::Reach>(services.grants, services.directory, services.apps, services.factors, services.audit);
+  services.grants = std::make_shared<scopes::Grants>(changes, shared.follower(), ports.wall, services.apps);
+  services.reach = std::make_shared<scopes::Reach>(shared.follower(), services.apps, services.factors, services.audit);
   services.keys = std::make_shared<tokens::SigningKeys>(store, ports.wall, ports.entropy, ports.signers, services.audit, tokens::SigningKeys::Settings{});
   const auto keys_open =
       co_await awaited<Status>([&](Executor executor, Done<Status> done) { services.keys->open(kTransitionDeadline, std::move(executor), std::move(done)); });
