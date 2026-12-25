@@ -15,7 +15,8 @@ was made at the maintainer's request the same evening, and the account put in `a
 beside the services'. Owed on request: a new link if either is spent, and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
 added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Louhi's token was made, used and
 removed (`COMPLETED.md`). Through the proxy a service's own token was read: its `iss` is the discovery document's. The test person,
-`louhi-check`, stays enrolled until the trial ends. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
+`louhi-check`, stays enrolled until the trial ends. Seen by Tir Admin in Chromium (2026-12-25): enrolment by link, password and passkey, and the
+console's sign-on; what is behind it is being checked. The proxy's address is trusted, so each client address has its own limit. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) removed, `louhi-check` with the directory.
 
@@ -469,6 +470,12 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   `lugh/signin/pages.cpp`, the form drawn again when a sign-in has ended, and the one after a refused passkey, carry no
   `acr`. The level is still enforced where it matters, since the authorisation request checks it and sends the person
   round again, so the cost is one more trip. Small: carry the wanted level through both, with a test first. After the update.
+- **The address limit and pages** (Tir Admin's check in the console trial, 2026-12-25: 429 after 25 token requests in 40 s, shown as
+  "Lugh did not answer"). Two faults, both confirmed in the source; after the trial, tests first:
+  - A 429 names no origin, since `lugh/http/router.cpp` takes the limit before it looks the origin up, so a page can never read it or
+    the `Retry-After` that is exposed to it. To change, for a registered application's origin only, with `docs/oauth.md`, "From a page".
+  - `RateLimits::open` (a burst of 30, then 30 a minute, by address) is one bucket for every open route, preflights too, and a request with a good code or
+    refresh token spends it as junk does. A few people behind one address reach it. To design: a limit of its own for them.
 - **Several `acr_values` are read as the highest, where a service means any of them** (found by reading, 2026-12-24, on
   Anghammarad's step-up design). Dannan's admin kit accepts any level on a route's list and names them all in its challenge;
   `lugh/oauth/request.cpp` keeps the highest Lugh knows, as `docs/oauth.md` says. So a client that copies a challenge of `phr`
