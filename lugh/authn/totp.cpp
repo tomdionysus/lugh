@@ -65,7 +65,7 @@ std::string totp_code(const dannan::crypto::Mac& hmac_sha1, std::span<const unsi
 }
 
 std::optional<std::uint64_t> totp_match(const dannan::crypto::Mac& hmac_sha1, std::span<const unsigned char> secret, std::string_view code,
-                                        std::uint64_t unix_seconds, std::optional<std::uint64_t> last_used) {
+                                        std::uint64_t unix_seconds) {
   if (code.size() != kTotpDigits) return std::nullopt;
   for (const char c : code) {
     if (c < '0' || c > '9') return std::nullopt;
@@ -76,9 +76,8 @@ std::optional<std::uint64_t> totp_match(const dannan::crypto::Mac& hmac_sha1, st
   for (std::uint64_t step = now == 0 ? 0 : now - 1; step <= now + 1; ++step) {
     const auto expected = totp_code(hmac_sha1, secret, step);
     if (expected.size() != kTotpDigits) return std::nullopt;
-    const bool same = CRYPTO_memcmp(expected.data(), code.data(), kTotpDigits) == 0;
-    // The latest step that matches; a later step is never refused for an earlier one.
-    if (same && (!last_used || step > *last_used)) matched = step;
+    // The latest step that matches: an earlier one would be refused where the later is good.
+    if (CRYPTO_memcmp(expected.data(), code.data(), kTotpDigits) == 0) matched = step;
   }
   return matched;
 }

@@ -88,7 +88,7 @@ inline boost::json::object factor_json(const authn::FactorInfo& factor) {
   }
   out["confirmed"] = factor.confirmed;
   out["created_at"] = timestamp(factor.created);
-  if (factor.kind == authn::FactorKind::recovery) out["remaining"] = factor.remaining;
+  if (factor.remaining) out["remaining"] = *factor.remaining;
   if (factor.kind == authn::FactorKind::webauthn) {
     out["name"] = factor.name;
     out["aaguid"] = factor.aaguid;

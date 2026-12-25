@@ -25,6 +25,7 @@
 #include "lugh/test/fixtures/audit_calls.h"
 #include "lugh/test/fixtures/followed_space.h"
 #include "lugh/test/fixtures/memory_store.h"
+#include "lugh/test/fixtures/memory_uses.h"
 #include "lugh/test/fixtures/password_ports.h"
 #include "lugh/test/fixtures/pools.h"
 #include "lugh/test/fixtures/recording_sink.h"
@@ -57,7 +58,8 @@ class AuthnRig {
     directory = std::make_shared<lugh::directory::Directory>(logger, changes, shared.follower, wall, password_ports().entropy);
     passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
                                                          std::move(breached));
-    factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), verifiers(), kTestArgon2);
+    factors =
+        std::make_shared<lugh::authn::Factors>(logger, store, uses, wall, audit, test_pool(), password_ports(), std::move(totp), verifiers(), kTestArgon2);
     directory->dependent_add(passwords);
     directory->dependent_add(factors);
     app_passwords = std::make_shared<lugh::authn::AppPasswords>(store, wall, directory, audit, test_pool(), password_ports(), kTestArgon2);
@@ -131,6 +133,8 @@ class AuthnRig {
   lugh::audit::Actor admin{"admin", "192.0.2.10"};
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
   std::shared_ptr<MemoryStore> store = std::make_shared<MemoryStore>(all_tables());
+  // What was used of the factors, which the cluster agrees on.
+  std::shared_ptr<MemoryUses> uses = std::make_shared<MemoryUses>();
   // What the directory keeps, which is no longer in the store.
   FollowedSpace shared;
   // Steady and wall time, moved together; the wall starts at 2026-10-18T00:00:00Z.

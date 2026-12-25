@@ -20,6 +20,7 @@
 #include "dannan/status/log.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/password_hash.h"
+#include "lugh/authn/uses.h"
 #include "lugh/client/signing.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
@@ -44,8 +45,8 @@ struct FactorInfo {
   // WebAuthn credentials always do.
   bool confirmed = false;
   std::uint64_t created = 0;
-  // Recovery codes not yet used.
-  std::size_t remaining = 0;
+  // Recovery codes not yet used; nothing where the cluster could not be asked.
+  std::optional<std::size_t> remaining;
   // WebAuthn: the name its owner gave it, the authenticator's claimed AAGUID (hex, unverified:
   // attestation is none), whether it is a synced passkey, and when it was last used (0: never).
   std::string name;
@@ -73,16 +74,19 @@ struct TotpCrypto {
 // removal is final, so a factor enrolled again is a new record).
 //
 // TOTP (RFC 6238): the secret is shown once, when it is made, and counts only once a code
-// from it is typed back. The last step used is kept, and a code for that step or an
-// earlier one is refused, so a code works once. Two sign-ins racing with the same code
-// both read the same step, and the second write loses on its version.
+// from it is typed back.
 //
 // Recovery codes: ten, each sixteen base32 characters (80 bits), shown once and kept as
 // Argon2id hashes. The first four characters select the code's slot, so a guess costs one
 // hash, not ten; they are a quarter of the code, and the hash covers the whole of it.
 //
+// What was used is not in the records: a right code's step or slot is taken through Uses,
+// which gives it to one caller only, so a code works once, on whichever node. A take that
+// is not known to be made lets nobody in, and may have spent the code.
+//
 // Every operation takes Dannan's shape (core/completion.h); a read on a failed store or past
-// its deadline is `failed`, never a wrong code or "no factor". Made with std::make_shared.
+// its deadline is `failed`, and a code that could not be taken `unavailable`: never a wrong
+// code or "no factor". Made with std::make_shared.
 class Factors : public directory::Dependent, public std::enable_shared_from_this<Factors> {
  public:
   static constexpr const char* kTable = "factors";
@@ -93,9 +97,9 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
   static constexpr crypto::Argon2Costs kRecoveryParams{19 * 1024, 2, 1};
 
   // `hashing` runs the recovery codes' Argon2id, as Passwords' does.
-  Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-          std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp, const client::Verifiers& verifiers,
-          crypto::Argon2Costs recovery_params = kRecoveryParams);
+  Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, std::shared_ptr<Uses> uses,
+          const dannan::contract::WallClock& wall, std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp,
+          const client::Verifiers& verifiers, crypto::Argon2Costs recovery_params = kRecoveryParams);
 
   void list(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<FactorInfo>>> done) const;
 
@@ -108,12 +112,14 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
   void totp_begin(audit::Actor actor, std::string user_id, std::string issuer, std::string account, Deadline deadline, Executor executor,
                   Done<Outcome<TotpSetup>> done);
 
-  // Confirms an unconfirmed secret with a code from it. A wrong code leaves it unconfirmed.
+  // Confirms an unconfirmed secret with a code from it, which is used by that. A wrong code
+  // leaves it unconfirmed; so does a failure once the code was taken, and the next code serves.
   void totp_confirm(audit::Actor actor, std::string user_id, std::string factor_id, std::string code, Deadline deadline, Executor executor,
                     Done<Outcome<>> done);
 
   // Whether the code is right for any of the user's confirmed TOTP factors and not
-  // already used. refused for a wrong or replayed code, failed when the store is.
+  // already used. refused for a wrong or replayed code, failed when the store is, unavailable
+  // when too few nodes answered.
   void totp_check(std::string user_id, std::string code, Deadline deadline, Executor executor, Done<Outcome<>> done);
 
   // Ten new codes, replacing any before.
@@ -157,12 +163,18 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
   void _records(std::string user_id, std::optional<FactorKind> kind, Executor executor, Done<Outcome<std::vector<Stored>>> done) const;
   std::string _new_key(std::string_view user_id, FactorKind kind) const;
   void _record(const audit::Actor& actor, std::string action, std::string user_id, std::string detail, Executor executor, std::function<void()> then) const;
-  // The step a code is right for, when the Relaxation lets it count.
-  std::optional<std::uint64_t> _totp_step(std::span<const unsigned char> secret, std::string_view code, std::uint64_t now,
-                                          std::optional<std::uint64_t> last_used) const;
+  // The step a code is right for, unless the Relaxation is refused.
+  std::optional<std::uint64_t> _totp_step(std::span<const unsigned char> secret, std::string_view code) const;
+  // Logs the Relaxation's use, or its refusal.
+  bool _totp_admit() const;
+  // Takes a right code's step, and says that the Relaxation let it count.
+  void _totp_take(std::string factor_id, std::uint64_t step, Deadline deadline, Executor executor, Done<Outcome<>> done);
+  // Drops what was used of a factor whose record is gone. Nobody waits for it.
+  void _uses_forget(std::string factor_id, Executor executor);
 
   dannan::status::ScopedLogger _logger;
   store::StoreCalls _calls;
+  std::shared_ptr<Uses> _uses;
   const dannan::contract::WallClock& _wall;
   std::shared_ptr<audit::AuditLog> _audit_log;
   Executor _hashing;
@@ -175,14 +187,12 @@ class Factors : public directory::Dependent, public std::enable_shared_from_this
 // The factor records, for the tests and the fuzz target.
 struct TotpRecord {
   bool confirmed = false;
-  std::optional<std::uint64_t> last_step;
   std::uint64_t created = 0;
   SecureBuffer secret;
 };
 
 struct RecoverySlot {
   std::string selector;
-  bool used = false;
   PasswordHash hash;
 };
 

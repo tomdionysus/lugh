@@ -34,12 +34,11 @@ inline std::uint64_t totp_step(std::uint64_t unix_seconds) { return unix_seconds
 // The six digits for a step, zero-padded. Empty where hotp() has no code.
 std::string totp_code(const dannan::crypto::Mac& hmac_sha1, std::span<const unsigned char> secret, std::uint64_t step);
 
-// The step a code was made for, if it was made for this step or one either side of it, and
-// for a step after `last_used`: a code already used, or one older than it, is refused, so
-// a code cannot be replayed. Every step in the window is computed and compared in constant
-// time, whichever matches.
+// The step a code was made for, if it was made for this step or one either side of it. Whether
+// that step was used is for the caller to settle (uses.h). Every step in the window is computed
+// and compared in constant time, whichever matches.
 std::optional<std::uint64_t> totp_match(const dannan::crypto::Mac& hmac_sha1, std::span<const unsigned char> secret, std::string_view code,
-                                        std::uint64_t unix_seconds, std::optional<std::uint64_t> last_used);
+                                        std::uint64_t unix_seconds);
 
 // The otpauth:// URI an authenticator app reads from a QR code
 // (github.com/google/google-authenticator/wiki/Key-Uri-Format). Holds the secret, so it

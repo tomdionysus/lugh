@@ -9,6 +9,9 @@
 
 #include <openssl/crypto.h>
 
+#include <algorithm>
+#include <bit>
+
 #include "dannan/identity/crypto.h"
 #include "lugh/authn/totp.h"
 #include "lugh/core/codec.h"
@@ -20,16 +23,17 @@ namespace lugh::authn {
 
 namespace {
 
-constexpr std::uint8_t kFormat = 1;
+// Formats 1 of the first two kept what was used beside the secret; the cluster agrees on that now (uses.h).
+constexpr std::uint8_t kTotpFormat = 2;
+constexpr std::uint8_t kRecoveryFormat = 2;
+constexpr std::uint8_t kWebAuthnFormat = 1;
 constexpr std::uint8_t kConfirmed = 0x01;
-constexpr std::uint8_t kHasLastStep = 0x02;
 
 constexpr std::size_t kLeastSecretBytes = 16;
 constexpr std::size_t kMostSecretBytes = 64;
 constexpr std::size_t kRecoveryCodeBytes = 10;
 constexpr std::size_t kRecoveryCodeCharacters = 16;
 constexpr std::size_t kSelectorCharacters = 4;
-constexpr std::size_t kMostSlots = 16;
 
 // A WebAuthn credential's limits: a name a person types; the ids and keys WebAuthn allows.
 constexpr std::size_t kMostCredentialNameBytes = 64;
@@ -52,10 +56,11 @@ std::string_view kind_name(FactorKind kind) {
 }
 
 std::optional<FactorKind> kind_of(std::span<const unsigned char> value) {
-  if (value.size() < 2 || value[0] != kFormat) return std::nullopt;
-  if (value[1] == static_cast<std::uint8_t>(FactorKind::totp)) return FactorKind::totp;
-  if (value[1] == static_cast<std::uint8_t>(FactorKind::recovery)) return FactorKind::recovery;
-  if (value[1] == static_cast<std::uint8_t>(FactorKind::webauthn)) return FactorKind::webauthn;
+  if (value.size() < 2) return std::nullopt;
+  const auto is = [&](FactorKind kind, std::uint8_t format) { return value[0] == format && value[1] == static_cast<std::uint8_t>(kind); };
+  if (is(FactorKind::totp, kTotpFormat)) return FactorKind::totp;
+  if (is(FactorKind::recovery, kRecoveryFormat)) return FactorKind::recovery;
+  if (is(FactorKind::webauthn, kWebAuthnFormat)) return FactorKind::webauthn;
   return std::nullopt;
 }
 
@@ -88,10 +93,9 @@ Secret display_code(std::string_view normal) {
 
 SecureBuffer encode(const TotpRecord& record) {
   SecureWriter writer;
-  writer.u8(kFormat);
+  writer.u8(kTotpFormat);
   writer.u8(static_cast<std::uint8_t>(FactorKind::totp));
-  writer.u8(static_cast<std::uint8_t>((record.confirmed ? kConfirmed : 0) | (record.last_step ? kHasLastStep : 0)));
-  writer.u64(record.last_step.value_or(0));
+  writer.u8(record.confirmed ? kConfirmed : 0);
   writer.u64(record.created);
   writer.bytes(record.secret);
   return writer.take();
@@ -102,18 +106,14 @@ std::optional<TotpRecord> decode_totp(std::span<const unsigned char> value) {
   return decode_whole<TotpRecord>(value, [](dannan::net::Reader& reader) -> std::optional<TotpRecord> {
     reader.view(2);
     const auto flags = reader.u8();
-    const auto last = reader.u64();
     const auto created = reader.u64();
     // The secret is read in place and copied straight into secure memory.
     const auto secret = reader.view_bytes(kMostSecretBytes);
-    if ((flags & ~(kConfirmed | kHasLastStep)) != 0) return std::nullopt;
-    // One encoding per record: no step is written as zero.
-    if (!(flags & kHasLastStep) && last != 0) return std::nullopt;
+    if ((flags & ~kConfirmed) != 0) return std::nullopt;
     if (secret.size() < kLeastSecretBytes) return std::nullopt;
 
     TotpRecord record;
     record.confirmed = (flags & kConfirmed) != 0;
-    if (flags & kHasLastStep) record.last_step = last;
     record.created = created;
     record.secret.assign(secret.begin(), secret.end());
     return record;
@@ -122,7 +122,7 @@ std::optional<TotpRecord> decode_totp(std::span<const unsigned char> value) {
 
 SecureBuffer encode(const WebAuthnRecord& record) {
   SecureWriter writer;
-  writer.u8(kFormat);
+  writer.u8(kWebAuthnFormat);
   writer.u8(static_cast<std::uint8_t>(FactorKind::webauthn));
   writer.u64(record.created);
   writer.u64(record.last_used);
@@ -184,13 +184,12 @@ std::optional<WebAuthnRecord> decode_webauthn(std::span<const unsigned char> val
 
 SecureBuffer encode(const RecoveryRecord& record) {
   SecureWriter writer;
-  writer.u8(kFormat);
+  writer.u8(kRecoveryFormat);
   writer.u8(static_cast<std::uint8_t>(FactorKind::recovery));
   writer.u64(record.created);
   writer.u8(static_cast<std::uint8_t>(record.slots.size()));
   for (const auto& slot : record.slots) {
     writer.string(slot.selector);
-    writer.u8(slot.used ? 1 : 0);
     write_password_hash(writer, slot.hash);
   }
   return writer.take();
@@ -203,14 +202,13 @@ std::optional<RecoveryRecord> decode_recovery(std::span<const unsigned char> val
     RecoveryRecord record;
     record.created = reader.u64();
     const auto count = reader.u8();
-    if (count > kMostSlots) return std::nullopt;
+    if (count > Uses::kMostSlots) return std::nullopt;
     for (unsigned i = 0; i < count; ++i) {
       auto selector = reader.string(kSelectorCharacters);
-      const auto used = reader.u8();
-      if (selector.size() != kSelectorCharacters || used > 1) return std::nullopt;
+      if (selector.size() != kSelectorCharacters) return std::nullopt;
       auto hash = read_password_hash(reader);
       if (!hash) return std::nullopt;
-      record.slots.push_back(RecoverySlot{std::move(selector), used == 1, std::move(*hash)});
+      record.slots.push_back(RecoverySlot{std::move(selector), std::move(*hash)});
     }
     return record;
   });
@@ -229,11 +227,12 @@ std::optional<Secret> normal_recovery_code(std::string_view code) {
   return Secret(std::move(out));
 }
 
-Factors::Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, const dannan::contract::WallClock& wall,
-                 std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto, TotpCrypto totp, const client::Verifiers& verifiers,
-                 crypto::Argon2Costs recovery_params)
+Factors::Factors(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<store::Store> store, std::shared_ptr<Uses> uses,
+                 const dannan::contract::WallClock& wall, std::shared_ptr<audit::AuditLog> audit, Executor hashing, crypto::PasswordPorts crypto,
+                 TotpCrypto totp, const client::Verifiers& verifiers, crypto::Argon2Costs recovery_params)
     : _logger(std::move(log), "factors"),
       _calls(std::move(store)),
+      _uses(std::move(uses)),
       _wall(wall),
       _audit_log(std::move(audit)),
       _hashing(std::move(hashing)),
@@ -248,22 +247,49 @@ constexpr const char* kChangeLate = "the factors did not answer within the deadl
 constexpr const char* kReadLate = "the factors were not read within the deadline";
 constexpr const char* kWrongCode = "the code is not right";
 constexpr Deadline kAuditDeadline = std::chrono::seconds(30);
+// Nobody waits for this one: what is left of a removed factor does no harm.
+constexpr Deadline kForgetDeadline = std::chrono::seconds(30);
+
+// The codes left of a set of `codes`.
+std::size_t left_of(std::size_t codes, Uses::Slots used) { return codes - std::min<std::size_t>(codes, static_cast<std::size_t>(std::popcount(used))); }
 
 }  // namespace
 
-std::optional<std::uint64_t> Factors::_totp_step(std::span<const unsigned char> secret, std::string_view code, std::uint64_t now,
-                                                 std::optional<std::uint64_t> last_used) const {
-  const auto step = totp_match(_totp.hmac_sha1, secret, code, now, last_used);
-  if (!step || !_totp.relaxation.admit(_logger, "", "a TOTP code (HMAC-SHA1)")) return std::nullopt;
+std::optional<std::uint64_t> Factors::_totp_step(std::span<const unsigned char> secret, std::string_view code) const {
+  const auto step = totp_match(_totp.hmac_sha1, secret, code, _wall.unix_ms() / 1000);
+  // Refused before the step is taken: with the setting changed back, the code is still good.
+  if (!step || (_totp.relaxation.refuse && !_totp_admit())) return std::nullopt;
   return step;
+}
+
+bool Factors::_totp_admit() const { return _totp.relaxation.admit(_logger, "", "a TOTP code (HMAC-SHA1)"); }
+
+void Factors::_totp_take(std::string factor_id, std::uint64_t step, Deadline deadline, Executor executor, Done<Outcome<>> done) {
+  _uses->step_take(std::move(factor_id), step, deadline, std::move(executor), [self = shared_from_this(), done = std::move(done)](Outcome<> taken) {
+    if (taken.ok()) self->_totp_admit();
+    done(std::move(taken));
+  });
+}
+
+void Factors::_uses_forget(std::string factor_id, Executor executor) {
+  _uses->forget(factor_id, kForgetDeadline, std::move(executor), [self = shared_from_this(), factor_id](Outcome<> gone) {
+    if (!gone.ok()) self->_logger.debug("what was used of the removed factor " + factor_id + " is still kept, and does no harm: " + gone.message);
+  });
 }
 
 void Factors::list(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<FactorInfo>>> done) const {
   using Answer = Outcome<std::vector<FactorInfo>>;
   auto answer = answering<std::vector<FactorInfo>>(deadline, executor, std::move(done), kReadLate);
-  _records(std::move(user_id), std::nullopt, executor, [answer](Outcome<std::vector<Stored>> records) {
+  auto self = shared_from_this();
+  _records(std::move(user_id), std::nullopt, executor, [self, answer, deadline, executor](Outcome<std::vector<Stored>> records) {
     if (!records.ok()) return answer->finish(Answer::from(records));
-    std::vector<FactorInfo> out;
+    // A set of recovery codes, by its place in the list, and how many it was made with.
+    struct Set {
+      std::size_t at = 0;
+      std::size_t codes = 0;
+    };
+    auto out = std::make_shared<std::vector<FactorInfo>>();
+    auto sets = std::make_shared<std::vector<Set>>();
     for (const auto& stored : records.value) {
       FactorInfo info;
       info.id = stored.key;
@@ -275,15 +301,24 @@ void Factors::list(std::string user_id, Deadline deadline, Executor executor, Do
         info.kind = FactorKind::recovery;
         info.confirmed = true;
         info.created = recovery->created;
-        for (const auto& slot : recovery->slots) info.remaining += slot.used ? 0 : 1;
+        sets->push_back(Set{out->size(), recovery->slots.size()});
       } else if (const auto credential = decode_webauthn(stored.value)) {
         info = info_of(stored.key, *credential);
       } else {
         continue;
       }
-      out.push_back(std::move(info));
+      out->push_back(std::move(info));
     }
-    answer->finish(Answer::success(std::move(out)));
+    in_turn<Set>(
+        sets, 0,
+        [self, out, deadline, executor](const Set& set, std::function<void()> next) {
+          // Within half the time: a count that cannot be read is left out, and the list is still answered.
+          self->_uses->slots_used((*out)[set.at].id, deadline / 2, executor, [out, set, next = std::move(next)](Outcome<Uses::Slots> used) {
+            if (used.ok()) (*out)[set.at].remaining = left_of(set.codes, used.value);
+            next();
+          });
+        },
+        [answer, out] { answer->finish(Answer::success(std::move(*out))); });
   });
 }
 
@@ -316,7 +351,10 @@ void Factors::totp_begin(audit::Actor actor, std::string user_id, std::string is
     in_turn<Stored>(
         unconfirmed, 0,
         [=](const Stored& stored, std::function<void()> next) {
-          self->_calls.remove_settled(kTable, stored.key, stored.version, executor, [next](store::Write) { next(); });
+          self->_calls.remove_settled(kTable, stored.key, stored.version, executor, [=, key = stored.key](store::Write removed) {
+            if (removed.ok()) self->_uses_forget(key, executor);
+            next();
+          });
         },
         [=] {
           const auto key = self->_new_key(user_id, FactorKind::totp);
@@ -350,16 +388,22 @@ void Factors::totp_confirm(audit::Actor actor, std::string user_id, std::string 
     if (!record) return answer->finish(Answer::failure(Fault::not_found, "no such factor"));
     if (record->confirmed) return answer->finish(Answer::failure(Fault::refused, "the factor is already confirmed"));
 
-    const auto step = self->_totp_step(record->secret, code, (self->_wall.unix_ms() / 1000), std::nullopt);
-    if (!step) {
-      return self->_record(actor, "factor.totp.confirm.refused", user_id, factor_id, executor,
-                           [answer] { answer->finish(Answer::failure(Fault::refused, kWrongCode)); });
-    }
+    const auto refuse = [=] {
+      self->_record(actor, "factor.totp.confirm.refused", user_id, factor_id, executor,
+                    [answer] { answer->finish(Answer::failure(Fault::refused, kWrongCode)); });
+    };
+    const auto step = self->_totp_step(record->secret, code);
+    if (!step) return refuse();
     record->confirmed = true;
-    record->last_step = *step;
-    self->_calls.put_settled(kTable, factor_id, encode(*record), stored.value->version, executor, [=](store::Write written) {
-      if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
-      self->_record(actor, "factor.totp.confirm", user_id, factor_id, executor, [answer] { answer->finish(Answer::success()); });
+    auto kept = std::make_shared<TotpRecord>(std::move(*record));
+    // The step first: were the record confirmed and the step not taken, the same code would sign someone in.
+    self->_totp_take(factor_id, *step, deadline, executor, [=, version = stored.value->version](Outcome<> taken) {
+      if (taken.fault == Fault::refused) return refuse();
+      if (!taken.ok()) return answer->finish(std::move(taken));
+      self->_calls.put_settled(kTable, factor_id, encode(*kept), version, executor, [=](store::Write written) {
+        if (!written.ok()) return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
+        self->_record(actor, "factor.totp.confirm", user_id, factor_id, executor, [answer] { answer->finish(Answer::success()); });
+      });
     });
   });
 }
@@ -370,22 +414,27 @@ void Factors::totp_check(std::string user_id, std::string code, Deadline deadlin
   auto self = shared_from_this();
   _records(std::move(user_id), FactorKind::totp, executor, [=](Outcome<std::vector<Stored>> records) {
     if (!records.ok()) return answer->finish(Answer::from(records));
-    const auto now = (self->_wall.unix_ms() / 1000);
-    // The first confirmed factor the code is right for, at a step not yet used.
+    // The confirmed factors the code is right for, each with its step.
+    struct Right {
+      std::string factor_id;
+      std::uint64_t step = 0;
+    };
+    auto right = std::make_shared<std::vector<Right>>();
     for (const auto& stored : records.value) {
-      auto record = decode_totp(stored.value);
+      const auto record = decode_totp(stored.value);
       if (!record || !record->confirmed) continue;
-      const auto step = self->_totp_step(record->secret, code, now, record->last_step);
-      if (!step) continue;
-      record->last_step = *step;
-      return self->_calls.put_settled(kTable, stored.key, encode(*record), stored.version, executor, [answer](store::Write written) {
-        if (written.ok()) return answer->finish(Answer::success());
-        // Another sign-in used a code from this factor between the read and the write.
-        if (written.error == store::StoreError::conflict) return answer->finish(Answer::failure(Fault::refused, kWrongCode));
-        answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
-      });
+      if (const auto step = self->_totp_step(record->secret, code)) right->push_back(Right{stored.key, *step});
     }
-    answer->finish(Answer::failure(Fault::refused, kWrongCode));
+    in_turn<Right>(
+        right, 0,
+        [=](const Right& one, std::function<void()> next) {
+          self->_totp_take(one.factor_id, one.step, deadline, executor, [answer, next](Outcome<> taken) {
+            // Used already: the next factor's, if the code is right for another.
+            if (taken.fault == Fault::refused) return next();
+            answer->finish(std::move(taken));
+          });
+        },
+        [answer] { answer->finish(Answer::failure(Fault::refused, kWrongCode)); });
   });
 }
 
@@ -423,7 +472,7 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
                 out->error = hashed.error;
                 return out;
               }
-              out->record.slots.push_back(RecoverySlot{selector, false, std::move(hashed.value)});
+              out->record.slots.push_back(RecoverySlot{selector, std::move(hashed.value)});
               out->codes.push_back(display_code(normal));
             }
             OPENSSL_cleanse(normal.data(), normal.size());
@@ -441,7 +490,10 @@ void Factors::recovery_generate(audit::Actor actor, std::string user_id, Deadlin
             in_turn<Stored>(
                 earlier, 0,
                 [=](const Stored& stored, std::function<void()> next) {
-                  self->_calls.remove_settled(kTable, stored.key, stored.version, executor, [next](store::Write) { next(); });
+                  self->_calls.remove_settled(kTable, stored.key, stored.version, executor, [=, key = stored.key](store::Write removed) {
+                    if (removed.ok()) self->_uses_forget(key, executor);
+                    next();
+                  });
                 },
                 [=] {
                   self->_record(actor, "factor.recovery.generate", user_id, key, executor,
@@ -470,27 +522,21 @@ void Factors::recovery_use(std::string user_id, Secret code, Deadline deadline, 
       const auto selector = typed ? typed->reveal().first(kSelectorCharacters) : std::span<const unsigned char>{};
       for (std::size_t i = 0; i < record->slots.size(); ++i) {
         const bool same = typed && dannan::identity::constant_time_equal(selector, byte_span(record->slots[i].selector));
-        if (same && !record->slots[i].used) slot = i;
+        if (same) slot = i;
       }
       if (!slot) return answer->finish(Answer::failure(Fault::refused, kWrongCode));
 
       auto kept = std::make_shared<RecoveryRecord>(std::move(*record));
       const auto key = stored.key;
-      const auto version = stored.version;
       const auto which = *slot;
       return on_pool(
           self->_hashing, [crypto = self->_crypto, held, hash = kept->slots[which].hash] { return verify_password(crypto.argon2id, **held, hash); }, executor,
           [=](bool right) {
             if (!right) return answer->finish(Answer::failure(Fault::refused, kWrongCode));
-            kept->slots[which].used = true;
-            self->_calls.put_settled(kTable, key, encode(*kept), version, executor, [answer, kept](store::Write written) {
-              if (!written.ok()) {
-                if (written.error == store::StoreError::conflict) return answer->finish(Answer::failure(Fault::refused, kWrongCode));
-                return answer->finish(Answer::failure(directory::fault_of(written.error), written.message));
-              }
-              std::size_t remaining = 0;
-              for (const auto& one : kept->slots) remaining += one.used ? 0 : 1;
-              answer->finish(Answer::success(remaining));
+            self->_uses->slot_take(key, which, deadline, executor, [answer, kept](Outcome<Uses::Slots> taken) {
+              if (taken.fault == Fault::refused) return answer->finish(Answer::failure(Fault::refused, kWrongCode));
+              if (!taken.ok()) return answer->finish(Answer::from(taken));
+              answer->finish(Answer::success(left_of(kept->slots.size(), taken.value)));
             });
           });
     }
@@ -606,6 +652,7 @@ void Factors::remove(audit::Actor actor, std::string user_id, std::string factor
     if (!stored.value) return answer->finish(Answer::failure(Fault::not_found, "no such factor"));
     self->_calls.remove_settled(kTable, factor_id, std::nullopt, executor, [=](store::Write removed) {
       if (!removed.ok()) return answer->finish(Answer::failure(directory::fault_of(removed.error), removed.message));
+      self->_uses_forget(factor_id, executor);
       self->_record(actor, "factor.remove", user_id, factor_id, executor, [answer] { answer->finish(Answer::success()); });
     });
   });
@@ -623,8 +670,12 @@ void Factors::forget(audit::Actor actor, std::string user_id, Deadline deadline,
     in_turn<Stored>(
         std::make_shared<std::vector<Stored>>(std::move(all.value)), 0,
         [=](const Stored& stored, std::function<void()> next) {
-          self->_calls.remove_settled(kTable, stored.key, std::nullopt, executor, [failed, next](store::Write removed) {
-            if (!removed.ok() && removed.error != store::StoreError::removed) *failed = removed.message;
+          self->_calls.remove_settled(kTable, stored.key, std::nullopt, executor, [=, key = stored.key](store::Write removed) {
+            if (removed.ok() || removed.error == store::StoreError::removed) {
+              self->_uses_forget(key, executor);
+            } else {
+              *failed = removed.message;
+            }
             next();
           });
         },
