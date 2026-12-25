@@ -38,8 +38,7 @@ and test counts.
    - **Ours**: `RegisterSpace::caught_up` takes a cluster agreed at generation one for "no directory", so genesis on a fresh cluster is
      refused if it asks before a read has founded the space. When all agree there is nothing, it is to read the newest head,
      which founds it, and answer with that. For `feature/p8-directory`, merged upwards.
-   - **A test's**: `SigninPages.RootsFirstSignIn` (line 165) runs genesis on the rig, whose directory has probably been begun already;
-     not yet looked into.
+   - **A test's**: `SigninPages.RootsFirstSignIn` ran genesis on a rig whose directory had been begun; it is to ask for one nobody has.
    Next: those mends, Dagda's library with its own in the private prefix, then the nine once, and the cut-off case at `p83-red` first.
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
