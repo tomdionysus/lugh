@@ -19,7 +19,8 @@ and test counts.
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
    - `feature/p8-three-nodes` (a82e96b): step 5, in the joint run, but for its last commit, the founding cases: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
-   - `feature/p8-root` (4900299, off the last): step 6; `lugh-node` compiled at the first attempt with no warnings, `lugh_tests` compiling. Done: the guard that lets no late request reach Dagda once
+   - `feature/p8-root` (e0a94c1, off the last, whose founding cases it now has): step 6. At 4900299 `lugh-node` compiled at the first
+     attempt with no warnings; `lugh_tests` has shown one fault so far, a brace in a test, mended at e0a94c1. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
      check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
@@ -39,15 +40,14 @@ and test counts.
      it now waits until all three hold one head.
    Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
-   Step 6 at `feature/p8-root` (4900299) is compiled before that, with the unit tests that need no founded cluster.
+   Step 6 at `feature/p8-root` is compiled before that, with the unit tests that need no founded cluster.
    Genesis against the founding, asked for by the coordinator, is written at a82e96b and not compiled yet: `DirectoryFounding.*`,
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
-   until Dagda's mend is in. That commit is not in `feature/p8-root` yet: merge it after the compile there ends.
-   Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
-   its step 1, the pure records with their tests and fuzz cases, is
-   written at 035c6c8 on `feature/p8-access`, not compiled; its step 2, `Changes` out of `Directory`, follows it there, not compiled
-   either; step 3, grants and policies, is written at 99b077c but for some tests, its design's Status says what is left) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
-   live directory waits on all four.
+   until Dagda's mend is in.
+   Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (`2026-12-25-p84-access.md`, on `feature/p8-access`, off
+   `feature/p8-root`): steps 1 to 3 are written with their tests, the pure records, `Changes` out of `Directory`, and grants and
+   policies in the view; none of it is compiled yet, which is next once step 6 compiles. Then its step 4, applications. Then P8.6, on
+   Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
