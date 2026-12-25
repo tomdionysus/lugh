@@ -87,6 +87,13 @@ class RelyingPartyTest : public ::testing::Test {
     return out;
   }
 
+  static RelyingParty::Settings relying(std::vector<std::string> issuers) {
+    RelyingParty::Settings out;
+    out.issuers = std::move(issuers);
+    out.audience = "louhi";
+    return out;
+  }
+
   boost::asio::io_context io;
   dannan::test::SteppedTime time;
   dannan::test::SteppedWall wall{kNow * 1000};
@@ -359,6 +366,54 @@ TEST_F(RelyingPartyTest, ARelyingPartyMayOwnItsHttpsClient) {
   EXPECT_EQ(status[0].issuer, kSiteA);
   settle();
   EXPECT_TRUE(https.sent().empty());
+}
+
+// A host may destroy its relying party in the middle of a fetch, while its io threads still run
+// (Aonbharr's report): whatever answer comes after that touches neither the client nor the
+// verifier, which have gone with it.
+TEST_F(RelyingPartyTest, ARelyingPartyGoneWhileDiscoveryIsReadAsksNothingMore) {
+  https.hold(discovery_url(kSiteA));
+  auto party = std::make_unique<RelyingParty>(https, io.get_executor(), relying({kSiteA}), time, wall);
+  party->start();
+  ASSERT_TRUE(pump([&] { return https.held() == 1; }));
+  party.reset();
+  https.release(lugh::Outcome<HttpsResponse>::success(fake::FakeHttps::json(200, discovery_of(kSiteA))));
+  settle();
+  EXPECT_EQ(https.sent_to(jwks_url(kSiteA)), 0U);
+}
+
+// What this checks is the address sanitizer's to see: the keys arrive for a verifier that is gone.
+TEST_F(RelyingPartyTest, ARelyingPartyGoneWhileItsKeysAreReadIsLeftAlone) {
+  const auto key = SigningKey::generate(SigningAlgorithm::es256);
+  https.hold(jwks_url(kSiteA));
+  auto party = std::make_unique<RelyingParty>(https, io.get_executor(), relying({kSiteA}), time, wall);
+  party->start();
+  ASSERT_TRUE(pump([&] { return https.held() == 1; }));
+  party.reset();
+  https.release(lugh::Outcome<HttpsResponse>::success(fake::FakeHttps::json(200, fake::jwks(key, "k1"))));
+  settle();
+  EXPECT_EQ(https.sent_to(jwks_url(kSiteA)), 1U);
+}
+
+// Stopped, it takes nothing from a fetch it had begun; started again, it reads the keys anew.
+TEST_F(RelyingPartyTest, KeysThatArriveAfterStopAreNotTakenAndAStartReadsThemAgain) {
+  const auto key = SigningKey::generate(SigningAlgorithm::es256);
+  const auto keys = fake::jwks(key, "k1");
+  https.hold(jwks_url(kSiteA));
+  RelyingParty party(https, io.get_executor(), relying({kSiteA}), time, wall);
+  party.start();
+  ASSERT_TRUE(pump([&] { return https.held() == 1; }));
+  party.stop();
+  https.release(lugh::Outcome<HttpsResponse>::success(fake::FakeHttps::json(200, keys)));
+  settle();
+  EXPECT_EQ(party.status().at(0).state, HttpsKeySource::State::waiting);
+  EXPECT_EQ(party.status().at(0).keys, 0U);
+  EXPECT_EQ(party.status().at(0).failures, 0U);
+
+  https.let_go(jwks_url(kSiteA));
+  https.answer(jwks_url(kSiteA), 200, keys);
+  party.start();
+  EXPECT_TRUE(pump([&] { return party.status().at(0).state == HttpsKeySource::State::fresh; }));
 }
 
 // A held URL answers once it is let go: what is sent to it from then on is answered at once.

@@ -339,6 +339,6 @@ TEST_F(KeySourceTest, AFailureAfterStopIsNotLogged) {
   while (https.asked[a.discovery_url()] == 0) ASSERT_EQ(io.run_one(), 1u);
   source->stop();
   settle();
-  EXPECT_EQ(status_of(kSiteA).failures, 1u);
+  EXPECT_EQ(status_of(kSiteA).failures, 0u);
   EXPECT_TRUE(log->lines().empty()) << log->text();
 }
