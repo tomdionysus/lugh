@@ -419,12 +419,19 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      request's Host as its Origin, under any name, the front door passing Host unchanged; a route that returns a bearer token and
      sets no cookie takes its own origin or one in the configured list. Dannan's kit refuses any other with 403, and Lugh writes no
      check of its own where the kit has it. Lugh's passkey ceremonies take the issuer's origin only, as they must.
-  6. Served at the root of its own host name and under no prefix, but written so that nothing assumes the root (the maintainer,
-     2026-12-25, in place of an earlier answer the same day: "No, drop path. Just domain. But - write in such a way as the resulting
-     SPA does not assume it's under the root (relative links etc)"). Assets resolve against the script's own address, API calls
-     are built from `host.apiBase`, the manifest's `entry` and `password` have no leading slash, in-app links go through the
-     router's base, with `tir-admin-ui`'s helpers; a plain "/x" is a fault. Those today: `/api/v1`, `/signin?continue=dashboard`,
-     `/signout`, the manifest's `/assets/plugin-<hash>.js`, the standalone router and Vite's `base`.
+  6. Routing (the maintainer, 2026-12-25, the last word on it: "Proper grown up RESTful paths, no amateur-hour hash or query routing,
+     real paths, path base injection (that's what the admin shell is for), refreshes work properly, hard linking works properly. No
+     exceptions."). An admin is on its own host name, and nothing in it names "/" or a fixed path: the shell is given its base and
+     hands it on, and router, links, assets and API addresses are built on that. The plugin's router already is. Lugh's gaps, sent to the
+     coordinator, whose acceptance the work waits on: the standalone page has no base (`/api/v1`, `/signin?continue=dashboard`,
+     `/signout`, Vite's `base`, the manifest's `/assets/plugin-<hash>.js`); signing in returns to the first screen and not the one
+     asked for; the node serves its files at the root only, and takes a last segment with a dot for a file; its page policy,
+     `base-uri 'none'`, rules out a `<base>` element. Before any admin work merges: three browser tests on the built admin under a
+     base that is not "/", red first (a hard link to a deep screen, a refresh there, a link that keeps the base), and a fourth
+     of ours, a hard link opened signed out.
+     Proposed for the sign-on's return: redirect URIs stay matched exactly, so the base is part of the registration (origin, base,
+     `signed-on`); the screen asked for is kept by the shell under the request's `state`, and never put in the redirect URI. Tir
+     Admin and the library design how a shell is given its base, once for all.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
