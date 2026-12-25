@@ -168,9 +168,6 @@ TEST_F(StoreFaultsTest, AConsentThatCannotBeReadIsNotTakenForNone) {
                 rig.apps->replace(rig.admin, app, std::nullopt, kTestDeadline, executor, done);
               }).ok());
   sign_in_alice();
-  const auto alice = *wait_for<lugh::Outcome<std::optional<lugh::directory::User>>>([&](lugh::Executor executor, auto done) {
-                        rig.directory->user_by_name("alice", kTestDeadline, executor, done);
-                      }).value;
   const auto consent = lugh::directory::consent_key(alice.id, app.client_id);
   rig.shared.space.commit({{consent, {lugh::SecureBuffer{9}}}});
   const auto back = rig.get(authorize_target(app.client_id)).location();
