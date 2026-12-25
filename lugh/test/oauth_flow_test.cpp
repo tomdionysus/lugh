@@ -1557,12 +1557,12 @@ TEST_F(OAuthEndpointsTest, TheDevicePagesWhenTheApplicationOrTheStoreFails) {
   remove_app(later);
   EXPECT_TRUE(rig.post("/signin/device", {{"csrf", page.csrf()}, {"user_code", later_code}, {"decision", "allow"}}).says("The application could not be read."));
 
-  // The person's groups, then their session, cannot be read or written.
+  // The directory cannot be read, the application first of what is asked of it; then the session cannot be written.
   const auto groups_code = user_code_for(tv);
   const auto groups_page = rig.get("/signin/device?user_code=" + groups_code);
   rig.shared.spoil();
   EXPECT_TRUE(
-      rig.post("/signin/device", {{"csrf", groups_page.csrf()}, {"user_code", groups_code}, {"decision", "allow"}}).says("Your groups could not be read."));
+      rig.post("/signin/device", {{"csrf", groups_page.csrf()}, {"user_code", groups_code}, {"decision", "allow"}}).says("The application could not be read."));
   rig.shared.mend();
   const auto noted_code = user_code_for(tv);
   const auto noted_page = rig.get("/signin/device?user_code=" + noted_code);
