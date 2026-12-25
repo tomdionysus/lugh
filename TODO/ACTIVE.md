@@ -11,8 +11,11 @@ issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code
 verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has not met a running `lugh-node` before.
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
-and works once), and any scopes the services still name. Not yet seen: the proxy in front,
-a user enrolling, the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
+and works once), and any scopes the services still name. A finding of Mimir's, asked
+for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
+`feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
+yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
+(`settings.keys.logger`). Not yet seen: the proxy in front, a user enrolling, the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped and its directory removed.
 
@@ -53,7 +56,7 @@ trial ends: the node stopped and its directory removed.
      cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
      genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
      it now waits until all three hold one head.
-   Next, behind the trial: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
+   Next, behind the trial and the key log's run: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
    the view). Its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
    Then the process tests at `feature/p8-root`.
@@ -615,6 +618,9 @@ The dependants (Louhi, Kvasir, Mimir, Lir's plugin) are told of each change befo
 Louhi's suite passes on the staged `lugh-dev` 0.8.0 (2026-12-10, its report: 446 tests, 432 passed, 14 skipped for want of
 Docker or XFS; the package's sha256, cddbaac1..., is the staged one). It uses fakes, so signing in against a running node is
 not covered. Kvasir and Lir have still to report.
+
+- `TokenSource`, a service's own token, is as silent as the key source was: a failure shows only in its `status()`. The same
+  logger, the same rule (once a change). Small, after `feature/client-key-log` has passed.
 
 ## Waiting on others
 
