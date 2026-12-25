@@ -82,6 +82,14 @@ struct Numbered {
   std::size_t groups = 0;
 };
 
+// Whether a change that was made stands on this node and is still owed to the others: no majority of the nodes was seen to hold
+// it. Its outcome is a success that says so in its message; every other success has none.
+template <typename T>
+bool owed(const Outcome<T>& made) {
+  return made.ok() && !made.message.empty();
+}
+inline constexpr const char* kOwed = "made on this node, and not yet seen to be held by most of the others";
+
 // Users, groups and who is in which, over the space every node holds, with every change audited. Names and
 // addresses are checked and folded here, so the space holds them one way only.
 //

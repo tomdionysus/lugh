@@ -482,7 +482,7 @@ void Directory::remove_user(audit::Actor actor, std::string id, std::optional<st
             next();
           });
         },
-        [answer] { answer->finish(Answer::success()); });
+        [answer, removed] { answer->finish(removed); });
   };
   _begin(std::move(change));
 }
@@ -837,7 +837,10 @@ void Directory::_commit(std::shared_ptr<Change<T>> change) {
 
 template <typename T>
 void Directory::_made(std::shared_ptr<Change<T>> change, std::shared_ptr<Judged<T>> judged, bool safe) {
-  if (!safe) _logger.warn(judged->action + " of " + judged->subject + " stands on this node, and no majority was seen to hold it yet");
+  if (!safe) {
+    _logger.warn(judged->action + " of " + judged->subject + " stands on this node, and no majority was seen to hold it yet");
+    judged->outcome.message = kOwed;
+  }
   auto self = shared_from_this();
   _audit(change->actor, judged->action, judged->subject, judged->detail, change->executor, [self, change, judged] {
     self->_follower->covered(change->deadline, change->executor, [self, change, judged](Outcome<Follower::View> view) {
