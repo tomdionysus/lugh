@@ -21,11 +21,11 @@ and test counts.
    dependency out in its own tree), runs on a build node, then every test but the process tests once.
    To record in `COMPLETED.md` when they
    pass, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
-   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Step 4 is designed (its section 7) and in hand, uncommitted in `build/wt-p83` and not yet compiled. Written, with their tests: `turn.h` and `posix_numbers` over it, the counter and genesis records and the
-   image's reading of them, `Directory::has_begun` and `begin` with the refusal before a genesis, `Grants::founders_set`, `Genesis::run` in its new
-   order and repeatable, the fixtures (begun unless told otherwise; `shared_turn.h`), two geneses made apart. Left: the adapter of `Turn` on
-   Dagda's leases with its cluster test; the build
-   and one run of what it touches. Step 5 also adds the fresh read after a
+   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Step 4 is written with its tests and not yet compiled: it is on `feature/p8-numbers`, a
+   side branch off `feature/p8-directory`, so that what step 3's run finds is mended apart from it. It has `turn.h` and `posix_numbers` over it, the
+   adapter `lease_turn` on Dagda's leases with its cluster test, the counter and genesis records, `Directory::has_begun` and `begin`,
+   and genesis in its new order. Left: the build and one run of what it touches, then the merge into `feature/p8-directory`.
+   Step 5 also adds the fresh read after a
    counter's commit, which is what makes a number unique (the design, step 4). Then steps 5 and 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
    P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
