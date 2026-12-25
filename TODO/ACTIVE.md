@@ -12,9 +12,11 @@ and test counts.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
    shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
    `directory/space` on Dagda's registers is whole (751defa: `read(head, key)` and `commit(writes)` beside the reads), and its first
-   run on Dagda's cluster fixture is under way. Next: step 3, `Directory` over the space, its tests first (the design,
-   sections 4 and 7; begun: the tests' space in memory takes calls from any thread, 03db319, not yet compiled). Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
-   on all four.
+   run on Dagda's cluster fixture is under way. In hand: step 3, `Directory` over the space (the design, sections 4 and 7). Its code is
+   written in the branch's worktree, not yet compiled or committed; next its tests: the authentication rig on the space in memory
+   with a follower, then the cases that named a version's number or failed the store's tables, then the new cases of section 7,
+   then `tools/lugh_node.cpp` as far as it must change to build. Then steps 4 to 6. Merging waits on Dagda 0.9.0's tag. After it
+   P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
