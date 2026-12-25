@@ -41,11 +41,12 @@ class DirectoryRegisterSpace : public ::testing::Test {
   // The values of each key, as text and in order of text.
   using Held = std::map<std::string, std::vector<std::string>>;
 
-  void add(const std::string& name) {
+  void add(const std::string& name, bool joiner = false) {
     dagda::test::ClusterNodeOptions options;
     options.maintenance.automatic = true;
     options.maintenance.interval = 25ms;
     options.maintenance.gc_interval = std::chrono::hours(1);
+    options.exchange.joiner = joiner;
     cluster.add(name, options);
   }
   dagda::heads::SpaceId open(std::size_t node) {
@@ -142,11 +143,22 @@ TEST_F(DirectoryRegisterSpace, PagesAHeadAndWhatDiffersFromIt) {
   EXPECT_EQ(listed(space, second.value), (Held{{"k2", {"two"}}, {"k3", {"drei"}}, {"k4", {"four"}}, {"k5", {"five"}}, {"k6", {"six"}}}));
 }
 
-TEST_F(DirectoryRegisterSpace, ASpaceNobodyHasWrittenIsNotAnEmptyDirectory) {
-  add("a");
+TEST_F(DirectoryRegisterSpace, ANodeStillWaitingForItsPeersHoldsNoHead) {
+  add("a", true);
   cluster.start_all();
   RegisterSpace space(cluster[0].api(), open(0));
   EXPECT_EQ(newest(space).fault, Fault::unavailable);
+}
+
+TEST_F(DirectoryRegisterSpace, ASpaceFoundedHereIsAHeadToWriteOver) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  const auto founded = newest(space);
+  ASSERT_TRUE(founded.ok()) << founded.message;
+  EXPECT_EQ(listed(space, founded.value), Held{});
+  EXPECT_TRUE(written(space, {{"k", sealed("v"), stored(space, "k").seen}}).ok());
+  EXPECT_EQ(texts(stored(space, "k")), std::vector<std::string>{"v"});
 }
 
 TEST_F(DirectoryRegisterSpace, AHeadThatIsNotHeldFailsAndIsNotEmpty) {

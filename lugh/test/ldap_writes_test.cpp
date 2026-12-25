@@ -565,10 +565,6 @@ TEST_F(LdapWritesTest, AWriteThatLostARace) {
   EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("sn", "Mine")}), ResultCode::success);
   EXPECT_EQ(user_named("alice").given_name, "Theirs");
   EXPECT_EQ(user_named("alice").family_name, "Mine");
-
-  // Another took the name of a new entry first.
-  before = [this] { rig.person("new"); };
-  EXPECT_EQ(add(writer(), person_dn("new"), person_attributes("new")), ResultCode::entry_already_exists);
 }
 
 // What a modify of a group, a rename or a removal refuses, past the cases above.

@@ -55,8 +55,8 @@ Outcome<Page> paged(const DagdaPage& read, const std::optional<std::string>& aft
 void RegisterSpace::newest(Deadline deadline, Executor executor, Done<Outcome<Head>> done) {
   _dagda.heads().read(_space, dagda::HeadRead::local, deadline, std::move(executor), [done = std::move(done)](dagda::HeadReadEvidence read) {
     if (!read.finished) return done(Outcome<Head>::failure(Fault::unavailable, read.why));
-    // Generation zero is a space nobody has written: no directory yet, never an empty one.
-    if (!read.view || read.view->generation == 0) return done(Outcome<Head>::failure(Fault::unavailable, "this node holds no directory yet"));
+    // Every replica begins at generation one, before it has found the space or founded it: not a head, and never an empty space.
+    if (!read.view || read.view->generation <= 1) return done(Outcome<Head>::failure(Fault::unavailable, "this node holds no directory yet"));
     done(Outcome<Head>::success(Head{read.view->generation, text_of(read.view->hash)}));
   });
 }
