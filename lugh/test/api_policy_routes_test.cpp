@@ -39,7 +39,7 @@ TEST(PolicyRoutes, OnlyTheThreeLevels) {
             lugh::authn::Assurance::mfa);
 }
 
-// What the policy routes refuse, and a store that cannot answer at each read and write.
+// What the policy routes refuse, and a directory that cannot be read or written.
 TEST(PolicyRouteFaults, RefusalsAndFailures) {
   ApiRig rig;
   const auto staff = rig.post("/api/v1/groups", R"({"name":"staff"})");
@@ -52,12 +52,10 @@ TEST(PolicyRouteFaults, RefusalsAndFailures) {
   EXPECT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/global", R"({"acr":null})").status, 400u) << "the global level is never none";
   EXPECT_EQ(rig.request(lugh::http::verb::put, "/api/v1/policies/groups/" + id, R"({"acr":"best"})").status, 400u);
 
-  rig.store->fail_reads(lugh::authn::Policies::kTable);
-  EXPECT_GE(rig.get("/api/v1/policies").status, 500u);
   rig.shared.spoil();
   EXPECT_GE(rig.get("/api/v1/policies").status, 500u);
   rig.shared.mend();
-  rig.store->fail_writes(lugh::authn::Policies::kTable, lugh::store::StoreError::failed);
+  rig.shared.fail_commit_after(0);
   EXPECT_GE(rig.request(lugh::http::verb::put, "/api/v1/policies/global", R"({"acr":"urn:lugh:acr:phr"})").status, 500u);
   EXPECT_EQ(rig.get("/api/v1/policies").status, 200u);
 }

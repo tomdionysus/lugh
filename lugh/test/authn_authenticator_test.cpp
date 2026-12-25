@@ -391,11 +391,11 @@ class AuthenticatorFaultTest : public AuthenticatorTest {
 
 TEST_F(AuthenticatorFaultTest, APasswordStepTheStoreCannotAnswerFails) {
   rig.enrolled("alice");
-  // The user, the password, the policy, the factors: each read in its turn.
+  // The directory (the user and the policy), the password, the factors: each unreadable in its turn.
   rig.shared.spoil();
   EXPECT_EQ(password("alice", kPassword).kind, Kind::failed);
   rig.shared.mend();
-  for (const char* table : {Passwords::kTable, Policies::kTable, Factors::kTable}) {
+  for (const char* table : {Passwords::kTable, Factors::kTable}) {
     rig.store->fail_reads(table);
     EXPECT_EQ(password("alice", kPassword).kind, Kind::failed) << table;
   }
@@ -484,8 +484,9 @@ TEST_F(AuthenticatorFaultTest, RedeemingALinkTheStoreCannotAnswer) {
   // Spent, the password set, and then the policy cannot be read.
   const auto carol = rig.person("carol");
   const auto carols = link_for(carol);
-  rig.store->fail_reads(Policies::kTable);
+  rig.store->before_write(Passwords::kTable, [this] { rig.shared.spoil(); });
   EXPECT_EQ(redeem(carols, kPassword).kind, Kind::failed);
+  rig.shared.mend();
 }
 
 TEST_F(AuthenticatorFaultTest, ALinkForSomeoneWhoCannotEnrol) {
@@ -533,8 +534,9 @@ TEST_F(AuthenticatorFaultTest, EnrolmentTheStoreCannotAnswer) {
 
 TEST_F(AuthenticatorFaultTest, ReauthenticatingWhenTheStoreCannotAnswer) {
   const auto alice = rig.enrolled("alice");
-  rig.store->fail_reads(Policies::kTable);
+  rig.shared.spoil();
   EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::failed);
+  rig.shared.mend();
   rig.store->fail_reads(Factors::kTable);
   EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::failed);
   address_waits();
@@ -768,14 +770,12 @@ TEST_F(WebAuthnSignInTest, APasskeyForNoOneWhoCanSignIn) {
   const auto bob = rig.person("bob");
   EXPECT_EQ(passkey(authenticator, bob.id).kind, Kind::refused) << "not enrolled";
 
-  // The user, the credential and the policy, each unreadable in turn: failed, not refused.
+  // The directory and the credential, each unreadable in turn: failed, not refused.
   rig.shared.spoil();
   EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::failed);
   rig.shared.mend();
-  for (const char* table : {Factors::kTable, Policies::kTable}) {
-    rig.store->fail_reads(table);
-    EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::failed) << table;
-  }
+  rig.store->fail_reads(Factors::kTable);
+  EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::failed);
   EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::next);
 }
 
@@ -839,7 +839,8 @@ TEST_F(WebAuthnSignInTest, AnUnconfirmedCodeIsNotASecondFactor) {
     return wait_for<lugh::Outcome<lugh::Nothing>>(
         [&](lugh::Executor executor, auto done) { auth->remove_factor(rig.admin, alice.id, credential, kTestDeadline, executor, done); });
   };
-  rig.store->fail_reads(Policies::kTable);
+  rig.shared.spoil();
   EXPECT_EQ(remove().fault, Fault::failed);
+  rig.shared.mend();
   EXPECT_EQ(remove().fault, Fault::refused);
 }

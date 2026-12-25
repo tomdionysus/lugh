@@ -411,7 +411,6 @@ TEST_F(FactorRoutesTest, MalformedRequestsAreRefused) {
 // the code that was not checked still works.
 TEST_F(FactorRoutesTest, WhatTheStoreCannotAnswerFails) {
   using lugh::authn::Factors;
-  using lugh::authn::Policies;
   // The request as the dashboard sends it, with the session's CSRF token read before the store
   // or the directory is made to fail, so the failure falls on the request.
   const auto csrf = [&] {
@@ -432,7 +431,7 @@ TEST_F(FactorRoutesTest, WhatTheStoreCannotAnswerFails) {
   };
   EXPECT_GE(failing(Factors::kTable, verb::get, "/api/v1/me/factors", ""), 500u);
   EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"reauthenticate"})"), 500u);
-  EXPECT_GE(failing(Policies::kTable, verb::post, "/api/v1/me/reauthenticate", R"({"code":")" + rig.code_for(rig.secret) + R"("})"), 500u);
+  EXPECT_GE(unread("/api/v1/me/reauthenticate", R"({"code":")" + rig.code_for(rig.secret) + R"("})"), 500u);
   ASSERT_EQ(reauthenticate_with_code(rig.code_for(rig.secret)).status, 200u);
 
   EXPECT_GE(unread("/api/v1/me/webauthn/options", R"({"purpose":"register"})"), 500u);

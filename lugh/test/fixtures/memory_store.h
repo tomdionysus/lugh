@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
 #include <mutex>
 #include <set>
@@ -107,6 +108,12 @@ class MemoryStore : public lugh::store::Store {
     _read_faults[std::move(table)] = count;
   }
 
+  // Runs once, as the next write to `table` begins: what another node wrote, arriving in between.
+  void before_write(std::string table, std::function<void()> arrives) {
+    dannan::contract::Lock lock(_mutex);
+    _arrivals[std::move(table)] = std::move(arrives);
+  }
+
  private:
   struct Entry {
     std::uint64_t version = 0;
@@ -132,6 +139,7 @@ class MemoryStore : public lugh::store::Store {
                             std::optional<std::uint64_t> expected) {
     using lugh::store::StoreError;
     using lugh::store::Write;
+    _arrive(name);
     dannan::contract::Lock lock(_mutex);
 
     if (const auto armed = _write_faults.find(name); armed != _write_faults.end() && armed->second.second > 0) {
@@ -181,6 +189,19 @@ class MemoryStore : public lugh::store::Store {
     return Write::success(current + 1);
   }
 
+  // Not under the lock: it may write to this store.
+  void _arrive(std::string_view table) {
+    std::function<void()> arrives;
+    {
+      dannan::contract::Lock lock(_mutex);
+      const auto found = _arrivals.find(table);
+      if (found == _arrivals.end()) return;
+      arrives = std::move(found->second);
+      _arrivals.erase(found);
+    }
+    arrives();
+  }
+
   void _read_fault(std::string_view table) const {
     dannan::contract::Lock lock(_mutex);
     const auto armed = _read_faults.find(table);
@@ -193,4 +214,5 @@ class MemoryStore : public lugh::store::Store {
   std::map<std::string, Table, std::less<>> _tables DANNAN_GUARDED_BY(_mutex);
   std::map<std::string, std::pair<lugh::store::StoreError, int>, std::less<>> _write_faults DANNAN_GUARDED_BY(_mutex);
   mutable std::map<std::string, int, std::less<>> _read_faults DANNAN_GUARDED_BY(_mutex);
+  std::map<std::string, std::function<void()>, std::less<>> _arrivals DANNAN_GUARDED_BY(_mutex);
 };

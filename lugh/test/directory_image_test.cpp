@@ -11,8 +11,10 @@
 #include <vector>
 
 #include "lugh/directory/image.h"
+#include "lugh/directory/shared_access.h"
 
-// The directory in memory, from the design (TODO/2026-12-24-p83-directory.md, "Reading: the view" and "What must be unique").
+// The directory in memory, from the designs (TODO/2026-12-24-p83-directory.md, "Reading: the view" and "What must be unique";
+// TODO/2026-12-25-p84-access.md, "The records").
 using namespace lugh::directory;
 using lugh::SecureBuffer;
 
@@ -28,6 +30,21 @@ SharedUser person(const std::string& name, const std::string& email = "") {
 }
 
 SecureBuffer membership(const std::string& group, const std::string& user) { return encode(Membership{"", group, user, kStart / 1'000'000}); }
+
+SharedScopes scopes(const std::vector<std::string>& wanted, Stamp stamp = kStart) {
+  SharedScopes made;
+  made.set(wanted, stamp);
+  return made;
+}
+
+SharedPolicy policy(std::optional<lugh::authn::Assurance> level, Stamp stamp = kStart) {
+  SharedPolicy made;
+  made.set(level, stamp);
+  return made;
+}
+
+using Scopes = std::vector<std::string>;
+using lugh::authn::Assurance;
 
 class DirectoryImage : public ::testing::Test {
  protected:
@@ -181,6 +198,75 @@ TEST_F(DirectoryImage, ACopyDoesNotMoveWithTheOneItWasMadeFrom) {
   EXPECT_NE(before.user_by_name("alice").record, nullptr);
 }
 
+TEST_F(DirectoryImage, AGrantCountsWhileItsGroupIsThereWhicheverComesFirst) {
+  ASSERT_TRUE(image.put(grant_key("g1"), {encode(scopes({"toms:dns", "openid"}))}));
+  join("g1", "u1", "i1");
+  put("u1", person("alice"));
+  EXPECT_TRUE(image.granted("g1").scopes.empty()) << "the group is not known yet";
+  EXPECT_TRUE(image.scopes_of("u1").empty());
+
+  auto staff = SharedGroup::make("staff", "", std::nullopt, kStart);
+  put("g1", staff);
+  EXPECT_EQ(image.granted("g1").scopes, (Scopes{"openid", "toms:dns"}));
+  EXPECT_NE(image.granted("g1").version, 0u);
+  EXPECT_EQ(image.scopes_of("u1"), (Scopes{"openid", "toms:dns"}));
+
+  staff.remove(kStart + 1);
+  put("g1", staff);
+  EXPECT_TRUE(image.granted("g1").scopes.empty());
+  EXPECT_EQ(image.granted("g1").version, 0u);
+  EXPECT_TRUE(image.scopes_of("u1").empty()) << "what a removed group left behind counts for nothing";
+}
+
+TEST_F(DirectoryImage, APersonHoldsWhatAllTheirGroupsGrantEachOnce) {
+  put("u1", person("alice"));
+  put("u2", person("bob"));
+  put("g1", SharedGroup::make("staff", "", std::nullopt, kStart));
+  put("g2", SharedGroup::make("operators", "", std::nullopt, kStart));
+  join("g1", "u1", "i1");
+  join("g2", "u1", "i2");
+  ASSERT_TRUE(image.put(grant_key("g1"), {encode(scopes({"openid", "toms:dns"}))}));
+  ASSERT_TRUE(image.put(grant_key("g2"), {encode(scopes({"lugh:directory.read", "openid"}))}));
+  EXPECT_EQ(image.scopes_of("u1"), (Scopes{"lugh:directory.read", "openid", "toms:dns"}));
+  EXPECT_TRUE(image.scopes_of("u2").empty());
+  EXPECT_EQ(image.granted("g3").version, 0u);
+
+  ASSERT_TRUE(image.put(grant_key("g2"), {}));
+  EXPECT_EQ(image.scopes_of("u1"), (Scopes{"openid", "toms:dns"}));
+}
+
+TEST_F(DirectoryImage, AGrantsVersionIsItsRecords) {
+  put("g1", SharedGroup::make("staff", "", std::nullopt, kStart));
+  auto grant = scopes({"openid"});
+  ASSERT_TRUE(image.put(grant_key("g1"), {encode(grant)}));
+  const auto first = image.granted("g1").version;
+  ASSERT_TRUE(image.put(grant_key("g1"), {encode(grant)}));
+  EXPECT_EQ(image.granted("g1").version, first);
+  grant.set({}, kStart + 1);
+  ASSERT_TRUE(image.put(grant_key("g1"), {encode(grant)}));
+  EXPECT_TRUE(image.granted("g1").scopes.empty());
+  EXPECT_NE(image.granted("g1").version, first);
+  EXPECT_NE(image.granted("g1").version, 0u) << "emptied is not never granted";
+}
+
+TEST_F(DirectoryImage, PoliciesOfEveryoneAndOfALiveGroup) {
+  EXPECT_EQ(image.policy(), std::nullopt);
+  ASSERT_TRUE(image.put(std::string(kGlobalPolicyKey), {encode(policy(Assurance::pwd))}));
+  EXPECT_EQ(image.policy(), Assurance::pwd);
+
+  ASSERT_TRUE(image.put(group_policy_key("g1"), {encode(policy(Assurance::phr))}));
+  EXPECT_EQ(image.group_policy("g1"), std::nullopt) << "the group is not known yet";
+  put("g1", SharedGroup::make("staff", "", std::nullopt, kStart));
+  EXPECT_EQ(image.group_policy("g1"), Assurance::phr);
+
+  auto lowered = policy(Assurance::phr);
+  lowered.set(std::nullopt, kStart + 1);
+  ASSERT_TRUE(image.put(group_policy_key("g1"), {encode(lowered)}));
+  EXPECT_EQ(image.group_policy("g1"), std::nullopt);
+  ASSERT_TRUE(image.put(std::string(kGlobalPolicyKey), {}));
+  EXPECT_EQ(image.policy(), std::nullopt);
+}
+
 TEST_F(DirectoryImage, WhatItCannotReadChangesNothing) {
   put("u1", person("alice"));
   EXPECT_FALSE(image.put(user_key("u1"), {SecureBuffer{9, 9, 9}}));
@@ -189,6 +275,15 @@ TEST_F(DirectoryImage, WhatItCannotReadChangesNothing) {
   EXPECT_FALSE(image.put(membership_key("g1", "u1", "i1"), {membership("g1", "u2")})) << "a value that is not its key's";
   EXPECT_FALSE(image.put("elsewhere/u1", {encode(person("alice"))}));
   EXPECT_FALSE(image.put("member/g1/u1", {membership("g1", "u1")}));
+  put("g1", SharedGroup::make("staff", "", std::nullopt, kStart));
+  ASSERT_TRUE(image.put(grant_key("g1"), {encode(scopes({"openid"}))}));
+  ASSERT_TRUE(image.put(std::string(kGlobalPolicyKey), {encode(policy(Assurance::phr))}));
+  EXPECT_FALSE(image.put(grant_key("g1"), {SecureBuffer{9}}));
+  EXPECT_FALSE(image.put(grant_key("g1"), {encode(policy(Assurance::pwd))})) << "a policy's bytes under a grant's key";
+  EXPECT_FALSE(image.put(std::string(kGlobalPolicyKey), {SecureBuffer{9}}));
+  EXPECT_FALSE(image.put(group_policy_key("g1"), {SecureBuffer{9}}));
   ASSERT_NE(image.user("u1"), nullptr);
   EXPECT_EQ(image.user("u1")->name, "alice");
+  EXPECT_EQ(image.granted("g1").scopes, Scopes{"openid"});
+  EXPECT_EQ(image.policy(), Assurance::phr);
 }

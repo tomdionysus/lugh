@@ -252,11 +252,11 @@ TEST_F(PrivilegeTest, AnAdministratorsNarrowerTokenIsHeldToTheRule) {
 
 // What could not be read is not taken to hold nothing.
 TEST_F(PrivilegeTest, GrantsThatCannotBeReadRefuse) {
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
+  rig.shared.spoil();
   EXPECT_GE(as("directory", verb::put, "/api/v1/groups/" + auditors + "/members/" + mallory.id).status, 500u);
-  EXPECT_TRUE(effective(mallory.id).empty());
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
   EXPECT_GE(as("support", verb::post, "/api/v1/users/" + root.id + "/factors/reset").status, 500u);
+  rig.shared.mend();
+  EXPECT_TRUE(effective(mallory.id).empty());
   EXPECT_TRUE(user(root.id).enrolled);
 }
 

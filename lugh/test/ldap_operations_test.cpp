@@ -666,14 +666,11 @@ TEST_F(LdapTest, ABindTheStoreCannotAnswerIsUnavailable) {
 
   rig.shared.spoil();
   EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
+  EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
   rig.shared.mend();
   rig.store->fail_reads(lugh::authn::AppPasswords::kTable);
   EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
-  EXPECT_EQ(bind(alice_dn, device).result.code, ResultCode::unavailable);
   rig.store->fail_reads(lugh::authn::Passwords::kTable);
-  EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
   EXPECT_EQ(bind(alice_dn, kPassword).result.code, ResultCode::unavailable);
 
   const auto by_password = bind(alice_dn, kPassword);

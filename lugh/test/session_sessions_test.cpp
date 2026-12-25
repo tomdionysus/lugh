@@ -367,8 +367,8 @@ TEST_F(SessionsTest, NotingAnApplication) {
   EXPECT_EQ(note(other.session.key).fault, lugh::Fault::not_found);
 }
 
-// A refresh that cannot read the user or their scopes leaves the session as it was, to be tried
-// again; one whose user is gone ends it.
+// A refresh that cannot read the directory leaves the session as it was, to be tried again; one
+// whose user is gone ends it.
 TEST_F(SessionsTest, ARefreshThatCannotReadLeavesTheSession) {
   const auto sessions = opened();
   const auto alice = rig.person("alice");
@@ -377,10 +377,6 @@ TEST_F(SessionsTest, ARefreshThatCannotReadLeavesTheSession) {
   refresh(sessions);
   EXPECT_TRUE(sessions->find(handle(made)));
   rig.shared.mend();
-  // The user is read, and their scopes are not.
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
-  refresh(sessions);
-  EXPECT_TRUE(sessions->find(handle(made)));
 
   ASSERT_TRUE(wait_for<Outcome<>>([&](lugh::Executor executor, auto done) {
                 rig.directory->remove_user(rig.admin, alice.id, std::nullopt, kTestDeadline, executor, done);
