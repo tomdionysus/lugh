@@ -65,7 +65,8 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   `EvpVerifier(ml_dsa_65)` too. A relying party built on 0.8 skips the new key in the JWKS and goes on working.
 - A request's line and headers may be 32 KiB (8 KiB before) and a form 34 KiB (8 KiB before), since a token and a proof signed
   with ML-DSA-65 are over 12 KiB. A proxy in front must pass that much. nginx's default takes no
-  single header over 8 KiB, which such a proof is: give it `large_client_header_buffers 4 16k;`.
+  single header over 8 KiB, which such a proof is: give it `large_client_header_buffers 4 16k;`. HAProxy's
+  default buffer of 16 KiB leaves too little room beside them: set `tune.bufsize 32768`.
 
 ### Fixed: the dashboard's tables open from the keyboard
 

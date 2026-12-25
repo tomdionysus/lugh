@@ -47,7 +47,7 @@ an application may answer with a page that goes on by itself ([oauth.md](oauth.m
 
 | Answer | When |
 |---|---|
-| `400` | The form is not one value per name, or is over 8 KiB |
+| `400` | The form is not one value per name, or is over 34 KiB |
 | `401` | A refusal, with the form to try again. After five wrong codes, or 15 minutes, the sign-in is over and starts again at the password |
 | `403` | The form's CSRF token is not this visitor's |
 | `429` | Too many tries; `Retry-After` says how long to wait |

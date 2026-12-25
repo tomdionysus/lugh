@@ -114,6 +114,11 @@ Before the outage, on every node:
    one first (Dannan's guide, "The clocks").
 3. An operator's own program built on `lugh-dev` is rebuilt against 0.9.0 ([client.md](client.md), "HTTPS") and goes
    in during the same outage.
+4. Every proxy in front of Lugh, or of a service that takes its tokens, passes request headers of 16 KiB in all, with
+   room beside them. A token signed with ML-DSA-65 is about 5 KiB, and with a DPoP proof signed the same way the two are
+   over 12 KiB; Lugh itself takes a request line and headers of 32 KiB. nginx needs
+   `large_client_header_buffers 4 16k;`. HAProxy keeps a whole request head in one buffer, 16 KiB by default with part of
+   it held back for rewriting: set `tune.bufsize 32768`. A limit that is too low refuses the request before Lugh sees it.
 
 Then, with every node stopped:
 
