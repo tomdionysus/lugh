@@ -442,8 +442,9 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      beside its module, and builds paths with the library's helper; the gate runs the library's source check and its
      `checkRouting` tests. Order, after the trial: the library, Dannan's part in 0.17.0, then Lugh's admin.
      At `signed-on` with a `state` unknown, used or missing, the shell exchanges nothing and goes to the base (accepted, with its
-     browser test). Open, with the maintainer: whether a refresh after a sign-on by Lugh is tokens in memory and one redirect;
-     nothing of it is built before the answer. User apps follow the same routing rule (the maintainer, 2026-12-25), so the
+     browser test). A refresh after a sign-on by Lugh: "sessionStorage for all" (the maintainer, 2026-12-25): the
+     shared host keeps the token in sessionStorage for the tab, as it does the password session, and not in memory with a redirect.
+     A duplicated tab copies sessionStorage, and a refresh token used twice ends the sign-on: raised with Tir Admin. User apps follow the same routing rule (the maintainer, 2026-12-25), so the
      account page does too, by the design's items 1 to 3, 7, 8, 10 and 11.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
