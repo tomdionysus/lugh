@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "lugh/apps/app.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/directory/image.h"
 #include "lugh/directory/shared_access.h"
 
@@ -43,6 +45,18 @@ SharedPolicy policy(std::optional<lugh::authn::Assurance> level, Stamp stamp = k
   return made;
 }
 
+// An api with the scope prefix `prefix`, as an administrator registers one.
+lugh::apps::App api(const std::string& prefix) {
+  lugh::apps::App made;
+  made.name = prefix;
+  made.kind = lugh::apps::Kind::api;
+  made.prefix = prefix;
+  return made;
+}
+
+using lugh::apps::serves;
+using lugh::apps::SharedApp;
+
 using Scopes = std::vector<std::string>;
 using lugh::authn::Assurance;
 
@@ -50,6 +64,7 @@ class DirectoryImage : public ::testing::Test {
  protected:
   void put(const std::string& id, const SharedUser& user) { ASSERT_TRUE(image.put(user_key(id), {encode(user)})); }
   void put(const std::string& id, const SharedGroup& group) { ASSERT_TRUE(image.put(group_key(id), {encode(group)})); }
+  void put(const std::string& id, const SharedApp& app) { ASSERT_TRUE(image.put(app_key(id), {encode(app)})); }
   void join(const std::string& group, const std::string& user, const std::string& instance) {
     ASSERT_TRUE(image.put(membership_key(group, user, instance), {membership(group, user)}));
   }
@@ -267,6 +282,74 @@ TEST_F(DirectoryImage, PoliciesOfEveryoneAndOfALiveGroup) {
   EXPECT_EQ(image.policy(), std::nullopt);
 }
 
+TEST_F(DirectoryImage, ApplicationsAndThePrefixesOfTheLiveOnes) {
+  EXPECT_FALSE(image.app("app_1"));
+  put("app_1", SharedApp::make(api("toms"), kStart));
+  put("app_2", SharedApp::make(api("macha"), kStart));
+  ASSERT_TRUE(image.app("app_1"));
+  EXPECT_EQ(image.app("app_1")->client_id, "app_1");
+  EXPECT_TRUE(serves(*image.app("app_1")));
+  EXPECT_EQ(image.apps().size(), 2u);
+  EXPECT_EQ(image.prefixes(), (Scopes{"macha", "toms"}));
+
+  // Disabled it is registered still, and serves nobody.
+  auto disabled = api("toms");
+  disabled.state = lugh::apps::State::disabled;
+  auto shared = SharedApp::make(api("toms"), kStart);
+  ASSERT_TRUE(shared.edit(disabled, kStart + 1));
+  put("app_1", shared);
+  EXPECT_FALSE(serves(*image.app("app_1")));
+  EXPECT_TRUE(image.app("app_1")->fault.empty());
+  EXPECT_EQ(image.prefixes(), (Scopes{"macha", "toms"}));
+
+  // Removed it is not there, and its prefix was given all the same.
+  shared.remove(kStart + 2);
+  put("app_1", shared);
+  EXPECT_FALSE(image.app("app_1"));
+  EXPECT_EQ(image.apps().size(), 1u);
+  EXPECT_EQ(image.prefixes(), Scopes{"macha"});
+  EXPECT_FALSE(image.api_by_prefix("toms").record);
+  EXPECT_TRUE(image.prefix_given("toms"));
+  EXPECT_FALSE(image.prefix_given("dagda"));
+}
+
+// Two nodes apart each registered an api with one prefix: neither serves until one is removed.
+TEST_F(DirectoryImage, OfTwoApisWithOnePrefixNeitherServes) {
+  put("app_1", SharedApp::make(api("toms"), kStart));
+  auto second = SharedApp::make(api("toms"), kStart + 1);
+  put("app_2", second);
+  for (const auto* id : {"app_1", "app_2"}) {
+    ASSERT_TRUE(image.app(id));
+    EXPECT_EQ(image.app(id)->fault, "another api is registered with the scope prefix toms");
+    EXPECT_FALSE(serves(*image.app(id)));
+  }
+  EXPECT_TRUE(image.api_by_prefix("toms").ambiguous);
+  EXPECT_TRUE(image.prefixes().empty());
+
+  second.remove(kStart + 2);
+  put("app_2", second);
+  EXPECT_TRUE(serves(*image.app("app_1")));
+  EXPECT_FALSE(image.api_by_prefix("toms").ambiguous);
+  EXPECT_EQ(image.prefixes(), Scopes{"toms"});
+}
+
+// Two edits, each sound where it was made, can come to an application that is not.
+TEST_F(DirectoryImage, AnApplicationThatIsNotSoundSaysWhyAndServesNobody) {
+  auto unsound = api("toms");
+  unsound.access_seconds = 1;
+  auto shared = SharedApp::make(api("toms"), kStart);
+  ASSERT_TRUE(shared.edit(unsound, kStart + 1));
+  put("app_1", shared);
+  ASSERT_TRUE(image.app("app_1"));
+  EXPECT_FALSE(image.app("app_1")->fault.empty());
+  EXPECT_EQ(image.app("app_1")->state, lugh::apps::State::enabled);
+  EXPECT_FALSE(serves(*image.app("app_1")));
+
+  ASSERT_TRUE(shared.edit(api("toms"), kStart + 2));
+  put("app_1", shared);
+  EXPECT_TRUE(serves(*image.app("app_1")));
+}
+
 TEST_F(DirectoryImage, WhatItCannotReadChangesNothing) {
   put("u1", person("alice"));
   EXPECT_FALSE(image.put(user_key("u1"), {SecureBuffer{9, 9, 9}}));
@@ -282,8 +365,13 @@ TEST_F(DirectoryImage, WhatItCannotReadChangesNothing) {
   EXPECT_FALSE(image.put(grant_key("g1"), {encode(policy(Assurance::pwd))})) << "a policy's bytes under a grant's key";
   EXPECT_FALSE(image.put(std::string(kGlobalPolicyKey), {SecureBuffer{9}}));
   EXPECT_FALSE(image.put(group_policy_key("g1"), {SecureBuffer{9}}));
+  put("app_1", SharedApp::make(api("toms"), kStart));
+  EXPECT_FALSE(image.put(app_key("app_1"), {SecureBuffer{9}}));
+  EXPECT_FALSE(image.put(app_key("app_1"), {encode(person("alice"))})) << "a user's bytes under an application's key";
   ASSERT_NE(image.user("u1"), nullptr);
   EXPECT_EQ(image.user("u1")->name, "alice");
   EXPECT_EQ(image.granted("g1").scopes, Scopes{"openid"});
   EXPECT_EQ(image.policy(), Assurance::phr);
+  ASSERT_TRUE(image.app("app_1"));
+  EXPECT_EQ(image.app("app_1")->name, "toms");
 }

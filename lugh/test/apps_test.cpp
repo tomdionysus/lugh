@@ -9,9 +9,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <functional>
 
-#include "lugh/directory/records.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
 using lugh::Fault;
@@ -37,6 +38,20 @@ App api_draft(const std::string& prefix) {
   app.kind = Kind::api;
   app.prefix = prefix;
   return app;
+}
+
+// When `secret` stops working for `app`, zero for never; nothing where it is not one of its secrets.
+std::optional<std::uint64_t> ends(const App& app, const lugh::Secret& secret) {
+  for (const auto& one : app.secrets) {
+    if (lugh::authn::verify_password(password_ports().argon2id, secret, one.hash)) return one.expires;
+  }
+  return std::nullopt;
+}
+
+// Registered on another node that this one did not hear, as the merge then brings it here.
+void arrive(FollowedSpace& shared, const std::string& client_id, const App& app) {
+  shared.space.commit({{lugh::directory::app_key(client_id), {encode(SharedApp::make(app, 1))}}});
+  shared.followed();
 }
 
 class AppsTest : public ::testing::Test {
@@ -76,7 +91,6 @@ TEST_F(AppsTest, CreatingGivesARandomClientIdAndASecretShownOnce) {
   const auto& app = made.value.app;
   EXPECT_EQ(app.client_id.rfind("app_", 0), 0u);
   EXPECT_EQ(app.client_id.size(), 26u);
-  EXPECT_EQ(app.version, 1u);
   ASSERT_TRUE(made.value.secret);
   EXPECT_EQ(lugh::secret_text(*made.value.secret).size(), 43u);
   ASSERT_EQ(app.secrets.size(), 1u);
@@ -123,15 +137,20 @@ TEST_F(AppsTest, WhatAnAccessTokenIsSignedWith) {
   EXPECT_EQ(signing({"newer", "older"}, kNew).value, kOld);
   EXPECT_EQ(signing({"never-registered"}, kNew).value, kOld);
 
-  rig.store->fail_reads(kTable);
+  rig.shared.spoil();
   EXPECT_EQ(signing({"newer"}, kNew).fault, Fault::failed);
-  EXPECT_EQ(signing({"lugh"}, kNew).value, kNew) << "nothing to read";
+  rig.shared.mend();
   ASSERT_TRUE(remove(newer.value.app.client_id).ok());
   EXPECT_EQ(signing({"newer"}, kNew).value, kOld);
+
+  // Nobody can say whose a token for a prefix two apis hold would be, whatever else it is for.
+  arrive(rig.shared, "app_elsewhere", api_draft("older"));
+  EXPECT_EQ(signing({"older"}, kNew).fault, Fault::refused);
+  EXPECT_EQ(signing({"lugh", "older"}, kOld).fault, Fault::refused);
 }
 
 TEST_F(AppsTest, ClientSecretsOnlyWherePolicyAllows) {
-  auto strict = std::make_shared<Apps>(rig.store, rig.wall, rig.directory, rig.audit, test_pool(), password_ports(), Apps::Settings{});
+  auto strict = std::make_shared<Apps>(rig.changes, rig.shared.follower, rig.wall, test_pool(), password_ports(), Apps::Settings{});
   EXPECT_EQ(create(service_draft(), strict).fault, Fault::invalid);
 }
 
@@ -191,7 +210,7 @@ TEST_F(AppsTest, ReplaceKeepsWhatNeverChanges) {
   changed.secrets.clear();
   changed.access = {"g"};
   changed.created = 7;
-  const auto replaced = replace(changed, 1);
+  const auto replaced = replace(changed, made.value.app.version);
   ASSERT_TRUE(replaced.ok()) << replaced.message;
   EXPECT_EQ(replaced.value.name, "hub, renamed");
   EXPECT_EQ(replaced.value.kind, Kind::service);
@@ -199,12 +218,12 @@ TEST_F(AppsTest, ReplaceKeepsWhatNeverChanges) {
   EXPECT_EQ(replaced.value.secrets.size(), 1u);
   EXPECT_TRUE(replaced.value.access.empty());
   EXPECT_EQ(replaced.value.created, made.value.app.created);
-  EXPECT_EQ(replaced.value.version, 2u);
+  EXPECT_NE(replaced.value.version, made.value.app.version);
   EXPECT_TRUE(rig.audited("app.update"));
 
   // Stale versions lose; nothing changed writes nothing; a bad change is refused whole.
-  EXPECT_EQ(replace(changed, 1).fault, Fault::conflict);
-  EXPECT_EQ(replace(replaced.value, std::nullopt).value.version, 2u);
+  EXPECT_EQ(replace(changed, made.value.app.version).fault, Fault::conflict);
+  EXPECT_EQ(replace(replaced.value, std::nullopt).value.version, replaced.value.version);
   auto bad = replaced.value;
   bad.grants = kAuthorizationCode;
   EXPECT_EQ(replace(bad, std::nullopt).fault, Fault::invalid);
@@ -212,7 +231,7 @@ TEST_F(AppsTest, ReplaceKeepsWhatNeverChanges) {
   unknown.client_id = "app_nobody";
   EXPECT_EQ(replace(unknown, std::nullopt).fault, Fault::not_found);
 
-  // Disabling is a change like any other; leaving client_secret_basic drops the secrets.
+  // Disabling is a change like any other; leaving client_secret_basic ends the secrets.
   auto disabled = replaced.value;
   disabled.state = State::disabled;
   disabled.auth = ClientAuth::tls_client_auth;
@@ -220,7 +239,10 @@ TEST_F(AppsTest, ReplaceKeepsWhatNeverChanges) {
   const auto after = replace(disabled, std::nullopt);
   ASSERT_TRUE(after.ok()) << after.message;
   EXPECT_EQ(after.value.state, State::disabled);
-  EXPECT_TRUE(after.value.secrets.empty());
+  const auto ended = ends(after.value, *made.value.secret);
+  ASSERT_TRUE(ended);
+  EXPECT_NE(*ended, 0u);
+  EXPECT_LE(*ended, rig.wall.unix_ms() / 1000);
   // And there is no way back to a secret by changing the method.
   auto back = after.value;
   back.auth = ClientAuth::client_secret_basic;
@@ -238,8 +260,9 @@ TEST_F(AppsTest, AccessAndRoles) {
     return wait_for<Outcome<App>>(
         [&](lugh::Executor executor, auto done) { rig.apps->access_set(rig.admin, id, group_id, allowed, kTestDeadline, executor, done); });
   };
-  EXPECT_EQ(access(staff.id, true).value.access, std::vector<std::string>{staff.id});
-  EXPECT_EQ(access(staff.id, true).value.version, 2u);
+  const auto allowed = access(staff.id, true);
+  EXPECT_EQ(allowed.value.access, std::vector<std::string>{staff.id});
+  EXPECT_EQ(access(staff.id, true).value.version, allowed.value.version) << "nothing written";
   EXPECT_EQ(access("nobody", true).fault, Fault::not_found);
   EXPECT_TRUE(access(staff.id, false).value.access.empty());
   EXPECT_TRUE(rig.audited("app.access.add"));
@@ -266,15 +289,15 @@ TEST_F(AppsTest, ARotatedSecretWorksForTheOverlapOnly) {
   const auto first = rotate();
   ASSERT_TRUE(first.ok()) << first.message;
   ASSERT_EQ(first.value.app.secrets.size(), 2u);
-  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, *first.value.secret, first.value.app.secrets[0].hash));
-  EXPECT_EQ(first.value.app.secrets[0].expires, 0u);
-  EXPECT_TRUE(lugh::authn::verify_password(password_ports().argon2id, *made.value.secret, first.value.app.secrets[1].hash));
-  EXPECT_EQ(first.value.app.secrets[1].expires, rig.wall.unix_ms() / 1000 + 86400);
+  const auto now = rig.wall.unix_ms() / 1000;
+  EXPECT_EQ(ends(first.value.app, *first.value.secret), 0u);
+  EXPECT_EQ(ends(first.value.app, *made.value.secret), now + 86400);
 
-  // A second rotation keeps only the one before it: the first secret is gone.
+  // A second rotation keeps only the one before it: the first secret stops now.
   const auto second = rotate();
-  ASSERT_EQ(second.value.app.secrets.size(), 2u);
-  EXPECT_FALSE(lugh::authn::verify_password(password_ports().argon2id, *made.value.secret, second.value.app.secrets[1].hash));
+  EXPECT_EQ(ends(second.value.app, *second.value.secret), 0u);
+  EXPECT_EQ(ends(second.value.app, *first.value.secret), now + 86400);
+  EXPECT_EQ(ends(second.value.app, *made.value.secret), now);
   EXPECT_TRUE(rig.audited("app.secret.rotate"));
 
   const auto api = create(api_draft("toms"));
@@ -296,50 +319,75 @@ TEST_F(AppsTest, GrantsCheckTheRegisteredPrefixes) {
   EXPECT_TRUE(grant().ok());
 }
 
-namespace {
-
-lugh::store::StoreError store_failed() { return lugh::store::StoreError::failed; }
-
-}  // namespace
-
-// A store that cannot answer fails each call, and is never taken for an application that is
-// not there; a record that does not decode is a failure, not left out.
-TEST_F(AppsTest, WhenTheStoreCannotAnswer) {
+// A directory that cannot be read fails each call, and is never taken for an application that is
+// not there; a commit that fails leaves everything as it was.
+TEST_F(AppsTest, WhenTheDirectoryCannotAnswer) {
   const auto made = create(service_draft());
   ASSERT_TRUE(made.ok());
   const auto id = made.value.app.client_id;
   const auto staff = group("staff");
 
-  rig.store->fail_reads(kTable);
-  EXPECT_EQ(create(service_draft()).fault, Fault::failed);
-  rig.store->fail_reads(kTable);
-  EXPECT_EQ(wait_for<Outcome<std::optional<App>>>([&](lugh::Executor e, auto d) { rig.apps->app(id, kTestDeadline, e, d); }).fault, Fault::failed);
-  rig.store->fail_reads(kTable);
-  EXPECT_EQ(wait_for<Outcome<std::vector<App>>>([&](lugh::Executor e, auto d) { rig.apps->apps(kTestDeadline, e, d); }).fault, Fault::failed);
-  rig.store->fail_reads(kTable);
-  EXPECT_EQ(wait_for<Outcome<std::vector<std::string>>>([&](lugh::Executor e, auto d) { rig.apps->prefixes(kTestDeadline, e, d); }).fault, Fault::failed);
-  rig.store->fail_reads(kTable);
-  EXPECT_EQ(replace(made.value.app, std::nullopt).fault, Fault::failed);
-  rig.store->fail_reads(kTable);
-  EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
-            Fault::failed);
   rig.shared.spoil();
+  EXPECT_EQ(create(service_draft()).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Outcome<std::optional<App>>>([&](lugh::Executor e, auto d) { rig.apps->app(id, kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Outcome<std::vector<App>>>([&](lugh::Executor e, auto d) { rig.apps->apps(kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(wait_for<Outcome<std::vector<std::string>>>([&](lugh::Executor e, auto d) { rig.apps->prefixes(kTestDeadline, e, d); }).fault, Fault::failed);
+  EXPECT_EQ(replace(made.value.app, std::nullopt).fault, Fault::failed);
   EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
             Fault::failed);
   EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->roles_set(rig.admin, id, staff.id, {"r"}, kTestDeadline, e, d); }).fault,
             Fault::failed);
   rig.shared.mend();
-  rig.store->fail_writes(kTable, store_failed());
+
+  rig.shared.fail_commit_after(0);
   EXPECT_EQ(create(service_draft()).fault, Fault::failed);
-  rig.store->fail_writes(kTable, lugh::store::StoreError::duplicate);
-  EXPECT_EQ(create(api_draft("raced")).fault, Fault::duplicate) << "another node took the prefix between the check and the write";
-  rig.store->fail_writes(kTable, store_failed());
+  rig.shared.fail_commit_after(0);
+  EXPECT_EQ(create(api_draft("toms")).fault, Fault::failed);
+  EXPECT_TRUE(create(api_draft("toms")).ok()) << "a creation that failed keeps no claim on its prefix";
+  rig.shared.fail_commit_after(0);
   EXPECT_EQ(remove(id).fault, Fault::failed);
   ASSERT_TRUE(read(id));
+}
 
-  ASSERT_TRUE(rig.store->put_now(kTable, "app_garbled", std::vector<unsigned char>{9, 9}).ok());
-  EXPECT_EQ(wait_for<Outcome<std::optional<App>>>([&](lugh::Executor e, auto d) { rig.apps->app("app_garbled", kTestDeadline, e, d); }).fault, Fault::failed);
-  EXPECT_EQ(wait_for<Outcome<std::vector<App>>>([&](lugh::Executor e, auto d) { rig.apps->apps(kTestDeadline, e, d); }).fault, Fault::failed);
+// An api that was removed, or whose prefix is in dispute, keeps nobody from changing the rest of an application that names it.
+TEST_F(AppsTest, WhatAnApplicationNamedAlreadyIsNotCheckedAgain) {
+  const auto toms = create(api_draft("toms"));
+  ASSERT_TRUE(toms.ok());
+  auto draft = service_draft();
+  draft.audiences = {"toms"};
+  draft.client_scopes = {"toms:dns"};
+  const auto made = create(draft);
+  ASSERT_TRUE(made.ok()) << made.message;
+  ASSERT_TRUE(remove(toms.value.app.client_id).ok());
+
+  auto disabled = made.value.app;
+  disabled.state = State::disabled;
+  const auto after = replace(disabled, std::nullopt);
+  ASSERT_TRUE(after.ok()) << after.message;
+  auto wider = after.value;
+  wider.client_scopes.push_back("toms:zones");
+  EXPECT_EQ(replace(wider, std::nullopt).fault, Fault::invalid) << "what is added is checked";
+}
+
+// Two nodes apart each registered an api with one prefix.
+TEST_F(AppsTest, APrefixTwoApisHoldServesNeitherUntilOneIsRemoved) {
+  const auto toms = create(api_draft("toms"));
+  ASSERT_TRUE(toms.ok());
+  const auto id = toms.value.app.client_id;
+  arrive(rig.shared, "app_elsewhere", api_draft("toms"));
+  ASSERT_TRUE(read(id));
+  EXPECT_FALSE(serves(*read(id)));
+  EXPECT_FALSE(serves(*read("app_elsewhere")));
+
+  auto renamed = toms.value.app;
+  renamed.name = "toms, renamed";
+  const auto edited = replace(renamed, std::nullopt);
+  ASSERT_TRUE(edited.ok()) << edited.message;
+  EXPECT_FALSE(edited.value.fault.empty()) << "what a change answers says it too";
+
+  ASSERT_TRUE(remove("app_elsewhere").ok());
+  EXPECT_TRUE(serves(*read(id)));
+  EXPECT_EQ(create(api_draft("toms")).fault, Fault::duplicate);
 }
 
 // A new application is bare: no client_id, secret, access or roles of its own, and enabled.
