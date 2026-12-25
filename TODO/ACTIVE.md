@@ -21,8 +21,9 @@ and test counts.
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
      Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
      and the case of two nodes writing apart, whose commits are now short of a majority.
-   - `feature/p8-root` (off the last): step 6, begun: first `HeldCredential`, the disk adapter that lets `init`'s node open the custody
-     it has just made. How the rest is wired is in the design, section 7, step 6.
+   - `feature/p8-root` (bbaa685, off the last): step 6, begun and not compiled yet. Done: `HeldCredential`, the disk adapter that lets
+     `init`'s node open the custody it has just made, and `create_with_passphrase` giving its source. Left: `tools/lugh_node.cpp`, readiness,
+     the 202 answer, the API's document and the documents. How it is wired is in the design, section 7, step 6.
    Now on a build node, in one incremental build of the last branch, since it holds the other two: the cut-off case alone at
    7a105e1, before the bound, where it should fail with `timed_out`; then at 3d2ed61 every test but the process tests, once.
    `lugh-node` is left out, as it cannot compile until step 6.
