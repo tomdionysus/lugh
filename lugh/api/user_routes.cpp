@@ -17,8 +17,8 @@ namespace lugh::api {
 
 namespace {
 
-void write_user(const http::RouteContext& context, http::status status, const directory::User& user) {
-  http::write_json(context.response, status, user_json(user));
+void write_user(const http::RouteContext& context, http::status status, const directory::User& user, bool owed = false) {
+  write_made(context, status, user_json(user), owed);
   context.response->set(http::field::etag, etag(user.version));
 }
 
@@ -129,7 +129,7 @@ void UserRoutes::_create(http::RouteContext context) {
   fresh.family_name = family.value_or("");
   _directory->create_user(actor_of(context), std::move(fresh), kRouteDeadline, context.executor, [context](Outcome<directory::User> made) {
     if (!made.ok()) return answer_fault(context, made);
-    write_user(context, http::status::created, made.value);
+    write_user(context, http::status::created, made.value, directory::owed(made));
     context.response->set(http::field::location, "/api/v1/users/" + made.value.id);
     context.done();
   });
@@ -161,8 +161,8 @@ void UserRoutes::_update(http::RouteContext context) {
   const auto answer = [context, sessions = _sessions](Outcome<directory::User> updated) {
     if (!updated.ok()) return answer_fault(context, updated);
     const auto user = updated.value;
-    const auto respond = [context, user] {
-      write_user(context, http::status::ok, user);
+    const auto respond = [context, user, owed = directory::owed(updated)] {
+      write_user(context, http::status::ok, user, owed);
       context.done();
     };
     if (user.disabled) return end_sessions(sessions, context, user.id, "the user was disabled", respond);
@@ -172,7 +172,11 @@ void UserRoutes::_update(http::RouteContext context) {
     const auto in_turn = [answer, turn](Outcome<directory::User> updated) { answer(std::move(updated)); };
     directory->update_user(actor, id, change, precondition.expected, kRouteDeadline, context.executor, [=](Outcome<directory::User> updated) {
       if (!updated.ok() || !disabled) return in_turn(std::move(updated));
-      directory->disable_user(actor, id, *disabled, updated.value.version, kRouteDeadline, context.executor, in_turn);
+      directory->disable_user(actor, id, *disabled, updated.value.version, kRouteDeadline, context.executor, [=](Outcome<directory::User> then) {
+        // What the first change owed is not forgotten when the second had nothing to do.
+        if (then.ok() && then.message.empty()) then.message = updated.message;
+        in_turn(std::move(then));
+      });
     });
   });
 }
@@ -184,10 +188,7 @@ void UserRoutes::_remove(http::RouteContext context) {
   within_reach(_reach, context, to_person(id, true), [=, directory = _directory, sessions = _sessions](scopes::Reach::Turn turn) {
     directory->remove_user(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor, [context, id, sessions, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
-      end_sessions(sessions, context, id, "the user was removed", [context] {
-        http::write_no_content(context.response);
-        context.done();
-      });
+      end_sessions(sessions, context, id, "the user was removed", [context, owed = directory::owed(removed)] { answer_made(context, owed); });
     });
   });
 }

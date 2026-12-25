@@ -17,8 +17,8 @@ namespace lugh::api {
 
 namespace {
 
-void write_group(const http::RouteContext& context, http::status status, const directory::Group& group) {
-  http::write_json(context.response, status, group_json(group));
+void write_group(const http::RouteContext& context, http::status status, const directory::Group& group, bool owed = false) {
+  write_made(context, status, group_json(group), owed);
   context.response->set(http::field::etag, etag(group.version));
 }
 
@@ -76,7 +76,7 @@ void GroupRoutes::_create(http::RouteContext context) {
   }
   _directory->create_group(actor_of(context), *name, description.value_or(""), kRouteDeadline, context.executor, [context](Outcome<directory::Group> made) {
     if (!made.ok()) return answer_fault(context, made);
-    write_group(context, http::status::created, made.value);
+    write_group(context, http::status::created, made.value, directory::owed(made));
     context.response->set(http::field::location, "/api/v1/groups/" + made.value.id);
     context.done();
   });
@@ -107,7 +107,7 @@ void GroupRoutes::_update(http::RouteContext context) {
     directory->update_group(actor_of(context), context.parameter("id"), change, precondition.expected, kRouteDeadline, context.executor,
                             [context, turn](Outcome<directory::Group> updated) {
                               if (!updated.ok()) return answer_fault(context, updated);
-                              write_group(context, http::status::ok, updated.value);
+                              write_group(context, http::status::ok, updated.value, directory::owed(updated));
                               context.done();
                             });
   });
@@ -123,8 +123,7 @@ void GroupRoutes::_remove(http::RouteContext context) {
   within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
     directory->remove_group(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
-      http::write_no_content(context.response);
-      context.done();
+      answer_made(context, directory::owed(removed));
     });
   });
 }
@@ -175,8 +174,7 @@ void GroupRoutes::_add_member(http::RouteContext context) {
     directory->add_member(actor_of(context), context.parameter("id"), context.parameter("user"), kRouteDeadline, context.executor,
                           [context, turn](Outcome<> added) {
                             if (!added.ok()) return answer_fault(context, added);
-                            http::write_no_content(context.response);
-                            context.done();
+                            answer_made(context, directory::owed(added));
                           });
   });
 }
@@ -190,8 +188,7 @@ void GroupRoutes::_remove_member(http::RouteContext context) {
   within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
     directory->remove_member(actor_of(context), id, user, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
-      http::write_no_content(context.response);
-      context.done();
+      answer_made(context, directory::owed(removed));
     });
   });
 }

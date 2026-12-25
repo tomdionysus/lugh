@@ -77,6 +77,22 @@ inline void answer_json(const http::RouteContext& context, http::status status, 
   context.done();
 }
 
+// The record a change left, written: 202, saying it is not settled, while the change is owed to the other nodes.
+inline void write_made(const http::RouteContext& context, http::status status, boost::json::object record, bool owed) {
+  if (owed) record["settled"] = false;
+  http::write_json(context.response, owed ? http::status::accepted : status, record);
+}
+
+// A change that leaves nothing to show, sent: 204, or 202 as above.
+inline void answer_made(const http::RouteContext& context, bool owed) {
+  if (owed) {
+    write_made(context, http::status::accepted, {}, true);
+  } else {
+    http::write_no_content(context.response);
+  }
+  context.done();
+}
+
 // A strong ETag (RFC 9110, section 8.8.3) of the record's version.
 inline std::string etag(std::uint64_t version) { return "\"" + std::to_string(version) + "\""; }
 
