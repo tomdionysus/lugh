@@ -13,11 +13,13 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/status/log.h"
 #include "lugh/client/https.h"
 #include "lugh/client/verifier.h"
 
@@ -45,6 +47,10 @@ class HttpsKeySource : public std::enable_shared_from_this<HttpsKeySource> {
     std::chrono::seconds most_backoff{300};
     // How long one fetch (discovery and JWKS, each) may take.
     Deadline fetch_deadline{std::chrono::seconds(10)};
+    // The host's log, scoped by the host. An issuer's fault is a warning when it begins and when
+    // its reason changes, and its keys an info when they are first read and when a fault ends;
+    // never a line for a token, or for each try. Without one, only status() shows a fault.
+    std::optional<dannan::status::ScopedLogger> logger;
   };
 
   enum class State { waiting, fresh, stale };

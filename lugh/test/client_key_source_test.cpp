@@ -10,7 +10,9 @@
 // for, an https jwks_uri), then its JWKS into the verifier; fetched at start, on the schedule, and
 // when a token names a kid the keys lack, at most once a gap; a failure keeps the keys and backs
 // off, doubling to a ceiling; each issuer's state visible; refresh_now() the operator's action;
-// stop() ends the schedule. Time is stepped.
+// stop() ends the schedule. What an operator reads in the host's log: a fault once and again only
+// when its reason changes, the keys once when they are read, and nothing for a token. Time is
+// stepped.
 
 #include <gtest/gtest.h>
 
@@ -21,6 +23,7 @@
 #include "dannan/test/fixtures/stepped_time.h"
 #include "lugh/client/jose.h"
 #include "lugh/client/key_source.h"
+#include "lugh/test/fixtures/recording_sink.h"
 
 using namespace lugh::client;
 using std::chrono::seconds;
@@ -132,6 +135,7 @@ class KeySourceTest : public ::testing::Test {
   Site b{kSiteB, "b1"};
   Verifier verifier{{kSiteA, kSiteB}, wall};
   FakeHttps https;
+  std::shared_ptr<RecordingSink> log = std::make_shared<RecordingSink>();
   HttpsKeySource::Settings settings;
   std::shared_ptr<HttpsKeySource> source;
 };
@@ -268,4 +272,73 @@ TEST_F(KeySourceTest, AnIssuerOrJwksUriThatIsNoString) {
   ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures > 0 && status_of(kSiteB).failures > 0; }));
   EXPECT_EQ(status_of(kSiteA).last_error, "the discovery document names another issuer");
   EXPECT_EQ(status_of(kSiteB).last_error, "the discovery document has no https jwks_uri");
+}
+
+TEST_F(KeySourceTest, AnIssuerThatCannotBeReadIsLoggedOnceNotAtEachTry) {
+  settings.logger.emplace(log, "lugh");
+  https.fail(a.discovery_url());
+  start();
+  ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures == 1 && fresh(b); }));
+  const auto warned = log->lines(dannan::status::LogLevel::warn);
+  ASSERT_EQ(warned.size(), 1u) << log->text();
+  EXPECT_NE(warned[0].find(kSiteA), std::string::npos) << warned[0];
+  EXPECT_NE(warned[0].find(status_of(kSiteA).last_error), std::string::npos) << warned[0];
+  EXPECT_NE(warned[0].find("its tokens cannot be checked"), std::string::npos) << warned[0];
+
+  // The same fault again, and tokens refused for want of keys: nothing more.
+  for (int i = 0; i < 10; ++i) verifier.verify_access(a.token());
+  time.advance(settings.first_backoff);
+  ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures == 2; }));
+  EXPECT_EQ(log->lines(dannan::status::LogLevel::warn).size(), 1u) << log->text();
+
+  // Another reason is news: the operator's change had an effect.
+  https.answer(a.discovery_url(), 200, boost::json::object{{"issuer", "https://elsewhere.example"}, {"jwks_uri", a.jwks_url()}});
+  time.advance(settings.first_backoff * 2);
+  ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures == 3; }));
+  EXPECT_EQ(log->lines(dannan::status::LogLevel::warn).size(), 2u) << log->text();
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "the discovery document names another issuer"), 1u) << log->text();
+}
+
+TEST_F(KeySourceTest, KeysReadAreLoggedOnceAndAgainAfterAFault) {
+  settings.logger.emplace(log, "lugh");
+  start();
+  ASSERT_TRUE(pump([&] { return fresh(a) && fresh(b); }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::info, kSiteA), 1u) << log->text();
+
+  // Read again on the schedule: nothing changed, nothing said.
+  time.advance(settings.refresh);
+  ASSERT_TRUE(pump([&] { return https.asked[a.jwks_url()] == 2 && https.asked[b.jwks_url()] == 2; }));
+  settle();
+  EXPECT_EQ(log->lines().size(), 2u) << log->text();
+
+  // A fault with keys held says that they stay in use; its end is said once.
+  https.fail(a.jwks_url());
+  time.advance(settings.refresh);
+  ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures == 1; }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "stay in use"), 1u) << log->text();
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "cannot be checked"), 0u) << log->text();
+  serve(a);
+  time.advance(settings.first_backoff);
+  ASSERT_TRUE(pump([&] { return fresh(a); }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::info, kSiteA), 2u) << log->text();
+  EXPECT_EQ(log->lines(dannan::status::LogLevel::warn).size(), 1u) << log->text();
+
+  // The same fault after a recovery is a new one.
+  https.fail(a.jwks_url());
+  time.advance(settings.refresh);
+  ASSERT_TRUE(pump([&] { return status_of(kSiteA).failures == 1; }));
+  EXPECT_EQ(log->lines(dannan::status::LogLevel::warn).size(), 2u) << log->text();
+}
+
+// A fetch the host's own stop overtakes is no fault to report.
+TEST_F(KeySourceTest, AFailureAfterStopIsNotLogged) {
+  settings.logger.emplace(log, "lugh");
+  https.fail(a.discovery_url());
+  https.fail(b.discovery_url());
+  start();
+  while (https.asked[a.discovery_url()] == 0) ASSERT_EQ(io.run_one(), 1u);
+  source->stop();
+  settle();
+  EXPECT_EQ(status_of(kSiteA).failures, 1u);
+  EXPECT_TRUE(log->lines().empty()) << log->text();
 }
