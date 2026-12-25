@@ -298,17 +298,19 @@ dannan::contract::Schedule schedule_on(boost::asio::io_context& io) {
 // Stopped before Dagda's node is, and kept until the io threads have ended, since a request that comes late still asks it.
 class SharedDirectory {
  public:
-  // Waits on the devices. `numbers`: whether POSIX numbers are given out here.
-  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers)
-      : SharedDirectory(std::move(log), node, dagda, io, numbers, _opened(dagda)) {}
+  using Say = std::function<void(directory::Standing)>;
+  // Waits on the devices. `numbers`: whether POSIX numbers are given out here. `say`: told where the directory stands, or null.
+  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers,
+                  Say say)
+      : SharedDirectory(std::move(log), node, dagda, io, numbers, std::move(say), _opened(dagda)) {}
 
   void start() {
-    _watchkeeper->start();
+    if (_watchkeeper) _watchkeeper->start();
     _follower->start();
     if (_turn) _turn->start();
   }
   void stop() {
-    _watchkeeper->stop();
+    if (_watchkeeper) _watchkeeper->stop();
     _follower->stop();
     if (_turn) _turn->stop();
     _space.close();
@@ -321,12 +323,9 @@ class SharedDirectory {
 
  private:
   SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers,
-                  const dagda::heads::SpaceId& space)
-      : _space(dagda, space),
-        _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))),
-        _watchkeeper(std::make_shared<directory::Watchkeeper>(dagda, space, _follower, boost::asio::make_strand(io), [&node](directory::Standing standing) {
-          node.readiness().set("lugh.directory", standing.health, std::move(standing.reason));
-        })) {
+                  Say say, const dagda::heads::SpaceId& space)
+      : _space(dagda, space), _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))) {
+    if (say) _watchkeeper = std::make_shared<directory::Watchkeeper>(dagda, space, _follower, boost::asio::make_strand(io), std::move(say));
     if (numbers) {
       _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_on(io));
     }
@@ -340,6 +339,7 @@ class SharedDirectory {
 
   directory::RegisterSpace _space;
   std::shared_ptr<directory::Follower> _follower;
+  // Null when nobody is told.
   std::shared_ptr<directory::Watchkeeper> _watchkeeper;
   std::shared_ptr<directory::LeaseTurn> _turn;
 };
@@ -1082,7 +1082,7 @@ class CommandNode {
     _node->start();
     for (const auto& revocation : _revoked) _node->context().identity().revoke(revocation);
     _store->open_store();
-    _shared = std::make_unique<SharedDirectory>(_log, _node->context(), _store->context(), _io, false);
+    _shared = std::make_unique<SharedDirectory>(_log, _node->context(), _store->context(), _io, false, nullptr);
     _shared->start();
     return *_shared;
   }
@@ -1293,7 +1293,14 @@ int main(int argc, char* argv[]) {
     program.on_exit([&] { dannan::status::ScopedLogger(log, "node").info("Stopped"); });
     // On the main thread: it waits on the devices.
     store->open_store();
-    shared = std::make_unique<SharedDirectory>(log, program.context(), store->context(), program.io(), config.ldap_uid_range.has_value());
+    const auto say = [log, &readiness = program.context().readiness()](directory::Standing standing) {
+      const dannan::status::ScopedLogger logger(log, "directory");
+      const bool ready = standing.health == dannan::status::Health::ready;
+      if (ready) logger.info("The directory is up to date with the cluster's");
+      if (!ready) logger.warn("Not ready: " + standing.reason);
+      readiness.set("lugh.directory", standing.health, std::move(standing.reason));
+    };
+    shared = std::make_unique<SharedDirectory>(log, program.context(), store->context(), program.io(), config.ldap_uid_range.has_value(), say);
     shared->start();
     serving = std::make_shared<Serving>(host, program, config, log, std::move(keyring), *shared);
     serving->start();

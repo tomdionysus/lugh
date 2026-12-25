@@ -9,10 +9,12 @@
 
 #include <array>
 #include <boost/asio/steady_timer.hpp>
+#include <boost/asio/strand.hpp>
 #include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -21,6 +23,7 @@
 #include "dagda/test/fixtures/cluster.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/follower.h"
+#include "lugh/directory/readiness.h"
 #include "lugh/directory/register_space.h"
 #include "lugh/test/fixtures/authn_rig.h"
 
@@ -38,10 +41,17 @@ constexpr const char* kSpace = RegisterSpace::kName;
 
 class DirectoryThreeNodes : public ::testing::Test {
  protected:
+  // What a node last said of itself.
+  struct Said {
+    std::mutex mutex;
+    Standing standing;
+  };
   // What Lugh runs on one node. Made anew each time the node starts, but for its own store.
   struct Member {
     std::unique_ptr<RegisterSpace> space;
     std::shared_ptr<Follower> follower;
+    std::shared_ptr<Said> said;
+    std::shared_ptr<Watchkeeper> watchkeeper;
     std::shared_ptr<MemoryStore> store = std::make_shared<MemoryStore>(all_tables());
     std::shared_ptr<lugh::audit::AuditLog> audit;
     std::shared_ptr<Directory> directory;
@@ -78,7 +88,9 @@ class DirectoryThreeNodes : public ::testing::Test {
     // Whatever is under way still uses the node, and holds what it was asked of.
     EXPECT_TRUE(dagda::test::wait_until([&] { return member.directory.use_count() == 1; }));
     member.directory.reset();
+    member.watchkeeper->stop();
     member.follower->stop();
+    member.watchkeeper.reset();
     EXPECT_TRUE(dagda::test::wait_until([&] { return member.follower.use_count() == 1; }));
     member.follower.reset();
     member.space.reset();
@@ -140,6 +152,10 @@ class DirectoryThreeNodes : public ::testing::Test {
     const auto found = wait<std::optional<User>>([&](auto executor, auto done) { directory.user(id, kDeadline, executor, done); });
     return found.ok() ? found.value : std::nullopt;
   }
+  Standing standing(std::size_t node) {
+    const std::lock_guard lock(members[node].said->mutex);
+    return members[node].said->standing;
+  }
 
   // Every node comes to answer `holds`.
   void everywhere(const std::string& what, const std::function<bool(Directory&)>& holds) {
@@ -177,6 +193,13 @@ class DirectoryThreeNodes : public ::testing::Test {
                                                  [this](std::chrono::milliseconds delay, std::function<void()> then) { later(delay, std::move(then)); });
     member.audit = audit_open(logger, member.store, wall).value;
     member.directory = std::make_shared<Directory>(logger, *member.space, member.follower, wall, password_ports().entropy, member.audit);
+    member.said = std::make_shared<Said>();
+    member.watchkeeper = std::make_shared<Watchkeeper>(cluster[node].api(), opened.space, member.follower, boost::asio::make_strand(cluster.io().context),
+                                                       [said = member.said](Standing standing) {
+                                                         const std::lock_guard lock(said->mutex);
+                                                         said->standing = std::move(standing);
+                                                       });
+    member.watchkeeper->start();
     member.follower->start();
   }
 };
@@ -208,6 +231,16 @@ TEST_F(DirectoryThreeNodes, ANodeThatWasAwayHasWhatItMissed) {
     const auto bob = by_name(directory, "bob");
     return alice && alice->disabled && bob.ok() && bob.value;
   });
+}
+
+// Restarted while the others are away, it has all it had and cannot know that this is all there is.
+TEST_F(DirectoryThreeNodes, ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers) {
+  for (std::size_t node = 0; node < members.size(); ++node) stop(node);
+  start(0);
+  EXPECT_TRUE(dagda::test::wait_until([&] { return user(*members[0].directory, "root-id").has_value(); })) << "it still answers from what it has";
+  EXPECT_EQ(standing(0).health, dannan::status::Health::not_ready);
+  start(1);
+  EXPECT_TRUE(dagda::test::wait_until([&] { return standing(0).health == dannan::status::Health::ready; })) << standing(0).reason;
 }
 
 TEST_F(DirectoryThreeNodes, OnANodeCutOffNobodyIsMadeAndADisableIsKept) {
