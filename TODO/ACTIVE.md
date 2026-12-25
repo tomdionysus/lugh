@@ -3,7 +3,7 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-24)
+## Resume here (2026-12-25)
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
@@ -13,7 +13,7 @@ and test counts.
    shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
    `directory/space` on Dagda's registers is whole (751defa: `read(head, key)` and `commit(writes)` beside the reads), and its first
    run on Dagda's cluster fixture is under way. Next: step 3, `Directory` over the space, its tests first (the design,
-   sections 4 and 7; no code of it is written). Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
+   sections 4 and 7; begun: the tests' space in memory takes calls from any thread, 03db319, not yet compiled). Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
    on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
