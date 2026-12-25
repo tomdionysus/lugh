@@ -435,7 +435,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      never put in the redirect URI; no plugin has a screen named `signed-on`; `init` is told the admin's public address, as
      registration data. API paths and router targets joined to the base are allowed. The issuer's `/signin`, `/oauth2` and
      `/.well-known` are published addresses and outside the ruling; the account page uses real paths. The one design is
-     accepted, and is read before any admin work: `build/designs/admin-base.md` in Tir Admin's tree. For Lugh it means: the base is
+     accepted, and is read before any admin work: `docs/admin-base.md` in Tir Admin's tree. For Lugh it means: the base is
      a setting of the listener, filled into a meta tag of the page as it is served (no `<base>`, so the page policy stands); any
      GET under the base answers the page except under its reserved names, never decided by a dot; another method there is 405; the
      manifest's `entry` loses its leading slash (the console refuses the old form from its 0.2.0); the plugin finds its own files
@@ -444,7 +444,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      At `signed-on` with a `state` unknown, used or missing, the shell exchanges nothing and goes to the base (accepted, with its
      browser test). A refresh after a sign-on by Lugh: "sessionStorage for all" (the maintainer, 2026-12-25): the
      shared host keeps the token in sessionStorage for the tab, as it does the password session, and not in memory with a redirect.
-     A duplicated tab copies sessionStorage, and a refresh token used twice ends the sign-on: raised with Tir Admin. User apps follow the same routing rule (the maintainer, 2026-12-25), so the
+     A duplicated tab copies sessionStorage, and a refresh token used twice ends the sign-on, as does a
+     reload that lost a refresh's answer: in those two cases alone the shell signs on afresh by one redirect that ends on the same
+     screen (accepted by the coordinator, who tells the maintainer). Lugh gives reuse no grace period: catching it at once is what
+     bounds a stolen token. The library builds it. User apps follow the same routing rule (the maintainer, 2026-12-25), so the
      account page does too, by the design's items 1 to 3, 7, 8, 10 and 11.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
