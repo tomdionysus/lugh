@@ -23,10 +23,13 @@
 
 #include "dagda/heads/messages.h"
 #include "dagda/test/fixtures/cluster.h"
+#include "lugh/apps/apps.h"
+#include "lugh/authn/policy.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/follower.h"
 #include "lugh/directory/readiness.h"
 #include "lugh/directory/register_space.h"
+#include "lugh/scopes/grants.h"
 #include "lugh/test/fixtures/authn_rig.h"
 #include "lugh/test/fixtures/held_space.h"
 
@@ -60,6 +63,9 @@ class ThreeNodes : public ::testing::Test {
     std::shared_ptr<MemoryStore> store = std::make_shared<MemoryStore>(all_tables());
     std::shared_ptr<lugh::audit::AuditLog> audit;
     std::shared_ptr<Directory> directory;
+    std::shared_ptr<lugh::authn::Policies> policies;
+    std::shared_ptr<lugh::apps::Apps> apps;
+    std::shared_ptr<lugh::scopes::Grants> grants;
   };
 
   void SetUp() override {
@@ -87,6 +93,9 @@ class ThreeNodes : public ::testing::Test {
     if (!member.directory) return;
     member.asked->release();
     // Whatever is under way still uses the node, and holds what it was asked of.
+    member.grants.reset();
+    member.apps.reset();
+    member.policies.reset();
     EXPECT_TRUE(dagda::test::wait_until([&] { return member.directory.use_count() == 1; }));
     member.directory.reset();
     member.watchkeeper->stop();
@@ -165,6 +174,31 @@ class ThreeNodes : public ::testing::Test {
     const auto found = wait<std::optional<User>>([&](auto executor, auto done) { directory.user(id, kDeadline, executor, done); });
     return found.ok() ? found.value : std::nullopt;
   }
+  // The founders' group's scopes.
+  Outcome<lugh::scopes::Granted> scopes_set(Member& member, std::vector<std::string> scopes) {
+    return wait<lugh::scopes::Granted>(
+        [&](auto executor, auto done) { member.grants->group_set(admin, kFounders.group_id, std::move(scopes), std::nullopt, kDeadline, executor, done); });
+  }
+  Outcome<lugh::scopes::Granted> scopes_of(Member& member) {
+    return wait<lugh::scopes::Granted>([&](auto executor, auto done) { member.grants->group(kFounders.group_id, kDeadline, executor, done); });
+  }
+  Outcome<> level_set(Member& member, lugh::authn::Assurance level) {
+    return wait<lugh::Nothing>([&](auto executor, auto done) { member.policies->global_set(admin, level, kDeadline, executor, done); });
+  }
+  Outcome<lugh::authn::Assurance> level_of(Member& member) {
+    return wait<lugh::authn::Assurance>([&](auto executor, auto done) { member.policies->global(kDeadline, executor, done); });
+  }
+  Outcome<lugh::apps::Apps::Made> registered(Member& member, lugh::apps::App draft) {
+    return wait<lugh::apps::Apps::Made>([&](auto executor, auto done) { member.apps->create(admin, std::move(draft), kDeadline, executor, done); });
+  }
+  Outcome<lugh::apps::App> replaced(Member& member, lugh::apps::App changed) {
+    return wait<lugh::apps::App>([&](auto executor, auto done) { member.apps->replace(admin, std::move(changed), std::nullopt, kDeadline, executor, done); });
+  }
+  // Nothing for one that is not there, and while the node cannot say.
+  std::optional<lugh::apps::App> app(Member& member, const std::string& id) {
+    const auto found = wait<std::optional<lugh::apps::App>>([&](auto executor, auto done) { member.apps->app(id, kDeadline, executor, done); });
+    return found.ok() ? found.value : std::nullopt;
+  }
   Standing standing(std::size_t node) {
     const std::lock_guard lock(members[node].said->mutex);
     return members[node].said->standing;
@@ -172,8 +206,11 @@ class ThreeNodes : public ::testing::Test {
 
   // Every node comes to answer `holds`.
   void everywhere(const std::string& what, const std::function<bool(Directory&)>& holds) {
+    on_every(what, [&](Member& member) { return holds(*member.directory); });
+  }
+  void on_every(const std::string& what, const std::function<bool(Member&)>& holds) {
     for (std::size_t node = 0; node < members.size(); ++node)
-      EXPECT_TRUE(dagda::test::wait_until([&] { return holds(*members[node].directory); })) << what << ", on node " << node;
+      EXPECT_TRUE(dagda::test::wait_until([&] { return holds(members[node]); })) << what << ", on node " << node;
   }
   // Someone every node knows.
   std::string known(const std::string& name) {
@@ -196,6 +233,9 @@ class ThreeNodes : public ::testing::Test {
     member.audit = audit_open(logger, member.store, wall).value;
     const auto changes = std::make_shared<Changes>(logger, *member.asked, member.follower, member.audit);
     member.directory = std::make_shared<Directory>(logger, changes, member.follower, wall, password_ports().entropy);
+    member.policies = std::make_shared<lugh::authn::Policies>(changes, member.follower, wall);
+    member.apps = std::make_shared<lugh::apps::Apps>(changes, member.follower, wall, test_pool(), password_ports(), lugh::apps::Apps::Settings{});
+    member.grants = std::make_shared<lugh::scopes::Grants>(changes, member.follower, wall, member.apps);
     member.said = std::make_shared<Said>();
     member.watchkeeper = std::make_shared<Watchkeeper>(cluster[node].api(), opened.space, member.follower, boost::asio::make_strand(cluster.io().context),
                                                        [said = member.said](Standing standing) {
@@ -432,6 +472,113 @@ TEST_F(DirectoryThreeNodes, ANameTwoPeopleHoldFindsNeitherUntilOneIsRenamed) {
     const auto alice = by_name(directory, "alice");
     const auto alicia = by_name(directory, "alicia");
     return alice.ok() && alice.value && alice.value->id == id && alicia.ok() && alicia.value && alicia.value->id == "other-id";
+  });
+}
+
+// What a group may do, what a sign-in needs and which applications there are (TODO/2026-12-25-p84-access.md).
+TEST_F(DirectoryThreeNodes, AScopeWithdrawnOnOneNodeAndAnotherGrantedOnAnotherBothStand) {
+  const std::vector<std::string> before{"lugh:audit.read", "lugh:directory.read"};
+  ASSERT_TRUE(scopes_set(members[0], before).ok());
+  on_every("both scopes", [&](Member& member) { return scopes_of(member).value.scopes == before; });
+  wall.advance(1s);
+  apart([&](Directory&) { EXPECT_TRUE(scopes_set(members[0], {"lugh:directory.read"}).ok()); },
+        [&](Directory&) { EXPECT_TRUE(scopes_set(members[1], {"lugh:audit.read", "lugh:directory.read", "lugh:keys.write"}).ok()); });
+  const std::vector<std::string> after{"lugh:directory.read", "lugh:keys.write"};
+  on_every("the one withdrawn gone and the other granted", [&](Member& member) {
+    const auto now = scopes_of(member);
+    return now.ok() && now.value.scopes == after;
+  });
+}
+
+// The lowering is the later of the two, and did not see the raising.
+TEST_F(DirectoryThreeNodes, ALevelRaisedOnOneNodeStandsAgainstItsLoweringOnAnother) {
+  using lugh::authn::Assurance;
+  ASSERT_TRUE(level_set(members[0], Assurance::mfa).ok());
+  on_every("mfa", [&](Member& member) {
+    const auto now = level_of(member);
+    return now.ok() && now.value == Assurance::mfa;
+  });
+  wall.advance(1s);
+  apart([&](Directory&) { EXPECT_TRUE(level_set(members[0], Assurance::phr).ok()); },
+        [&](Directory&) { EXPECT_TRUE(level_set(members[1], Assurance::pwd).ok()); });
+  on_every("phr", [&](Member& member) {
+    const auto now = level_of(member);
+    return now.ok() && now.value == Assurance::phr;
+  });
+  // One that has seen it lowers it, everywhere.
+  wall.advance(1s);
+  ASSERT_TRUE(level_set(members[2], Assurance::pwd).ok());
+  on_every("pwd", [&](Member& member) {
+    const auto now = level_of(member);
+    return now.ok() && now.value == Assurance::pwd;
+  });
+}
+
+TEST_F(DirectoryThreeNodes, AnApplicationDisabledOnOneNodeAndEditedOnAnotherIsBoth) {
+  lugh::apps::App draft;
+  draft.name = "Mail";
+  draft.kind = lugh::apps::Kind::spa;
+  draft.grants = lugh::apps::kAuthorizationCode;
+  draft.redirect_uris = {"https://mail.example.com/signed-on"};
+  const auto made = registered(members[0], draft);
+  ASSERT_TRUE(made.ok()) << made.message;
+  const auto id = made.value.app.client_id;
+  on_every("the application", [&](Member& member) { return app(member, id).has_value(); });
+  wall.advance(1s);
+  apart(
+      [&](Directory&) {
+        auto changed = made.value.app;
+        changed.state = lugh::apps::State::disabled;
+        const auto done = replaced(members[0], changed);
+        EXPECT_TRUE(done.ok()) << done.message;
+      },
+      [&](Directory&) {
+        auto changed = made.value.app;
+        changed.name = "Post";
+        const auto done = replaced(members[1], changed);
+        EXPECT_TRUE(done.ok()) << done.message;
+      });
+  on_every("disabled under its new name", [&](Member& member) {
+    const auto now = app(member, id);
+    return now && now->state == lugh::apps::State::disabled && now->name == "Post";
+  });
+}
+
+TEST_F(DirectoryThreeNodes, APrefixTwoApplicationsHoldServesNeitherUntilOneIsRemoved) {
+  lugh::apps::App api;
+  api.name = "Post";
+  api.kind = lugh::apps::Kind::api;
+  api.prefix = "post";
+  const auto made = registered(members[0], api);
+  ASSERT_TRUE(made.ok()) << made.message;
+  const auto id = made.value.app.client_id;
+  on_every("the first serves", [&](Member& member) {
+    const auto now = app(member, id);
+    return now && lugh::apps::serves(*now);
+  });
+  // Not first waited for: a creation asks the others what they hold.
+  EXPECT_EQ(registered(members[1], api).fault, Fault::duplicate);
+
+  // As two nodes that both looked before either had written would leave it.
+  const auto written = wait<Committed>([&](auto executor, auto done) {
+    std::vector<Write> writes;
+    writes.push_back({app_key("app_other"), encode(lugh::apps::SharedApp::make(api, wall.unix_us())), {}});
+    members[1].space->commit(std::move(writes), kDeadline, executor, done);
+  });
+  ASSERT_TRUE(written.ok()) << written.message;
+  on_every("neither serves", [&](Member& member) {
+    const auto first = app(member, id);
+    const auto second = app(member, "app_other");
+    return first && second && !lugh::apps::serves(*first) && !lugh::apps::serves(*second);
+  });
+
+  wall.advance(1s);
+  const auto removed =
+      wait<lugh::Nothing>([&](auto executor, auto done) { members[2].apps->remove(admin, "app_other", std::nullopt, kDeadline, executor, done); });
+  ASSERT_TRUE(removed.ok()) << removed.message;
+  on_every("the first serves again", [&](Member& member) {
+    const auto now = app(member, id);
+    return now && lugh::apps::serves(*now);
   });
 }
 
