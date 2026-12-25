@@ -151,6 +151,7 @@ add_library(lugh STATIC
     ldap/writes.cpp
     merge/record_merge.cpp
     keys/custody.cpp
+    keys/held_credential.cpp
     keys/keyring.cpp
     keys/keyring_format.cpp
     keys/keyring_manager.cpp

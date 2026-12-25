@@ -77,6 +77,7 @@ add_executable(lugh_tests
     ldap_operations_test.cpp
     ldap_writes_test.cpp
     merge_record_merge_test.cpp
+    keys_held_credential_test.cpp
     keys_keyring_format_test.cpp
     keys_keyring_manager_test.cpp
     keys_keyring_test.cpp
