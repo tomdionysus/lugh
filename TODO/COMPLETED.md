@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: the directory waits on the node's own timer
+
+`feature/p8-root` a18c304, merged up to `feature/p8-registers` 3b3c518 and run there once, on Dannan 0.15.0: `lugh-node` and
+`lugh_tests` with no warnings; `DirectoryFollower.*` 15, `DirectoryLeaseTurn.*` 6 (on a cluster) and `IocCheck.*` 4, all passed.
+The root had a timer of its own on the system's clock where the node has one on its injected time. The tests' schedules now return
+a cancel, as Dannan 0.16.0 asks; not yet built against it. The two changed test files on a space nobody has founded compiled and
+still wait on Dagda's mend.
+
 ## 2026-12-25: access over the shared view (P8.4), and used codes in agreed registers (P8.6, part A): their unit runs
 
 - `feature/p8-access`, on a build node, a release build with no warnings: 1237 of 1238 at 0e5f96e, every test but the process tests

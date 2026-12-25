@@ -251,7 +251,7 @@ After it, from the coordinator (2026-12-23):
   - P0 is released on Dannan 0.16.0, never on 0.15.0, so it now waits on that tag as well, and the branch has a second move to make.
     Dannan keeps the version 1 derivations through 0.16.x for reading existing state, so the store's key stays as step 1 has it.
   - From Dannan's 92b859af every schedule returns a `contract::Cancel`. Ready since a18c304 (`feature/p8-root`, merged into the two
-    after it at 3f01c5c and 3b3c518), not built yet: the root's own timer is gone, the follower and the lease turn wait on the node's
+    after it at 3f01c5c and 3b3c518), built and tested on 0.15.0 (`COMPLETED.md`): the root's own timer is gone, the follower and the lease turn wait on the node's
     (`Time::after`), and the tests' schedules return a cancel. It is written to compile on 0.15.0 and on 0.16.0. The client library
     and P0's branch have none.
   - The admin verifier (`feature/admin-verifier`) no longer needs a Dannan newer than the release's own.
