@@ -30,7 +30,6 @@
 #include "lugh/directory/shared_access.h"
 #include "lugh/directory/shared_records.h"
 #include "lugh/fuzz/target.h"
-#include "lugh/scopes/grants.h"
 
 namespace {
 
@@ -72,9 +71,6 @@ int run(const std::uint8_t* data, std::size_t size) {
       break;
     case 8:
       if (const auto app = apps::decode(input)) same(apps::encode(*app), input);
-      break;
-    case 9:
-      if (const auto granted = scopes::Grants::decode(input)) same(scopes::Grants::encode(*granted), input);
       break;
     case 7:
       if (const auto decoded = encoding::base32_decode(text)) {
@@ -128,7 +124,6 @@ std::vector<lugh::fuzz::Bytes> seeds() {
       written(6, audit::AuditLog::decode, [](const auto& v) { return audit::AuditLog::encode(v); }),
       text(7, "MZXW6YTBOI"),
       written(8, apps::decode, [](const auto& v) { return apps::encode(v); }),
-      written(9, scopes::Grants::decode, [](const auto& v) { return scopes::Grants::encode(v); }),
       text(10, "alice.smith"),
       text(10, "Alice@Example.COM"),
       written(11, directory::decode_shared_scopes, [](const auto& v) { return directory::encode(v); }),

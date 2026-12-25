@@ -149,24 +149,6 @@ TEST_F(GrantsTest, ARemovedGroupGrantsNothing) {
   EXPECT_FALSE(rig.shared.space.everything().contains(lugh::directory::grant_key(staff.id))) << "it goes in the group's own commit";
 }
 
-TEST(GrantsRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
-  const Scopes scopes{"lugh:directory.read", "openid"};
-  const auto bytes = Grants::encode(scopes);
-  EXPECT_EQ(Grants::decode(bytes), scopes);
-  EXPECT_EQ(Grants::decode(Grants::encode({})), Scopes{});
-
-  auto longer = bytes;
-  longer.push_back(0);
-  EXPECT_FALSE(Grants::decode(longer));
-  EXPECT_FALSE(Grants::decode(std::span(bytes).first(bytes.size() - 1)));
-  auto format = bytes;
-  format[0] = 2;
-  EXPECT_FALSE(Grants::decode(format));
-  auto count = bytes;
-  count[1] = 0xff;
-  EXPECT_FALSE(Grants::decode(count));
-}
-
 // A directory that cannot be read fails each grant call, and a grant that does not decode is a failure, never some other
 // set of scopes.
 TEST(GrantFaults, WhenTheDirectoryCannotAnswer) {

@@ -482,7 +482,8 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   services.directory->dependent_add(services.factors);
   services.app_passwords = std::make_shared<authn::AppPasswords>(store, ports.wall, services.directory, services.audit, ports.hashing, ports.passwords);
   services.directory->dependent_add(services.app_passwords);
-  services.consents = std::make_shared<oauth::Consents>(store, services.audit);
+  services.consents = std::make_shared<oauth::Consents>(changes, shared.space(), ports.wall);
+  services.directory->dependent_add(services.consents);
   services.policies = std::make_shared<authn::Policies>(changes, shared.follower(), ports.wall);
   services.links = std::make_shared<authn::EnrolmentLinks>(store, ports.wall, ports.entropy, services.directory, services.audit);
   services.passwords = passwords;

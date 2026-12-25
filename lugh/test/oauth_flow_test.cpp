@@ -1594,7 +1594,7 @@ TEST_F(OAuthEndpointsTest, ConsentWhenTheRequestOrTheApplicationIsGone) {
 
   // The consent cannot be kept: back to the client with server_error, and no code.
   const auto id = page.between("name=\"id\" value=\"", "\"");
-  rig.store->fail_writes(lugh::oauth::Consents::kTable, lugh::store::StoreError::failed);
+  rig.shared.space.fail_next_commit = lugh::Fault::failed;
   const auto unkept = rig.post("/oauth2/consent", {{"csrf", page.csrf()}, {"id", id}, {"decision", "allow"}});
   EXPECT_EQ(query_value(unkept.location(), "error"), "server_error") << unkept.location();
   EXPECT_TRUE(query_value(unkept.location(), "code").empty());

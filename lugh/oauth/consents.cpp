@@ -56,7 +56,7 @@ void Consents::grant(audit::Actor actor, std::string user_id, std::string client
   change->keys = [user, key](const directory::Image&) { return std::vector<std::string>{user, key}; };
   change->judge = [self = shared_from_this(), user, key, client_id, scopes = std::move(scopes)](const directory::Image&, const directory::Read& read) {
     directory::Changes::Judged<Nothing> judged;
-    // A person being removed leaves no consent behind.
+    // None for one who is gone. One removed at this very moment may leave it behind, unread for ever: an id is never used again.
     const auto person = directory::held_at<directory::SharedUser>(read, user, directory::read_user);
     const auto held = directory::held_at<directory::SharedScopes>(read, key, directory::read_scopes);
     if (!person.ok() || !held.ok()) {

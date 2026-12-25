@@ -104,7 +104,8 @@ class SigninRig : public AuthnRig {
     keys = std::make_shared<lugh::tokens::SigningKeys>(store, wall, entropy, signers(), audit, lugh::tokens::SigningKeys::Settings{});
     EXPECT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { keys->open(kTestDeadline, executor, done); }).ok);
     issuer = std::make_shared<lugh::oauth::TokenIssuer>(keys, kIssuer, wall, time, entropy, verifiers(), directory, grants, es256_signing(refuse_es256));
-    consents = std::make_shared<lugh::oauth::Consents>(store, audit);
+    consents = std::make_shared<lugh::oauth::Consents>(changes, shared.space, wall);
+    directory->dependent_add(consents);
     dpop = std::make_shared<lugh::oauth::DpopChecker>(time, wall, verifiers());
     devices = std::make_shared<lugh::oauth::DeviceGrants>(time, entropy);
     sessions = std::make_shared<lugh::session::Sessions>(store, wall, entropy, hmac_sha256(), directory, grants, audit, lugh::session::Sessions::Settings{});

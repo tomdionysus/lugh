@@ -9,7 +9,6 @@
 
 #include <utility>
 
-#include "lugh/core/codec.h"
 #include "lugh/core/steps.h"
 #include "lugh/directory/shared_access.h"
 #include "lugh/scopes/scope.h"
@@ -18,7 +17,6 @@ namespace lugh::scopes {
 
 namespace {
 
-constexpr std::uint8_t kFormat = 1;
 constexpr Deadline kStepDeadline = std::chrono::seconds(30);
 
 }  // namespace
@@ -26,26 +24,6 @@ constexpr Deadline kStepDeadline = std::chrono::seconds(30);
 Grants::Grants(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall,
                std::shared_ptr<apps::Apps> apps)
     : _changes(std::move(changes)), _follower(std::move(follower)), _wall(wall), _apps(std::move(apps)) {}
-
-SecureBuffer Grants::encode(const std::vector<std::string>& scopes) {
-  SecureWriter writer;
-  writer.u8(kFormat);
-  writer.u32(static_cast<std::uint32_t>(scopes.size()));
-  for (const auto& scope : scopes) writer.string(scope);
-  return writer.take();
-}
-
-std::optional<std::vector<std::string>> Grants::decode(std::span<const unsigned char> value) {
-  return decode_whole<std::vector<std::string>>(value, [](dannan::net::Reader& reader) -> std::optional<std::vector<std::string>> {
-    if (reader.u8() != kFormat) return std::nullopt;
-    const auto count = reader.u32();
-    if (count > kMostScopes) return std::nullopt;
-    std::vector<std::string> out;
-    out.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) out.push_back(reader.string(kMostScopeBytes));
-    return out;
-  });
-}
 
 void Grants::group(std::string group_id, Deadline, Executor executor, Done<Outcome<Granted>> done) const {
   directory::answer_from<Granted>(*_follower, std::move(executor), std::move(done), [&](const directory::Image& image) {

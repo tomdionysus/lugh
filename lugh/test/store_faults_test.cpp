@@ -168,9 +168,15 @@ TEST_F(StoreFaultsTest, AConsentThatCannotBeReadIsNotTakenForNone) {
                 rig.apps->replace(rig.admin, app, std::nullopt, kTestDeadline, executor, done);
               }).ok());
   sign_in_alice();
-  rig.store->fail_reads(lugh::oauth::Consents::kTable);
+  const auto alice = *wait_for<lugh::Outcome<std::optional<lugh::directory::User>>>([&](lugh::Executor executor, auto done) {
+                        rig.directory->user_by_name("alice", kTestDeadline, executor, done);
+                      }).value;
+  const auto consent = lugh::directory::consent_key(alice.id, app.client_id);
+  rig.shared.space.commit({{consent, {lugh::SecureBuffer{9}}}});
   const auto back = rig.get(authorize_target(app.client_id)).location();
   EXPECT_EQ(query_value(back, "error"), "server_error") << back;
+  rig.shared.space.commit({{consent, {}}});
+  EXPECT_EQ(rig.get(authorize_target(app.client_id)).location().rfind("/oauth2/consent?id=", 0), 0u) << "and it is asked for once it can be";
 }
 
 // RFC 9700 section 4.14.2: two rotations of one refresh token raced, and this one lost; it is the

@@ -112,6 +112,33 @@ TEST_F(DirectoryFollower, TellsOfEachChangeOfWhatItAnswers) {
   EXPECT_EQ(told.back(), "alice");
 }
 
+// Consents are many, are written by sign-ins, and are read in the space: the view neither holds them nor is copied for one, and
+// one that cannot be read does not stop it.
+TEST_F(DirectoryFollower, StepsOverConsents) {
+  int told = 0;
+  follower->on_change([&] { ++told; });
+  space.commit({{user_key("u1"), person("alice")}, {consent_key("u1", "app"), unreadable()}});
+  start();
+  ASSERT_EQ(name_of("u1"), "alice");
+  const auto view = follower->current().value;
+  EXPECT_EQ(told, 1);
+
+  space.commit({{consent_key("u1", "app"), {}}, {consent_key("u1", "tv"), unreadable()}});
+  const auto met = covered();
+  settle();
+  ASSERT_TRUE(*met && (*met)->ok()) << "a change is waited for though it changes nothing here";
+  EXPECT_EQ((*met)->value, view) << "the very same view";
+  EXPECT_EQ(told, 1);
+
+  // With another change beside it, that one is made, and from there.
+  space.commit({{consent_key("u1", "tv"), {}}, {user_key("u2"), person("bob")}});
+  settle();
+  EXPECT_EQ(name_of("u2"), "bob");
+  EXPECT_EQ(name_of("u1"), "alice");
+  EXPECT_EQ(told, 2);
+  EXPECT_EQ(space.compared.back(), (std::pair<std::uint64_t, std::uint64_t>{2, 3}));
+}
+
 TEST_F(DirectoryFollower, LoadsEveryPageAtOneHeadWhileTheSpaceMoves) {
   space.page = 2;
   space.commit({{user_key("u1"), person("a")},

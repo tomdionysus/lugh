@@ -63,10 +63,6 @@ class Grants : public std::enable_shared_from_this<Grants> {
   // or one who does not exist.
   void effective(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const;
 
-  // A list of scopes as the sealed store holds it, for the consents that are still there.
-  static SecureBuffer encode(const std::vector<std::string>& scopes);
-  static std::optional<std::vector<std::string>> decode(std::span<const unsigned char> value);
-
  private:
   std::shared_ptr<directory::Changes> _changes;
   std::shared_ptr<directory::Follower> _follower;
