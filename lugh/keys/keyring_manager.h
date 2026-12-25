@@ -53,6 +53,13 @@ class KeyringManager {
     SecureBuffer master_key;
   };
 
+  // The keyring, and the source custody was opened or made under, which the Dannan node is given in
+  // turn so that both open the one custody with the one passphrase.
+  struct Opened {
+    Keyring keyring;
+    Custody::Source source;
+  };
+
   // `lugh-node init`: custody under a new root, and an empty keyring under its key, not yet saved.
   // The caller hands the root to systemd-creds and then calls save_new(), or discard_new() when the
   // root never reached its credential, so a failed init leaves nothing behind. Refused if there is a
@@ -60,8 +67,9 @@ class KeyringManager {
   Task<Result<Created>> create_for_credential();
 
   // `lugh-node init --passphrase`: asks for a passphrase twice, makes custody under it (stretched at
-  // Dannan's costs), and saves a new keyring under custody's key.
-  Task<Result<Keyring>> create_with_passphrase();
+  // Dannan's costs), and saves a new keyring under custody's key. The passphrase is in the source it
+  // gives, for the node that genesis runs on.
+  Task<Result<Opened>> create_with_passphrase();
 
   // Removes the custody create_for_credential() made, after its root could not be handed on.
   Task<Status> discard_new();
@@ -71,13 +79,6 @@ class KeyringManager {
 
   // Saves a keyring over the one there.
   Task<Status> save(const Keyring& keyring);
-
-  // What open() gives: the keyring, and the source custody was opened under, which the Dannan node is
-  // given in turn so that both open the one custody with the one passphrase.
-  struct Opened {
-    Keyring keyring;
-    Custody::Source source;
-  };
 
   // At start, before the Dannan node is built: reads the keyring, opens custody under its source (the
   // credential, or the passphrase, asked for) and the keyring under custody's key. A keyring from before

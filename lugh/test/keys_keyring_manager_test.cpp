@@ -212,14 +212,18 @@ TEST_F(KeyringManagerTest, APassphraseKeyring) {
   console->type(kPassphrase);
   const auto created = run(manager().create_with_passphrase());
   ASSERT_TRUE(created.ok) << created.error;
-  EXPECT_EQ(created.value.header().source, MasterKeySource::custody_passphrase);
+  EXPECT_EQ(created.value.keyring.header().source, MasterKeySource::custody_passphrase);
   EXPECT_EQ(console->prompts, (std::vector<std::string>{"New master passphrase: ", "Again: "}));
   EXPECT_TRUE(run(files->exists("/var/lib/lugh/keyring")));
+  // For the node genesis runs on, which opens the same custody: typed twice here, and not a third time.
+  EXPECT_EQ(created.value.source.kind, Custody::Source::Kind::passphrase);
+  ASSERT_NE(created.value.source.passphrase, nullptr);
+  EXPECT_EQ(custody->open(created.value.source), custody->open(Custody::Source::typed(std::make_shared<const lugh::Secret>(lugh::byte_span(kPassphrase)))));
 
   console->type(kPassphrase);
   const auto opened = run(manager().open());
   ASSERT_TRUE(opened.ok) << opened.error;
-  EXPECT_EQ(opened.value.keyring.id_hex(), created.value.id_hex());
+  EXPECT_EQ(opened.value.keyring.id_hex(), created.value.keyring.id_hex());
 
   console->type(kPassphrase + "!");
   const auto wrong = run(manager().open());

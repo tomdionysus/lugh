@@ -76,8 +76,8 @@ Task<Result<KeyringManager::Created>> KeyringManager::create_for_credential() {
   co_return Answer::success(Created{std::move(keyring.value), std::move(*made.value.root)});
 }
 
-Task<Result<Keyring>> KeyringManager::create_with_passphrase() {
-  using Answer = Result<Keyring>;
+Task<Result<KeyringManager::Opened>> KeyringManager::create_with_passphrase() {
+  using Answer = Result<Opened>;
   if (const auto refused = co_await _refuse_existing(); !refused.ok) co_return Answer::failure(refused.error);
 
   auto passphrase = co_await _console->read_secret("New master passphrase: ");
@@ -98,10 +98,13 @@ Task<Result<Keyring>> KeyringManager::create_with_passphrase() {
   header.id = fresh_id(_crypto.entropy);
   auto keyring = Keyring::create(_crypto, std::move(header), made.value.keyring_key);
   if (keyring.ok) {
-    if (const auto saved = co_await save_new(keyring.value); !saved.ok) keyring = Answer::failure(saved.error);
+    if (const auto saved = co_await save_new(keyring.value); !saved.ok) keyring = Result<Keyring>::failure(saved.error);
   }
-  if (!keyring.ok) co_await discard_new();
-  co_return keyring;
+  if (!keyring.ok) {
+    co_await discard_new();
+    co_return Answer::failure(keyring.error);
+  }
+  co_return Answer::success(Opened{std::move(keyring.value), Custody::Source::typed(held)});
 }
 
 Task<Status> KeyringManager::discard_new() {
