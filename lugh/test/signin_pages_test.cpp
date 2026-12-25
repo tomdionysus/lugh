@@ -160,7 +160,7 @@ TEST(SigninPages, EnrolmentFromALink) {
 TEST(SigninPages, RootsFirstSignIn) {
   SigninRig rig(false, FollowedSpace::Begun::no);
   const auto password = wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) {
-    lugh::authn::Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
+    lugh::authn::Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.audit).run(kTestDeadline, executor, done);
   });
   ASSERT_TRUE(password.ok());
   const auto first = rig.sign_in("root", std::string(lugh::secret_text(password.value)));
