@@ -20,6 +20,7 @@
 #include "lugh/client/relying_party.h"
 #include "lugh/client/testing.h"
 #include "lugh/core/secret.h"
+#include "lugh/test/fixtures/recording_sink.h"
 #include "lugh/test/fixtures/test_host.h"
 
 using namespace lugh::client;
@@ -447,4 +448,94 @@ TEST_F(RelyingPartyTest, ATokenSourceNeedsItsIdAndSecretAndStartsOnce) {
   ASSERT_TRUE(pump([&] { return source->current() == "first"; }));
   settle();
   EXPECT_EQ(https.sent_to(token_url(kSiteA)), 1U);
+}
+
+// stop() ends the use of what the host lent, the client and the clocks, before it returns, so an
+// answer that has come but is not yet handled asks for nothing more.
+TEST_F(RelyingPartyTest, ATokenSourceStoppedAsDiscoveryAnswersAsksForNoToken) {
+  https.hold(discovery_url(kSiteA));
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source->start();
+  ASSERT_TRUE(pump([&] { return https.held() == 1; }));
+  https.release(lugh::Outcome<HttpsResponse>::success(fake::FakeHttps::json(200, discovery_of(kSiteA))));
+  source->stop();
+  settle();
+  EXPECT_EQ(https.sent_to(token_url(kSiteA)), 0U);
+  EXPECT_EQ(source->status().failures, 0U);
+}
+
+// Nor is a token taken from it; started again, the source asks anew.
+TEST_F(RelyingPartyTest, ATokenSourceStoppedAsItsTokenAnswersTakesNone) {
+  https.hold(token_url(kSiteA));
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source->start();
+  ASSERT_TRUE(pump([&] { return https.held() == 1; }));
+  https.release(lugh::Outcome<HttpsResponse>::success(fake::FakeHttps::json(200, token_answer("late", 300))));
+  source->stop();
+  settle();
+  EXPECT_FALSE(source->current());
+  EXPECT_FALSE(source->status().has_token);
+
+  https.let_go(token_url(kSiteA));
+  https.queue(token_url(kSiteA), 200, token_answer("anew", 300));
+  source->start();
+  EXPECT_TRUE(pump([&] { return source->current() == "anew"; }));
+}
+
+// Stopped and started while a request is under way, it waits for that one's answer: never two at
+// once.
+TEST_F(RelyingPartyTest, ATokenSourceStartedAgainMidRequestDoesNotAskTwice) {
+  https.hold(token_url(kSiteA));
+  source = TokenSource::make(https, io.get_executor(), credentials({kSiteA}), time, wall);
+  source->start();
+  ASSERT_TRUE(pump([&] { return https.held() == 1; }));
+  source->stop();
+  source->start();
+  settle();
+  EXPECT_EQ(https.sent_to(token_url(kSiteA)), 1U);
+  https.release(lugh::Outcome<HttpsResponse>::success(fake::FakeHttps::json(200, token_answer("first", 300))));
+  EXPECT_TRUE(pump([&] { return source->current() == "first"; }));
+}
+
+// The host's log has a line for each issuer that begins to fail, not for each try, however the
+// tries go round the issuers; and none holds a token or the secret.
+TEST_F(RelyingPartyTest, ATokenThatCannotBeHadIsLoggedOnceForEachIssuer) {
+  const auto log = std::make_shared<dannan::test::RecordingSink>();
+  auto settings = credentials({kSiteA, kSiteB});
+  settings.logger.emplace(log, "lugh");
+  source = TokenSource::make(https, io.get_executor(), settings, time, wall);
+  source->start();
+  for (std::uint32_t failures = 1; failures <= 4; ++failures) {
+    ASSERT_TRUE(pump([&] { return source->status().failures == failures; })) << failures;
+    advance(seconds(300));
+  }
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, kSiteA), 1U) << log->text();
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, kSiteB), 1U) << log->text();
+  EXPECT_EQ(log->lines(dannan::status::LogLevel::warn).size(), 2U) << log->text();
+  EXPECT_EQ(log->text().find("s3cret"), std::string::npos);
+}
+
+// The first token is an info line, a refresh is none, and a fault that ends is one again.
+TEST_F(RelyingPartyTest, TheFirstTokenAndTheEndOfAFaultAreLogged) {
+  const auto log = std::make_shared<dannan::test::RecordingSink>();
+  auto settings = credentials({kSiteA});
+  settings.logger.emplace(log, "lugh");
+  https.queue(token_url(kSiteA), 200, token_answer("tok-1", 300));
+  https.queue(token_url(kSiteA), 200, token_answer("tok-2", 300));
+  source = TokenSource::make(https, io.get_executor(), settings, time, wall);
+  source->start();
+  ASSERT_TRUE(pump([&] { return source->current() == "tok-1"; }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::info, kSiteA), 1U) << log->text();
+  advance(seconds(200));
+  ASSERT_TRUE(pump([&] { return source->current() == "tok-2"; }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::info, kSiteA), 1U) << log->text();
+
+  advance(seconds(200));
+  ASSERT_TRUE(pump([&] { return source->status().failures == 1; }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::warn, kSiteA), 1U) << log->text();
+  https.queue(token_url(kSiteA), 200, token_answer("tok-3", 300));
+  advance(seconds(5));
+  ASSERT_TRUE(pump([&] { return source->current() == "tok-3"; }));
+  EXPECT_EQ(log->count(dannan::status::LogLevel::info, kSiteA), 2U) << log->text();
+  EXPECT_EQ(log->text().find("tok-"), std::string::npos) << "a token is never logged";
 }

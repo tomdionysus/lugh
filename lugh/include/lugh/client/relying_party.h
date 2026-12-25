@@ -22,6 +22,7 @@
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
 #include "dannan/sched/retry.h"
+#include "dannan/status/log.h"
 #include "lugh/client/https.h"
 #include "lugh/client/key_source.h"
 #include "lugh/client/oauth_client.h"
@@ -119,6 +120,10 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
     std::vector<std::string> scopes;
     // How long one request (discovery or the token) may take.
     Deadline step_deadline{std::chrono::seconds(30)};
+    // The host's log, scoped by the host. An issuer that gives no token is a warning when that
+    // begins and when its reason changes; the first token, and the first after a fault, an info.
+    // Never a token, nor a line for each try. Without one, only status() shows a fault.
+    std::optional<dannan::status::ScopedLogger> logger;
   };
 
   struct Status {
