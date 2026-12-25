@@ -5,6 +5,12 @@ and test counts.
 
 ## Resume here (2026-12-25)
 
+**First, a trial of the admin console on the build nodes** (the maintainer's choice, through the coordinator; Tir Admin runs it, untagged and
+nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
+issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
+verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has not met a running `lugh-node` before. Waits on Tir
+Admin for the node, the issuer's name, the console's origin and the services, if Lugh is to prepare the issuer.
+
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
    passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
@@ -42,16 +48,17 @@ and test counts.
      cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
      genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
      it now waits until all three hold one head.
-   Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
+   Next, behind the trial: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
+   the view). Its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
    Then the process tests at `feature/p8-root`.
    Genesis against the founding, asked for by the coordinator, is written at a82e96b, compiled and not run yet: `DirectoryFounding.*`,
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
    until Dagda's mend is in.
-   Merging to `develop` waits on Dagda 0.9.0's tag.
-   - `feature/p8-access` (3f01c5c, off `feature/p8-root`): P8.4 (`2026-12-25-p84-access.md`), all six steps, whole and passed but for
+   Once more, the same, on Dagda's repin to Dannan 0.16.0 when the coordinator names it. Merging to `develop` waits on Dagda 0.9.0's tag.
+   - `feature/p8-access` (2a4a955, off `feature/p8-root`): P8.4 (`2026-12-25-p84-access.md`), all six steps, whole and passed but for
      its three-node cases and process tests, which wait on Dagda's mend as P8.3's do.
-   - `feature/p8-registers` (3b3c518, off the last): P8.6 part A (`2026-12-25-p86-registers.md`), whole and its unit tests passed
+   - `feature/p8-registers` (278c8b9, off the last): P8.6 part A (`2026-12-25-p86-registers.md`), whole and its unit tests passed
      (`COMPLETED.md`). It stays on its branch until part B, the founding and placement, on Dagda 0.10.0 with Dannan 0.16.0: until
      then a real node refuses every TOTP and recovery code. P8.5 is on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
