@@ -97,6 +97,21 @@ TEST_F(DirectoryFollower, SaysItIsNotLoadedRatherThanThatNobodyIsThere) {
   EXPECT_EQ(name_of("u1"), "alice");
 }
 
+TEST_F(DirectoryFollower, TellsOfEachChangeOfWhatItAnswers) {
+  std::vector<std::string> told;
+  follower->on_change([&] { told.push_back(name_of("u1")); });
+  space.commit({{user_key("u1"), person("alice")}});
+  start();
+  space.commit({{user_key("u1"), person("alicia")}});
+  settle();
+  space.commit({{user_key("u1"), unreadable()}});
+  settle();
+  EXPECT_EQ(told, (std::vector<std::string>{"alice", "alicia", "(failed)"}));
+  space.commit({{user_key("u1"), person("alice")}});
+  settle();
+  EXPECT_EQ(told.back(), "alice");
+}
+
 TEST_F(DirectoryFollower, LoadsEveryPageAtOneHeadWhileTheSpaceMoves) {
   space.page = 2;
   space.commit({{user_key("u1"), person("a")},

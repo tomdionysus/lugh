@@ -21,10 +21,11 @@ void HealthRoutes::register_routes(Router& router) {
     context.done();
   });
 
-  router.add_open(verb::get, "/ready", [](RouteContext context) {
+  router.add_open(verb::get, "/ready", [ready = _ready](RouteContext context) {
+    const bool now = ready();
     boost::json::object body;
-    body["ready"] = true;
-    write_json(context.response, status::ok, body);
+    body["ready"] = now;
+    write_json(context.response, now ? status::ok : status::service_unavailable, body);
     context.done();
   });
 }

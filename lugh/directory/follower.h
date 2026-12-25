@@ -33,6 +33,8 @@ class Follower : public std::enable_shared_from_this<Follower> {
   // `schedule` is the node's injected time: it runs the deadlines and the wait before a failed advance is tried again.
   Follower(std::shared_ptr<dannan::status::LogSink> log, Space& space, Executor executor, dannan::contract::Schedule schedule);
 
+  // `changed` runs on the executor after each change of what current() answers. Before start().
+  void on_change(std::function<void()> changed);
   // Watches the space and loads. Once, before anything is served.
   void start();
   // Watches no more. An advance under way ends without another; whoever waits is answered.
@@ -64,6 +66,8 @@ class Follower : public std::enable_shared_from_this<Follower> {
   Space& _space;
   Executor _executor;
   dannan::contract::Schedule _schedule;
+  // Set before start(), and not after.
+  std::function<void()> _changed = [] {};
 
   mutable dannan::contract::Mutex _mutex;
   View _view DANNAN_GUARDED_BY(_mutex);

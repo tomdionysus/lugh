@@ -201,7 +201,7 @@ listener and the mTLS one.
 | Method and path | Answers |
 |---|---|
 | `GET /health` | `200 {"status": "ok"}`: the process answers requests |
-| `GET /ready` | `200 {"ready": true}`: the node may be sent traffic |
+| `GET /ready` | `200 {"ready": true}` when the node may be sent traffic; `503 {"ready": false}` while it starts, drains, or is not up to date with the cluster's directory. Why is in the log |
 
 Each body has that one member: no version, no uptime, no counts. Another method gets `405`. Neither route ever answers
 "no": Lugh opens its listeners only after the store has opened and the directory has loaded whole, so a node that is

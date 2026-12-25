@@ -59,6 +59,7 @@ add_executable(lugh_tests
     directory_follower_test.cpp
     directory_image_test.cpp
     directory_lease_turn_test.cpp
+    directory_readiness_test.cpp
     directory_records_test.cpp
     directory_register_space_test.cpp
     directory_shared_records_test.cpp

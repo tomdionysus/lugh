@@ -33,6 +33,8 @@ struct Follower::Advance {
 Follower::Follower(std::shared_ptr<dannan::status::LogSink> log, Space& space, Executor executor, dannan::contract::Schedule schedule)
     : _logger(std::move(log), "directory"), _space(space), _executor(std::move(executor)), _schedule(std::move(schedule)) {}
 
+void Follower::on_change(std::function<void()> changed) { _changed = std::move(changed); }
+
 void Follower::start() {
   const auto watch = _space.watch(_executor, [weak = weak_from_this()] {
     if (const auto self = weak.lock()) self->_advance(nullptr);
@@ -135,7 +137,10 @@ void Follower::_take(std::shared_ptr<Advance> advance, Outcome<Page> page) {
       said = _unreadable == why;
       _unreadable = why;
     }
-    if (!said) _logger.error(why + "; nothing is served from it until that is mended");
+    if (!said) {
+      _logger.error(why + "; nothing is served from it until that is mended");
+      _changed();
+    }
     // Not tried again by itself: only another head can mend it, and that brings a notice.
     return _end(Outcome<View>::failure(Fault::failed, why), false);
   }
@@ -151,6 +156,7 @@ void Follower::_publish(std::shared_ptr<Advance> advance) {
     _at = advance->to;
     _unreadable.clear();
   }
+  _changed();
   _end(Outcome<View>::success(view), false);
 }
 

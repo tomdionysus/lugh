@@ -78,6 +78,7 @@
 #include "lugh/directory/follower.h"
 #include "lugh/directory/lease_turn.h"
 #include "lugh/directory/posix_numbers.h"
+#include "lugh/directory/readiness.h"
 #include "lugh/directory/register_space.h"
 #include "lugh/http/client_address.h"
 #include "lugh/http/health_routes.h"
@@ -299,17 +300,15 @@ class SharedDirectory {
  public:
   // Waits on the devices. `numbers`: whether POSIX numbers are given out here.
   SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers)
-      : _space(dagda, _opened(dagda)), _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))) {
-    if (numbers) {
-      _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_on(io));
-    }
-  }
+      : SharedDirectory(std::move(log), node, dagda, io, numbers, _opened(dagda)) {}
 
   void start() {
+    _watchkeeper->start();
     _follower->start();
     if (_turn) _turn->start();
   }
   void stop() {
+    _watchkeeper->stop();
     _follower->stop();
     if (_turn) _turn->stop();
     _space.close();
@@ -321,6 +320,18 @@ class SharedDirectory {
   const std::shared_ptr<directory::LeaseTurn>& turn() const { return _turn; }
 
  private:
+  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers,
+                  const dagda::heads::SpaceId& space)
+      : _space(dagda, space),
+        _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))),
+        _watchkeeper(std::make_shared<directory::Watchkeeper>(dagda, space, _follower, boost::asio::make_strand(io), [&node](directory::Standing standing) {
+          node.readiness().set("lugh.directory", standing.health, std::move(standing.reason));
+        })) {
+    if (numbers) {
+      _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_on(io));
+    }
+  }
+
   static dagda::heads::SpaceId _opened(dagda::Context& dagda) {
     const auto opened = dagda.registers().open(directory::RegisterSpace::kName, directory::RegisterSpace::options(), kTransitionDeadline);
     if (!opened.opened) throw std::runtime_error("The directory's space cannot be opened: " + opened.why);
@@ -329,6 +340,7 @@ class SharedDirectory {
 
   directory::RegisterSpace _space;
   std::shared_ptr<directory::Follower> _follower;
+  std::shared_ptr<directory::Watchkeeper> _watchkeeper;
   std::shared_ptr<directory::LeaseTurn> _turn;
 };
 
@@ -787,7 +799,10 @@ void Serving::start() {
   _client_address = std::make_shared<http::ClientAddress>(_config.trusted_proxies);
   auto& router = *_router;
 
-  _health = std::make_unique<http::HealthRoutes>();
+  _health = std::make_unique<http::HealthRoutes>([&readiness = _program.context().readiness()] {
+    const auto health = readiness.health();
+    return health == dannan::status::Health::ready || health == dannan::status::Health::degraded;
+  });
   _health->register_routes(router);
   _user_routes =
       std::make_unique<api::UserRoutes>(services.directory, services.reach, services.factors, services.authenticator, services.links, services.sessions);
