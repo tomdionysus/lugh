@@ -94,6 +94,9 @@ keys->start();
   Stop it before letting go of it, since a request under way keeps it alive.
   `settings.logger` takes the host's log: a warning when an issuer begins to fail or its reason changes, an info line for the
   first token and the first after a fault, never a token and never a line for each try.
+- Both must be destroyed before the io context they were given: their timer and strand are on it. Under Dannan's
+  `run_node_program` that context is the helper's own and is gone when it returns, so a host that keeps either outside its host
+  function stops and lets go of it in an `on_stop` step.
 - `discover()` reads an issuer's endpoints, and `bearer_token()` takes the token from an `Authorization` value of at most 16 KiB.
 
 ## HTTPS
