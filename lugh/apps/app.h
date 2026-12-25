@@ -126,6 +126,10 @@ struct App {
   State state = State::enabled;
   std::uint64_t created = 0;
   std::uint64_t updated = 0;
+
+  // Why it serves nobody, whatever its state, until an administrator mends it: what edits made on two nodes apart came to, or
+  // a prefix another api has too. Empty for a sound one. Said by the directory's view, and never stored.
+  std::string fault;
 };
 
 inline constexpr const char* kTable = "apps";
@@ -154,6 +158,9 @@ bool role_name_ok(std::string_view role);
 // and its groups real, are the component's to check. `allow_client_secrets` is the policy
 // that permits client_secret_basic.
 Outcome<> validate(const App& app, bool allow_client_secrets);
+
+// Whether it may be used: enabled, and nothing wrong with it.
+inline bool serves(const App& app) { return app.state == State::enabled && app.fault.empty(); }
 
 SecureBuffer encode(const App& app);
 std::optional<App> decode(std::span<const unsigned char> value);

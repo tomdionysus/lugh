@@ -11,6 +11,7 @@
 #include <optional>
 #include <utility>
 
+#include "lugh/apps/shared_app.h"
 #include "lugh/directory/shared_access.h"
 
 namespace lugh::directory {
@@ -49,6 +50,8 @@ std::vector<Record> all(const std::map<std::string, std::shared_ptr<const Record
 
 bool plain_id(std::string_view id) { return !id.empty() && id.find('/') == std::string_view::npos; }
 
+bool registered(const apps::App& app) { return app.kind == apps::Kind::api && app.state != apps::State::removed; }
+
 }  // namespace
 
 std::string user_key(std::string_view id) { return std::string(kUserKeys).append(id); }
@@ -63,6 +66,8 @@ std::string grant_key(std::string_view group_id) { return std::string(kGrantKeys
 
 std::string group_policy_key(std::string_view group_id) { return std::string(kGroupPolicyKeys).append(group_id); }
 
+std::string app_key(std::string_view client_id) { return std::string(kAppKeys).append(client_id); }
+
 bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values) {
   const auto after = [&](std::string_view kind) { return key.substr(kind.size()); };
   bool read = false;
@@ -76,6 +81,8 @@ bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values)
     read = _put_grant(after(kGrantKeys), values);
   } else if (key.starts_with(kGroupPolicyKeys)) {
     read = _put_group_policy(after(kGroupPolicyKeys), values);
+  } else if (key.starts_with(kAppKeys)) {
+    read = _put_app(after(kAppKeys), values);
   } else if (key == kGlobalPolicyKey) {
     const auto policy = read_policy(values);
     read = values.empty() || policy;
@@ -197,6 +204,32 @@ bool Image::_put_group_policy(const std::string& group_id, const std::vector<Sec
   return true;
 }
 
+bool Image::_put_app(const std::string& client_id, const std::vector<SecureBuffer>& values) {
+  if (!plain_id(client_id)) return false;
+  std::optional<apps::SharedApp> now;
+  if (!values.empty()) {
+    now = apps::read_app(values);
+    if (!now) return false;
+  }
+
+  if (const auto* before = at(_apps, client_id)) {
+    unindex(_given_prefixes, before->prefix, client_id);
+    if (registered(*before)) unindex(_api_prefixes, before->prefix, client_id);
+    _apps.erase(client_id);
+  }
+  if (!now) return true;
+
+  auto app = apps::app_of(client_id, *now);
+  if (app.state != apps::State::removed) {
+    // Two edits, each sound where it was made, can come to one that is not.
+    if (const auto sound = apps::validate(app, true); !sound.ok()) app.fault = sound.message;
+  }
+  index(_given_prefixes, app.prefix, client_id);
+  if (registered(app)) index(_api_prefixes, app.prefix, client_id);
+  _apps.emplace(client_id, std::make_shared<const apps::App>(std::move(app)));
+  return true;
+}
+
 const User* Image::user(const std::string& id) const { return at(_users, id); }
 
 Held<User> Image::user_by_name(const std::string& name) const { return held(_user_names, name, _users); }
@@ -259,6 +292,43 @@ std::optional<authn::Assurance> Image::group_policy(const std::string& group_id)
   const auto found = _group_policies.find(group_id);
   if (found == _group_policies.end() || !group(group_id)) return std::nullopt;
   return found->second;
+}
+
+apps::App Image::_judged(const apps::App& app) const {
+  auto out = app;
+  if (out.fault.empty() && registered(out) && _api_prefixes.find(out.prefix).ambiguous)
+    out.fault = "another api is registered with the scope prefix " + out.prefix;
+  return out;
+}
+
+std::optional<apps::App> Image::app(const std::string& client_id) const {
+  const auto* found = at(_apps, client_id);
+  if (!found || found->state == apps::State::removed) return std::nullopt;
+  return _judged(*found);
+}
+
+std::vector<apps::App> Image::apps() const {
+  std::vector<apps::App> out;
+  for (const auto& [client_id, app] : _apps) {
+    if (app->state != apps::State::removed) out.push_back(_judged(*app));
+  }
+  return out;
+}
+
+Held<apps::App> Image::api_by_prefix(const std::string& prefix) const { return held(_api_prefixes, prefix, _apps); }
+
+bool Image::prefix_given(const std::string& prefix) const {
+  const auto found = _given_prefixes.find(prefix);
+  return found.key || found.ambiguous;
+}
+
+std::vector<std::string> Image::prefixes() const {
+  std::vector<std::string> out;
+  for (const auto& [client_id, app] : _apps) {
+    if (registered(*app) && !_api_prefixes.find(app->prefix).ambiguous) out.push_back(app->prefix);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
 }
 
 bool Image::user_number_repeated(std::uint32_t number) const { return _user_numbers.find(std::to_string(number)).ambiguous; }

@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lugh/apps/app.h"
 #include "lugh/authn/assurance.h"
 #include "lugh/core/secure_bytes.h"
 #include "lugh/directory/records.h"
@@ -31,6 +32,8 @@ inline constexpr std::string_view kMembershipKeys = "member/";
 inline constexpr std::string_view kGrantKeys = "grant/";
 inline constexpr std::string_view kGlobalPolicyKey = "policy/global";
 inline constexpr std::string_view kGroupPolicyKeys = "policy/group/";
+// The applications, by client_id.
+inline constexpr std::string_view kAppKeys = "app/";
 // The next uidNumber and gidNumber to give (posix_numbers.h). Never removed.
 inline constexpr std::string_view kUserNumberKey = "number/uid";
 inline constexpr std::string_view kGroupNumberKey = "number/gid";
@@ -42,6 +45,7 @@ std::string group_key(std::string_view id);
 std::string membership_key(std::string_view group_id, std::string_view user_id, std::string_view instance);
 std::string grant_key(std::string_view group_id);
 std::string group_policy_key(std::string_view group_id);
+std::string app_key(std::string_view client_id);
 
 // What a unique value leads to: the record, or nothing, and whether that is because more than one holds it. Whatever looks
 // a person up by such a value (a sign-in, a bind) refuses until an administrator changes one.
@@ -89,6 +93,17 @@ class Image {
   std::optional<authn::Assurance> policy() const { return _global_policy; }
   std::optional<authn::Assurance> group_policy(const std::string& group_id) const;
 
+  // The applications not removed, by client_id, each with what is wrong with it, if anything is (App::fault).
+  std::optional<apps::App> app(const std::string& client_id) const;
+  std::vector<apps::App> apps() const;
+  // The api registered with the prefix. Two nodes apart can each have registered one: it is then neither's.
+  Held<apps::App> api_by_prefix(const std::string& prefix) const;
+  // Whether any application has the prefix or had it: a removed one keeps its own for ever.
+  bool prefix_given(const std::string& prefix) const;
+  // The prefixes of the registered apis, in order, without those more than one has. A disabled api is registered: it is
+  // only not served.
+  std::vector<std::string> prefixes() const;
+
   // Whether more than one live record has the number: LDAP then serves it for none of them.
   bool user_number_repeated(std::uint32_t number) const;
   bool group_number_repeated(std::uint32_t number) const;
@@ -105,7 +120,9 @@ class Image {
   bool _put_membership(const std::string& place, const std::vector<SecureBuffer>& values);
   bool _put_grant(const std::string& group_id, const std::vector<SecureBuffer>& values);
   bool _put_group_policy(const std::string& group_id, const std::vector<SecureBuffer>& values);
+  bool _put_app(const std::string& client_id, const std::vector<SecureBuffer>& values);
   bool _counts(const Membership& membership) const;
+  apps::App _judged(const apps::App& app) const;
 
   std::map<std::string, std::shared_ptr<const User>> _users;
   std::map<std::string, std::shared_ptr<const Group>> _groups;
@@ -116,11 +133,15 @@ class Image {
   std::map<std::string, std::shared_ptr<const Granted>> _grants;
   std::map<std::string, authn::Assurance> _group_policies;
   std::optional<authn::Assurance> _global_policy;
+  // Removed ones too, for their prefixes.
+  std::map<std::string, std::shared_ptr<const apps::App>> _apps;
   merge::UniqueIndex _user_names;
   merge::UniqueIndex _user_emails;
   merge::UniqueIndex _user_numbers;
   merge::UniqueIndex _group_names;
   merge::UniqueIndex _group_numbers;
+  merge::UniqueIndex _api_prefixes;
+  merge::UniqueIndex _given_prefixes;
   std::set<std::string> _unsettled;
   bool _begun = false;
 };
