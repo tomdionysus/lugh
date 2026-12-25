@@ -13,20 +13,28 @@ The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
 and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
 added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Louhi's token was made, used and
-removed (`COMPLETED.md`). Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
-for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
-`feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
-yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
-(`settings.keys.logger`). On the same branch, found by Aonbharr's session by reading, and asked
-for in P0 by the coordinator: a fetch still under way when a `RelyingParty` is destroyed went on to use its client and verifier. c9d823a
-has the three tests (one is for the address sanitizer to see), the commit after it the mend: `stop()` ends their use under the source's own lock, and
-a late answer is dropped. Not built yet; it joins the key log's run, so that the services rebuild once. The test person, `louhi-check`, stays enrolled until
-the trial ends. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
+removed (`COMPLETED.md`). Through the proxy a service's own token was read: its `iss` is the discovery document's. The test person,
+`louhi-check`, stays enrolled until the trial ends. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) removed, `louhi-check` with the directory.
 
+**Beside it, the client library's log and lifetime** (`feature/client-key-log`, off `feature/admin-verifier`; written, nothing
+built or run). From two findings of the services: the library logged nothing when an issuer's keys could not be fetched (Mimir's),
+and a fetch under way when a `RelyingParty` was destroyed went on to use its client and verifier (Aonbharr's). `TokenSource` had
+both. Each pair is run red, then green, once, with the address sanitizer, at the next turn on a build node:
+
+| Red | Mend | What |
+|---|---|---|
+| d6ddbec | 0ac0a08 | the key source's log |
+| c9d823a | 1db68f8 | the key source's `stop()` (one of its three cases is the sanitizer's to see) |
+| 96228b3 | 3dc6661, 416b0f4 | the token source's `stop()`, then its log (five cases) |
+
+Then the whole client library at 416b0f4, and the services are told once: the commit, `settings.keys.logger` and
+`settings.logger`, that `Settings` changed so they rebuild, and what `stop()` now promises. It goes into `feature/admin-verifier`,
+which goes to the forge, and into `develop` with it after Dannan 0.16.0's tag.
+
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`, a01bc8f): all four steps are written on the branch, and the whole suite
+1. P0, the post-quantum update (`feature/crypto-update`, eb3b128): all four steps are written on the branch, and the whole suite
    passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
    see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
@@ -41,7 +49,8 @@ trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cj
      built: `SystemRootsTest`, two cases of a real key fetch with `SSL_CERT_FILE` naming the test's root and another; and a second
      constructor that takes the caller's own `ClientTrust` (`HttpsTest.TheCallersOwnRootsAreUsed`). The fault is not there, so each case is
      seen to fail once against a build broken on purpose (the coordinator): the empty path given to `ClientTrust`, and the server's
-     check turned off, both on throwaway branches (`trust-red-roots`, `trust-red-check`), then the whole green at eb3b128.
+     check turned off, both on throwaway branches (`trust-red-roots` 7befd38, `trust-red-check` e5c6073), then the whole green at eb3b128. The second turns off the server's
+     check, since Dannan refuses to start with the trust line merely removed, and the case would still pass.
    - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
      for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
@@ -405,8 +414,6 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
 ## Open, owned by Lugh
 
-- `TokenSource` has the gap the key source had: its `stop()` posts, so a call under way may use the host's HTTPS client and clocks
-  after it returns. Test first, the same mend, with its log line (small, after the key source's passes).
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
   in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
   - No share is reserved for loader or background work, and there is no option for one. Session refresh, key rotation and logout
@@ -641,9 +648,6 @@ Louhi's suite passes on the staged `lugh-dev` 0.8.0 (2026-12-10, its report: 446
 Docker or XFS; the package's sha256, cddbaac1..., is the staged one). It uses fakes, so signing in against a running node is
 not covered. Kvasir and Lir have still to report.
 
-- `TokenSource`, a service's own token, is as silent as the key source was: a failure shows only in its `status()`. The same
-  logger, the same rule (once a change). Small, after `feature/client-key-log` has passed.
-
 ## Waiting on others
 
 Audited against the installed debs and the owners' trees (2026-12-07, the maintainer's order; the table went to the
@@ -709,6 +713,10 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 - **`HttpsKeySource::stop()` ends the use of what it was lent** (2026-12-25): the verifier, the client and the clock are used only under its lock
   and while it runs. Shared ownership was the other choice; a host lends an `Https` and a clock it cannot always share, and a stop
   that returns before use has ended is a trap for each host.
+
+- **`TokenSource` has two locks** (2026-12-25): one held while the host's client or clocks are used, so that `stop()` can end that use,
+  and one for the token, so that `current()` never waits for a request's signature. One request at a time, across a stop and a
+  start. Its log remembers a fault for each issuer apart, since the tries go round them and one shared reason would log each try.
 
 - **The client library's key log** (2026-12-25, asked for by the coordinator): the logger is an optional setting the host hands in,
   so a service already wiring the verifier still compiles, at the price that a host which gives none stays silent, which both
