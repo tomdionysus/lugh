@@ -29,9 +29,18 @@ and test counts.
      the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
      `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the first compile and
      the run at its tip (45f5117), with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
-   Now on a build node, four compile faults in the tests of steps 4 and 5 mended: at 00c33d5 every test but the process tests,
-   once. The cut-off case ran alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those mends) and failed, but
-   not as it should have (`timed_out`): its set-up failed first, genesis answering "this node holds no directory yet".
+   Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
+   process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
+   mends) failed in its set-up, so it has still to be seen red for its own reason. The nine, from three causes:
+   - **Dagda's, to be mended there before 0.9.0** (seven or eight of them): on a space nobody has founded, the collector's inventory
+     and a caught-up answer call `Space::follow` with the genesis record, generation one. That becomes the current view, and a local
+     read is answered from it and never founds the space. Lugh sees "this node holds no directory yet".
+   - **Ours**: `RegisterSpace::caught_up` takes a cluster agreed at generation one for "no directory", so genesis on a fresh cluster is
+     refused if it asks before a read has founded the space. When all agree there is nothing, it is to read the newest head,
+     which founds it, and answer with that. For `feature/p8-directory`, merged upwards.
+   - **A test's**: `SigninPages.RootsFirstSignIn` (line 165) runs genesis on the rig, whose directory has probably been begun already;
+     not yet looked into.
+   Next: those mends, Dagda's library with its own in the private prefix, then the nine once, and the cut-off case at `p83-red` first.
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
    changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
