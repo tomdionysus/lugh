@@ -42,16 +42,16 @@ struct Reach::Asked {
   Turn turn;
   // The directory as it stood when the turn came: all of the question is judged by this one view.
   Outcome<directory::Follower::View> view;
-  // What all that is changed holds, and the first thing that could not be read.
+  // What all that is changed holds.
   std::vector<std::string> held;
+  // The first person's factors that could not be read.
   std::optional<Outcome<>> unread;
   // Whether anyone administers now, and whether anyone would after the change.
   bool before = false, after = false;
 };
 
-Reach::Reach(std::shared_ptr<directory::Follower> follower, std::shared_ptr<apps::Apps> apps, std::shared_ptr<authn::Factors> factors,
-             std::shared_ptr<audit::AuditLog> audit)
-    : _follower(std::move(follower)), _apps(std::move(apps)), _factors(std::move(factors)), _audit(std::move(audit)) {}
+Reach::Reach(std::shared_ptr<directory::Follower> follower, std::shared_ptr<authn::Factors> factors, std::shared_ptr<audit::AuditLog> audit)
+    : _follower(std::move(follower)), _factors(std::move(factors)), _audit(std::move(audit)) {}
 
 void Reach::ask(Asking asking, Change change, Deadline deadline, Executor executor, Done<Answer> done) {
   auto asked = std::make_shared<Asked>();
@@ -80,46 +80,34 @@ void Reach::_compare(std::shared_ptr<Asked> asked) {
   if (holds(asked->asking.scopes, kPoliciesWrite)) return _last_administrator(std::move(asked));
   if (!asked->view.ok()) return asked->answer->finish(undecided(Outcome<>::from(asked->view)));
 
+  const auto& image = *asked->view.value;
+  const auto& change = asked->change;
   const auto add = [asked](const std::vector<std::string>& scopes) { asked->held.insert(asked->held.end(), scopes.begin(), scopes.end()); };
-  add(asked->change.scopes);
-  for (const auto& id : asked->change.groups) add(asked->view.value->granted(id).scopes);
-  for (const auto& id : asked->change.people) add(asked->view.value->scopes_of(id));
+  add(change.scopes);
+  for (const auto& id : change.groups) add(image.granted(id).scopes);
+  for (const auto& id : change.people) add(image.scopes_of(id));
+  for (const auto& id : change.clients) {
+    const auto app = image.app(id);
+    if (!app) continue;
+    add(app->scopes);
+    add(app->client_scopes);
+  }
 
-  auto self = shared_from_this();
-  using Next = std::function<void()>;
-  const Next decide = [self, asked] {
-    if (asked->unread) return asked->answer->finish(undecided(*asked->unread));
-    const auto names = oidc_scopes();
-    std::vector<std::string> missing;
-    for (const auto& scope : united(asked->held)) {
-      if (!holds(names, scope) && !holds(asked->asking.scopes, scope)) missing.push_back(scope);
-    }
-    if (missing.empty()) return self->_last_administrator(asked);
-    const auto& change = asked->change;
-    std::string target;
-    for (const auto* ids : {&change.groups, &change.people, &change.clients}) {
-      if (target.empty() && !ids->empty()) target = ids->front();
-    }
-    self->_audit->record(audit::Event{"privilege.refused", asked->asking.actor.id, target, asked->asking.actor.source, "lacks " + join(missing)}, kStepDeadline,
-                         asked->executor, [asked](Status) {
-                           asked->answer->finish(Answer{Answer::Kind::lacking,
-                                                        Outcome<>::failure(Fault::refused, "that holds more than you do, so you may not change it"), nullptr});
-                         });
-  };
-  in_turn<std::string>(
-      std::make_shared<std::vector<std::string>>(asked->change.clients), 0,
-      [self, asked, add](const std::string& id, Next next) {
-        self->_apps->app(id, kStepDeadline, asked->executor, [=](Outcome<std::optional<apps::App>> found) {
-          if (!found.ok()) {
-            asked->unread = Outcome<>::from(found);
-          } else if (found.value) {
-            add(found.value->scopes);
-            add(found.value->client_scopes);
-          }
-          next();
-        });
-      },
-      decide);
+  const auto names = oidc_scopes();
+  std::vector<std::string> missing;
+  for (const auto& scope : united(asked->held)) {
+    if (!holds(names, scope) && !holds(asked->asking.scopes, scope)) missing.push_back(scope);
+  }
+  if (missing.empty()) return _last_administrator(std::move(asked));
+  std::string target;
+  for (const auto* ids : {&change.groups, &change.people, &change.clients}) {
+    if (target.empty() && !ids->empty()) target = ids->front();
+  }
+  _audit->record(audit::Event{"privilege.refused", asked->asking.actor.id, target, asked->asking.actor.source, "lacks " + join(missing)}, kStepDeadline,
+                 asked->executor, [asked](Status) {
+                   asked->answer->finish(
+                       Answer{Answer::Kind::lacking, Outcome<>::failure(Fault::refused, "that holds more than you do, so you may not change it"), nullptr});
+                 });
 }
 
 // Nobody left who may set grants is a directory that cannot be mended from inside. Counted are the

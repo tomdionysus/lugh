@@ -194,7 +194,6 @@ TEST_F(AppsTest, PrefixesAreNeverReused) {
   EXPECT_TRUE(rig.audited("app.remove"));
   EXPECT_FALSE(read(toms.value.app.client_id));
   EXPECT_TRUE(read_value<std::vector<App>>([&](lugh::Executor executor, auto done) { rig.apps->apps(kTestDeadline, executor, done); }).empty());
-  EXPECT_TRUE(read_value<std::vector<std::string>>([&](lugh::Executor executor, auto done) { rig.apps->prefixes(kTestDeadline, executor, done); }).empty());
   EXPECT_EQ(create(api_draft("toms")).fault, Fault::duplicate);
   // And a removed one cannot be changed or removed again.
   EXPECT_EQ(remove(toms.value.app.client_id).fault, Fault::not_found);
@@ -331,7 +330,6 @@ TEST_F(AppsTest, WhenTheDirectoryCannotAnswer) {
   EXPECT_EQ(create(service_draft()).fault, Fault::failed);
   EXPECT_EQ(wait_for<Outcome<std::optional<App>>>([&](lugh::Executor e, auto d) { rig.apps->app(id, kTestDeadline, e, d); }).fault, Fault::failed);
   EXPECT_EQ(wait_for<Outcome<std::vector<App>>>([&](lugh::Executor e, auto d) { rig.apps->apps(kTestDeadline, e, d); }).fault, Fault::failed);
-  EXPECT_EQ(wait_for<Outcome<std::vector<std::string>>>([&](lugh::Executor e, auto d) { rig.apps->prefixes(kTestDeadline, e, d); }).fault, Fault::failed);
   EXPECT_EQ(replace(made.value.app, std::nullopt).fault, Fault::failed);
   EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
             Fault::failed);

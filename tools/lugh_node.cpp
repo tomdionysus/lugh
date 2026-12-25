@@ -487,8 +487,8 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   apps::Apps::Settings app_settings;
   app_settings.allow_client_secrets = config.allow_client_secrets;
   services.apps = std::make_shared<apps::Apps>(changes, shared.follower(), ports.wall, ports.hashing, ports.passwords, app_settings);
-  services.grants = std::make_shared<scopes::Grants>(changes, shared.follower(), ports.wall, services.apps);
-  services.reach = std::make_shared<scopes::Reach>(shared.follower(), services.apps, services.factors, services.audit);
+  services.grants = std::make_shared<scopes::Grants>(changes, shared.follower(), ports.wall);
+  services.reach = std::make_shared<scopes::Reach>(shared.follower(), services.factors, services.audit);
   services.keys = std::make_shared<tokens::SigningKeys>(store, ports.wall, ports.entropy, ports.signers, services.audit, tokens::SigningKeys::Settings{});
   const auto keys_open =
       co_await awaited<Status>([&](Executor executor, Done<Status> done) { services.keys->open(kTransitionDeadline, std::move(executor), std::move(done)); });

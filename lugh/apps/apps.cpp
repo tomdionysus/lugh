@@ -151,11 +151,6 @@ void Apps::apps(Deadline, Executor executor, Done<Outcome<std::vector<App>>> don
                                            [](const Image& image) { return Outcome<std::vector<App>>::success(image.apps()); });
 }
 
-void Apps::prefixes(Deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const {
-  directory::answer_from<std::vector<std::string>>(*_follower, std::move(executor), std::move(done),
-                                                   [](const Image& image) { return Outcome<std::vector<std::string>>::success(image.prefixes()); });
-}
-
 void Apps::access_signing(const App& app, Deadline, Executor executor, Done<Outcome<client::SigningAlgorithm>> done) const {
   using client::SigningAlgorithm;
   using Answer = Outcome<SigningAlgorithm>;

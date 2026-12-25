@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
-#include "lugh/apps/apps.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
@@ -45,8 +44,7 @@ class Grants : public std::enable_shared_from_this<Grants> {
   static constexpr std::size_t kMostScopes = 256;
 
   // `changes` is over the same follower.
-  Grants(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall,
-         std::shared_ptr<apps::Apps> apps);
+  Grants(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall);
 
   // not_found when there is no such group.
   void group(std::string group_id, Deadline deadline, Executor executor, Done<Outcome<Granted>> done) const;
@@ -65,7 +63,6 @@ class Grants : public std::enable_shared_from_this<Grants> {
   std::shared_ptr<directory::Changes> _changes;
   std::shared_ptr<directory::Follower> _follower;
   const dannan::contract::WallClock& _wall;
-  std::shared_ptr<apps::Apps> _apps;
 };
 
 }  // namespace lugh::scopes

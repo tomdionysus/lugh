@@ -9,21 +9,15 @@
 
 #include <utility>
 
+#include "lugh/apps/apps.h"
 #include "lugh/core/steps.h"
 #include "lugh/directory/shared_access.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::scopes {
 
-namespace {
-
-constexpr Deadline kStepDeadline = std::chrono::seconds(30);
-
-}  // namespace
-
-Grants::Grants(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall,
-               std::shared_ptr<apps::Apps> apps)
-    : _changes(std::move(changes)), _follower(std::move(follower)), _wall(wall), _apps(std::move(apps)) {}
+Grants::Grants(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall)
+    : _changes(std::move(changes)), _follower(std::move(follower)), _wall(wall) {}
 
 void Grants::group(std::string group_id, Deadline, Executor executor, Done<Outcome<Granted>> done) const {
   directory::answer_from<Granted>(*_follower, std::move(executor), std::move(done), [&](const directory::Image& image) {
@@ -46,8 +40,12 @@ void Grants::group_set(audit::Actor actor, std::string group_id, std::vector<std
   auto change = std::make_shared<directory::Changes::Change<Granted>>();
   change->actor = std::move(actor);
   change->keys = [group_id](const directory::Image&) { return std::vector<std::string>{directory::group_key(group_id), directory::grant_key(group_id)}; };
-  change->judge = [self = shared_from_this(), group_id, expected, sorted = wanted](const directory::Image&, const directory::Read& read) {
+  change->judge = [self = shared_from_this(), group_id, expected, sorted = wanted](const directory::Image& image, const directory::Read& read) {
     directory::Changes::Judged<Granted> judged;
+    if (const auto ok = apps::Apps::references_ok(image.prefixes(), "", sorted, {}); !ok.ok()) {
+      judged.outcome = Answer::from(ok);
+      return judged;
+    }
     const auto key = directory::grant_key(group_id);
     const auto group = directory::live_group(read, group_id);
     const auto held = directory::held_at<directory::SharedScopes>(read, key, directory::read_scopes);
@@ -75,14 +73,9 @@ void Grants::group_set(audit::Actor actor, std::string group_id, std::vector<std
   };
   change->over = directory::answered(answer);
   change->deadline = deadline;
-  change->executor = executor;
+  change->executor = std::move(executor);
   change->done = directory::finishing(answer);
-
-  _apps->prefixes(kStepDeadline, std::move(executor), [self = shared_from_this(), answer, change, wanted](auto registered) {
-    if (!registered.ok()) return answer->finish(Answer::from(registered));
-    if (const auto ok = apps::Apps::references_ok(registered.value, "", wanted, {}); !ok.ok()) return answer->finish(Answer::from(ok));
-    self->_changes->make(change);
-  });
+  _changes->make(change);
 }
 
 void Grants::effective(std::string user_id, Deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const {

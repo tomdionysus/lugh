@@ -236,7 +236,7 @@ class ThreeNodes : public ::testing::Test {
     member.directory = std::make_shared<Directory>(logger, changes, member.follower, wall, password_ports().entropy);
     member.policies = std::make_shared<lugh::authn::Policies>(changes, member.follower, wall);
     member.apps = std::make_shared<lugh::apps::Apps>(changes, member.follower, wall, test_pool(), password_ports(), lugh::apps::Apps::Settings{});
-    member.grants = std::make_shared<lugh::scopes::Grants>(changes, member.follower, wall, member.apps);
+    member.grants = std::make_shared<lugh::scopes::Grants>(changes, member.follower, wall);
     member.said = std::make_shared<Said>();
     member.watchkeeper = std::make_shared<Watchkeeper>(cluster[node].api(), opened.space, member.follower, boost::asio::make_strand(cluster.io().context),
                                                        [said = member.said](Standing standing) {

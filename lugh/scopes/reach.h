@@ -13,7 +13,6 @@
 #include <utility>
 #include <vector>
 
-#include "lugh/apps/apps.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/factors.h"
 #include "lugh/core/async_mutex.h"
@@ -82,8 +81,7 @@ class Reach : public std::enable_shared_from_this<Reach> {
     Turn turn;
   };
 
-  Reach(std::shared_ptr<directory::Follower> follower, std::shared_ptr<apps::Apps> apps, std::shared_ptr<authn::Factors> factors,
-        std::shared_ptr<audit::AuditLog> audit);
+  Reach(std::shared_ptr<directory::Follower> follower, std::shared_ptr<authn::Factors> factors, std::shared_ptr<audit::AuditLog> audit);
 
   void ask(Asking asking, Change change, Deadline deadline, Executor executor, Done<Answer> done);
 
@@ -97,7 +95,6 @@ class Reach : public std::enable_shared_from_this<Reach> {
   void _last_administrator(std::shared_ptr<Asked> asked);
 
   std::shared_ptr<directory::Follower> _follower;
-  std::shared_ptr<apps::Apps> _apps;
   std::shared_ptr<authn::Factors> _factors;
   std::shared_ptr<audit::AuditLog> _audit;
   AsyncMutex _one_at_a_time;

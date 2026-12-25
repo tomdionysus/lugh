@@ -91,10 +91,6 @@ class Apps : public std::enable_shared_from_this<Apps> {
   // never used again.
   void remove(audit::Actor actor, std::string client_id, std::optional<std::uint64_t> expected, Deadline deadline, Executor executor, Done<Outcome<>> done);
 
-  // The prefixes of every api not removed, but for one that two of them have: the audiences there are, and the prefixes
-  // an application's scopes may have.
-  void prefixes(Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const;
-
   // What signs an access token made for `app`. Whoever checks one is its audience, so each
   // registered api it names says by its own record, and the application's record says for the
   // audience lugh, or for one with no audience. ES256 when any of them needs it, or is an api
