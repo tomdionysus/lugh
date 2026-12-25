@@ -781,11 +781,14 @@ TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
     return wait_for<lugh::Outcome<User>>(
         [&](lugh::Executor e, auto d) { logged->create_user(admin, {Kind::person, name, "", "", "", ""}, kTestDeadline, e, d); });
   };
-  ASSERT_TRUE(create("alice").ok());
+  const auto alice = create("alice");
+  ASSERT_TRUE(alice.ok()) << alice.message;
+  EXPECT_FALSE(owed(alice));
   EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 0u);
   space.safe = false;
   const auto bob = create("bob");
   ASSERT_TRUE(bob.ok()) << bob.message;
+  EXPECT_TRUE(owed(bob));
   EXPECT_TRUE(read(bob.value.id));
   EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 1u);
 }
@@ -825,7 +828,7 @@ TEST_F(DirectoryTest, CutOffNothingTakesANameOrAnAddress) {
   EXPECT_TRUE(update(alice.id, name).ok());
 }
 
-// What takes no name is made there all the same, a disable and a removal above all.
+// What takes no name is made there all the same, a disable and a removal above all, and its caller is told it is owed.
 TEST_F(DirectoryTest, CutOffEveryOtherChangeIsMade) {
   const auto alice = rig.person("alice");
   const auto bob = rig.person("bob");
@@ -833,24 +836,28 @@ TEST_F(DirectoryTest, CutOffEveryOtherChangeIsMade) {
   ASSERT_TRUE(staff.ok());
 
   space.majority = false;
-  space.safe = false;
   UserChange shown;
   shown.display_name = "Alice J";
-  EXPECT_TRUE(update(alice.id, shown).ok());
+  EXPECT_TRUE(owed(update(alice.id, shown)));
+  const auto again = update(alice.id, shown);
+  EXPECT_TRUE(again.ok()) << again.message;
+  EXPECT_FALSE(owed(again)) << "nothing was left to change";
   GroupChange described;
   described.description = "the staff";
-  EXPECT_TRUE(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) {
-                directory->update_group(admin, staff.value.id, described, std::nullopt, kTestDeadline, e, d);
-              }).ok());
-  EXPECT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+  EXPECT_TRUE(owed(wait_for<lugh::Outcome<Group>>(
+      [&](lugh::Executor e, auto d) { directory->update_group(admin, staff.value.id, described, std::nullopt, kTestDeadline, e, d); })));
+  EXPECT_TRUE(owed(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); })));
   EXPECT_TRUE(
-      wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+      owed(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); })));
   const auto disabled =
       wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d); });
   ASSERT_TRUE(disabled.ok()) << disabled.message;
+  EXPECT_TRUE(owed(disabled));
   EXPECT_TRUE(disabled.value.disabled);
-  EXPECT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_user(admin, bob.id, std::nullopt, kTestDeadline, e, d); }).ok());
+  EXPECT_TRUE(owed(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_user(admin, bob.id, std::nullopt, kTestDeadline, e, d); })));
   EXPECT_FALSE(read(bob.id));
+  EXPECT_TRUE(
+      owed(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d); })));
 }
 
 // A name another node gave out and this one had not heard of is taken: the others are asked before it is judged free.

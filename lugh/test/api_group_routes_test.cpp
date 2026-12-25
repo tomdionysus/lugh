@@ -67,6 +67,46 @@ TEST(GroupRoutes, Members) {
   EXPECT_EQ(rig.get("/api/v1/groups/nothing/members").status, 404u);
 }
 
+// Made here and owed to the other nodes: 202, saying so, and never a failure to be tried again.
+TEST(GroupRoutes, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
+  ApiRig rig;
+  const auto alice = rig.made_user("alice");
+  const auto group = "/api/v1/groups/" + std::string(rig.post("/api/v1/groups", R"({"name":"staff"})").body.at("id").as_string());
+  const auto any = std::string("*");
+
+  rig.shared.space.majority = false;
+  const auto added = rig.request(verb::put, group + "/members/" + alice);
+  EXPECT_EQ(added.status, 202u);
+  EXPECT_EQ(added.body.at("settled"), false);
+  EXPECT_EQ(rig.request(verb::put, group + "/members/" + alice).status, 204u) << "nothing is left to change";
+  const auto described = rig.request(verb::patch, group, R"({"description":"Everyone"})", {{field::if_match, any}});
+  EXPECT_EQ(described.status, 202u);
+  EXPECT_EQ(described.body.at("settled"), false);
+  EXPECT_EQ(described.body.at("description"), "Everyone");
+  EXPECT_FALSE(described.header(field::etag).empty());
+  EXPECT_EQ(rig.post("/api/v1/groups", R"({"name":"others"})").status, 503u) << "a name is given only by most of the nodes";
+  EXPECT_EQ(rig.request(verb::delete_, group + "/members/" + alice).status, 202u);
+  EXPECT_EQ(rig.request(verb::delete_, group, "", {{field::if_match, any}}).status, 202u);
+  EXPECT_EQ(rig.get(group).status, 404u) << "gone from this node at once";
+
+  rig.shared.space.majority = true;
+  const auto settled = rig.post("/api/v1/groups", R"({"name":"others"})");
+  EXPECT_EQ(settled.status, 201u);
+  EXPECT_FALSE(settled.body.as_object().contains("settled"));
+}
+
+// The others were heard before the name was given, and lost before they held it.
+TEST(GroupRoutes, AGroupMadeAsTheOthersAreLostIsAccepted) {
+  ApiRig rig;
+  rig.shared.space.before_commit = [&] { rig.shared.space.majority = false; };
+  const auto made = rig.post("/api/v1/groups", R"({"name":"staff"})");
+  ASSERT_EQ(made.status, 202u) << made.response->body();
+  EXPECT_EQ(made.body.at("settled"), false);
+  const auto location = made.header(field::location);
+  EXPECT_EQ(location, "/api/v1/groups/" + std::string(made.body.at("id").as_string()));
+  EXPECT_EQ(rig.get(location).status, 200u);
+}
+
 // GET /api/v1/groups lists every group; GET /api/v1/groups/{id} reads one, with its version as
 // the ETag.
 TEST(GroupRoutes, ListAndRead) {

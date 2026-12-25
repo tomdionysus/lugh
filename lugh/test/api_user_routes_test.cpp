@@ -75,6 +75,49 @@ TEST_F(UserRoutesTest, CreateThenRead) {
   EXPECT_EQ(entry.event.source, "192.0.2.50");
 }
 
+// Made here and owed to the other nodes: 202, saying so, and never a failure to be tried again.
+TEST_F(UserRoutesTest, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
+  const auto alice = "/api/v1/users/" + rig.made_user("alice");
+  const auto any = std::string("*");
+
+  rig.shared.space.majority = false;
+  const auto disabled = rig.request(verb::patch, alice, R"({"disabled":true})", {{field::if_match, any}});
+  EXPECT_EQ(disabled.status, 202u);
+  EXPECT_EQ(disabled.body.at("settled"), false);
+  EXPECT_EQ(disabled.body.at("disabled"), true);
+  EXPECT_FALSE(disabled.header(field::etag).empty());
+  EXPECT_EQ(rig.request(verb::patch, alice, R"({"disabled":true})", {{field::if_match, any}}).status, 200u) << "nothing is left to change";
+
+  // Two changes, of which the second finds nothing to do: what the first owes is still told.
+  const auto both = rig.request(verb::patch, alice, R"({"display_name":"Alice Smith","disabled":true})", {{field::if_match, any}});
+  EXPECT_EQ(both.status, 202u);
+  EXPECT_EQ(both.body.at("settled"), false);
+  EXPECT_EQ(both.body.at("display_name"), "Alice Smith");
+
+  EXPECT_EQ(rig.post("/api/v1/users", R"({"kind":"service","name":"bob"})").status, 503u) << "a name is given only by most of the nodes";
+  const auto removed = rig.request(verb::delete_, alice, "", {{field::if_match, any}});
+  EXPECT_EQ(removed.status, 202u);
+  EXPECT_EQ(removed.body.at("settled"), false);
+  EXPECT_EQ(rig.get(alice).status, 404u) << "gone from this node at once";
+
+  rig.shared.space.majority = true;
+  const auto settled = rig.post("/api/v1/users", R"({"kind":"service","name":"bob"})");
+  EXPECT_EQ(settled.status, 201u);
+  EXPECT_FALSE(settled.body.as_object().contains("settled"));
+}
+
+// The others were heard before the name was given, and lost before they held it.
+TEST_F(UserRoutesTest, AUserMadeAsTheOthersAreLostIsAccepted) {
+  rig.shared.space.before_commit = [&] { rig.shared.space.majority = false; };
+  const auto made = rig.post("/api/v1/users", R"({"name":"alice","email":"alice@example.com"})");
+  ASSERT_EQ(made.status, 202u) << made.response->body();
+  EXPECT_EQ(made.body.at("settled"), false);
+  const auto location = made.header(field::location);
+  EXPECT_EQ(location, "/api/v1/users/" + std::string(made.body.at("id").as_string()));
+  EXPECT_FALSE(made.header(field::etag).empty());
+  EXPECT_EQ(rig.get(location).status, 200u);
+}
+
 TEST_F(UserRoutesTest, ListAndFind) {
   rig.made_user("alice");
   rig.made_user("bob");

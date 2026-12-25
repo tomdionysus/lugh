@@ -111,7 +111,7 @@ class MemorySpace final : public lugh::directory::Space {
       changes[write.key] = write.value ? Values{std::move(*write.value)} : Values{};
     }
     _commit(changes);
-    _answer(executor, std::move(done), Outcome<Committed>::success({safe}));
+    _answer(executor, std::move(done), Outcome<Committed>::success({safe && majority}));
   }
   std::uint64_t watch(lugh::Executor executor, std::function<void()> notice) override {
     dannan::contract::Lock lock(_mutex);
@@ -154,10 +154,10 @@ class MemorySpace final : public lugh::directory::Space {
   std::function<void()> before_commit;
   // The same for the next question whether this node is caught up: what another node wrote, arriving with the answer.
   std::function<void()> before_caught_up;
-  // Whether enough other nodes are heard for this one to be caught up.
+  // Whether enough other nodes are heard for this one to be caught up, and for a commit to be held by most of them.
   std::atomic<bool> majority = true;
   std::atomic<std::size_t> asked_caught_up = 0;
-  // What a commit that is made says of itself.
+  // Whether a commit made while they are heard is seen to be held by most of them.
   std::atomic<bool> safe = true;
   std::atomic<std::size_t> page = 100;
   std::atomic<std::size_t> asked_newest = 0;
