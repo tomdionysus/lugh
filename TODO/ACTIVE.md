@@ -52,7 +52,7 @@ and test counts.
    (consents) and 6 (what is left of the sealed form, the 202s, the three-node cases, the documents, each change judged by
    one view) are written whole with their tests (feature/p8-access 15c7c69): their first compile and unit run is on a build
    node now. Then P8.6 (`2026-12-25-p86-registers.md`; part A on
-   feature/p8-registers, written but for the adapter on the registers, uncompiled): the port and `Factors` over it on Dagda 0.9.0, the founding and placement on 0.10.0 with Dannan 0.16.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+   feature/p8-registers, written whole, the adapter on the registers too, uncompiled): the port and `Factors` over it on Dagda 0.9.0, the founding and placement on 0.10.0 with Dannan 0.16.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
