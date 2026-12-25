@@ -434,8 +434,13 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      the screen asked for is kept by the shell in sessionStorage under the request's `state`, checked to be under the base, and
      never put in the redirect URI; no plugin has a screen named `signed-on`; `init` is told the admin's public address, as
      registration data. API paths and router targets joined to the base are allowed. The issuer's `/signin`, `/oauth2` and
-     `/.well-known` are published addresses and outside the ruling; the account page uses real paths. Waits on the one design by
-     Tir Admin and the library of how a shell is given its base, and on the library's tag.
+     `/.well-known` are published addresses and outside the ruling; the account page uses real paths. The one design is
+     accepted, and is read before any admin work: `build/designs/admin-base.md` in Tir Admin's tree. For Lugh it means: the base is
+     a setting of the listener, filled into a meta tag of the page as it is served (no `<base>`, so the page policy stands); any
+     GET under the base answers the page except under its reserved names, never decided by a dot; another method there is 405; the
+     manifest's `entry` loses its leading slash (the console refuses the old form from its 0.2.0); the plugin finds its own files
+     beside its module, and builds paths with the library's helper; the gate runs the library's source check and its
+     `checkRouting` tests. Order, after the trial: the library, Dannan's part in 0.17.0, then Lugh's admin.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
