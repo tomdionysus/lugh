@@ -2,6 +2,14 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: applications, the cases step 4 of P8.4 still lacked
+
+`feature/p8-access` 2a4a955, merged up to `feature/p8-registers` 278c8b9 and run there once: no warnings, `AppsTest.*` 19 of 19.
+New: a prefix taken on a node not yet heard is taken; one taken at the same moment elsewhere leaves both standing and neither
+honoured until one is removed; an application that a merge left over the limit takes no more groups and can still lose them.
+The first writing of the second case expected a refusal and failed at 8cfd914 (17 of 18): the test was wrong, not the code, since
+the design has both pass.
+
 ## 2026-12-25: the directory waits on the node's own timer
 
 `feature/p8-root` a18c304, merged up to `feature/p8-registers` 3b3c518 and run there once, on Dannan 0.15.0: `lugh-node` and
