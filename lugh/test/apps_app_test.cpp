@@ -9,8 +9,6 @@
 
 #include <gtest/gtest.h>
 
-#include "lugh/test/fixtures/password_ports.h"
-
 using namespace lugh::apps;
 using lugh::Fault;
 
@@ -208,65 +206,16 @@ TEST(App, RolesAssuranceAndLifetimes) {
   EXPECT_EQ(fault_of(app), Fault::invalid);
 }
 
-TEST(App, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
-  App app = web();
-  app.icon_uri = "https://admin.example.com/icon.png";
-  app.post_logout_uris = {"https://admin.example.com/bye"};
-  app.backchannel_logout_uri = "https://admin.example.com/logout";
-  app.access = {"g1", "g2"};
-  app.roles = {RoleMapping{"g1", {"admin"}}};
-  app.acr = "urn:lugh:acr:mfa";
-  app.max_age = 3600;
-  app.first_party = true;
-  app.sender = SenderConstraint::dpop;
-  app.state = State::disabled;
-  app.created = 1;
-  app.updated = 2;
-  const auto hash = lugh::authn::hash_password(password_ports(), lugh::text_secret("s"), {64, 1, 1});
-  ASSERT_TRUE(hash.ok);
-  app.secrets = {ClientSecret{hash.value, 0}, ClientSecret{hash.value, 99}};
-
-  const auto bytes = encode(app);
-  const auto back = decode(bytes);
-  ASSERT_TRUE(back);
-  EXPECT_EQ(encode(*back), bytes);
-  EXPECT_EQ(back->name, app.name);
-  EXPECT_EQ(back->roles, app.roles);
-  EXPECT_EQ(back->secrets.size(), 2u);
-  EXPECT_EQ(back->secrets[1].expires, 99u);
-  EXPECT_EQ(back->state, State::disabled);
-
-  auto longer = bytes;
-  longer.push_back(0);
-  EXPECT_FALSE(decode(longer));
-  EXPECT_FALSE(decode(std::span(bytes).first(bytes.size() - 1)));
-  auto format = bytes;
-  format[0] = 2;
-  EXPECT_FALSE(decode(format));
-}
-
-// ML-DSA-65 unless the record says ES256, and nothing else. A record written before there was the
-// choice carries no flag, and is ES256: its verifier may know nothing newer.
+// ML-DSA-65 unless its registration says ES256, and nothing else.
 TEST(App, WhatItsTokensAreSignedWith) {
   using lugh::client::SigningAlgorithm;
   App app = web();
-  app.name = "n";
   EXPECT_EQ(app.signing, SigningAlgorithm::ml_dsa_65);
-  EXPECT_EQ(decode(encode(app))->signing, SigningAlgorithm::ml_dsa_65);
+  EXPECT_TRUE(validate(app, false).ok());
   app.signing = SigningAlgorithm::es256;
   EXPECT_TRUE(validate(app, false).ok());
-  EXPECT_EQ(decode(encode(app))->signing, SigningAlgorithm::es256);
   app.signing = SigningAlgorithm::ed25519;
   EXPECT_EQ(fault_of(app), Fault::invalid);
-
-  App plain;
-  plain.name = "n";
-  auto before = encode(plain);
-  ASSERT_EQ(before[77], 4) << "the flags of a record with a one-byte name (below)";
-  before[77] = 0;
-  const auto old = decode(before);
-  ASSERT_TRUE(old);
-  EXPECT_EQ(old->signing, SigningAlgorithm::es256);
 }
 
 namespace {
@@ -380,48 +329,4 @@ TEST(App, TheGrantsOfEveryKind) {
   EXPECT_EQ(grants_allowed(Kind::web), kAuthorizationCode | kRefreshToken | kClientCredentials);
   EXPECT_EQ(grants_allowed(Kind::native), kAuthorizationCode | kRefreshToken | kDeviceCode);
   EXPECT_EQ(grants_allowed(Kind::api), kClientCredentials);
-}
-
-// The stored record's every closed field refuses a value encoding never writes. The offsets are
-// those of a record whose name is one byte and whose strings and lists are otherwise empty: the
-// format byte, each string a u32 length and its bytes, each list a u32 count.
-TEST(App, ARecordWithAFieldOutOfRangeIsRefused) {
-  App app;
-  app.name = "n";
-  const auto bytes = encode(app);
-  ASSERT_EQ(bytes.size(), 112u);
-  ASSERT_TRUE(decode(bytes));
-  ASSERT_EQ(bytes[14], static_cast<unsigned char>(Kind::web));
-  ASSERT_EQ(bytes[19], static_cast<unsigned char>(ClientAuth::none));
-  ASSERT_EQ(bytes[78], static_cast<unsigned char>(SenderConstraint::none));
-  ASSERT_EQ(bytes[95], static_cast<unsigned char>(State::enabled));
-
-  const std::vector<std::pair<std::size_t, unsigned char>> changes = {
-      {14, 0},  // kind below web
-      {14, 6},  // kind beyond api
-      {19, 5},  // client authentication beyond client_secret_basic
-      {35, 3},  // three client secrets: at most the current and a rotated one
-      {35, 1},  // one client secret, and no hash where it would be
-      {38, 1},  // 256 + n redirect URIs, with the next byte
-      {67, 1},  // 256 + n role mappings, with the next byte
-      {77, 8},  // a flag beyond first_party, opaque_access_tokens and ML-DSA-65
-      {78, 0},  // sender constraint below none
-      {78, 4},  // sender constraint beyond mtls
-      {95, 4},  // state beyond removed
-  };
-  for (const auto& [offset, value] : changes) {
-    auto changed = bytes;
-    changed[offset] = value;
-    if (offset == 38 || offset == 67) changed[offset + 1] = 1;
-    EXPECT_FALSE(decode(changed)) << "offset " << offset << " = " << int(value);
-  }
-
-  // A client secret whose hash names a cost no stored password has.
-  const auto hash = lugh::authn::hash_password(password_ports(), lugh::text_secret("s"), {64, 1, 1});
-  ASSERT_TRUE(hash.ok);
-  app.secrets = {ClientSecret{hash.value, 0}};
-  auto costly = encode(app);
-  ASSERT_TRUE(decode(costly));
-  costly[36] = 0x7f;  // the hash's memory_kib, far past the bound
-  EXPECT_FALSE(decode(costly));
 }

@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <span>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "lugh/apps/shared_app.h"
@@ -87,6 +89,14 @@ SharedApp edited(SharedApp from, Stamp stamp, Change change) {
   return from;
 }
 
+// All an application says, but for its secrets, and its fault, which is judged and not said.
+auto said(const App& app) {
+  return std::tie(app.client_id, app.version, app.name, app.icon_uri, app.home_uri, app.kind, app.prefix, app.auth, app.jwks, app.tls_subject,
+                  app.tls_thumbprint, app.redirect_uris, app.post_logout_uris, app.backchannel_logout_uri, app.grants, app.scopes, app.audiences,
+                  app.client_scopes, app.access, app.roles, app.acr, app.max_age, app.first_party, app.opaque_access_tokens, app.signing, app.sender,
+                  app.access_seconds, app.id_seconds, app.refresh_idle_seconds, app.refresh_absolute_seconds, app.state, app.created, app.updated);
+}
+
 }  // namespace
 
 TEST(SharedApps, SaysWhatTheApplicationItWasMadeFromSays) {
@@ -95,7 +105,9 @@ TEST(SharedApps, SaysWhatTheApplicationItWasMadeFromSays) {
   auto wanted = mail();
   wanted.version = app.version;
   wanted.created = wanted.updated = kStart / kSecond;
-  EXPECT_EQ(encode(app), encode(wanted));
+  // Not EXPECT_EQ, which would have to print it.
+  EXPECT_TRUE(said(app) == said(wanted));
+  EXPECT_TRUE(app.secrets.empty());
   EXPECT_EQ(app.client_id, "client");
   EXPECT_NE(app.version, 0U);
 }
@@ -120,6 +132,56 @@ TEST(SharedApps, RoundTripsAndWhatIsNotOne) {
     format[0] = 0;
     EXPECT_FALSE(decode_shared_app(format));
   }
+}
+
+// Every closed field refuses a value encoding never writes. The offsets are those of a live record whose name is one byte and whose
+// strings and lists are otherwise empty: three bytes of form, two moments, then each field with its stamp of eight bytes, a string
+// being a u32 length and its bytes.
+TEST(SharedApps, AFieldOutOfRangeIsRefused) {
+  App plain;
+  plain.name = "n";
+  const auto bytes = encode(SharedApp::make(plain, kStart));
+  ASSERT_TRUE(decode_shared_app(bytes));
+  ASSERT_EQ(bytes[19], static_cast<unsigned char>(Kind::web));
+  ASSERT_EQ(bytes[163], static_cast<unsigned char>(ClientAuth::none));
+  ASSERT_EQ(bytes[193], static_cast<unsigned char>(SigningAlgorithm::ml_dsa_65));
+  ASSERT_EQ(bytes[202], static_cast<unsigned char>(SenderConstraint::none));
+  const std::vector<std::pair<std::size_t, unsigned char>> changes = {
+      {1, 6},     // another record's type
+      {2, 2},     // neither live nor removed
+      {19, 0},    // kind below web
+      {19, 6},    // kind beyond api
+      {85, 2},    // first_party neither true nor false
+      {94, 2},    // opaque_access_tokens neither true nor false
+      {163, 0},   // client authentication below none
+      {163, 5},   // client authentication beyond client_secret_basic
+      {184, 16},  // a grant beyond the four
+      {193, 3},   // a signature nobody knows
+      {202, 0},   // sender constraint below none
+      {202, 4},   // sender constraint beyond mtls
+  };
+  for (const auto& [offset, value] : changes) {
+    auto changed = bytes;
+    changed[offset] = value;
+    EXPECT_FALSE(decode_shared_app(changed)) << "offset " << offset << " = " << int(value);
+  }
+  auto counted = bytes;
+  counted.back() = 1;
+  EXPECT_FALSE(decode_shared_app(counted)) << "one client secret, and no hash where it would be";
+}
+
+// A client secret whose hash names a cost no stored password has.
+TEST(SharedApps, ASecretOfAnUnknownCostIsRefused) {
+  App plain;
+  plain.name = "n";
+  const auto without = encode(SharedApp::make(plain, kStart));
+  auto app = SharedApp::make(plain, kStart);
+  app.rotate(hash(1), kStart, kStart + kOverlap);
+  auto bytes = encode(app);
+  ASSERT_TRUE(decode_shared_app(bytes));
+  // The hash follows the count that ends the other, after its own length.
+  bytes[without.size() + 4] = 0x7f;
+  EXPECT_FALSE(decode_shared_app(bytes));
 }
 
 TEST(SharedApps, AnEditThatSaysTheSameIsNoChange) {

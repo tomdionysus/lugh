@@ -8,8 +8,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,13 +15,11 @@
 #include "lugh/authn/password_hash.h"
 #include "lugh/client/signing.h"
 #include "lugh/core/outcome.h"
-#include "lugh/core/secure_bytes.h"
-#include "lugh/store/store.h"
 
 // An application: an OAuth client an administrator has registered and allowed
-// (docs/architecture.md, "Applications"; TODO/2026-11-04-oauth.md, "Applications"). One record
-// per application, keyed by its client_id, holding who may use it and how its groups map to
-// its roles, so every change to it is one versioned write.
+// (docs/architecture.md, "Applications"; TODO/2026-11-04-oauth.md, "Applications"), as every part
+// of Lugh reads it: who may use it and how its groups map to its roles included. What the
+// directory's space holds is shared_app.h's.
 namespace lugh::apps {
 
 enum class Kind : std::uint8_t {
@@ -132,7 +128,6 @@ struct App {
   std::string fault;
 };
 
-inline constexpr const char* kTable = "apps";
 inline constexpr std::size_t kMostUris = 16;
 inline constexpr std::size_t kMostUriBytes = 2048;
 inline constexpr std::size_t kMostListed = 256;
@@ -161,11 +156,5 @@ Outcome<> validate(const App& app, bool allow_client_secrets);
 
 // Whether it may be used: enabled, and nothing wrong with it.
 inline bool serves(const App& app) { return app.state == State::enabled && app.fault.empty(); }
-
-SecureBuffer encode(const App& app);
-std::optional<App> decode(std::span<const unsigned char> value);
-
-// The apps table, indexed by prefix.
-store::TableSpec table_spec();
 
 }  // namespace lugh::apps

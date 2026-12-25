@@ -9,10 +9,10 @@
 
 #include <algorithm>
 #include <boost/json.hpp>
+#include <optional>
 #include <set>
 
 #include "lugh/authn/policy.h"
-#include "lugh/core/codec.h"
 #include "lugh/directory/records.h"
 #include "lugh/scopes/scope.h"
 
@@ -20,7 +20,6 @@ namespace lugh::apps {
 
 namespace {
 
-constexpr std::uint8_t kFormat = 1;
 constexpr std::uint32_t kYear = 365 * 86400;
 
 using Answer = Outcome<>;
@@ -106,26 +105,6 @@ Answer jwks_ok(const std::string& text) {
     if (object.contains("d") || object.contains("priv")) return refused("jwks holds a private key: give Lugh the public keys only");
   }
   return Answer::success();
-}
-
-void write_strings(SecureWriter& writer, const std::vector<std::string>& list) {
-  writer.u32(static_cast<std::uint32_t>(list.size()));
-  for (const auto& item : list) writer.string(item);
-}
-
-std::vector<std::string> read_strings(dannan::net::Reader& reader) {
-  const auto count = reader.u32();
-  if (count > kMostListed) throw dannan::net::DecodeError("too many");
-  std::vector<std::string> out;
-  out.reserve(count);
-  for (std::uint32_t i = 0; i < count; ++i) out.push_back(reader.string(kMostFieldBytes));
-  return out;
-}
-
-template <typename E>
-std::optional<E> enum_of(std::uint8_t value, std::uint8_t least, std::uint8_t most) {
-  if (value < least || value > most) return std::nullopt;
-  return static_cast<E>(value);
 }
 
 }  // namespace
@@ -244,122 +223,6 @@ Outcome<> validate(const App& app, bool allow_client_secrets) {
   if (app.refresh_idle_seconds < 300 || app.refresh_idle_seconds > app.refresh_absolute_seconds || app.refresh_absolute_seconds > kYear)
     return refused("a refresh token's idle lifetime is at least 300 seconds and within its absolute one, at most a year");
   return Answer::success();
-}
-
-SecureBuffer encode(const App& app) {
-  SecureWriter writer;
-  writer.u8(kFormat);
-  writer.string(app.name);
-  writer.string(app.icon_uri);
-  writer.string(app.home_uri);
-  writer.u8(static_cast<std::uint8_t>(app.kind));
-  writer.string(app.prefix);
-  writer.u8(static_cast<std::uint8_t>(app.auth));
-  writer.string(app.jwks);
-  writer.string(app.tls_subject);
-  writer.string(app.tls_thumbprint);
-  writer.u32(static_cast<std::uint32_t>(app.secrets.size()));
-  for (const auto& secret : app.secrets) {
-    authn::write_password_hash(writer, secret.hash);
-    writer.u64(secret.expires);
-  }
-  write_strings(writer, app.redirect_uris);
-  write_strings(writer, app.post_logout_uris);
-  writer.string(app.backchannel_logout_uri);
-  writer.u8(app.grants);
-  write_strings(writer, app.scopes);
-  write_strings(writer, app.audiences);
-  write_strings(writer, app.client_scopes);
-  write_strings(writer, app.access);
-  writer.u32(static_cast<std::uint32_t>(app.roles.size()));
-  for (const auto& mapping : app.roles) {
-    writer.string(mapping.group_id);
-    write_strings(writer, mapping.roles);
-  }
-  writer.string(app.acr);
-  writer.u32(app.max_age);
-  writer.u8(
-      static_cast<std::uint8_t>((app.first_party ? 1 : 0) | (app.opaque_access_tokens ? 2 : 0) | (app.signing == client::SigningAlgorithm::ml_dsa_65 ? 4 : 0)));
-  writer.u8(static_cast<std::uint8_t>(app.sender));
-  writer.u32(app.access_seconds);
-  writer.u32(app.id_seconds);
-  writer.u32(app.refresh_idle_seconds);
-  writer.u32(app.refresh_absolute_seconds);
-  writer.u8(static_cast<std::uint8_t>(app.state));
-  writer.u64(app.created);
-  writer.u64(app.updated);
-  return writer.take();
-}
-
-std::optional<App> decode(std::span<const unsigned char> value) {
-  return decode_whole<App>(value, [](dannan::net::Reader& reader) -> std::optional<App> {
-    if (reader.u8() != kFormat) return std::nullopt;
-    App app;
-    app.name = reader.string(kMostFieldBytes);
-    app.icon_uri = reader.string(kMostFieldBytes);
-    app.home_uri = reader.string(kMostFieldBytes);
-    const auto kind = enum_of<Kind>(reader.u8(), 1, 5);
-    app.prefix = reader.string(kMostFieldBytes);
-    const auto auth = enum_of<ClientAuth>(reader.u8(), 1, 4);
-    if (!kind || !auth) return std::nullopt;
-    app.kind = *kind;
-    app.auth = *auth;
-    app.jwks = reader.string(kMostJwksBytes);
-    app.tls_subject = reader.string(kMostFieldBytes);
-    app.tls_thumbprint = reader.string(kMostFieldBytes);
-    const auto secrets = reader.u32();
-    if (secrets > 2) return std::nullopt;
-    for (std::uint32_t i = 0; i < secrets; ++i) {
-      auto hash = authn::read_password_hash(reader);
-      if (!hash) return std::nullopt;
-      app.secrets.push_back(ClientSecret{std::move(*hash), reader.u64()});
-    }
-    app.redirect_uris = read_strings(reader);
-    app.post_logout_uris = read_strings(reader);
-    app.backchannel_logout_uri = reader.string(kMostFieldBytes);
-    app.grants = reader.u8();
-    app.scopes = read_strings(reader);
-    app.audiences = read_strings(reader);
-    app.client_scopes = read_strings(reader);
-    app.access = read_strings(reader);
-    const auto roles = reader.u32();
-    if (roles > kMostListed) return std::nullopt;
-    for (std::uint32_t i = 0; i < roles; ++i) {
-      RoleMapping mapping;
-      mapping.group_id = reader.string(kMostFieldBytes);
-      mapping.roles = read_strings(reader);
-      app.roles.push_back(std::move(mapping));
-    }
-    app.acr = reader.string(kMostFieldBytes);
-    app.max_age = reader.u32();
-    const auto flags = reader.u8();
-    if ((flags & ~7) != 0) return std::nullopt;
-    app.first_party = (flags & 1) != 0;
-    app.opaque_access_tokens = (flags & 2) != 0;
-    app.signing = (flags & 4) != 0 ? client::SigningAlgorithm::ml_dsa_65 : client::SigningAlgorithm::es256;
-    const auto sender = enum_of<SenderConstraint>(reader.u8(), 1, 3);
-    if (!sender) return std::nullopt;
-    app.sender = *sender;
-    app.access_seconds = reader.u32();
-    app.id_seconds = reader.u32();
-    app.refresh_idle_seconds = reader.u32();
-    app.refresh_absolute_seconds = reader.u32();
-    const auto state = enum_of<State>(reader.u8(), 1, 3);
-    if (!state) return std::nullopt;
-    app.state = *state;
-    app.created = reader.u64();
-    app.updated = reader.u64();
-    return app;
-  });
-}
-
-store::TableSpec table_spec() {
-  // A removed app keeps its prefix in the index, so the prefix is never taken again.
-  store::IndexSpec prefix{"prefix", [](std::span<const unsigned char> value) {
-                            const auto app = decode(value);
-                            return app && !app->prefix.empty() ? std::vector<std::string>{app->prefix} : std::vector<std::string>{};
-                          }};
-  return store::TableSpec{kTable, {prefix}};
 }
 
 }  // namespace lugh::apps

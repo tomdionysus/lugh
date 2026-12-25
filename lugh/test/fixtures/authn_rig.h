@@ -34,13 +34,10 @@
 // token twice, to see the second refused, offers a copy the first time.
 inline lugh::Secret copy_of(const lugh::Secret& secret) { return lugh::Secret(secret.reveal()); }
 
-// Every table, with the applications' indexes, as main opens them.
+// Every table, as main opens them.
 inline std::vector<lugh::store::TableSpec> all_tables() {
   std::vector<lugh::store::TableSpec> out;
-  const auto indexed = lugh::apps::table_spec();
-  for (const auto name : lugh::store::kTables) {
-    out.push_back(name == indexed.name ? indexed : lugh::store::TableSpec{std::string(name), {}});
-  }
+  for (const auto name : lugh::store::kTables) out.push_back(lugh::store::TableSpec{std::string(name), {}});
   return out;
 }
 

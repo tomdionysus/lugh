@@ -12,10 +12,10 @@
 
 namespace lugh::store {
 
-// Every table, as docs/architecture.md names them. Users, groups, memberships and the POSIX
-// counters are not here: every node holds those, in the directory's space.
-inline constexpr std::array<std::string_view, 12> kTables{
-    "credentials", "factors", "app_passwords", "apps", "app_access", "consents", "sessions", "grants", "signing_keys", "policies", "scope_grants", "audit",
+// Every table, as docs/architecture.md names them. What is in the directory's space, which every
+// node holds, is not here: people, groups, applications, policies, scopes and consents.
+inline constexpr std::array<std::string_view, 7> kTables{
+    "credentials", "factors", "app_passwords", "sessions", "grants", "signing_keys", "audit",
 };
 
 }  // namespace lugh::store

@@ -197,6 +197,7 @@ TEST_F(AppRoutesTest, ACertificateClientIsNamedByItsSubjectOrThumbprint) {
 TEST_F(AppRoutesTest, AChangeThatIsNotAnApplicationIsRefused) {
   const auto id = std::string(rig.post("/api/v1/apps", kWeb).body.at("client_id").as_string());
   const auto path = "/api/v1/apps/" + id;
+  const auto made = rig.get(path).header(field::etag);
   for (const auto* body : {"[]", R"({"jwks":"keys"})", R"({"lifetimes":{"forever":1}})", R"({"lifetimes":{"id_token":-1}})",
                            R"({"sender_constraint":"carrier pigeon"})", R"({"max_age":"an hour"})"}) {
     const auto answer = rig.request(verb::patch, path, body, {{field::if_match, "*"}});
@@ -205,7 +206,7 @@ TEST_F(AppRoutesTest, AChangeThatIsNotAnApplicationIsRefused) {
   }
   const auto group = std::string(rig.post("/api/v1/groups", R"({"name":"staff"})").body.at("id").as_string());
   EXPECT_EQ(rig.request(verb::put, "/api/v1/apps/" + id + "/roles/" + group, "{}").status, 400u) << "roles is required, empty to clear";
-  EXPECT_EQ(rig.get(path).header(field::etag), "\"1\"") << "nothing changed";
+  EXPECT_EQ(rig.get(path).header(field::etag), made) << "nothing changed";
 }
 
 // docs/api.md, applications: each field's form is checked before anything is stored, and a field

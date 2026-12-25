@@ -170,13 +170,10 @@ bool write_all(int fd, const SecureBuffer& data) {
   return true;
 }
 
-// Every table, with the indexes of those that have any.
+// Every table. None has an index.
 std::vector<store::TableSpec> all_tables() {
   std::vector<store::TableSpec> tables;
-  const auto indexed = apps::table_spec();
-  for (const auto name : store::kTables) {
-    tables.push_back(name == indexed.name ? indexed : store::TableSpec{std::string(name), {}});
-  }
+  for (const auto name : store::kTables) tables.push_back(store::TableSpec{std::string(name), {}});
   return tables;
 }
 

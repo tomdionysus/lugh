@@ -21,7 +21,6 @@
 #include <type_traits>
 #include <vector>
 
-#include "lugh/apps/app.h"
 #include "lugh/apps/shared_app.h"
 #include "lugh/audit/audit_log.h"
 #include "lugh/authn/enrolment_links.h"
@@ -68,9 +67,6 @@ int run(const std::uint8_t* data, std::size_t size) {
       break;
     case 6:
       if (const auto entry = audit::AuditLog::decode(input)) same(audit::AuditLog::encode(*entry), input);
-      break;
-    case 8:
-      if (const auto app = apps::decode(input)) same(apps::encode(*app), input);
       break;
     case 7:
       if (const auto decoded = encoding::base32_decode(text)) {
@@ -123,7 +119,6 @@ std::vector<lugh::fuzz::Bytes> seeds() {
       written(5, authn::EnrolmentLinks::decode, [](const auto& v) { return authn::EnrolmentLinks::encode(v); }),
       written(6, audit::AuditLog::decode, [](const auto& v) { return audit::AuditLog::encode(v); }),
       text(7, "MZXW6YTBOI"),
-      written(8, apps::decode, [](const auto& v) { return apps::encode(v); }),
       text(10, "alice.smith"),
       text(10, "Alice@Example.COM"),
       written(11, directory::decode_shared_scopes, [](const auto& v) { return directory::encode(v); }),
