@@ -46,8 +46,9 @@ and test counts.
    until Dagda's mend is in.
    Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (`2026-12-25-p84-access.md`, on `feature/p8-access`, off
    `feature/p8-root`): steps 1 to 3 are written with their tests, the pure records, `Changes` out of `Directory`, and grants and
-   policies in the view; none of it is compiled yet, which is next once step 6 compiles. Its step 4, applications, is designed
-   (the design's Decided) and is the code to write meanwhile. Then P8.6, on
+   policies in the view; none of it is compiled yet, which is next once step 6 compiles. Step 4, applications, is in hand:
+   the view reads them and their prefixes (its tests still to write); next are `Apps` on `Changes` and the follower, the root's and
+   the rig's wiring, the three checks of a sound application, the API's `fault` and 202s, then the tests that name the old table. Then P8.6, on
    Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
