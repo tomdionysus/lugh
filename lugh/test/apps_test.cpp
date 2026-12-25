@@ -199,18 +199,32 @@ TEST_F(AppsTest, PrefixesAreNeverReused) {
   EXPECT_EQ(remove(toms.value.app.client_id).fault, Fault::not_found);
 }
 
-// Another node registers the prefix between this one's reading that it is free and its commit: the change is judged again over what
-// is there now, so one api holds the prefix and the other is told.
-TEST_F(AppsTest, APrefixTakenBeforeTheCommitIsRefused) {
+// Another node registered the prefix and this one had not heard: it asks the others before it judges, and so is told.
+TEST_F(AppsTest, APrefixTakenOnANodeNotYetHeardIsTaken) {
   const auto theirs = encode(SharedApp::make(api_draft("toms"), 1));
-  rig.shared.space.before_commit = [&] { rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {theirs}}}); };
+  rig.shared.space.before_caught_up = [&] { rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {theirs}}}); };
   EXPECT_EQ(create(api_draft("toms")).fault, Fault::duplicate);
   rig.shared.followed();
-  const auto all = read_value<std::vector<App>>([&](lugh::Executor executor, auto done) { rig.apps->apps(kTestDeadline, executor, done); });
-  ASSERT_EQ(all.size(), 1u);
-  EXPECT_EQ(all[0].client_id, "app_elsewhere");
-  EXPECT_TRUE(serves(all[0]));
+  ASSERT_TRUE(read("app_elsewhere"));
+  EXPECT_TRUE(serves(*read("app_elsewhere")));
   EXPECT_FALSE(rig.audited("app.create")) << "nothing was made here";
+}
+
+// Two nodes register one prefix at the same moment, each having asked before the other wrote. Their keys are random, so no commit
+// conflicts and both stand; neither is honoured until one is removed.
+TEST_F(AppsTest, APrefixTakenAtTheSameMomentElsewhereServesNeither) {
+  const auto theirs = encode(SharedApp::make(api_draft("toms"), 1));
+  rig.shared.space.before_commit = [&] { rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {theirs}}}); };
+  const auto ours = create(api_draft("toms"));
+  ASSERT_TRUE(ours.ok()) << ours.message;
+  rig.shared.followed();
+  const auto id = ours.value.app.client_id;
+  ASSERT_TRUE(read(id));
+  ASSERT_TRUE(read("app_elsewhere"));
+  EXPECT_FALSE(serves(*read(id)));
+  EXPECT_FALSE(serves(*read("app_elsewhere")));
+  ASSERT_TRUE(remove("app_elsewhere").ok());
+  EXPECT_TRUE(serves(*read(id)));
 }
 
 TEST_F(AppsTest, ReplaceKeepsWhatNeverChanges) {
