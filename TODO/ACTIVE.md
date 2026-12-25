@@ -32,16 +32,19 @@ and test counts.
    Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
    process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
    mends) failed in its set-up, so it has still to be seen red for its own reason. The nine, from three causes:
-   - **Dagda's, to be mended there before 0.9.0** (seven or eight of them): on a space nobody has founded, the collector's inventory
-     and a caught-up answer call `Space::follow` with the genesis record, generation one. That becomes the current view, and a local
-     read is answered from it and never founds the space. Lugh sees "this node holds no directory yet".
+   - **Dagda's, confirmed by its session and to be mended in 0.9.0** (seven or eight of them): on a space nobody has founded, the
+     collector's inventory or a caught-up answer makes the genesis record, generation one, the view for 250 ms, and a read in that
+     time is answered from it and founds nothing. Lugh sees "this node holds no directory yet".
    - **Ours, mended at b36cc04 (`feature/p8-three-nodes`; on `p83-red` at 34febed), not yet run**: `RegisterSpace::caught_up` took a
      cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
      genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
      it now waits until all three hold one head.
    Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` at `feature/p8-three-nodes`.
-   Step 6 at `feature/p8-root` can be compiled before that.
+   Step 6 at `feature/p8-root` (4900299) is compiled before that, with the unit tests that need no founded cluster.
+   Also owed, before P8.3 merges: genesis against the founding, with the order forced and not timed: on A before B founds, while B
+   and C found at once, and after B founded but before A's view has it. Each ends with one genesis, or a named refusal that a
+   retry clears; never a root lost or doubled.
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
    changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
