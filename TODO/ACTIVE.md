@@ -41,6 +41,12 @@ its document, on the forge). The services have been told; it goes into `develop`
      check, since Dannan refuses to start with the trust line merely removed, and the case would still pass.
    - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
      for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
+   - **On Dagda's repin to Dannan 0.16.0, ahead of the tags** (the coordinator, 2026-12-25): Dagda 6c77b6dac on Dannan 2cede831, both
+     green and unreleased, in a private prefix. Branch `feature/stack-0160` (off eb3b128, nothing on it yet): the pins, and
+     `-Werror=return-type` on every target in every build, since a schedule now returns a cancel and a lambda that returns on one
+     path only compiles and crashes. By reading, Lugh's node calls nothing of what 0.16.0 changed. Then the build and the suite
+     once. That Dagda lacks two mends for unfounded register spaces (88cefefc3, 5f0d17deb), so P8.3 does not run on it: it
+     runs on fb3c4dea3, which has both, and again on the 0.9.0 stack.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
    - `feature/p8-directory` (e2d8835, off `feature/crypto-update`): steps 1 to 3, the shared records, the view, the adapter on
@@ -568,7 +574,7 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   Lugh's needs resent to Dannan in full (2026-12-07); Dannan confirmed every one in 0.15.0. Already on
   `feature/crypto-ports`: the signers and verifiers, `EvpHash`, `EvpHmac` sha256 and sha1, `EvpAead` and `EvpHkdf`,
   `Argon2id` as `PasswordHash` (verify holds a PHC string's costs to given limits), `SystemEntropy` as `Entropy` (the
-  free `random_bytes` stays, and Lugh's IoC check may forbid it), custody upgrade (`kdf_v1` removed in 0.16.0), and
+  free `random_bytes` stays, and Lugh's IoC check may forbid it), custody upgrade (`kdf_v1` kept through 0.16.x, for reading), and
   ML-DSA-65 identity with handshake v3. Still to come: step 3, per-listener TLS groups, with the negotiated group
   exposed per connection. Sanitized debs (arm64) in 0.16.0. Dannan's OpenSSL floor becomes 3.5 (`find_package`,
   `find_dependency`, Depends; breaking): Lugh's own OpenSSL requirement and Depends follow at the P0 repin. Waits on the 0.15.0 tag; Lugh does not pin `feature/crypto-ports` (no Lugh-side copies of Dannan's ports). Dannan's
@@ -802,10 +808,10 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   proxy's address, and the back-off and the limit by address would be shared by everyone.
 - The keyring's re-seal (2026-12-24):
   - A sealing again that cannot be saved fails the start. Going on with the keyring in memory would leave the file for a
-    release that no longer has the earlier derivation (it leaves Dannan at 0.16.0), where it would not open at all.
+    release that no longer has the earlier derivation (Dannan keeps it through 0.16.x, to read with), where it would not open at all.
   - No copy of the earlier file is kept beside it: the file is replaced whole, the data keys are the same, and a custody
     already upgraded cannot go back to the release that sealed it.
-  - So every install starts once on 0.9 before any release on Dannan 0.16.0; the changelog and the packaging document say so.
+  - So every install starts once on the crypto release, on Dannan 0.16.0, before any release on Dannan 0.17.0; the changelog and the packaging document say so.
 - Lir's pins are written when its branch carries 0.3.0, not before (2026-12-24): until then `find_package` at that number
   would not match the private prefix the branch is built into.
 - For the first console on the live nodes Lugh recommends its own issuer host with the token endpoint also presented under
@@ -817,8 +823,8 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
     file is loaded a second time under the version 1 labels with the SHA-256 adapters, and the storage key derived from that. The
     version 2 cluster key would give another key and the state would not open; the move is one way. The cut goes with Dagda 0.10.0.
   - The keyring's key moves to the version 2 derivation (HKDF-SHA384). Opening tries it, and when the keyring does not open under
-    it, the version 1 derivation, then seals the keyring again under version 2 at once: Dannan's version 1 derivation leaves in
-    0.16.0, so the re-sealing has to happen in Lugh's release on 0.15.0. Tests first.
+    it, the version 1 derivation, then seals the keyring again under version 2 at once: Dannan keeps its version 1 derivation
+    through 0.16.x only, so the re-sealing has to happen in Lugh's release on 0.16.0. Tests first.
   - A version 1 custody file is refused at open until the operator runs `dannan-custody upgrade` with the service stopped: the
     release notes and the upgrade document say so, and the package does not start a node whose custody is version 1 silently.
   - The browser and LDAP listeners serve an operator's ECDSA certificate and classical groups only under named Relaxations, each
