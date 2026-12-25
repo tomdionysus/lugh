@@ -50,13 +50,14 @@ class DirectoryRegisterSpace : public ::testing::Test {
     cluster.add(name, options);
   }
   dagda::heads::SpaceId open(std::size_t node) {
-    const auto opened = cluster[node].api().registers().open(kSpace, dagda::Context::Registers::defaults(), kDeadline);
+    const auto opened = cluster[node].api().registers().open(kSpace, RegisterSpace::options(), kDeadline);
     EXPECT_TRUE(opened.opened) << opened.why;
     return opened.space;
   }
+  // Made on `node`; a node without most of the others is told it is not yet safe.
   void commit(std::size_t node, std::vector<RegisterOp> ops) {
     const auto made = cluster[node].api().registers().commit(cluster[node].api().heads().id_of(kSpace), std::move(ops), kDeadline);
-    ASSERT_TRUE(made.mutation.finished) << made.mutation.why;
+    ASSERT_TRUE(made.mutation.finished || made.mutation.settled == dagda::MutationSettled::short_of_majority) << made.mutation.why;
   }
   static RegisterOp put(const std::string& key, std::string_view text) { return RegisterOp::put(key, lugh::Bytes(text.begin(), text.end())); }
 
@@ -70,6 +71,9 @@ class DirectoryRegisterSpace : public ::testing::Test {
   }
   Outcome<Head> newest(Space& space) {
     return wait<Head>([&](auto executor, auto done) { space.newest(kDeadline, executor, done); });
+  }
+  Outcome<Head> caught_up(Space& space, lugh::Deadline deadline = kDeadline) {
+    return wait<Head>([&](auto executor, auto done) { space.caught_up(deadline, executor, done); });
   }
   // A key at the newest head.
   Stored stored(Space& space, const std::string& key) {
@@ -148,6 +152,47 @@ TEST_F(DirectoryRegisterSpace, ANodeStillWaitingForItsPeersHoldsNoHead) {
   cluster.start_all();
   RegisterSpace space(cluster[0].api(), open(0));
   EXPECT_EQ(newest(space).fault, Fault::unavailable);
+  EXPECT_EQ(caught_up(space, 2s).fault, Fault::unavailable) << "it compared nothing, and holds nothing";
+}
+
+TEST_F(DirectoryRegisterSpace, ANodeWithMostOfTheOthersIsCaughtUpWithWhatTheyMadeSafe) {
+  add("a");
+  add("b", true);
+  add("c", true);
+  cluster.start_all();
+  ASSERT_TRUE(cluster.converged());
+  RegisterSpace on_a(cluster[0].api(), open(0));
+  RegisterSpace on_b(cluster[1].api(), open(1));
+  open(2);
+  for (const std::string key : {"with all three", "with c gone"}) {
+    SCOPED_TRACE(key);
+    const auto made = written(on_a, {{key, sealed("v"), {}}});
+    ASSERT_TRUE(made.ok()) << made.message;
+    ASSERT_TRUE(made.value.safe);
+    const auto at = caught_up(on_b);
+    ASSERT_TRUE(at.ok()) << at.message;
+    EXPECT_EQ(listed(on_b, at.value).count(key), 1U);
+    cluster[2].stop();
+  }
+}
+
+TEST_F(DirectoryRegisterSpace, ANodeCutOffFromMostOfTheOthersIsNotCaughtUpAndItsWriteIsNotSafe) {
+  add("a");
+  add("b", true);
+  add("c", true);
+  cluster.start_all();
+  ASSERT_TRUE(cluster.converged());
+  RegisterSpace space(cluster[0].api(), open(0));
+  open(1);
+  open(2);
+  ASSERT_TRUE(caught_up(space).ok());
+  cluster[1].stop();
+  cluster[2].stop();
+  EXPECT_EQ(caught_up(space, 2s).fault, Fault::unavailable);
+  const auto made = written(space, {{"k", sealed("v"), {}}});
+  ASSERT_TRUE(made.ok()) << made.message;
+  EXPECT_FALSE(made.value.safe);
+  EXPECT_EQ(texts(stored(space, "k")), (std::vector<std::string>{"v"})) << "it stands here all the same";
 }
 
 TEST_F(DirectoryRegisterSpace, ASpaceFoundedHereIsAHeadToWriteOver) {

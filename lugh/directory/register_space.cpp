@@ -52,6 +52,12 @@ Outcome<Page> paged(const DagdaPage& read, const std::optional<std::string>& aft
 
 }  // namespace
 
+dagda::heads::RegisterOptions RegisterSpace::options() {
+  auto out = dagda::Context::Registers::defaults();
+  out.majority = true;
+  return out;
+}
+
 void RegisterSpace::newest(Deadline deadline, Executor executor, Done<Outcome<Head>> done) {
   _dagda.heads().read(_space, dagda::HeadRead::local, deadline, std::move(executor), [done = std::move(done)](dagda::HeadReadEvidence read) {
     if (!read.finished) return done(Outcome<Head>::failure(Fault::unavailable, read.why));

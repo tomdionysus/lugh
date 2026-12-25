@@ -113,6 +113,18 @@ TEST_F(GenesisTest, BeforeItThereIsNoDirectory) {
   EXPECT_TRUE(genesis().ok()) << "and none of that was a beginning";
 }
 
+// Two halves of a new cluster must not each begin a directory with a root of its own.
+TEST_F(GenesisTest, OnANodeCutOffFromMostOfTheOthersNothingIsBegun) {
+  rig.shared.space.majority = false;
+  const auto refused = genesis();
+  EXPECT_EQ(refused.fault, Fault::unavailable);
+  EXPECT_TRUE(refused.value.empty()) << "no password is shown for a root that is not there";
+  rig.shared.space.majority = true;
+  const auto password = genesis();
+  ASSERT_TRUE(password.ok()) << password.message;
+  EXPECT_EQ(password.value.size(), 24u);
+}
+
 TEST_F(GenesisTest, EachGenesisAPasswordOfItsOwn) {
   const auto first = genesis().value;
   // Another cluster.

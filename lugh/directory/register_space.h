@@ -20,6 +20,9 @@ namespace lugh::directory {
 // caller's executor outlives the node, as Dagda asks.
 class RegisterSpace final : public Space {
  public:
+  // What every node opens the space with: a change is safe once most of the cluster's agreed members hold it. The space does
+  // not record that, so it is no setting.
+  static dagda::heads::RegisterOptions options();
   // `page`: the most keys looked at for one page, above zero.
   explicit RegisterSpace(dagda::Context& dagda, dagda::heads::SpaceId space, std::size_t page = 256) : _dagda(dagda), _space(space), _page(page) {}
 
