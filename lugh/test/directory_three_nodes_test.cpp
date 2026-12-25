@@ -1,0 +1,313 @@
+//
+// Lugh - The Directory
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <boost/asio/steady_timer.hpp>
+#include <chrono>
+#include <functional>
+#include <future>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "dagda/test/fixtures/cluster.h"
+#include "lugh/directory/directory.h"
+#include "lugh/directory/follower.h"
+#include "lugh/directory/register_space.h"
+#include "lugh/test/fixtures/authn_rig.h"
+
+// One directory on three nodes (TODO/2026-12-24-p83-directory.md, "The records" and "What must be unique"): what one node changes the
+// others read, what two change apart is merged alike on all, and a node cut off from the others gives out no name.
+using namespace lugh::directory;
+using lugh::Fault;
+using lugh::Outcome;
+using namespace std::chrono_literals;
+
+namespace {
+
+constexpr lugh::Deadline kDeadline = 10s;
+constexpr const char* kSpace = "lugh/directory";
+
+class DirectoryThreeNodes : public ::testing::Test {
+ protected:
+  // What Lugh runs on one node. Made anew each time the node starts, but for its own store.
+  struct Member {
+    std::unique_ptr<RegisterSpace> space;
+    std::shared_ptr<Follower> follower;
+    std::shared_ptr<MemoryStore> store = std::make_shared<MemoryStore>(all_tables());
+    std::shared_ptr<lugh::audit::AuditLog> audit;
+    std::shared_ptr<Directory> directory;
+  };
+
+  void SetUp() override {
+    for (const auto* name : {"a", "b", "c"}) {
+      dagda::test::ClusterNodeOptions options;
+      options.maintenance.automatic = true;
+      options.maintenance.interval = 25ms;
+      options.maintenance.gc_interval = std::chrono::hours(1);
+      cluster.add(name, options);
+    }
+    cluster.start_all();
+    ASSERT_TRUE(cluster.converged());
+    for (std::size_t node = 0; node < members.size(); ++node) serve(node);
+    const auto begun = wait<lugh::Nothing>([&](auto executor, auto done) {
+      members[0].directory->begin(admin, {"root-id", "root", "Root", "administrators-id", "administrators", ""}, kDeadline, executor, done);
+    });
+    ASSERT_TRUE(begun.ok()) << begun.message;
+    everywhere("the genesis", [&](Directory& directory) { return user(directory, "root-id").has_value(); });
+  }
+  void TearDown() override {
+    for (std::size_t node = 0; node < members.size(); ++node) stop(node);
+  }
+
+  void start(std::size_t node) {
+    cluster[node].start();
+    serve(node);
+  }
+  void stop(std::size_t node) {
+    auto& member = members[node];
+    if (!member.directory) return;
+    // Whatever is under way still uses the node, and holds what it was asked of.
+    EXPECT_TRUE(dagda::test::wait_until([&] { return member.directory.use_count() == 1; }));
+    member.directory.reset();
+    member.follower->stop();
+    EXPECT_TRUE(dagda::test::wait_until([&] { return member.follower.use_count() == 1; }));
+    member.follower.reset();
+    member.space.reset();
+    cluster[node].stop();
+  }
+  // `first` on a and `second` on b, later by the clock, neither having seen the other's; then all three together again.
+  void apart(const std::function<void(Directory&)>& first, const std::function<void(Directory&)>& second) {
+    stop(1);
+    stop(2);
+    first(*members[0].directory);
+    stop(0);
+    wall.advance(1s);
+    start(1);
+    second(*members[1].directory);
+    start(0);
+    start(2);
+    meet();
+  }
+  // Until all three hold one head, and each one's view has it: what they then say is what they made of both.
+  void meet() {
+    EXPECT_TRUE(dagda::test::wait_until([&] {
+      std::vector<Head> heads;
+      for (auto& member : members) {
+        const auto newest = wait<Head>([&](auto executor, auto done) { member.space->newest(kDeadline, executor, done); });
+        if (!newest.ok()) return false;
+        heads.push_back(newest.value);
+      }
+      return heads[0] == heads[1] && heads[1] == heads[2];
+    })) << "the three never came to one head";
+    for (auto& member : members) {
+      const auto seen = wait<Follower::View>([&](auto executor, auto done) { member.follower->covered(kDeadline, executor, done); });
+      EXPECT_TRUE(seen.ok()) << seen.message;
+    }
+  }
+
+  template <typename T, typename Ask>
+  Outcome<T> wait(Ask&& ask) {
+    auto promise = std::make_shared<std::promise<Outcome<T>>>();
+    auto future = promise->get_future();
+    ask(cluster.io().context.get_executor(), [promise](Outcome<T> outcome) { promise->set_value(std::move(outcome)); });
+    if (future.wait_for(30s) != std::future_status::ready) return Outcome<T>::failure(Fault::timed_out, "never answered");
+    return future.get();
+  }
+  Outcome<User> create(Directory& directory, const std::string& name) {
+    return wait<User>(
+        [&](auto executor, auto done) { directory.create_user(admin, {Kind::person, name, name + "@example.com", name, "", ""}, kDeadline, executor, done); });
+  }
+  Outcome<User> update(Directory& directory, const std::string& id, const UserChange& change) {
+    return wait<User>([&](auto executor, auto done) { directory.update_user(admin, id, change, std::nullopt, kDeadline, executor, done); });
+  }
+  Outcome<User> disable(Directory& directory, const std::string& id, bool disabled) {
+    return wait<User>([&](auto executor, auto done) { directory.disable_user(admin, id, disabled, std::nullopt, kDeadline, executor, done); });
+  }
+  Outcome<std::optional<User>> by_name(Directory& directory, const std::string& name) {
+    return wait<std::optional<User>>([&](auto executor, auto done) { directory.user_by_name(name, kDeadline, executor, done); });
+  }
+  // Nothing for one that is not there, and while the node cannot say.
+  std::optional<User> user(Directory& directory, const std::string& id) {
+    const auto found = wait<std::optional<User>>([&](auto executor, auto done) { directory.user(id, kDeadline, executor, done); });
+    return found.ok() ? found.value : std::nullopt;
+  }
+
+  // Every node comes to answer `holds`.
+  void everywhere(const std::string& what, const std::function<bool(Directory&)>& holds) {
+    for (std::size_t node = 0; node < members.size(); ++node)
+      EXPECT_TRUE(dagda::test::wait_until([&] { return holds(*members[node].directory); })) << what << ", on node " << node;
+  }
+  // Someone every node knows.
+  std::string known(const std::string& name) {
+    const auto made = create(*members[0].directory, name);
+    EXPECT_TRUE(made.ok()) << made.message;
+    everywhere(name, [&](Directory& directory) { return user(directory, made.value.id).has_value(); });
+    wall.advance(1s);
+    return made.value.id;
+  }
+
+  const lugh::audit::Actor admin{"admin", "192.0.2.10"};
+  std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
+  dannan::test::SteppedWall wall{1792281600000ull};
+  dagda::test::Cluster cluster;
+  std::array<Member, 3> members;
+
+ private:
+  // Real time, as the cluster's is: a node that starts may have to try its first load again.
+  void later(std::chrono::milliseconds delay, std::function<void()> then) {
+    auto timer = std::make_shared<boost::asio::steady_timer>(cluster.io().context, delay);
+    timer->async_wait([timer, then = std::move(then)](const boost::system::error_code&) { then(); });
+  }
+
+  void serve(std::size_t node) {
+    const auto opened = cluster[node].api().registers().open(kSpace, RegisterSpace::options(), kDeadline);
+    ASSERT_TRUE(opened.opened) << opened.why;
+    auto& member = members[node];
+    member.space = std::make_unique<RegisterSpace>(cluster[node].api(), opened.space);
+    member.follower = std::make_shared<Follower>(logger, *member.space, cluster.io().context.get_executor(),
+                                                 [this](std::chrono::milliseconds delay, std::function<void()> then) { later(delay, std::move(then)); });
+    member.audit = audit_open(logger, member.store, wall).value;
+    member.directory = std::make_shared<Directory>(logger, *member.space, member.follower, wall, password_ports().entropy, member.audit);
+    member.follower->start();
+  }
+};
+
+}  // namespace
+
+TEST_F(DirectoryThreeNodes, WhatOneNodeChangesTheOthersRead) {
+  const auto id = known("alice");
+  UserChange change;
+  change.display_name = "Alice Liddell";
+  ASSERT_TRUE(update(*members[1].directory, id, change).ok());
+  everywhere("the new display name", [&](Directory& directory) {
+    const auto now = user(directory, id);
+    return now && now->display_name == "Alice Liddell";
+  });
+  // Not first waited for: a creation asks the others what they hold.
+  ASSERT_TRUE(create(*members[1].directory, "bob").ok());
+  EXPECT_EQ(create(*members[2].directory, "bob").fault, Fault::duplicate);
+}
+
+TEST_F(DirectoryThreeNodes, ANodeThatWasAwayHasWhatItMissed) {
+  const auto id = known("alice");
+  stop(2);
+  ASSERT_TRUE(disable(*members[0].directory, id, true).ok());
+  ASSERT_TRUE(create(*members[1].directory, "bob").ok()) << "two of three are enough to give a name";
+  start(2);
+  everywhere("alice disabled and bob made", [&](Directory& directory) {
+    const auto alice = user(directory, id);
+    const auto bob = by_name(directory, "bob");
+    return alice && alice->disabled && bob.ok() && bob.value;
+  });
+}
+
+TEST_F(DirectoryThreeNodes, OnANodeCutOffNobodyIsMadeAndADisableIsKept) {
+  const auto id = known("alice");
+  stop(1);
+  stop(2);
+  auto& cut_off = *members[0].directory;
+  const auto refused = create(cut_off, "bob");
+  EXPECT_EQ(refused.fault, Fault::unavailable) << refused.message;
+  UserChange rename;
+  rename.name = "alicia";
+  EXPECT_EQ(update(cut_off, id, rename).fault, Fault::unavailable);
+  const auto disabled = disable(cut_off, id, true);
+  ASSERT_TRUE(disabled.ok()) << disabled.message;
+  EXPECT_TRUE(user(cut_off, id)->disabled) << "at once, where it was asked";
+  start(1);
+  start(2);
+  everywhere("the disable made while cut off", [&](Directory& directory) {
+    const auto now = user(directory, id);
+    return now && now->disabled && now->name == "alice";
+  });
+  EXPECT_TRUE(create(cut_off, "bob").ok()) << "and names are given again";
+}
+
+TEST_F(DirectoryThreeNodes, EditsOfTwoFieldsMadeApartBothStand) {
+  const auto id = known("alice");
+  apart(
+      [&](Directory& a) {
+        UserChange change;
+        change.given_name = "Alice";
+        EXPECT_TRUE(update(a, id, change).ok());
+      },
+      [&](Directory& b) {
+        UserChange change;
+        change.family_name = "Liddell";
+        EXPECT_TRUE(update(b, id, change).ok());
+      });
+  everywhere("both names", [&](Directory& directory) {
+    const auto now = user(directory, id);
+    return now && now->given_name == "Alice" && now->family_name == "Liddell";
+  });
+}
+
+TEST_F(DirectoryThreeNodes, ARemovalWinsOverALaterEditMadeApart) {
+  const auto id = known("alice");
+  apart(
+      [&](Directory& a) {
+        const auto removed = wait<lugh::Nothing>([&](auto executor, auto done) { a.remove_user(admin, id, std::nullopt, kDeadline, executor, done); });
+        EXPECT_TRUE(removed.ok()) << removed.message;
+      },
+      [&](Directory& b) {
+        UserChange change;
+        change.display_name = "Still here";
+        EXPECT_TRUE(update(b, id, change).ok());
+      });
+  everywhere("no alice", [&](Directory& directory) {
+    const auto now = by_name(directory, "alice");
+    return now.ok() && !now.value;
+  });
+}
+
+TEST_F(DirectoryThreeNodes, AnEnableUndoesOnlyTheDisableItSaw) {
+  const auto id = known("alice");
+  apart(
+      [&](Directory& a) {
+        EXPECT_TRUE(disable(a, id, true).ok());
+        EXPECT_TRUE(disable(a, id, false).ok());
+        UserChange change;
+        change.given_name = "Seen";
+        EXPECT_TRUE(update(a, id, change).ok());
+      },
+      [&](Directory& b) { EXPECT_TRUE(disable(b, id, true).ok()); });
+  // The given name says that a's edits are in the record too.
+  everywhere("disabled still", [&](Directory& directory) {
+    const auto now = user(directory, id);
+    return now && now->given_name == "Seen" && now->disabled;
+  });
+}
+
+TEST_F(DirectoryThreeNodes, ANameTwoPeopleHoldFindsNeitherUntilOneIsRenamed) {
+  const auto id = known("alice");
+  // As two nodes that both looked before either had written would leave it.
+  NewSharedUser other;
+  other.name = "alice";
+  const auto written = wait<Committed>([&](auto executor, auto done) {
+    std::vector<Write> writes;
+    writes.push_back({user_key("other-id"), encode(SharedUser::make(other, wall.unix_us())), {}});
+    members[1].space->commit(std::move(writes), kDeadline, executor, done);
+  });
+  ASSERT_TRUE(written.ok()) << written.message;
+  everywhere("neither found", [&](Directory& directory) { return by_name(directory, "alice").fault == Fault::refused; });
+  EXPECT_EQ(create(*members[2].directory, "alice").fault, Fault::duplicate);
+
+  UserChange rename;
+  rename.name = "alicia";
+  const auto renamed = update(*members[2].directory, "other-id", rename);
+  ASSERT_TRUE(renamed.ok()) << renamed.message;
+  everywhere("each found by a name of their own", [&](Directory& directory) {
+    const auto alice = by_name(directory, "alice");
+    const auto alicia = by_name(directory, "alicia");
+    return alice.ok() && alice.value && alice.value->id == id && alicia.ok() && alicia.value && alicia.value->id == "other-id";
+  });
+}

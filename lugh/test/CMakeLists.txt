@@ -61,6 +61,7 @@ add_executable(lugh_tests
     directory_records_test.cpp
     directory_register_space_test.cpp
     directory_shared_records_test.cpp
+    directory_three_nodes_test.cpp
     directory_test.cpp
     directory_posix_test.cpp
     http_client_address_test.cpp
