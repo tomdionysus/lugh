@@ -17,7 +17,7 @@ and test counts.
      unread memberships, and the LDAP lost race, which fails an assertion only where the request made one.
    - `feature/p8-numbers` (1c5f2ae): step 4, in the joint run: `turn.h` and `posix_numbers` over it, the adapter `lease_turn` with its cluster
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
-   - `feature/p8-three-nodes` (b36cc04): step 5, in the joint run: the port's `caught_up` and its bound, the counter's mark,
+   - `feature/p8-three-nodes` (a82e96b): step 5, in the joint run, but for its last commit, the founding cases: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
    - `feature/p8-root` (4900299, off the last): step 6, compiling for the first time. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
@@ -38,11 +38,11 @@ and test counts.
      genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
      it now waits until all three hold one head.
    Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
-   (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` at `feature/p8-three-nodes`.
+   (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
    Step 6 at `feature/p8-root` (4900299) is compiled before that, with the unit tests that need no founded cluster.
-   Also owed, before P8.3 merges: genesis against the founding, with the order forced and not timed: on A before B founds, while B
-   and C found at once, and after B founded but before A's view has it. Each ends with one genesis, or a named refusal that a
-   retry clears; never a root lost or doubled.
+   Genesis against the founding, asked for by the coordinator, is written at a82e96b and not compiled yet: `DirectoryFounding.*`,
+   three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
+   until Dagda's mend is in. That commit is not in `feature/p8-root` yet: merge it after the compile there ends.
    Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
    its step 1, the pure records, goes on meanwhile in `feature/p8-access`) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
    live directory waits on all four.
