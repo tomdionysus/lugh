@@ -53,6 +53,8 @@ class DirectoryLeaseTurn : public ::testing::Test {
                                                     timer->async_wait([timer, task = std::move(task)](const boost::system::error_code& ec) {
                                                       if (!ec) task();
                                                     });
+                                                    // Nothing is taken back: a deadline whose turn has answered does nothing.
+                                                    return [] {};
                                                   });
     _turns.push_back(turn);
     return turn;

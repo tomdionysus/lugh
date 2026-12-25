@@ -327,7 +327,8 @@ TEST_F(DirectoryRegisterSpace, APeersCommitReachesTheFollower) {
   RegisterSpace space(cluster[1].api(), open(1));
   const auto executor = cluster.io().context.get_executor();
   // Never tried again by time: only the space's notice can bring the change.
-  const auto follower = std::make_shared<Follower>(std::make_shared<RecordingSink>(), space, executor, [](std::chrono::milliseconds, std::function<void()>) {});
+  const auto follower =
+      std::make_shared<Follower>(std::make_shared<RecordingSink>(), space, executor, [](std::chrono::milliseconds, std::function<void()>) { return [] {}; });
   follower->start();
   NewSharedUser made;
   made.name = "alice";
