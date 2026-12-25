@@ -19,13 +19,13 @@ and test counts.
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
    - `feature/p8-three-nodes` (a82e96b): step 5, in the joint run, but for its last commit, the founding cases: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
-   - `feature/p8-root` (4900299, off the last): step 6, compiling for the first time. Done: the guard that lets no late request reach Dagda once
+   - `feature/p8-root` (4900299, off the last): step 6; `lugh-node` compiled at the first attempt with no warnings, `lugh_tests` compiling. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
      check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
      and its tests (954497d); the sealed store without the directory's tables (a3c16d2);
      the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
-     `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the first compile and
+     `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the rest of the first compile and
      the run at its tip, with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
    Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
    process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
@@ -44,7 +44,8 @@ and test counts.
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
    until Dagda's mend is in. That commit is not in `feature/p8-root` yet: merge it after the compile there ends.
    Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
-   its step 1, the pure records, goes on meanwhile in `feature/p8-access`) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
+   its step 1, the pure records with their tests and fuzz cases, is
+   written at 035c6c8 on `feature/p8-access`, not compiled; its step 2, `Changes` out of `Directory`, is next) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
    live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
