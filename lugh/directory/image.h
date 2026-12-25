@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lugh/authn/assurance.h"
 #include "lugh/core/secure_bytes.h"
 #include "lugh/directory/records.h"
 #include "lugh/directory/shared_records.h"
@@ -26,6 +27,10 @@ namespace lugh::directory {
 inline constexpr std::string_view kUserKeys = "user/";
 inline constexpr std::string_view kGroupKeys = "group/";
 inline constexpr std::string_view kMembershipKeys = "member/";
+// The scopes a group grants, and the assurance a sign-in needs: everyone's, or a group's members'.
+inline constexpr std::string_view kGrantKeys = "grant/";
+inline constexpr std::string_view kGlobalPolicyKey = "policy/global";
+inline constexpr std::string_view kGroupPolicyKeys = "policy/group/";
 // The next uidNumber and gidNumber to give (posix_numbers.h). Never removed.
 inline constexpr std::string_view kUserNumberKey = "number/uid";
 inline constexpr std::string_view kGroupNumberKey = "number/gid";
@@ -35,6 +40,8 @@ inline constexpr std::string_view kGenesisKey = "genesis";
 std::string user_key(std::string_view id);
 std::string group_key(std::string_view id);
 std::string membership_key(std::string_view group_id, std::string_view user_id, std::string_view instance);
+std::string grant_key(std::string_view group_id);
+std::string group_policy_key(std::string_view group_id);
 
 // What a unique value leads to: the record, or nothing, and whether that is because more than one holds it. Whatever looks
 // a person up by such a value (a sign-in, a bind) refuses until an administrator changes one.
@@ -42,6 +49,12 @@ template <typename Record>
 struct Held {
   const Record* record = nullptr;
   bool ambiguous = false;
+};
+
+// The scopes one group grants its members, in order, and the version of that record: zero when it was never granted any.
+struct Granted {
+  std::vector<std::string> scopes;
+  std::uint64_t version = 0;
 };
 
 // The live users, groups and memberships of one head of the space, with their indexes: pure, fed one key at a time, and
@@ -68,6 +81,14 @@ class Image {
   std::vector<std::string> groups_of(const std::string& user_id) const;
   std::vector<Membership> memberships() const;
 
+  // What a live group grants; nothing for any other.
+  Granted granted(const std::string& group_id) const;
+  // Every scope the user's groups grant, in order, each once.
+  std::vector<std::string> scopes_of(const std::string& user_id) const;
+  // The assurance asked of everyone, and of a live group's members; nothing where none was set.
+  std::optional<authn::Assurance> policy() const { return _global_policy; }
+  std::optional<authn::Assurance> group_policy(const std::string& group_id) const;
+
   // Whether more than one live record has the number: LDAP then serves it for none of them.
   bool user_number_repeated(std::uint32_t number) const;
   bool group_number_repeated(std::uint32_t number) const;
@@ -82,6 +103,8 @@ class Image {
   bool _put_user(const std::string& id, const std::vector<SecureBuffer>& values);
   bool _put_group(const std::string& id, const std::vector<SecureBuffer>& values);
   bool _put_membership(const std::string& place, const std::vector<SecureBuffer>& values);
+  bool _put_grant(const std::string& group_id, const std::vector<SecureBuffer>& values);
+  bool _put_group_policy(const std::string& group_id, const std::vector<SecureBuffer>& values);
   bool _counts(const Membership& membership) const;
 
   std::map<std::string, std::shared_ptr<const User>> _users;
@@ -89,6 +112,10 @@ class Image {
   // By "<group>/<user>/<instance>", and the same places by user.
   std::map<std::string, std::shared_ptr<const Membership>> _memberships;
   std::map<std::string, std::set<std::string>> _places_of;
+  // By group, live or not: a grant may be read before its group is.
+  std::map<std::string, std::shared_ptr<const Granted>> _grants;
+  std::map<std::string, authn::Assurance> _group_policies;
+  std::optional<authn::Assurance> _global_policy;
   merge::UniqueIndex _user_names;
   merge::UniqueIndex _user_emails;
   merge::UniqueIndex _user_numbers;

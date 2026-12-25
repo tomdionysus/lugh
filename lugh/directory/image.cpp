@@ -11,6 +11,8 @@
 #include <optional>
 #include <utility>
 
+#include "lugh/directory/shared_access.h"
+
 namespace lugh::directory {
 
 namespace {
@@ -57,6 +59,10 @@ std::string membership_key(std::string_view group_id, std::string_view user_id, 
   return std::string(kMembershipKeys).append(group_id).append("/").append(user_id).append("/").append(instance);
 }
 
+std::string grant_key(std::string_view group_id) { return std::string(kGrantKeys).append(group_id); }
+
+std::string group_policy_key(std::string_view group_id) { return std::string(kGroupPolicyKeys).append(group_id); }
+
 bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values) {
   const auto after = [&](std::string_view kind) { return key.substr(kind.size()); };
   bool read = false;
@@ -66,6 +72,14 @@ bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values)
     read = _put_group(after(kGroupKeys), values);
   } else if (key.starts_with(kMembershipKeys)) {
     read = _put_membership(after(kMembershipKeys), values);
+  } else if (key.starts_with(kGrantKeys)) {
+    read = _put_grant(after(kGrantKeys), values);
+  } else if (key.starts_with(kGroupPolicyKeys)) {
+    read = _put_group_policy(after(kGroupPolicyKeys), values);
+  } else if (key == kGlobalPolicyKey) {
+    const auto policy = read_policy(values);
+    read = values.empty() || policy;
+    if (read) _global_policy = policy ? policy->level() : std::nullopt;
   } else if (key == kUserNumberKey || key == kGroupNumberKey) {
     read = values.empty() || read_counter(values);
   } else if (key == kGenesisKey) {
@@ -158,6 +172,31 @@ bool Image::_put_membership(const std::string& place, const std::vector<SecureBu
   return true;
 }
 
+bool Image::_put_grant(const std::string& group_id, const std::vector<SecureBuffer>& values) {
+  if (!plain_id(group_id)) return false;
+  if (values.empty()) {
+    _grants.erase(group_id);
+    return true;
+  }
+  const auto now = read_scopes(values);
+  if (!now) return false;
+  _grants[group_id] = std::make_shared<const Granted>(Granted{now->scopes.values(), version_of(encode(*now))});
+  return true;
+}
+
+bool Image::_put_group_policy(const std::string& group_id, const std::vector<SecureBuffer>& values) {
+  if (!plain_id(group_id)) return false;
+  const auto now = read_policy(values);
+  if (!values.empty() && !now) return false;
+  const auto level = now ? now->level() : std::nullopt;
+  if (level) {
+    _group_policies[group_id] = *level;
+  } else {
+    _group_policies.erase(group_id);
+  }
+  return true;
+}
+
 const User* Image::user(const std::string& id) const { return at(_users, id); }
 
 Held<User> Image::user_by_name(const std::string& name) const { return held(_user_names, name, _users); }
@@ -201,6 +240,25 @@ std::vector<Membership> Image::memberships() const {
     if (_counts(*membership)) out.push_back(*membership);
   }
   return out;
+}
+
+Granted Image::granted(const std::string& group_id) const {
+  const auto* grant = group(group_id) ? at(_grants, group_id) : nullptr;
+  return grant ? *grant : Granted{};
+}
+
+std::vector<std::string> Image::scopes_of(const std::string& user_id) const {
+  std::set<std::string> all;
+  for (const auto& group_id : groups_of(user_id)) {
+    if (const auto* grant = at(_grants, group_id)) all.insert(grant->scopes.begin(), grant->scopes.end());
+  }
+  return {all.begin(), all.end()};
+}
+
+std::optional<authn::Assurance> Image::group_policy(const std::string& group_id) const {
+  const auto found = _group_policies.find(group_id);
+  if (found == _group_policies.end() || !group(group_id)) return std::nullopt;
+  return found->second;
 }
 
 bool Image::user_number_repeated(std::uint32_t number) const { return _user_numbers.find(std::to_string(number)).ambiguous; }
