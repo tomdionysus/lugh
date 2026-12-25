@@ -5,7 +5,7 @@ import { Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
 import useAPI from "../hooks/useAPI";
 import { useSigned } from "../layouts/AdminLayout";
-import type { User, UserChange } from "../lib/API";
+import { recoveryLabel, type User, type UserChange } from "../lib/API";
 import { assurance } from "../lib/format";
 
 // One user: their details (with the version they were read at), their groups, their factors,
@@ -124,7 +124,7 @@ export default function UserDetail() {
 							<tbody>
 								{factors.map(factor => (
 									<tr key={factor.id}>
-										<td>{factor.kind === "webauthn" ? factor.name || "Passkey" : factor.kind === "totp" ? "Authenticator app" : `Recovery codes, ${factor.remaining ?? 0} left`}</td>
+										<td>{factor.kind === "webauthn" ? factor.name || "Passkey" : factor.kind === "totp" ? "Authenticator app" : recoveryLabel(factor)}</td>
 										<td>{when(factor.created_at)}</td>
 										<td>
 											<button

@@ -49,31 +49,20 @@ TEST(Totp, OneStepEitherSide) {
   const std::uint64_t now = 1111111111;
   const auto& mac = hmac_sha1();
   const auto step = totp_step(now);
-  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step), now, std::nullopt), step);
-  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step - 1), now, std::nullopt), step - 1);
-  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step + 1), now, std::nullopt), step + 1);
-  EXPECT_FALSE(totp_match(mac, kSecret, totp_code(mac, kSecret, step - 2), now, std::nullopt));
-  EXPECT_FALSE(totp_match(mac, kSecret, totp_code(mac, kSecret, step + 2), now, std::nullopt));
-}
-
-TEST(Totp, AUsedStepOrAnEarlierOneIsRefused) {
-  const std::uint64_t now = 1111111111;
-  const auto& mac = hmac_sha1();
-  const auto step = totp_step(now);
-  const auto code = totp_code(mac, kSecret, step);
-  EXPECT_FALSE(totp_match(mac, kSecret, code, now, step));
-  EXPECT_FALSE(totp_match(mac, kSecret, code, now, step + 1));
-  EXPECT_FALSE(totp_match(mac, kSecret, totp_code(mac, kSecret, step - 1), now, step - 1));
-  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step + 1), now, step), step + 1);
+  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step), now), step);
+  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step - 1), now), step - 1);
+  EXPECT_EQ(totp_match(mac, kSecret, totp_code(mac, kSecret, step + 1), now), step + 1);
+  EXPECT_FALSE(totp_match(mac, kSecret, totp_code(mac, kSecret, step - 2), now));
+  EXPECT_FALSE(totp_match(mac, kSecret, totp_code(mac, kSecret, step + 2), now));
 }
 
 TEST(Totp, OnlySixDigits) {
   const std::uint64_t now = 59;
-  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "", now, std::nullopt));
-  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "28708", now, std::nullopt));
-  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "2870820", now, std::nullopt));
-  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "28708a", now, std::nullopt));
-  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, " 287082", now, std::nullopt));
+  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "", now));
+  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "28708", now));
+  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "2870820", now));
+  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, "28708a", now));
+  EXPECT_FALSE(totp_match(hmac_sha1(), kSecret, " 287082", now));
 }
 
 TEST(Totp, OtpauthUri) {
@@ -87,12 +76,12 @@ TEST(Totp, TheEdgesOfAMatch) {
   const std::vector<unsigned char> none;
   EXPECT_FALSE(lugh::authn::hotp(hmac_sha1(), none, 0, 6));
   EXPECT_EQ(lugh::authn::totp_code(hmac_sha1(), none, 1), "");
-  EXPECT_FALSE(lugh::authn::totp_match(hmac_sha1(), none, "123456", 1000, std::nullopt));
+  EXPECT_FALSE(lugh::authn::totp_match(hmac_sha1(), none, "123456", 1000));
 
   const std::vector<unsigned char> secret(20, 0x31);
-  EXPECT_FALSE(lugh::authn::totp_match(hmac_sha1(), secret, "12345a", 1000, std::nullopt));
+  EXPECT_FALSE(lugh::authn::totp_match(hmac_sha1(), secret, "12345a", 1000));
   const auto first = lugh::authn::totp_code(hmac_sha1(), secret, 0);
-  EXPECT_EQ(lugh::authn::totp_match(hmac_sha1(), secret, first, 10, std::nullopt), 0u) << "step zero, at the epoch";
+  EXPECT_EQ(lugh::authn::totp_match(hmac_sha1(), secret, first, 10), 0u) << "step zero, at the epoch";
 }
 
 // RFC 3986: the issuer and account in the otpauth URI are escaped, all but the unreserved.

@@ -122,7 +122,8 @@ TEST_F(FactorsTest, TheUsedStepSurvivesARestart) {
   ASSERT_TRUE(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
                 factors->totp_check(alice.id, code, kTestDeadline, executor, done);
               }).ok());
-  auto again = std::make_shared<Factors>(rig.logger, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(), verifiers(), kTestArgon2);
+  auto again =
+      std::make_shared<Factors>(rig.logger, rig.store, rig.uses, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(), verifiers(), kTestArgon2);
   EXPECT_EQ(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
               again->totp_check(alice.id, code, kTestDeadline, executor, done);
             }).fault,
@@ -171,7 +172,8 @@ TEST_F(FactorsTest, EachRightCodeWarnsOfItsRelaxation) {
 TEST_F(FactorsTest, WithTheRelaxationRefusedNoCodeIsRight) {
   const auto setup = confirmed_totp();
   const auto log = std::make_shared<RecordingSink>();
-  auto strict = std::make_shared<Factors>(log, rig.store, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(true), verifiers(), kTestArgon2);
+  auto strict =
+      std::make_shared<Factors>(log, rig.store, rig.uses, rig.wall, rig.audit, test_pool(), password_ports(), totp_crypto(true), verifiers(), kTestArgon2);
   const auto check = [&](const std::shared_ptr<Factors>& in, const std::string& code) {
     return wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) { in->totp_check(alice.id, code, kTestDeadline, executor, done); });
   };
@@ -331,20 +333,22 @@ TEST_F(FactorsTest, RemoveAndForget) {
 TEST_F(FactorsTest, RecordsRoundTripAndRefuseTheRest) {
   TotpRecord totp;
   totp.confirmed = true;
-  totp.last_step = 42;
   totp.created = 7;
   totp.secret = lugh::SecureBuffer(20, 0x11);
   const auto encoded = encode(totp);
   const auto back = decode_totp(encoded);
   ASSERT_TRUE(back);
   EXPECT_TRUE(back->confirmed);
-  EXPECT_EQ(back->last_step, 42u);
   EXPECT_EQ(back->secret, totp.secret);
   EXPECT_FALSE(decode_recovery(encoded));
   for (std::size_t length = 0; length < encoded.size(); ++length) EXPECT_FALSE(decode_totp(std::span(encoded).first(length))) << length;
 
-  totp.last_step.reset();
-  EXPECT_FALSE(decode_totp(encode(totp))->last_step);
+  auto earlier = encoded;
+  earlier[0] = 1;
+  EXPECT_FALSE(decode_totp(earlier)) << "the format that kept the last step beside the secret";
+  auto flagged = encoded;
+  flagged[2] = 0x02;
+  EXPECT_FALSE(decode_totp(flagged)) << "a flag beyond confirmed";
 }
 
 // WebAuthn credentials (TODO/2026-11-15-p11-webauthn.md, W3), with the software authenticator.
@@ -605,26 +609,15 @@ TEST_F(FactorFaultsTest, WritesTheStoreRefuses) {
   fail_write();
   EXPECT_EQ(confirm(setup.value).fault, Fault::failed);
   EXPECT_FALSE(listed()[0].confirmed);
+  EXPECT_EQ(confirm(setup.value).fault, Fault::refused) << "the code was used by the attempt that failed";
+  rig.advance(std::chrono::seconds(30));
   ASSERT_TRUE(confirm(setup.value).ok());
   rig.advance(std::chrono::seconds(30));
-
-  // A code whose use cannot be stored is not taken; one another sign-in used at the same moment
-  // is a wrong code.
-  fail_write();
-  EXPECT_EQ(check(setup.value.secret).fault, Fault::failed);
-  fail_write(StoreError::conflict);
-  EXPECT_EQ(check(setup.value.secret).fault, Fault::refused);
-  EXPECT_TRUE(check(setup.value.secret).ok());
 
   fail_write();
   EXPECT_EQ(generate().fault, Fault::failed);
   const auto codes = generate();
   ASSERT_TRUE(codes.ok());
-  fail_write();
-  EXPECT_EQ(use(codes.value[0]).fault, Fault::failed);
-  fail_write(StoreError::conflict);
-  EXPECT_EQ(use(codes.value[0]).fault, Fault::refused);
-  EXPECT_EQ(use(codes.value[0]).value, Factors::kRecoveryCodes - 1);
 
   soft_authenticator::Authenticator authenticator;
   fail_write();
@@ -646,6 +639,117 @@ TEST_F(FactorFaultsTest, WritesTheStoreRefuses) {
   EXPECT_FALSE(listed().empty());
   EXPECT_TRUE(forget().ok);
   EXPECT_TRUE(listed().empty());
+}
+
+// A right code that the cluster could not be asked to take lets nobody in, and is not called wrong.
+TEST_F(FactorFaultsTest, ACodeThatCannotBeTakenLetsNobodyIn) {
+  const auto begun = begin();
+  ASSERT_TRUE(begun.ok());
+  rig.uses->fail_next();
+  EXPECT_EQ(confirm(begun.value).fault, Fault::unavailable);
+  EXPECT_FALSE(listed()[0].confirmed);
+  ASSERT_TRUE(confirm(begun.value).ok()) << "nothing was taken";
+  rig.advance(std::chrono::seconds(30));
+
+  rig.uses->fail_next();
+  EXPECT_EQ(check(begun.value.secret).fault, Fault::unavailable);
+  EXPECT_TRUE(check(begun.value.secret).ok());
+
+  const auto codes = generate();
+  ASSERT_TRUE(codes.ok());
+  rig.uses->fail_next();
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::unavailable);
+  EXPECT_EQ(use(codes.value[0]).value, Factors::kRecoveryCodes - 1);
+}
+
+// Taken, and the answer lost: the code is spent, and the next one serves.
+TEST_F(FactorFaultsTest, ACodeTakenWithoutAnAnswerIsSpent) {
+  const auto setup = confirmed_totp();
+  rig.uses->lose_next();
+  EXPECT_EQ(check(setup.secret).fault, Fault::unavailable);
+  EXPECT_EQ(check(setup.secret).fault, Fault::refused);
+  rig.advance(std::chrono::seconds(30));
+  EXPECT_TRUE(check(setup.secret).ok());
+
+  const auto codes = generate();
+  ASSERT_TRUE(codes.ok());
+  rig.uses->lose_next();
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::unavailable);
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::refused);
+  EXPECT_EQ(use(codes.value[1]).value, Factors::kRecoveryCodes - 2);
+}
+
+// A wrong code asks the cluster nothing, so guesses cost it no quorum and spend nothing.
+TEST_F(FactorFaultsTest, AWrongCodeTakesNothing) {
+  const auto setup = confirmed_totp();
+  const auto codes = generate();
+  ASSERT_TRUE(codes.ok());
+  const auto before = rig.uses->asked();
+  const auto wrong = rig.code_for(setup.secret) == "000000" ? "000001" : "000000";
+  EXPECT_EQ(wait_for<lugh::Outcome<lugh::Nothing>>([&](lugh::Executor executor, auto done) {
+              factors->totp_check(alice.id, wrong, kTestDeadline, executor, done);
+            }).fault,
+            Fault::refused);
+  std::string rest(lugh::secret_text(codes.value[0]));
+  rest.back() = rest.back() == 'a' ? 'b' : 'a';
+  EXPECT_EQ(use(lugh::text_secret(rest)).fault, Fault::refused);
+  EXPECT_EQ(rig.uses->asked(), before);
+}
+
+// The count is a courtesy: without it the list is still answered, and says that it is not known.
+TEST_F(FactorFaultsTest, AListWhoseCountCannotBeRead) {
+  const auto setup = confirmed_totp();
+  ASSERT_TRUE(generate().ok());
+  const auto recovery = [&] {
+    for (const auto& factor : listed()) {
+      if (factor.kind == FactorKind::recovery) return factor.remaining;
+    }
+    ADD_FAILURE() << "no recovery codes listed";
+    return std::optional<std::size_t>{};
+  };
+  rig.uses->fail_next();
+  EXPECT_EQ(recovery(), std::nullopt);
+  EXPECT_EQ(recovery(), Factors::kRecoveryCodes);
+  EXPECT_EQ(listed().size(), 2u);
+}
+
+// Two phones, each with its own secret: what one used is nothing to the other.
+TEST_F(FactorFaultsTest, EachTotpFactorHasItsOwnSteps) {
+  const auto first = confirmed_totp();
+  const auto second = confirmed_totp();
+  EXPECT_TRUE(check(first.secret).ok());
+  EXPECT_TRUE(check(second.secret).ok());
+  EXPECT_EQ(check(first.secret).fault, Fault::refused);
+  EXPECT_EQ(check(second.secret).fault, Fault::refused);
+}
+
+// What was used goes with the factor it was used of.
+TEST_F(FactorFaultsTest, WhatWasUsedGoesWithItsFactor) {
+  const auto recovery_id = [&] {
+    for (const auto& factor : listed()) {
+      if (factor.kind == FactorKind::recovery) return factor.id;
+    }
+    return std::string();
+  };
+  const auto setup = confirmed_totp();
+  ASSERT_TRUE(rig.uses->keeps(setup.factor_id));
+  ASSERT_TRUE(remove(setup.factor_id).ok());
+  EXPECT_FALSE(rig.uses->keeps(setup.factor_id));
+
+  const auto old = generate();
+  ASSERT_TRUE(old.ok());
+  const auto old_id = recovery_id();
+  ASSERT_TRUE(use(old.value[0]).ok());
+  ASSERT_TRUE(rig.uses->keeps(old_id));
+  const auto fresh = generate();
+  ASSERT_TRUE(fresh.ok());
+  EXPECT_FALSE(rig.uses->keeps(old_id));
+
+  const auto fresh_id = recovery_id();
+  ASSERT_TRUE(use(fresh.value[0]).ok());
+  ASSERT_TRUE(rig.uses->keeps(fresh_id));
+  ASSERT_TRUE(forget().ok);
+  EXPECT_FALSE(rig.uses->keeps(fresh_id));
 }
 
 TEST_F(FactorFaultsTest, RenamingACredential) {
@@ -739,28 +843,27 @@ TEST(WebAuthnRecord, EachKeyKindAndItsFields) {
   EXPECT_FALSE(decode_webauthn(flagged));
 }
 
-// The stored recovery codes: each slot a selector of four characters, used or not, and a hash.
+// The stored recovery codes: each slot a selector of four characters and a hash.
 TEST(RecoveryRecord, EachSlotAsWritten) {
   const auto hash = hash_password(password_ports(), lugh::text_secret("c"), {64, 1, 1});
   ASSERT_TRUE(hash.ok);
   RecoveryRecord record;
   record.created = 1;
-  record.slots.push_back(RecoverySlot{"ABCD", false, hash.value});
+  record.slots.push_back(RecoverySlot{"ABCD", hash.value});
   const auto good = encode(record);
   ASSERT_TRUE(decode_recovery(good));
 
   record.slots[0].selector = "ABC";
   EXPECT_FALSE(decode_recovery(encode(record))) << "a selector too short";
 
+  auto earlier = good;
+  earlier[0] = 1;
+  EXPECT_FALSE(decode_recovery(earlier)) << "the format that kept which were used";
   // The format and kind, the u64 created, the u8 count, the selector (a u32 length and four
-  // bytes), then the used byte and the hash.
-  constexpr std::size_t kUsed = 2 + 8 + 1 + (4 + 4);
-  auto used = good;
-  ASSERT_EQ(used[kUsed], 0);
-  used[kUsed] = 2;
-  EXPECT_FALSE(decode_recovery(used)) << "used is 0 or 1";
+  // bytes), then the hash.
+  constexpr std::size_t kHash = 2 + 8 + 1 + (4 + 4);
   auto costly = good;
-  costly[kUsed + 1] = 0x7f;  // the hash's memory_kib, far past the bound
+  costly[kHash] = 0x7f;  // the hash's memory_kib, far past the bound
   EXPECT_FALSE(decode_recovery(costly));
   auto many = good;
   many[2 + 8] = 17;

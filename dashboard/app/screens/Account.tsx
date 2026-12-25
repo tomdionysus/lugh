@@ -5,7 +5,7 @@ import { ApiError, Messages, SecretOnce, useAct, useConfirm, useLoad, when } fro
 import QrCode from "../components/QrCode";
 import useAPI from "../hooks/useAPI";
 import { useSigned } from "../layouts/AdminLayout";
-import type { Factor, TotpSetup } from "../lib/API";
+import { type Factor, recoveryLabel, type TotpSetup } from "../lib/API";
 import { assurance } from "../lib/format";
 import { assert, available, register } from "../lib/webauthn";
 
@@ -52,7 +52,7 @@ function describe(factor: Factor): string {
 		case "totp":
 			return factor.confirmed ? "Authenticator app" : "Authenticator app, not yet confirmed";
 		case "recovery":
-			return `Recovery codes, ${factor.remaining ?? 0} left`;
+			return recoveryLabel(factor);
 	}
 }
 

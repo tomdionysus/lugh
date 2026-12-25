@@ -49,7 +49,7 @@ own sealed store. Where a defence is planned rather than built, it says so.
 - **Against a stolen password**: a second factor is required by default (`mfa`); enrolment starts only from a link an
   administrator issued, so a password alone never enrols the thief's authenticator. Root's genesis password is shown once; alone,
   it opens only root's first sign-in, which goes straight to enrolling a second factor.
-- **Against replay**: a TOTP code works once (the last step used is stored and compared under the record's version); a WebAuthn
+- **Against replay**: a TOTP code works once (its step is taken in a register that gives it to one sign-in only; when that cannot be asked, nobody is let in); a WebAuthn
   challenge is single-use, bound to the visitor or the session, and expires in five minutes; a sign count that goes backwards is
   refused.
 - **Against phishing**: WebAuthn checks the origin and the RP ID (the issuer's host); a relayed ceremony fails. Where `phr` is

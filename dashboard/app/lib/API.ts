@@ -70,12 +70,18 @@ export type Factor = {
 	kind: "totp" | "recovery" | "webauthn";
 	confirmed: boolean;
 	created_at: string;
+	// Recovery codes not yet used; absent when the cluster could not be asked.
 	remaining?: number;
 	name?: string;
 	aaguid?: string;
 	backed_up?: boolean;
 	last_used_at?: string | null;
 };
+
+// What a set of recovery codes is called in a list of factors.
+export function recoveryLabel(factor: Factor): string {
+	return factor.remaining === undefined ? "Recovery codes, number left not known" : `Recovery codes, ${factor.remaining} left`;
+}
 
 export type TotpSetup = {
 	id: string;
