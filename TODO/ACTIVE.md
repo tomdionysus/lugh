@@ -9,7 +9,7 @@ and test counts.
 1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
    passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Three branches, each merged into the next, so that what one
+2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
    - `feature/p8-directory` (e2d8835, off `feature/crypto-update`): steps 1 to 3, the shared records, the view, the adapter on
      Dagda's registers, and `Directory` over the space. Steps 1 and 2 passed (`COMPLETED.md`); step 3 has not run. To record when it
@@ -21,6 +21,8 @@ and test counts.
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
      Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
      and the case of two nodes writing apart, whose commits are now short of a majority.
+   - `feature/p8-root` (off the last): step 6, begun: first `HeldCredential`, the disk adapter that lets `init`'s node open the custody
+     it has just made. How the rest is wired is in the design, section 7, step 6.
    Now on a build node, in one incremental build of the last branch, since it holds the other two: the cut-off case alone at
    7a105e1, before the bound, where it should fail with `timed_out`; then at 3d2ed61 every test but the process tests, once.
    `lugh-node` is left out, as it cannot compile until step 6.
