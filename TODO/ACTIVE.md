@@ -24,9 +24,9 @@ and test counts.
    - `feature/p8-root` (its tip, off the last): step 6, not compiled yet. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
-     check `lugh.directory`, and `/ready` answering 503). a three-node case for it. The 202 answer and its text in
-     `docs/api.md` are written. Left: the 202's tests (design, section 4, "How the 202 is told"), the first compile, the process tests (`node_process_init_test.cpp` looks for `state/store/users.log`, which is now the space's)
-     and the documents. How it is wired is in the design, section 7, step 6.
+     check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
+     and its tests (954497d). Left: the first compile, the process tests (`node_process_init_test.cpp` looks for
+     `state/store/users.log`, which is now the space's), and the documents. How it is wired is in the design, section 7, step 6.
    Now on a build node, restarted after two compile faults in step 5 were mended (31d6534): the cut-off case alone at 13f2983 (branch
    `p83-red`: the commit before the bound, with that mend), where it should fail with `timed_out`; then at 31d6534 every test but the
    process tests, once.
