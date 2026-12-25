@@ -8,7 +8,7 @@ and test counts.
 **First, a trial of the admin console on the build nodes** (the maintainer's choice, through the coordinator; Tir Admin runs it, untagged and
 nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
 issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
-verifier (d71d9ad, the same code as 2c3dfcc; 902ce5f since, at their next build), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
+verifier (d71d9ad, the same code as 2c3dfcc; 902ce5f at their next build after it), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
 and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
@@ -18,8 +18,8 @@ removed (`COMPLETED.md`). Through the proxy a service's own token was read: its 
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) removed, `louhi-check` with the directory.
 
-**Beside it, the client library's log and lifetime** passed (2026-12-25, `COMPLETED.md`) and is in `feature/admin-verifier` (902ce5f, on
-the forge). The services have been told; it goes into `develop` with that branch, after Dannan 0.16.0's tag.
+**Beside it, the client library's log and lifetime** passed (2026-12-25, `COMPLETED.md`) and is in `feature/admin-verifier` (902ce5f, and dc643b6 with a line for
+its document, on the forge). The services have been told; it goes into `develop` with that branch, after Dannan 0.16.0's tag.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, eb3b128): all four steps are written on the branch, and the whole suite
@@ -419,7 +419,12 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      request's Host as its Origin, under any name, the front door passing Host unchanged; a route that returns a bearer token and
      sets no cookie takes its own origin or one in the configured list. Dannan's kit refuses any other with 403, and Lugh writes no
      check of its own where the kit has it. Lugh's passkey ceremonies take the issuer's origin only, as they must.
-  Waits on the maintainer, through the coordinator: a path prefix or host names only, a light theme, and the web standard's text.
+  6. Any path prefix as well as the root of a host (the maintainer, 2026-12-25: "run-time base path handling and that should be in the
+     common lib"), once a tag of `tir-admin-ui` carries it: every asset, manifest entry, API call and link relative or built from the
+     library's base path. Fixed to the root today: `/api/v1`, `/signin?continue=dashboard`, `/signout`, the manifest's
+     `/assets/plugin-<hash>.js`, the standalone router and Vite's `base`.
+  7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
+  The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
   in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
   - No share is reserved for loader or background work, and there is no option for one. Session refresh, key rotation and logout
