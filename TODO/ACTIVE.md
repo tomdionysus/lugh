@@ -427,8 +427,10 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   3. The standalone admin becomes `tir-admin-ui`'s shared host (Tir Admin writes it, once for every project) mounting Lugh's
      plugin, on a listener of its own; `init` registers its client.
   4. `DataTable` and `SecretOnce` throughout, with the `{items, next}` lists.
-  5. Read the sign-in against the coordinator's Origin rule: on each listener, Origin is `https://` and the request's Host, under any name,
-     the front door passing Host unchanged. Lugh's passkey ceremonies take the issuer's origin only, as they must.
+  5. Read the sign-in against the coordinator's Origin rule: a route that sets or reads a cookie takes only `https://` and the
+     request's Host as its Origin, under any name, the front door passing Host unchanged; a route that returns a bearer token and
+     sets no cookie takes its own origin or one in the configured list. Dannan's kit refuses any other with 403, and Lugh writes no
+     check of its own where the kit has it. Lugh's passkey ceremonies take the issuer's origin only, as they must.
   Waits on the maintainer, through the coordinator: a path prefix or host names only, a light theme, and the web standard's text.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
   in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
@@ -728,7 +730,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 - **The admin is the plugin** (2026-12-25, the coordinator on the maintainer's ruling; the maintainer may overrule): the account page leaves the
   dashboard, since a user's app is never a Tir Admin plugin; the standalone admin is the library's shared host and no project writes its
-  own; `recover` stays the way in when sign-on is broken, since it does not depend on the console. `oauth.issuer` stays a full
+  own; `recover` stays the way in when sign-on is broken, since it does not depend on the console. Nobody signs in by
+  pasting a token (the maintainer, 2026-12-13): the shared host offers the service's password session and Lugh, no page has a token
+  field or a token in its files, and configured tokens are for programs. `oauth.issuer` stays a full
   URL, being the issuer's identity and what passkeys are bound to, and redirect URIs are registration data.
 
 - **`HttpsKeySource::stop()` ends the use of what it was lent** (2026-12-25): the verifier, the client and the clock are used only under its lock
