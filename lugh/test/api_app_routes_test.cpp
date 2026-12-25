@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/apps/shared_app.h"
+#include "lugh/directory/image.h"
 #include "lugh/test/fixtures/api_rig.h"
 
 using lugh::http::field;
@@ -39,7 +41,8 @@ TEST_F(AppRoutesTest, RegisterThenRead) {
   ASSERT_EQ(made.status, 201u) << made.response->body();
   const auto id = std::string(made.body.at("client_id").as_string());
   EXPECT_EQ(made.header(field::location), "/api/v1/apps/" + id);
-  EXPECT_EQ(made.header(field::etag), "\"1\"");
+  EXPECT_FALSE(made.header(field::etag).empty());
+  EXPECT_EQ(rig.get("/api/v1/apps/" + id).header(field::etag), made.header(field::etag));
   EXPECT_EQ(made.body.at("kind"), "web");
   EXPECT_EQ(made.body.at("grant_types"), (boost::json::array{"authorization_code", "refresh_token"}));
   EXPECT_EQ(made.body.at("jwks").at("keys").as_array().size(), 1u);
@@ -95,21 +98,24 @@ TEST_F(AppRoutesTest, RefusesWhatIsNotAnApplication) {
 }
 
 TEST_F(AppRoutesTest, UpdatesNeedTheCurrentETagAndKeepWhatNeverChanges) {
-  const auto id = std::string(rig.post("/api/v1/apps", kWeb).body.at("client_id").as_string());
+  const auto made = rig.post("/api/v1/apps", kWeb);
+  const auto id = std::string(made.body.at("client_id").as_string());
   const auto path = "/api/v1/apps/" + id;
+  const auto first = made.header(field::etag);
 
   EXPECT_EQ(rig.request(verb::patch, path, R"({"name":"admin"})").status, 428u);
-  const auto changed = rig.request(verb::patch, path, R"({"name":"admin","enabled":false,"first_party":true})", {{field::if_match, "\"1\""}});
+  const auto changed = rig.request(verb::patch, path, R"({"name":"admin","enabled":false,"first_party":true})", {{field::if_match, first}});
   ASSERT_EQ(changed.status, 200u) << changed.response->body();
   EXPECT_EQ(changed.body.at("name"), "admin");
   EXPECT_EQ(changed.body.at("enabled"), false);
-  EXPECT_EQ(changed.header(field::etag), "\"2\"");
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"name":"b"})", {{field::if_match, "\"1\""}}).status, 412u);
+  const auto current = changed.header(field::etag);
+  EXPECT_NE(current, first);
+  EXPECT_EQ(rig.request(verb::patch, path, R"({"name":"b"})", {{field::if_match, first}}).status, 412u);
   EXPECT_EQ(rig.request(verb::patch, path, R"({"kind":"spa"})", {{field::if_match, "*"}}).status, 400u);
   EXPECT_EQ(rig.request(verb::patch, path, R"({"redirect_uris":[]})", {{field::if_match, "*"}}).status, 400u);
 
   EXPECT_EQ(rig.request(verb::delete_, path).status, 428u);
-  EXPECT_EQ(rig.request(verb::delete_, path, "", {{field::if_match, "\"2\""}}).status, 204u);
+  EXPECT_EQ(rig.request(verb::delete_, path, "", {{field::if_match, current}}).status, 204u);
   EXPECT_EQ(rig.get(path).status, 404u);
 }
 
@@ -240,6 +246,57 @@ TEST_F(AppRoutesTest, EachFieldsForm) {
   EXPECT_EQ(rig.request(verb::put, "/api/v1/apps/" + id + "/roles/g1", "[]").status, 400u);
   EXPECT_EQ(rig.request(verb::put, "/api/v1/apps/" + id + "/roles/g1", R"({"roles":"admin"})").status, 400u);
   EXPECT_EQ(rig.post("/api/v1/apps/" + id + "/secret", "[]").status, 400u);
+}
+
+// Made here and owed to the other nodes: 202, saying so; a secret is still shown the once.
+TEST_F(AppRoutesTest, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
+  const auto group = std::string(rig.post("/api/v1/groups", R"({"name":"staff"})").body.at("id").as_string());
+  rig.shared.space.majority = false;
+
+  const auto made = rig.post("/api/v1/apps", R"({"name":"hub","kind":"service","client_authentication":"client_secret_basic",
+                                                   "grant_types":["client_credentials"],"client_scopes":["lugh:directory.read"]})");
+  ASSERT_EQ(made.status, 202u) << made.response->body();
+  EXPECT_EQ(made.body.at("settled"), false);
+  EXPECT_TRUE(made.body.as_object().contains("client_secret"));
+  const auto path = "/api/v1/apps/" + std::string(made.body.at("client_id").as_string());
+  EXPECT_EQ(made.header(field::location), path);
+
+  const auto disabled = rig.request(verb::patch, path, R"({"enabled":false})", {{field::if_match, "*"}});
+  EXPECT_EQ(disabled.status, 202u);
+  EXPECT_EQ(disabled.body.at("settled"), false);
+  EXPECT_EQ(disabled.body.at("enabled"), false);
+  EXPECT_EQ(rig.request(verb::put, path + "/access/" + group).status, 202u);
+  EXPECT_EQ(rig.request(verb::put, path + "/roles/" + group, R"({"roles":["operator"]})").status, 202u);
+  const auto rotated = rig.post(path + "/secret", "");
+  EXPECT_EQ(rotated.status, 202u);
+  EXPECT_TRUE(rotated.body.as_object().contains("client_secret"));
+  EXPECT_EQ(rig.post("/api/v1/apps", R"({"name":"toms","kind":"api","scope_prefix":"toms"})").status, 503u)
+      << "a scope prefix is given only by most of the nodes";
+  EXPECT_EQ(rig.request(verb::delete_, path, "", {{field::if_match, "*"}}).status, 202u);
+  EXPECT_EQ(rig.get(path).status, 404u) << "gone from this node at once";
+
+  rig.shared.space.majority = true;
+  const auto settled = rig.post("/api/v1/apps", R"({"name":"toms","kind":"api","scope_prefix":"toms"})");
+  EXPECT_EQ(settled.status, 201u) << settled.response->body();
+  EXPECT_FALSE(settled.body.as_object().contains("settled"));
+}
+
+// An application that serves nobody says why, until it is mended.
+TEST_F(AppRoutesTest, AnApplicationInDisputeSaysSo) {
+  const auto made = rig.post("/api/v1/apps", R"({"name":"toms","kind":"api","scope_prefix":"toms"})");
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  EXPECT_FALSE(made.body.as_object().contains("fault"));
+  const auto path = "/api/v1/apps/" + std::string(made.body.at("client_id").as_string());
+
+  lugh::apps::App other;
+  other.name = "toms, elsewhere";
+  other.kind = lugh::apps::Kind::api;
+  other.prefix = "toms";
+  rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {encode(lugh::apps::SharedApp::make(other, 1))}}});
+  rig.shared.followed();
+  EXPECT_EQ(rig.get(path).body.at("fault"), "another api is registered with the scope prefix toms");
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/apps/app_elsewhere", "", {{field::if_match, "*"}}).status, 204u);
+  EXPECT_FALSE(rig.get(path).body.as_object().contains("fault"));
 }
 
 // A directory that cannot answer is a server's failure (5xx) at each application route.

@@ -12,8 +12,10 @@
 #include "dannan/identity/crypto.h"
 #include "lugh/api/app_routes.h"
 #include "lugh/api/scopes.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/client/jose.h"
 #include "lugh/core/encoding.h"
+#include "lugh/directory/image.h"
 #include "lugh/directory/records.h"
 #include "lugh/oauth/consents.h"
 #include "lugh/scopes/scope.h"
@@ -1602,6 +1604,25 @@ TEST_F(OAuthEndpointsTest, ConsentWhenTheRequestOrTheApplicationIsGone) {
   ASSERT_EQ(again.rfind("/oauth2/consent?id=", 0), 0u) << again;
   remove_app(app.client_id);
   EXPECT_TRUE(rig.get(again).says("The application could not be read."));
+}
+
+// Edits made on two nodes apart can come to an application that is not sound: enabled or not, it signs nobody in and its
+// secret opens nothing, until an administrator mends it.
+TEST_F(OAuthEndpointsTest, AnApplicationThatIsNotSoundServesNobody) {
+  const auto [app, secret] = register_web();
+  auto merged = lugh::apps::SharedApp::make(app, 1);
+  merged.rotate(app.secrets.at(0).hash, 1, 1);
+  auto unsound = app;
+  unsound.access_seconds = 1;
+  ASSERT_TRUE(merged.edit(unsound, 2));
+  rig.shared.space.commit({{lugh::directory::app_key(app.client_id), {encode(merged)}}});
+  rig.shared.followed();
+
+  const auto refused = rig.get(authorize_target(app.client_id));
+  EXPECT_EQ(refused.status, 400u);
+  EXPECT_TRUE(refused.location().empty());
+  const auto client = rig.request(verb::post, "/oauth2/introspect", {{"token", "x"}}, {{"Authorization", basic(app.client_id, secret)}});
+  EXPECT_EQ(client.status, 401u) << client.body;
 }
 
 // OIDC Core 5.3: userinfo answers a person's token, and says why it does not.
