@@ -696,6 +696,12 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- **The client library's key log** (2026-12-25, asked for by the coordinator): the logger is an optional setting the host hands in,
+  so a service already wiring the verifier still compiles, at the price that a host which gives none stays silent, which both
+  guides say. One line a change of state, never one a request; a changed reason is a change of state; a failure after `stop()` is not
+  reported, since the host asked for the end.
+- **Headers over the limit are answered `431` and the connection closed** (2026-12-25), as `413` is for a body. If much more is still
+  on its way at the close the client may see a reset instead; accepted, for a proxy's own buffer bounds it.
 - **Admin apis stay on plain bearer tokens in P0** (2026-12-25). P0 changes nothing here: a token is bound only where the
   application's `sender_constraint` says so or its client sends a proof. No service accepts a bound token today and the console has
   no DPoP. If it is wanted later, the check belongs once in Dannan's admin kit, with a plan first.
