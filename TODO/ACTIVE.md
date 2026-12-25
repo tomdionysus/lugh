@@ -34,7 +34,8 @@ and test counts.
    process tests, once.
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
-   changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
+   changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25,
+   `2026-12-25-p84-access.md`) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
    live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
