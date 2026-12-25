@@ -9,36 +9,26 @@ and test counts.
 1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
    passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
-   shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
-   `directory/space` on Dagda's registers ran on Dagda's cluster fixture (751defa): 19 of 20 with the follower's; the one that failed
-   had the rule wrong, and is replaced (e86cf6b; "What a node holds before the directory", the design, section 5). In hand: step 3, `Directory` over the space (the design, sections 4 and 7). Its code is
-   on the branch (6501618). The authentication rig already
-   makes its directory over the space in memory with a follower (`test/fixtures/followed_space.h`: a thread of its own, joined before
-   the space goes; `spoil()` puts in a record no node can read, so that reads fail; `mend()` takes it out; `fail_commit_after(n)`
-   fails the commit after `n` others). Every test that failed the directory's tables now fails its space instead. The first
-   build of it all, e86cf6b without `lugh-node`, which cannot compile until step 6 rewires the root (the build script leaves the
-   dependency out in its own tree), runs on a build node, then every test but the process tests once.
-   To record in `COMPLETED.md` when they
-   pass, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
-   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Step 4 is written with its tests and not yet compiled: it is on `feature/p8-numbers`, a
-   side branch off `feature/p8-directory`, so that what step 3's run finds is mended apart from it. It has `turn.h` and `posix_numbers` over it, the
-   adapter `lease_turn` on Dagda's leases with its cluster test, the counter and genesis records, `Directory::has_begun` and `begin`,
-   and genesis in its new order. Left: the build and one run of what it touches, then the merge into `feature/p8-directory`.
-   Step 5 also adds the fresh read after a
-   counter's commit, and a mark on each counter write, which together make a number unique (the design, step 5).
-   Step 5 is on `feature/p8-three-nodes` (b640e83), a side branch off `feature/p8-numbers`, and is not compiled. Written: the port's
-   `caught_up`, its adapter and the one in memory (`majority`, `before_caught_up`); the counter's mark; `PosixNumbers`, which takes
-   an entropy source now; the query in `Directory` before a name, an address or genesis is judged (`_covered`); and the unit cases
-   for all of these but genesis. Left there: a genesis in a minority, the adapter's `caught_up` on Dagda's cluster (a minority, and a
-   joiner without peers), and the design's cases on three nodes, over a register space as `directory_register_space_test.cpp` opens
-   one. Found while reading for them (2026-12-25): no code opens the space with `majority = true`, which the design's section 1 asks
-   for and step 5's rule rests on; the cluster test opens it with Dagda's defaults, where `majority` is off. To write first: the
-   space's options as one function beside `RegisterSpace` (Dagda's defaults with `majority` on), used by the tests, and by the root
-   at step 6. Dagda counts a majority of the agreed members, so a node cut off from most of them is never caught up. Watch at
-   step 5's first run: a creation now asks the space more often, so a case that counts questions or fails the next one may
-   move. Then step 6, where the root, `tools/lugh_node.cpp`, changes once. Merging waits on Dagda 0.9.0's tag. After it
-   P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
+2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Three branches, each off the one before, so that what one
+   step's run finds is mended apart from the next:
+   - `feature/p8-directory` (e86cf6b, off `feature/crypto-update`): steps 1 and 2, the shared records and the view, built and passing
+     (`COMPLETED.md`); the adapter on Dagda's registers, 19 of 20 on Dagda's cluster fixture at 751defa, the failing case's rule being
+     wrong and replaced since; step 3, `Directory` over the space, with every test that failed the directory's tables failing its
+     space instead. Its first build, without `lugh-node`, which cannot compile until step 6, runs on a build node, then every test
+     but the process tests once. To record when they pass, with the reasons in the design's section 7: the cases that fell
+     together, the removal that no longer goes on past unread memberships, and the LDAP lost race, which fails an assertion
+     only where the request made one.
+   - `feature/p8-numbers` (5a502aa): step 4, written, not compiled: `turn.h` and `posix_numbers` over it, the adapter `lease_turn`
+     with its cluster test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
+   - `feature/p8-three-nodes` (e7c6a1d): step 5, not compiled. Written: the port's `caught_up`, asked before a name, an address, a
+     number or a genesis is judged; the counter's mark; `RegisterSpace::options()`, Dagda's defaults with `majority` on, which
+     the tests open the space with and the root must at step 6; the unit cases, a genesis in a minority among them; and on
+     Dagda's cluster a node with a majority, a node cut off, and a joiner without peers. Left: the design's cases on three nodes.
+     Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
+     and the case of two nodes writing apart, whose commits are now short of a majority.
+   Next, in order: step 3's failures; step 4's build and one run of what it touches, then its merge; the same for step 5; step 6,
+   where the root, `tools/lugh_node.cpp`, changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 and P8.6, on
+   Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
