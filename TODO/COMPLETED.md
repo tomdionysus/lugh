@@ -13,12 +13,13 @@ once on Dannan 0.15.0, a release build with no warnings:
 | Commit | Result |
 |---|---|
 | f52552f (the tests, no mend) | 41 of 44; `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and `Config.TheMostHttpsHeaderBytes` red |
-| 7befd38 (throwaway: `ClientTrust` given an empty path) | 0 of 2: the constructor throws, so both `SystemRootsTest` cases are red |
+| 7befd38 (throwaway: `ClientTrust` given an empty path) | 0 of 2: the constructor throws, so both `SystemRootsTest` cases stop in their set-up, neither at its own assertion |
 | e5c6073 (throwaway: the server's check turned off) | 1 of 2; `NoKeysAreReadWhenTheyDoNot` red, keys read where none should be |
-| eb3b128 | 65 of 65 (`HttpServer`, `Config`, `IocCheck`, `HttpsTest`, `MtlsHttpsTest`, `SystemRootsTest`, `OutboundTest`) |
+| eb3b128 | 65 of 65 (`HttpServer`, `Config`, `IocCheck`, `HttpsTest`, `MtlsHttpsTest`, `SystemRootsTest`, `OutboundTest`); `lugh-node` built, no warnings, and `IocCheck` 4 of 4 |
 
 The second break turns off the check and does not remove the trust line, because Dannan refuses an empty trust while checking, and
-the case would have passed. The header test that ended `...AndNoMore` is now `TheRequestHeadersMayBe32KiBAndMoreIs431`: it asserted
+the case would have passed. `KeysAreReadWhenTheyHoldTheIssuersRoot` has still to be seen red at its own assertion (`ACTIVE.md`).
+The header test that ended `...AndNoMore` is now `TheRequestHeadersMayBe32KiBAndMoreIs431`: it asserted
 the dropped connection, which was the fault.
 
 ## 2026-12-25: the client library's log, and the end of its use of what it is lent
