@@ -7,7 +7,8 @@ and test counts.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, fd28f13): all four steps are written on the branch, and the whole suite
-   passed there once (`COMPLETED.md`). It waits on Dagda 0.9.0's and Lir 0.3.0's tags. Then: repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
+   passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
+   see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
@@ -238,7 +239,15 @@ After it, from the coordinator (2026-12-23):
   session cookie and CSRF token: Lugh is the identity provider.
 - The new build node joins Lugh's cluster as a node (the maintainer's word): plan it, a board note first, tell the coordinator when done.
 - Units order themselves `After=time-sync.target` without `Wants=` (systemd.special(7)): Lugh's already does (checked 2026-12-23).
-- Versions: Dagda 0.9.0 is on Dannan 0.15.0 and Dagda 0.10.0 on Dannan 0.16.0, both one-way; the per-client bound is Dannan 0.17.0's.
+- Versions: Dagda 0.9.0 is on Dannan 0.16.0 (the maintainer, 2026-12-25, as Dagda's plan records it: the background shares need
+  what 0.16.0 carries; it was 0.15.0) and Dagda 0.10.0 after it, both one-way; the per-client bound is Dannan 0.17.0's. Where this
+  file or a design still puts 0.9.0 on 0.15.0, this replaces it. What it changes for Lugh:
+  - P0 is released on Dannan 0.16.0, never on 0.15.0, so it now waits on that tag as well, and the branch has a second move to make.
+    Dannan keeps the version 1 derivations through 0.16.x for reading existing state, so the store's key stays as step 1 has it.
+  - From Dannan's 92b859af every schedule returns a `contract::Cancel`. Lugh's own are `schedule_on` in the root
+    (`feature/p8-root` and what follows it) and the directory tests' schedules; the client library and P0's branch have none.
+  - The admin verifier (`feature/admin-verifier`) no longer needs a Dannan newer than the release's own.
+  - Whether P8.6's part B still waits on Dagda 0.10.0 is asked of the coordinator; until answered it does.
 - Interim collector rule until Dagda 0.10.0: a Dagda object named from a Dannan agreement register is also named from a Dagda
   register or head space, or stays claimed until the agreement change that stops naming it has committed.
 - Anghammarad asks: `ApiClient::verify_app_password` behind its port for mail sign-in, app passwords scoped `anghammarad:mail`;
@@ -593,7 +602,7 @@ coordinator).
 - **Dannan 0.15.0** (P0, above).
 - **Dagda** (its answer of 2026-12-24, which replaces the versions it confirmed on 2026-12-07):
   - 0.8.1: the register-space collector (Dagda always collects; Lugh never does). Lugh 0.8.0 links it.
-  - The durable acceptor store (P8.6), `DurableStore`: 0.9.0, on Dannan 0.15.0. What was once called 0.11.0 is 0.9.0. Guarded,
+  - The durable acceptor store (P8.6), `DurableStore`: 0.9.0, on Dannan 0.16.0. What was once called 0.11.0 is 0.9.0. Guarded,
     stamped changes on its slots are refused until 0.10.0; P8.6 as planned uses none (a plain `change`, each value knowing its
     own mark), so 0.9.0 is enough for it.
   - The follower-lag fix (P8.5): 0.10.0, on Dannan 0.16.0 (the maintainer, 2026-12-24, relayed by the coordinator and Dagda:
