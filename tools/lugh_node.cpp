@@ -51,6 +51,8 @@
 #include "dannan/identity/node_identity.h"
 #include "dannan/identity/secure_memory.h"
 #include "dannan/listen/certificates.h"
+#include "dannan/node.h"
+#include "dannan/ports.h"
 #include "dannan/status/log.h"
 #include "dannan/storage/file_system.h"
 #include "dannan/supervise/node_program.h"
