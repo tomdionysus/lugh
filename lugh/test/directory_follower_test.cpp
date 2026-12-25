@@ -140,7 +140,7 @@ TEST_F(DirectoryFollower, ManyNoticesTogetherAreOneMoreAdvance) {
   space.holding = true;
   space.commit({{user_key("u1"), person("b")}});
   settle();
-  const auto asked = space.asked_newest;
+  const auto asked = space.asked_newest.load();
   for (const char* name : {"c", "d", "e"}) space.commit({{user_key("u1"), person(name)}});
   settle();
   EXPECT_EQ(space.asked_newest, asked) << "one advance at a time";
@@ -282,7 +282,7 @@ TEST_F(DirectoryFollower, OnceStoppedItAsksNothingMoreAndAnswersWhoeverWaits) {
   const auto waiting = covered();
   follower->stop();
   EXPECT_EQ(space.watchers(), 0U);
-  const auto asked = space.asked_newest;
+  const auto asked = space.asked_newest.load();
   space.holding = false;
   space.release();
   settle();
