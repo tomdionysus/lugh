@@ -414,6 +414,16 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
 ## Open, owned by Lugh
 
+- **One admin, two frames** (the maintainer's ruling through the coordinator, 2026-12-25: an admin interface does not care what it
+  is served under, is a container for its system's plugin, and looks like the others). Checked by reading, sent to the
+  coordinator, and nothing shipped changes before it answers. The gaps: factors and a password are changed only on the
+  standalone page; that page has a root of its own (`main.tsx`) and does not mount the plugin; the user's pages, the admin's
+  and the API share one listener; the enrolment link and "your account at Lugh" are built from the address the API was reached at
+  and not from the issuer; plain tables and secrets where the library has `DataTable` and `SecretOnce`. Proposed, after P8 with the admin kit's
+  work: the API answers the enrolment link whole (first, test first); the account becomes a user's page beside sign-in; the
+  standalone admin becomes a thin shell, a `spa` client of Lugh, on its own listener, best kept once in `tir-admin-ui`.
+  Open, for the maintainer: that split, and the way in when sign-on is broken (proposed: `init` registers the client,
+  `recover` stays). To confirm: `oauth.issuer` stays a full URL, and whether a path prefix is meant as well as a host.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
   in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
   - No share is reserved for loader or background work, and there is no option for one. Session refresh, key rotation and logout
