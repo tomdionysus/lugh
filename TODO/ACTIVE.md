@@ -20,14 +20,15 @@ and test counts.
    - `feature/p8-three-nodes` (a82e96b): step 5, in the joint run, but for its last commit, the founding cases: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
    - `feature/p8-root` (e0a94c1, off the last, whose founding cases it now has): step 6. At 4900299 `lugh-node` compiled at the first
-     attempt with no warnings; `lugh_tests` has shown one fault so far, a brace in a test, mended at e0a94c1. Done: the guard that lets no late request reach Dagda once
+     attempt with no warnings, and `lugh_tests` had one fault, a brace in a test, mended at e0a94c1, where every test
+     but the process tests and the three suites that found a cluster passed, 1194 of 1194 (`COMPLETED.md`). Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
      check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
      and its tests (954497d); the sealed store without the directory's tables (a3c16d2);
      the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
-     `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the rest of the first compile and
-     the run at its tip, with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
+     `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the process
+     tests, on Dagda's mend. How it is wired is in the design, section 7, step 6.
    Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
    process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
    mends) failed in its set-up, so it has still to be seen red for its own reason. The nine, from three causes:
@@ -40,15 +41,15 @@ and test counts.
      it now waits until all three hold one head.
    Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
-   Step 6 at `feature/p8-root` is compiled before that, with the unit tests that need no founded cluster.
+   Then the process tests at `feature/p8-root`.
    Genesis against the founding, asked for by the coordinator, is written at a82e96b and not compiled yet: `DirectoryFounding.*`,
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
    until Dagda's mend is in.
    Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (`2026-12-25-p84-access.md`, on `feature/p8-access`, off
    `feature/p8-root`): steps 1 to 3 are written with their tests, the pure records, `Changes` out of `Directory`, and grants and
-   policies in the view; none of it is compiled yet, which is next once step 6 compiles. Step 4, applications, is in hand:
-   the view reads them and their prefixes (its tests still to write); next are `Apps` on `Changes` and the follower, the root's and
-   the rig's wiring, the three checks of a sound application, the API's `fault` and 202s, then the tests that name the old table. Then P8.6, on
+   policies in the view; their first compile and unit run is on a build node now. Step 4, applications, is in hand:
+   its code is written (the view, `Apps` on `Changes` and the follower, the wiring, the three checks of a sound application, the
+   API's `fault` and 202s), and next are its tests: the view's, the applications' own, and those that name the old table. Then P8.6, on
    Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 

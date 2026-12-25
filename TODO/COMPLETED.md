@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: the directory's move, step 6: the root over Dagda's node, its unit run
+
+On `feature/p8-root` at e0a94c1, on a build node, once: `lugh-node` and `lugh_tests` compiled with no warnings, and 1194 of 1194
+tests passed. Left out of that run and still to pass before P8.3 merges: the process tests, and `DirectoryThreeNodes`,
+`DirectoryRegisterSpace` and `DirectoryFounding`, which wait on Dagda's mend for a space nobody has founded. What step 6 holds, and
+the tests renamed with their reasons, are recorded when P8.3 is whole.
+
 ## 2026-12-24: the directory's move, steps 1 and 2: the shared records, and the view each node reads
 
 - On `feature/p8-directory`, not on `develop`; a release build, no compiler warnings, each test once:
