@@ -29,19 +29,6 @@ constexpr std::uint64_t kSecond = 1'000'000;
 using Text = Stamped<std::string>;
 using Number = Stamped<std::optional<std::uint32_t>>;
 
-template <typename T>
-Stamped<T> later(const Stamped<T>& a, const Stamped<T>& b) {
-  if (a.at != b.at) return a.at > b.at ? a : b;
-  return a.value < b.value ? b : a;
-}
-
-// What the two records share, merged; `out` is removed when either is.
-void merge_shared(const SharedRecord& a, const SharedRecord& b, SharedRecord& out) {
-  out.created = std::min(a.created, b.created);
-  out.updated = std::max(a.updated, b.updated);
-  out.removed_at = std::max(a.removed_at, b.removed_at);
-}
-
 // The record with nothing left but that it was removed.
 template <typename Record>
 Record emptied(const SharedRecord& record) {
@@ -111,17 +98,6 @@ std::optional<Record> decoded(std::uint8_t type, std::span<const unsigned char> 
     if (!read_fields(reader, record)) return std::nullopt;
     return record;
   });
-}
-
-template <typename Record, typename Decode>
-std::optional<Record> merged(const std::vector<SecureBuffer>& values, Decode decode) {
-  std::optional<Record> out;
-  for (const auto& value : values) {
-    const auto one = decode(value);
-    if (!one) return std::nullopt;
-    out = out ? merge(*out, *one) : *one;
-  }
-  return out;
 }
 
 SecureBuffer encoded_number(std::uint8_t type, std::uint64_t number, std::optional<std::uint64_t> mark = std::nullopt) {

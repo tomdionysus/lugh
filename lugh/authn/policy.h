@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include "lugh/audit/audit_log.h"
+#include "lugh/authn/assurance.h"
 #include "lugh/core/completion.h"
 #include "lugh/core/outcome.h"
 #include "lugh/core/task.h"
@@ -22,20 +23,6 @@
 #include "lugh/store/store_calls.h"
 
 namespace lugh::authn {
-
-// How sure Lugh is of who signed in, in increasing order (architecture.md, "Policy").
-enum class Assurance : std::uint8_t {
-  // A password alone.
-  pwd = 1,
-  // A password and a TOTP or recovery code.
-  mfa = 2,
-  // Phishing-resistant: WebAuthn (P11).
-  phr = 3,
-};
-
-// The `acr` value, "urn:lugh:acr:mfa".
-std::string_view acr(Assurance assurance);
-std::optional<Assurance> assurance_from_acr(std::string_view acr);
 
 // The level each person must reach, set globally and per group, the strictest winning, in
 // the `policies` table. With nothing set, `mfa` for everyone (architecture.md, open

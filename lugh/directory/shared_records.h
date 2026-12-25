@@ -16,46 +16,10 @@
 
 #include "lugh/core/secure_bytes.h"
 #include "lugh/directory/records.h"
+#include "lugh/directory/stamps.h"
 
-// Users and groups as every node holds them (TODO/2026-12-24-p83-directory.md, "The records"). Two nodes may write one
-// record, neither having seen the other's; Dagda then keeps both and Lugh merges them here, field by field. Pure, and the
-// same on every node: commutative, associative and idempotent, so nodes that settle one entry write equal bytes.
+// Users and groups as every node holds them (TODO/2026-12-24-p83-directory.md, "The records"), merged as stamps.h says.
 namespace lugh::directory {
-
-// Microseconds since the epoch, always past whatever the writer had read (next_stamp).
-using Stamp = std::uint64_t;
-
-// A field with the stamp of its last edit. The later edit stands; between equal stamps the greater value, so that the
-// answer does not depend on the order the records are merged in.
-template <typename T>
-struct Stamped {
-  T value{};
-  Stamp at = 0;
-
-  // Nothing for the value it holds already: an edit that changes nothing must not beat one that does.
-  void set(T to, Stamp stamp) {
-    if (to == value) return;
-    value = std::move(to);
-    at = stamp;
-  }
-  bool operator==(const Stamped&) const = default;
-};
-
-// What users and groups share: when each was made, last changed and removed.
-struct SharedRecord {
-  Stamp created = 0;
-  Stamp updated = 0;
-  // Zero while it is live. A removal is final, wins over any edit, and keeps none of the other fields.
-  Stamp removed_at = 0;
-
-  bool is_removed() const { return removed_at != 0; }
-  // The stamp for an edit made now to this record as read: past every stamp in it, though this node's clock be behind.
-  Stamp next_stamp(Stamp now) const { return now > updated ? now : updated + 1; }
-  void touch(Stamp stamp) {
-    if (stamp > updated) updated = stamp;
-  }
-  bool operator==(const SharedRecord&) const = default;
-};
 
 struct NewSharedUser {
   Kind kind = Kind::person;
