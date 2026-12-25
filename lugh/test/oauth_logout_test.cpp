@@ -402,11 +402,12 @@ TEST_F(LogoutTest, AnApplicationRemovedIsNotTold) {
 }
 
 // A client_id that agrees with the hint is taken; one naming no application, or an application
-// the store cannot read, cannot have a URI registered; a body that is no form is refused.
+// that cannot be read, cannot have a URI registered; a body that is no form is refused.
 TEST_F(LogoutTest, AClientIdThatAgreesAndOnesThatCannotBeRead) {
   EXPECT_EQ(rig.get("/oauth2/logout?client_id=no-such-client&post_logout_redirect_uri=" + encoded(kAfter)).status, 400u);
-  rig.store->fail_reads(lugh::apps::kTable);
+  rig.shared.spoil();
   EXPECT_EQ(rig.get("/oauth2/logout?client_id=" + client.id + "&post_logout_redirect_uri=" + encoded(kAfter)).status, 400u);
+  rig.shared.mend();
   EXPECT_EQ(rig.send(verb::post, "/oauth2/logout", "a=1&a=2", {{"Content-Type", "application/x-www-form-urlencoded"}}).status, 400u);
   EXPECT_TRUE(signed_in());
   EXPECT_EQ(rig.get(logout_target(id_token, kAfter) + "&client_id=" + client.id).status, 303u);

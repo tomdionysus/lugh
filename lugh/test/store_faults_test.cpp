@@ -132,11 +132,12 @@ class StoreFaultsTest : public ::testing::Test {
 // 4.1.2.1's server_error).
 TEST_F(StoreFaultsTest, AnAuthorizationWhoseReadsFailSaysSo) {
   const auto [app, secret] = web_app();
-  rig.store->fail_reads(lugh::apps::kTable);
+  rig.shared.spoil();
   const auto unread = rig.get(authorize_target(app.client_id));
   EXPECT_EQ(unread.status, 400u);
   EXPECT_TRUE(unread.says("could not be read")) << unread.body;
   EXPECT_TRUE(unread.location().empty());
+  rig.shared.mend();
 
   // Read once to start, and again on resuming after the sign-in: that second read fails.
   const auto first = rig.get(authorize_target(app.client_id));
@@ -144,14 +145,11 @@ TEST_F(StoreFaultsTest, AnAuthorizationWhoseReadsFailSaysSo) {
   rig.post("/signin", {{"csrf", form.csrf()}, {"login", "alice"}, {"password", kPassword}, {"continue", form.between("name=\"continue\" value=\"", "\"")}});
   const auto done = rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}});
   ASSERT_EQ(done.location().rfind("/oauth2/authorize/resume?id=", 0), 0u) << done.location();
-  rig.store->fail_reads(lugh::apps::kTable);
+  rig.shared.spoil();
   const auto resumed = rig.get(done.location()).location();
   EXPECT_EQ(query_value(resumed, "error"), "server_error") << resumed;
-
-  // Signed in: the person's groups, then whether they consented.
-  rig.shared.spoil();
-  EXPECT_EQ(query_value(rig.get(authorize_target(app.client_id)).location(), "error"), "server_error");
   rig.shared.mend();
+
   // The session that notes the application cannot be written: no code goes back.
   rig.store->fail_writes(lugh::session::Sessions::kTable, StoreError::failed);
   const auto unnoted = rig.get(authorize_target(app.client_id)).location();
@@ -212,13 +210,14 @@ TEST_F(StoreFaultsTest, ARefreshRotationTheStoreFailedIsAServerError) {
 // invalid_client, at each endpoint that authenticates one.
 TEST_F(StoreFaultsTest, AClientThatCannotBeReadIsAServerError) {
   const auto [app, secret] = web_app();
+  rig.shared.spoil();
   for (const auto* path : {"/oauth2/token", "/oauth2/introspect", "/oauth2/device", "/oauth2/par"}) {
-    rig.store->fail_reads(lugh::apps::kTable);
     const auto answer =
         rig.request(verb::post, path, {{"grant_type", "client_credentials"}, {"token", "x"}}, {{"Authorization", basic(app.client_id, secret)}});
     EXPECT_EQ(answer.status, 500u) << path << ": " << answer.body;
     EXPECT_EQ(error_of(answer), "server_error") << path;
   }
+  rig.shared.mend();
 }
 
 // Enrolment spends the link and then sets the password; when the password cannot be written the
@@ -241,9 +240,10 @@ TEST_F(StoreFaultsTest, AnEnrolmentWhosePasswordCannotBeWrittenFails) {
 TEST_F(StoreFaultsTest, UserinfoWhoseApplicationCannotBeReadIsAServerError) {
   const auto [app, secret] = web_app();
   const auto access = std::string(tokens_for(app, secret).at("access_token").as_string());
-  rig.store->fail_reads(lugh::apps::kTable);
+  rig.shared.spoil();
   const auto info = rig.request(verb::get, "/oauth2/userinfo", {}, {{"Authorization", "Bearer " + access}});
   EXPECT_EQ(info.status, 500u) << info.body;
+  rig.shared.mend();
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, {{"Authorization", "Bearer " + access}}).status, 200u);
 }
 
@@ -282,12 +282,12 @@ TEST_F(StoreFaultsTest, ARecoveryCodeSpentAtTheSameMomentElsewhereIsRefused) {
       << "unspent after both";
 }
 
-// An application whose record cannot be written is not changed, and says the store failed.
+// An application whose record cannot be written is not changed, and says that it failed.
 TEST_F(StoreFaultsTest, AnApplicationThatCannotBeWrittenIsNotChanged) {
   const auto [app, secret] = web_app();
   auto changed = app;
   changed.name = "Renamed";
-  rig.store->fail_writes(lugh::apps::kTable, StoreError::failed);
+  rig.shared.fail_commit_after(0);
   EXPECT_EQ(wait_for<lugh::Outcome<lugh::apps::App>>([&](lugh::Executor executor, auto done) {
               rig.apps->replace(rig.admin, changed, std::nullopt, kTestDeadline, executor, done);
             }).fault,

@@ -167,9 +167,9 @@ TEST(GrantsRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   EXPECT_FALSE(Grants::decode(count));
 }
 
-// A directory that cannot be read, or an application store that cannot, fails each grant call, and a grant that does not
-// decode is a failure, never some other set of scopes.
-TEST(GrantFaults, WhenTheDirectoryOrTheStoreCannotAnswer) {
+// A directory that cannot be read fails each grant call, and a grant that does not decode is a failure, never some other
+// set of scopes.
+TEST(GrantFaults, WhenTheDirectoryCannotAnswer) {
   AuthnRig rig;
   const auto alice = rig.person("alice");
   const auto staff = wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
@@ -193,8 +193,6 @@ TEST(GrantFaults, WhenTheDirectoryOrTheStoreCannotAnswer) {
   };
   using lugh::Fault;
   EXPECT_EQ(set("no-such-group").fault, Fault::not_found);
-  rig.store->fail_reads(lugh::apps::kTable);
-  EXPECT_EQ(set(staff.id).fault, Fault::failed);
   for (const auto& key : {FollowedSpace::kSpoiled, lugh::directory::grant_key(staff.id)}) {
     rig.shared.spoil(key);
     EXPECT_EQ(set(staff.id).fault, Fault::failed) << key;

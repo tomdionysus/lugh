@@ -1501,14 +1501,15 @@ TEST_F(OAuthEndpointsTest, TheDeviceAndTokenEndpointsRefuse) {
 }
 
 // RFC 7009, RFC 7662, RFC 9126 and RFC 8628: each client endpoint refuses a body that is not a
-// form and a client it cannot authenticate, and fails, never refuses, when the store cannot say.
+// form and a client it cannot authenticate, and fails, never refuses, when the directory cannot say.
 TEST_F(OAuthEndpointsTest, EachClientEndpointAuthenticatesItsClient) {
   const auto [web, secret] = register_web();
   for (const auto* path : {"/oauth2/revoke", "/oauth2/introspect", "/oauth2/par", "/oauth2/device"}) {
     EXPECT_EQ(not_a_form(path).status, 400u) << path;
     EXPECT_EQ(rig.request(verb::post, path, {{"token", "x"}}, {{"Authorization", basic(web.client_id, "wrong")}}).status, 401u) << path;
-    rig.store->fail_reads(lugh::apps::kTable);
+    rig.shared.spoil();
     EXPECT_EQ(rig.request(verb::post, path, {{"token", "x"}}, {{"Authorization", basic(web.client_id, secret)}}).status, 500u) << path;
+    rig.shared.mend();
   }
   const std::vector<std::pair<std::string, std::string>> as_web{{"Authorization", basic(web.client_id, secret)}};
 
@@ -1613,8 +1614,6 @@ TEST_F(OAuthEndpointsTest, UserinfoRefusesOrFails) {
   const std::vector<std::pair<std::string, std::string>> bearer{{"Authorization", "Bearer " + access}};
 
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo").status, 401u);
-  rig.store->fail_reads(lugh::apps::kTable);
-  EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, bearer).status, 500u);
   rig.shared.spoil();
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, bearer).status, 500u);
   rig.shared.mend();
@@ -1777,17 +1776,18 @@ TEST_F(OAuthEndpointsTest, AnswersThatAreNotFormsOrDecisions) {
   const auto code = user_code_for(tv);
   const auto page = rig.get("/signin/device?user_code=" + code);
   EXPECT_TRUE(rig.send(verb::post, "/signin/device", "csrf=a&csrf=b", {{"Content-Type", kForm}}).says("did not come from Lugh"));
-  rig.store->fail_reads(lugh::apps::kTable);
+  rig.shared.spoil();
   EXPECT_TRUE(rig.get("/signin/device?user_code=" + code).says("The application could not be read."));
-  rig.store->fail_reads(lugh::apps::kTable);
   EXPECT_TRUE(rig.post("/signin/device", {{"csrf", page.csrf()}, {"user_code", code}, {"decision", "allow"}}).says("The application could not be read."));
+  rig.shared.mend();
   EXPECT_TRUE(rig.post("/signin/device", {{"csrf", page.csrf()}, {"user_code", code}}).says("The device was not allowed.")) << "no decision is a denial";
 
   const auto [app, secret] = register_web(false);
   const auto at_consent = rig.get(authorize_target(app.client_id)).location();
   ASSERT_EQ(at_consent.rfind("/oauth2/consent?id=", 0), 0u) << at_consent;
-  rig.store->fail_reads(lugh::apps::kTable);
+  rig.shared.spoil();
   EXPECT_TRUE(rig.get(at_consent).says("The application could not be read."));
+  rig.shared.mend();
   const auto consent = rig.get(at_consent);
   const auto id = consent.between("name=\"id\" value=\"", "\"");
   EXPECT_TRUE(rig.send(verb::post, "/oauth2/consent", "csrf=a&csrf=b", {{"Content-Type", kForm}}).says("did not come from Lugh"));

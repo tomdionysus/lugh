@@ -242,23 +242,21 @@ TEST_F(AppRoutesTest, EachFieldsForm) {
   EXPECT_EQ(rig.post("/api/v1/apps/" + id + "/secret", "[]").status, 400u);
 }
 
-// A store that cannot answer is a server's failure (5xx) at each application route.
-TEST_F(AppRoutesTest, WhenTheStoreCannotAnswer) {
+// A directory that cannot answer is a server's failure (5xx) at each application route.
+TEST_F(AppRoutesTest, WhenTheDirectoryCannotAnswer) {
   const auto made = rig.post("/api/v1/apps", kWeb);
   ASSERT_EQ(made.status, 201u);
   const auto id = std::string(made.body.at("client_id").as_string());
-  const auto failing = [&](verb method, const std::string& target, const std::string& body, bool write) {
-    if (write) {
-      rig.store->fail_writes(lugh::apps::kTable, lugh::store::StoreError::failed);
-    } else {
-      rig.store->fail_reads(lugh::apps::kTable);
-    }
+  const auto status = [&](verb method, const std::string& target, const std::string& body) {
     return rig.request(method, target, body, {{field::if_match, "*"}}).status;
   };
-  EXPECT_GE(failing(verb::get, "/api/v1/apps", "", false), 500u);
-  EXPECT_GE(failing(verb::get, "/api/v1/apps/" + id, "", false), 500u);
-  EXPECT_GE(failing(verb::patch, "/api/v1/apps/" + id, R"({"name":"x"})", false), 500u);
-  EXPECT_GE(failing(verb::delete_, "/api/v1/apps/" + id, "", true), 500u);
-  EXPECT_GE(failing(verb::post, "/api/v1/apps/" + id + "/secret", "{}", false), 500u);
+  rig.shared.spoil();
+  EXPECT_GE(status(verb::get, "/api/v1/apps", ""), 500u);
+  EXPECT_GE(status(verb::get, "/api/v1/apps/" + id, ""), 500u);
+  EXPECT_GE(status(verb::patch, "/api/v1/apps/" + id, R"({"name":"x"})"), 500u);
+  EXPECT_GE(status(verb::post, "/api/v1/apps/" + id + "/secret", "{}"), 500u);
+  rig.shared.mend();
+  rig.shared.fail_commit_after(0);
+  EXPECT_GE(status(verb::delete_, "/api/v1/apps/" + id, ""), 500u);
   EXPECT_EQ(rig.get("/api/v1/apps/" + id).status, 200u);
 }
