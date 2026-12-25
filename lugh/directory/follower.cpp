@@ -150,12 +150,15 @@ void Follower::_take(std::shared_ptr<Advance> advance, Outcome<Page> page) {
 
 void Follower::_publish(std::shared_ptr<Advance> advance) {
   const View view = std::make_shared<const Image>(std::move(advance->image));
+  bool first = false;
   {
     dannan::contract::Lock lock(_mutex);
+    first = !_view;
     _view = view;
     _at = advance->to;
     _unreadable.clear();
   }
+  if (first) _logger.info(std::to_string(view->users().size()) + " users, " + std::to_string(view->groups().size()) + " groups");
   _changed();
   _end(Outcome<View>::success(view), false);
 }

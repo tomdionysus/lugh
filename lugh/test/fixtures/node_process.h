@@ -264,15 +264,23 @@ inline std::optional<Reply> send(std::uint16_t port, boost::beast::http::verb me
   return reply;
 }
 
-// Polls /health until it answers {"status":"ok"}, the child exits, or the deadline passes.
+// Polls until /health answers {"status":"ok"} and then /ready answers 200, the child exits, or the deadline passes. A node
+// answers before it has asked whether its directory is the newest there is, and what a test asks next may need that.
 inline bool wait_until_up(dannan::test::ChildProcess& child, std::uint16_t port, std::chrono::seconds within) {
   const auto deadline = Clock::now() + within;
+  bool serving = false;
   while (Clock::now() < deadline) {
     if (child.wait(Clock::now())) return false;
-    if (const auto health = request(port, boost::beast::http::verb::get, "/health", std::nullopt, std::nullopt, std::chrono::milliseconds(500))) {
-      return health->status == 200 && health->json() == boost::json::value{{"status", "ok"}};
+    const auto answer =
+        request(port, boost::beast::http::verb::get, serving ? "/ready" : "/health", std::nullopt, std::nullopt, std::chrono::milliseconds(500));
+    if (answer && !serving) {
+      if (answer->status != 200 || answer->json() != boost::json::value{{"status", "ok"}}) return false;
+      serving = true;
+      continue;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (answer && answer->status == 200) return true;
+    // Open routes are limited by address, and a test may count on having its share.
+    std::this_thread::sleep_for(std::chrono::milliseconds(serving ? 500 : 100));
   }
   return false;
 }

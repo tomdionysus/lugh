@@ -121,6 +121,36 @@ TEST(NodeProcessInit, WithACredential) {
   }
 }
 
+// A directory is begun once: a node that is to join a cluster takes that cluster's, so init is refused there and makes nothing.
+TEST(NodeProcessInit, IsRefusedWhereAClusterToJoinIsNamed) {
+  Workspace workspace;
+  const auto state = workspace.path("state");
+  const auto config = workspace.path("config.yaml");
+  write_file(config, "cluster: { state: \"" + state.string() + "\", bootstrap: [\"127.0.0.1:7400\"] }\n");
+  const auto ran = run(workspace, {"init", "--config", config.string()});
+  EXPECT_NE(ran.status, 0);
+  EXPECT_TRUE(ran.out.empty()) << "no key";
+  EXPECT_NE(ran.err.find("cluster.bootstrap"), std::string::npos) << ran.err;
+  EXPECT_FALSE(std::filesystem::exists(state / "keyring"));
+}
+
+// A node alone is all of its cluster, so it is ready by itself, and what it wrote is there at every start.
+TEST(NodeProcessInit, ANodeAloneIsReadyAndKeepsItsDirectory) {
+  Workspace workspace;
+  const Initialised node(workspace);
+  ASSERT_EQ(node.made.status, 0) << node.made.err;
+  for (int start = 0; start < 2; ++start) {
+    Serving serving(workspace, node.state, node.credentials);
+    ASSERT_TRUE(serving.up()) << serving.log();
+    const auto ready = request(serving.port(), boost::beast::http::verb::get, "/ready");
+    ASSERT_TRUE(ready);
+    EXPECT_EQ(ready->status, 200u) << ready->body;
+    EXPECT_EQ(ready->json(), (boost::json::value{{"ready", true}}));
+    const auto text = serving.stop();
+    EXPECT_NE(text.find("1 users, 1 groups"), std::string::npos) << "root, in administrators\n" << text;
+  }
+}
+
 // P8.1: an install from before custody, its keyring under the credential's own bytes as its master
 // key and no custody, as Lugh 0.6 left it (made here from a new install, turned back). Its first
 // start moves the keyring under custody, which adopts the same credential, so the install keeps its
