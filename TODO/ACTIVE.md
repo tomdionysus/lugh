@@ -351,6 +351,17 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
 ## Open, owned by Lugh
 
+- **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
+  in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
+  - No share is reserved for loader or background work, and there is no option for one. Session refresh, key rotation and logout
+    delivery run off timers on the same I/O threads as the clients, so nothing holds them back on purpose, and nothing bounds
+    what they cost a client or raises them with their backlog.
+  - Nothing removes an expired refresh token family. It is refused when presented, but its record stays in `grants` for good.
+    Sessions do leave, by the minute's refresh. The place for it is P8.5, when the families move to `lugh/secrets`: Lugh removes
+    the names and Dagda collects.
+  - A compaction runs inside the write that makes a table due for one, so that client waits for all of it. The sealed store is
+    frozen and goes with P8.5, so it is not worth mending there unless the live directory waits long.
+  The shares want a design first, on what Dannan's work classes give by then, so that Lugh does not write its own scheduler.
 - **A step-up that starts again forgets the level it wanted** (found by reading, 2026-12-11; not reproduced). In
   `lugh/signin/pages.cpp`, the form drawn again when a sign-in has ended, and the one after a refused passkey, carry no
   `acr`. The level is still enforced where it matters, since the authorisation request checks it and sends the person
@@ -633,6 +644,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- Law 2 as reworded (2026-12-25, the maintainer's "Carry it as written", through the coordinator): background work always has a
+  reserved share, all of an idle node, rising with its backlog to a bound; the loader has its own; the shares are documented options
+  and never zero. What Lugh does not meet yet is the first item under "Open, owned by Lugh".
 - P8.3's design (2026-12-24, `2026-12-24-p83-directory.md`, with the reasons): fields carry stamps and merge one by one; disabled
   and enrolled are pairs of stamps, so an enable undoes only the disabling it saw; the API's version is a digest of the
   record; POSIX numbers are given under a short majority lease, because a register's condition binds one node's view only;

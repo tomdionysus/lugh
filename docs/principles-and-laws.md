@@ -14,8 +14,9 @@ discipline it follows.
 ## The principle behind the laws
 
 Lugh is built for the people who use and run it. Someone signing in, an application asking for
-a token, and an operator checking the cluster never wait on Lugh's own work: fan-out,
-bookkeeping, compaction. The laws below say who goes first so that this holds.
+a token, and an operator checking the cluster come before Lugh's own work: fan-out,
+bookkeeping, compaction. That work is nonetheless never left undone. The laws below say who
+goes first, and what is kept for the rest, so that this holds.
 
 Lugh is built to an elite standard of engineering practice. It recovers by itself. It proves
 what it claims: every credential is checked, every signature verified, the audit chain
@@ -100,10 +101,14 @@ contract.
   That covers back-channel logout tokens sent to every application a session reached, the
   revocations that follow disabling a user or resetting their factors, and appending to the
   audit chain.
-- **Speculative** work is everything nobody is waiting for: compacting the store, removing
-  expired grants and sessions, re-sealing under a rotated data key, diagnostics. It may be
-  deferred but not starved without bound: a table more than half superseded, or a data key
-  past rotation, is owed progress (law 4).
+- **Speculative** work, Lugh's background work, is everything nobody is waiting for: ending
+  the sessions of people removed, disabled or timed out, removing expired sessions and refresh
+  token families, replacing a signing key that has signed for its time, compacting the store,
+  re-sealing under a rotated data key, diagnostics. Nobody waits for it, but it must happen:
+  none of it is switched off or starved because the node is busy (law 2). A session that
+  should have ended, an expired record still kept, a signing key or a data key past its
+  rotation and a table more than half superseded are all owed progress (law 4). What Dagda
+  does for Lugh's spaces, its collector above all, is Dagda's work under Dagda's shares.
 
 Work has exactly one class, read from Dannan's work classes; no part of Lugh keeps its own
 notion of which work is which.
@@ -122,9 +127,15 @@ never waits on an application's answer.
    health check goes unanswered has broken this law: the load balancer and its peers will
    take it for dead.
 2. **Thou Shalt Not Make The Client Wait. And no client may be allowed to make another client
-   wait.** Sign-in, the OAuth and LDAP endpoints and the management API have overwhelming
-   priority, and equal priority among themselves. No logout fan-out, audit or compaction gain
-   is acceptable if a client sees the delay. The second clause matters as much as the first.
+   wait.** Sign-in, the OAuth and LDAP endpoints and the management API have priority over
+   everything but control, to a point, and equal priority among themselves. Maintenance and
+   background work must happen: a share of the node's CPU, bandwidth, memory and time is
+   always reserved for it, an idle node gives it all of them, and its share rises as its
+   backlog grows, up to a bound, whatever the clients are doing. The loader has a reserved
+   share of its own. Within what is left the client comes first, and loader and background
+   work may cost a client no more than their shares. The shares are options with documented
+   defaults, not part of the law; none of them may be zero. The second clause matters as much
+   as the first.
    One caller must not consume a shared resource to the point where another cannot start:
    the hashing pool, the requests in flight, a connection slot or the back-off state. So every
    per-client resource has a bound per account, a bound per address for callers with no
@@ -134,7 +145,8 @@ never waits on an application's answer.
    contention, back-channel logout and revocation fan-out use the network and CPU available.
    They may be paced by hard limits: an application's own throughput, memory, a deadline per
    delivery. They are not paced by an artificial quiet period or by the mere existence of
-   other loader work. Loader work yields to a client rather than negotiating with one.
+   other loader work. Loader work yields to a client rather than negotiating with one, down
+   to its reserved share and no further.
 4. **Thou Shalt Not Shoot Thyself In The Foot.** No operation, code path or subsystem may
    leave a node, the directory or the cluster in a state it cannot recover from on its own.
    Laws 1 to 3 decide who goes first; this one decides what may not be done at any priority.
@@ -172,8 +184,10 @@ control > client >> loader > speculative
 
 Capacity is used work-conservingly where safe. When a higher class arrives, a lower class may
 have only a bounded amount of work outstanding that cannot be pre-empted. The loader's share
-must still be shown to make progress under a sustained run of sign-ins, and so must compaction
-that is owed progress.
+and the background share must each be shown to make progress under a sustained run of sign-ins,
+for every kind of work in the class: logout delivery, revocation and audit in the one; ending
+sessions, removing what has expired, key rotation, compaction and re-sealing in the other. A
+gate that waits for the node to be quiet breaks this.
 
 ## Self-healing disciplines
 
@@ -229,8 +243,8 @@ work, a lower-priority operation may not hold a shared lock, executor slot, buff
 or hashing slot if doing so can block control or a client.
 
 Priority inversion is a correctness failure, not merely a poor benchmark. Logout fan-out,
-audit appends, compaction and diagnostics must not delay a sign-in, a token, an LDAP bind or a
-health answer.
+audit appends, compaction and diagnostics must not delay a health answer, nor delay a sign-in,
+a token or an LDAP bind by more than their shares (law 2).
 
 These are software scheduling invariants, not a promise that failed hardware or an unreachable
 peer has zero latency. When a required resource is unavailable, the higher class completes
@@ -246,7 +260,11 @@ Any material change is reviewed against these questions, beside the gates in
 - Can health, readiness, a reload, the drain or shutdown queue behind sign-ins, hashing,
   fan-out or compaction? (Law 1.)
 - Can a sign-in, a token, an LDAP bind or an API call wait for bookkeeping, fan-out, audit or
-  another caller's work? Can one caller exhaust what another needs? (Law 2.)
+  another caller's work, beyond the shares reserved for it? Can one caller exhaust what
+  another needs? (Law 2.)
+- Can any loader or background work be switched off, given a zero share or starved because the
+  node is busy? Does an idle node give background work everything, and does its share rise with
+  its backlog? (Laws 2 and 4.)
 - Is logout or revocation fan-out held back by anything other than a client or a hard limit?
   (Law 3.)
 - If this goes wrong where nobody can reach it, does it come back on its own? Can an
