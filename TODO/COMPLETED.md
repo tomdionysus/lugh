@@ -9,6 +9,10 @@ passkey in Chromium, a registrar client, seven apis, the group `operators` with 
 two users. Discovery named the issuer behind the proxy's port, CORS answered the console's origin, each user got an enrolment link
 and the link's page answered 200. Not covered: a proxy in front, a user enrolling, the console's sign-on.
 
+The real one followed the same day, the same way, with sixteen scopes (two of Manannan's added before genesis), and the node was
+started. A script that adds scopes to a running issuer was run once against it with one it already held: the group stayed at 16
+and the console at 19.
+
 ## 2026-12-25: applications, the cases step 4 of P8.4 still lacked
 
 `feature/p8-access` 2a4a955, merged up to `feature/p8-registers` 278c8b9 and run there once: no warnings, `AppsTest.*` 19 of 19.

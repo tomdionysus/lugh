@@ -9,9 +9,9 @@ and test counts.
 nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
 issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
 verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has not met a running `lugh-node` before.
-Lugh prepares the issuer, behind Tir Admin's proxy, by scripts kept in `build/` and on the node; the rehearsal passed (2026-12-25,
-`COMPLETED.md`). Next: when Tir Admin confirms the names, the real genesis, the node started, and the enrolment link for the checks'
-user; the operator's link only when Tir Admin says the console is ready, since it lasts 72 hours. Not yet seen: the proxy in front,
+The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
+request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
+and works once), and any scopes the services still name. Not yet seen: the proxy in front,
 a user enrolling, the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped and its directory removed.
