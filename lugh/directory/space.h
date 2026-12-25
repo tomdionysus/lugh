@@ -66,6 +66,10 @@ class Space {
 
   // The newest head this node holds; `unavailable` before it has one.
   virtual void newest(Deadline deadline, Executor executor, Done<Outcome<Head>> done) = 0;
+  // Asked of the other nodes now: whether whatever a majority held before this call is in the newest head here, which the
+  // answer names. `unavailable` when that cannot be said, as on a node cut off from most of the others. What must be unique
+  // is judged only after a success.
+  virtual void caught_up(Deadline deadline, Executor executor, Done<Outcome<Head>> done) = 0;
   // Every live key at `at`, in order, a page at a time. Fails when `at` is no longer held.
   virtual void list(Head at, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) = 0;
   // The keys that differ between two heads, each as it is at `to`. Fails when either is no longer held, or for any other

@@ -12,6 +12,7 @@
 #include <string>
 #include <utility>
 
+#include "lugh/core/secure_bytes.h"
 #include "lugh/directory/image.h"
 #include "lugh/directory/shared_records.h"
 
@@ -21,7 +22,8 @@ namespace {
 
 constexpr Deadline kTurnDeadline = std::chrono::seconds(20);
 constexpr Deadline kStepDeadline = std::chrono::seconds(5);
-// This node has the turn, so a counter moves under it only when what another node wrote before arrives.
+// This node has the turn, so a counter moves under it only when what another node wrote before arrives, or when two nodes each
+// think they have it.
 constexpr int kTries = 8;
 
 using Answer = Outcome<std::uint32_t>;
@@ -33,6 +35,8 @@ struct Counter {
   std::uint32_t next = 0;
   bool readable = true;
   bool moved = false;
+  // What this batch last committed.
+  SecureBuffer written;
 
   void read(Stored now) {
     stored = std::move(now);
@@ -53,6 +57,9 @@ struct Counter {
     moved = true;
     return Answer::success(next++);
   }
+
+  // Whether the key holds what was committed here and nothing else: with its mark, no other write is the same.
+  bool holds_own(const Stored& now) const { return now.values.size() == 1 && now.values.front() == written; }
 };
 
 }  // namespace
@@ -66,8 +73,8 @@ struct PosixNumbers::Batch {
   void fail(Fault fault, const std::string& message) { answers.assign(asked.size(), Answer::failure(fault, message)); }
 };
 
-PosixNumbers::PosixNumbers(Space& space, std::shared_ptr<Turn> turn, Executor executor, Range users, Range groups)
-    : _space(space), _turn(std::move(turn)), _executor(std::move(executor)), _users(users), _groups(groups) {}
+PosixNumbers::PosixNumbers(Space& space, std::shared_ptr<Turn> turn, dannan::crypto::Entropy& entropy, Executor executor, Range users, Range groups)
+    : _space(space), _turn(std::move(turn)), _entropy(entropy), _executor(std::move(executor)), _users(users), _groups(groups) {}
 
 void PosixNumbers::next_user(Executor executor, Done<Outcome<std::uint32_t>> done) { _ask({true, std::move(executor), std::move(done)}); }
 
@@ -101,11 +108,9 @@ void PosixNumbers::_take_turn() {
 
 void PosixNumbers::_count(std::shared_ptr<Batch> batch, int tries) {
   const auto failed = [self = shared_from_this(), batch](const auto& why) {
-    batch->fail(undecided(why.fault) ? why.fault : Fault::failed, "the POSIX counters could not be read: " + why.message);
-    self->_turn->give_back();
-    self->_end(batch);
+    self->_give_nobody(batch, undecided(why.fault) ? why.fault : Fault::failed, "the POSIX counters could not be read: " + why.message);
   };
-  _space.newest(kStepDeadline, _executor, [=, self = shared_from_this()](Outcome<Head> at) {
+  _space.caught_up(kStepDeadline, _executor, [=, self = shared_from_this()](Outcome<Head> at) {
     if (!at.ok()) return failed(at);
     self->_space.read(at.value, batch->users.key, kStepDeadline, self->_executor, [=, head = at.value](Outcome<Stored> users) {
       if (!users.ok()) return failed(users);
@@ -124,25 +129,57 @@ void PosixNumbers::_give(std::shared_ptr<Batch> batch, int tries) {
   for (const auto& asked : batch->asked) batch->answers.push_back((asked.for_user ? batch->users : batch->groups).take());
 
   std::vector<Write> writes;
-  for (const auto* counter : {&batch->users, &batch->groups}) {
-    if (counter->moved) writes.push_back({counter->key, encode_counter(counter->next), counter->stored.seen});
+  for (auto* counter : {&batch->users, &batch->groups}) {
+    if (!counter->moved) continue;
+    std::uint64_t mark = 0;
+    for (const auto byte : random_bytes(_entropy, 8)) mark = (mark << 8) | static_cast<unsigned char>(byte);
+    counter->written = encode_counter(counter->next, mark);
+    writes.push_back({counter->key, counter->written, counter->stored.seen});
+  }
+  if (writes.empty()) {
+    _turn->give_back();
+    return _end(std::move(batch));
   }
   auto self = shared_from_this();
-  const auto finish = [self, batch] {
-    self->_turn->give_back();
-    self->_end(batch);
-  };
-  if (writes.empty()) return finish();
   _space.commit(std::move(writes), kStepDeadline, _executor, [=](Outcome<Committed> committed) {
     if (committed.fault == Fault::conflict && tries > 1) return self->_count(batch, tries - 1);
     // Not known to be counted where the next holder of the turn will look, so given to nobody: at worst a number is passed over.
     if (!committed.ok()) {
-      batch->fail(undecided(committed.fault) ? committed.fault : Fault::failed, "the POSIX counters could not be moved on: " + committed.message);
-    } else if (!committed.value.safe) {
-      batch->fail(Fault::unavailable, "too few nodes answered to give a POSIX number");
+      return self->_give_nobody(batch, undecided(committed.fault) ? committed.fault : Fault::failed,
+                                "the POSIX counters could not be moved on: " + committed.message);
     }
-    finish();
+    if (!committed.value.safe) return self->_give_nobody(batch, Fault::unavailable, "too few nodes answered to give a POSIX number");
+    self->_confirm(batch, tries);
   });
+}
+
+void PosixNumbers::_confirm(std::shared_ptr<Batch> batch, int tries) {
+  auto self = shared_from_this();
+  const auto failed = [=](const auto& why) {
+    self->_give_nobody(batch, undecided(why.fault) ? why.fault : Fault::failed, "the POSIX counters could not be read again: " + why.message);
+  };
+  _space.caught_up(kStepDeadline, _executor, [=](Outcome<Head> at) {
+    if (!at.ok()) return failed(at);
+    self->_space.read(at.value, batch->users.key, kStepDeadline, self->_executor, [=, head = at.value](Outcome<Stored> users) {
+      if (!users.ok()) return failed(users);
+      const bool users_own = !batch->users.moved || batch->users.holds_own(users.value);
+      self->_space.read(head, batch->groups.key, kStepDeadline, self->_executor, [=](Outcome<Stored> groups) {
+        if (!groups.ok()) return failed(groups);
+        if (users_own && (!batch->groups.moved || batch->groups.holds_own(groups.value))) {
+          self->_turn->give_back();
+          return self->_end(batch);
+        }
+        if (tries > 1) return self->_count(batch, tries - 1);
+        self->_give_nobody(batch, Fault::unavailable, "other nodes are giving POSIX numbers at the same moment");
+      });
+    });
+  });
+}
+
+void PosixNumbers::_give_nobody(std::shared_ptr<Batch> batch, Fault fault, const std::string& message) {
+  batch->fail(fault, message);
+  _turn->give_back();
+  _end(std::move(batch));
 }
 
 void PosixNumbers::_end(std::shared_ptr<Batch> batch) {

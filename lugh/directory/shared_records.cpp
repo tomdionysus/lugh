@@ -124,11 +124,12 @@ std::optional<Record> merged(const std::vector<SecureBuffer>& values, Decode dec
   return out;
 }
 
-SecureBuffer encoded_number(std::uint8_t type, std::uint64_t number) {
+SecureBuffer encoded_number(std::uint8_t type, std::uint64_t number, std::optional<std::uint64_t> mark = std::nullopt) {
   SecureWriter writer;
   writer.u8(kFormat);
   writer.u8(type);
   writer.u64(number);
+  if (mark) writer.u64(*mark);
   return writer.take();
 }
 
@@ -138,7 +139,9 @@ std::optional<std::uint64_t> read_numbers(std::uint8_t type, const std::vector<S
   for (const auto& value : values) {
     const auto one = decode_whole<std::uint64_t>(value, [&](dannan::net::Reader& reader) -> std::optional<std::uint64_t> {
       if (reader.u8() != kFormat || reader.u8() != type) return std::nullopt;
-      return reader.u64();
+      const auto number = reader.u64();
+      if (type == kCounterRecord) reader.u64();
+      return number;
     });
     if (!one) return std::nullopt;
     out = out ? choose(*out, *one) : *one;
@@ -288,7 +291,7 @@ std::optional<SharedGroup> read_group(const std::vector<SecureBuffer>& values) {
   return merged<SharedGroup>(values, [](const SecureBuffer& value) { return decode_shared_group(value); });
 }
 
-SecureBuffer encode_counter(std::uint32_t next) { return encoded_number(kCounterRecord, next); }
+SecureBuffer encode_counter(std::uint32_t next, std::uint64_t mark) { return encoded_number(kCounterRecord, next, mark); }
 
 std::optional<std::uint32_t> read_counter(const std::vector<SecureBuffer>& values) {
   const auto next = read_numbers(kCounterRecord, values, [](std::uint64_t a, std::uint64_t b) { return std::max(a, b); });

@@ -61,6 +61,18 @@ void RegisterSpace::newest(Deadline deadline, Executor executor, Done<Outcome<He
   });
 }
 
+void RegisterSpace::caught_up(Deadline deadline, Executor executor, Done<Outcome<Head>> done) {
+  _dagda.heads().caught_up(_space, dagda::heads::Freshness::fresh, deadline, std::move(executor), [done = std::move(done)](dagda::CaughtUp answer) {
+    if (!answer.finished) return done(Outcome<Head>::failure(Fault::unavailable, answer.why));
+    if (!answer.caught_up) {
+      const auto nodes = std::to_string(answer.unheard.size()) + " nodes not heard and " + std::to_string(answer.behind.size()) + " heads not held here";
+      return done(Outcome<Head>::failure(Fault::unavailable, "this node is not caught up with the others: " + nodes));
+    }
+    if (answer.at.generation <= 1) return done(Outcome<Head>::failure(Fault::unavailable, "this node holds no directory yet"));
+    done(Outcome<Head>::success(Head{answer.at.generation, text_of(answer.at.hash)}));
+  });
+}
+
 void RegisterSpace::list(Head at, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) {
   _dagda.registers().list_at(_space, identity_of(at), "", {after}, _page, deadline, std::move(executor),
                              [after, done = std::move(done)](dagda::RegisterList read) {

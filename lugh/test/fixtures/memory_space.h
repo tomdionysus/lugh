@@ -54,6 +54,15 @@ class MemorySpace final : public lugh::directory::Space {
     auto answer = _heads.empty() ? Outcome<Head>::failure(lugh::Fault::unavailable, "no head yet") : Outcome<Head>::success(head_of(_generation));
     _answer(executor, std::move(done), std::move(answer));
   }
+  void caught_up(lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Head>> done) override {
+    // Not under the lock: it writes to this space.
+    if (const auto first = std::exchange(before_caught_up, nullptr)) first();
+    dannan::contract::Lock lock(_mutex);
+    ++asked_caught_up;
+    if (!majority) return _answer(executor, std::move(done), Outcome<Head>::failure(lugh::Fault::unavailable, "too few nodes heard"));
+    _answer(executor, std::move(done),
+            _heads.empty() ? Outcome<Head>::failure(lugh::Fault::unavailable, "no head yet") : Outcome<Head>::success(head_of(_generation)));
+  }
   void list(Head at, std::optional<std::string> after, lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Page>> done) override {
     dannan::contract::Lock lock(_mutex);
     listed.push_back(at.generation);
@@ -143,6 +152,11 @@ class MemorySpace final : public lugh::directory::Space {
   // Run once, just before the next commit asked for through the port is judged: another node's write between a read and it.
   // Set while no change is under way.
   std::function<void()> before_commit;
+  // The same for the next question whether this node is caught up: what another node wrote, arriving with the answer.
+  std::function<void()> before_caught_up;
+  // Whether enough other nodes are heard for this one to be caught up.
+  std::atomic<bool> majority = true;
+  std::atomic<std::size_t> asked_caught_up = 0;
   // What a commit that is made says of itself.
   std::atomic<bool> safe = true;
   std::atomic<std::size_t> page = 100;

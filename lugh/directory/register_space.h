@@ -24,6 +24,7 @@ class RegisterSpace final : public Space {
   explicit RegisterSpace(dagda::Context& dagda, dagda::heads::SpaceId space, std::size_t page = 256) : _dagda(dagda), _space(space), _page(page) {}
 
   void newest(Deadline deadline, Executor executor, Done<Outcome<Head>> done) override;
+  void caught_up(Deadline deadline, Executor executor, Done<Outcome<Head>> done) override;
   void list(Head at, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) override;
   void changed(Head from, Head to, std::optional<std::string> after, Deadline deadline, Executor executor, Done<Outcome<Page>> done) override;
   void read(Head at, std::string key, Deadline deadline, Executor executor, Done<Outcome<Stored>> done) override;
