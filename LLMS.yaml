@@ -63,8 +63,8 @@ project:
       - Root on the host is trusted, since it holds the master key and the process.
     constraints:
       - >-
-        Users and groups are in Dagda, but credentials, sessions, applications and
-        signing keys are still in one node's own sealed store, so several nodes
+        Users, groups, applications, scopes, policies and consents are in Dagda,
+        but credentials, sessions and signing keys are still in one node's own sealed store, so several nodes
         do not serve one directory yet: that is planned.
       - OAuth, OpenID Connect and passkeys are served only once an issuer URL is configured.
       - Clients must speak TLS 1.3.

@@ -24,6 +24,7 @@
 #include "dagda/heads/messages.h"
 #include "dagda/test/fixtures/cluster.h"
 #include "lugh/apps/apps.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/authn/policy.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/follower.h"

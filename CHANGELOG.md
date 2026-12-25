@@ -5,14 +5,19 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
-### Changed: users and groups are in Dagda
+### Changed: the directory is in Dagda
 
-Users, groups and memberships moved out of Lugh's sealed store into the Dagda space `lugh/scope` (`docs/architecture.md`, "The
+Users, groups, memberships, scope grants, policies, applications and consents moved out of Lugh's sealed store into the Dagda space `lugh/scope` (`docs/architecture.md`, "The
 directory"). **An existing directory is not carried over**: there is no import, and a node starts from a new `lugh-node init`. An
-old store's `users`, `groups`, `memberships` and `counters` files are left where they are, unread.
+old store's files for them (`users`, `groups`, `memberships`, `counters`, `scope_grants`, `policies`, `apps`, `app_access`,
+`consents`) are left where they are, unread.
 
 - `GET /ready` answers `503` until the node knows whether it is behind the rest of its cluster. A node alone is ready by itself.
-- A change to a user, group or membership that is made but not yet seen to be held by most nodes answers `202`.
+- A change to any of these through the API that is made but not yet seen to be held by most nodes answers `202`.
+- Their `ETag`s are digests of the record and no longer count from 1. Compare them only for equality.
+- An application's lists and a group's scopes are sets: they are answered sorted, not in the order given.
+- An application whose record is not sound, after changes made apart on two nodes, serves nobody and says why in `fault`.
+- A policy that cannot be read fails the request. It used to read as none set, which asked for less than an administrator had.
 - `lugh-node init` is refused where `cluster.bootstrap` is set. `lugh-node recover` starts the node while it works, and changes
   nothing where it cannot catch up with the others.
 

@@ -162,7 +162,8 @@ These are in one node's memory, and a restart forgets them:
 - what stands behind an opaque access token, so a restart ends it and the client refreshes;
 - back-channel logouts waiting to be delivered.
 
-Sessions, refresh tokens, consents, applications and signing keys are in the store and survive.
+Sessions, refresh tokens and signing keys are in this node's store, consents and applications in the directory's space, and all
+of them survive.
 
 ## Not offered
 

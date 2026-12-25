@@ -52,8 +52,9 @@ Lugh is not a general-purpose LDAP server, a certificate authority for the outsi
              +-------------------------+---------------------------+
                                        |
              +-------------------------+---------------------------+
+             |  the directory: Dagda, space lugh/scope             |
              |  sealed store + keyring (lugh/store, lugh/keys)     |
-             |  planned: Dagda spaces lugh/scope, lugh/secrets     |
+             |  planned: Dagda space lugh/secrets                  |
              +-------------------------+---------------------------+
                                        |
              +-------------------------+---------------------------+
@@ -126,17 +127,17 @@ In development, Lugh runs with the static handler off, and Vite runs on its own 
 
 ### The directory
 
-Users, groups, memberships and what goes with them are in Dagda, in the space `lugh/scope`, which every Lugh node of the cluster holds whole. Dagda seals it at rest in `<state>/dagda`, under the node's key custody. A node keeps the whole directory in memory as one image, made again from each change, its own or another node's, and answers every read from it. A write is made on whichever node was asked, and is acknowledged once most of the nodes are seen to hold it; one that stands here but is not seen to be held by most answers `202` where it is a user, group or membership ([api.md](api.md)). Each field carries when and where it was written, so two nodes' changes to one user merge field by field, and a disabled or removed user stays so.
+Users, groups, memberships, the POSIX counter, what each group grants, the assurance policies, applications with their secrets' hashes, and what each person has consented to are in Dagda, in the space `lugh/scope`, which every Lugh node of the cluster holds whole. Dagda seals it at rest in `<state>/dagda`, under the node's key custody. A node keeps the whole directory in memory as one image, made again from each change, its own or another node's, and answers every read from it but the consents', which are read from the space when they are asked for. A write is made on whichever node was asked, and is acknowledged once most of the nodes are seen to hold it; one that stands here but is not seen to be held by most answers `202` from the API ([api.md](api.md)). Each field carries when it was written, so two nodes' changes to one record merge field by field, and a disabled or removed user or application stays so. In a list, such as a group's scopes or an application's redirect URIs, each element carries its own: two nodes' changes to different elements both stand, and one withdrawn on either is withdrawn. Of two assurance levels set apart the stricter stands.
 
 A node that has not yet found out whether it is behind the others is not ready (`GET /ready`), and one cut off from most of them makes nobody new. A node alone is all of its cluster and waits for nobody. How the changes are merged and followed is in `lugh/directory/`.
 
-What follows, sign-in's own state, is still in Lugh's sealed store on one node, so a directory of several nodes is not whole yet ("Planned").
+What follows, credentials, sessions and sign-in's own state, is still in Lugh's sealed store on one node, so a directory of several nodes is not whole yet ("Planned").
 
 ### The store
 
 Each table is one log, `<state>/store/<table>.log`. It has a header sealed under the table's data key, then one AES-256-GCM frame per change, each bound to the table, its data key epoch and the frame before it. Every write is appended and synced before it is acknowledged. A torn tail is cut at the next open. Damage in the middle stops the open, because a record dropped from a security table might be a revocation. Records are held in memory sealed and opened on each read, the indexes are rebuilt at every open, and a table is compacted (rewritten under its current data key, then renamed over the old) once it is more than half superseded or its key is rotated. A removal leaves a tombstone kept for ever, and a removed key can never be written again. Every record has a version, which the API's ETags use.
 
-Tables are `credentials`, `factors` (TOTP secrets, WebAuthn credentials, recovery codes), `app_passwords`, `apps`, `app_access`, `consents`, `sessions`, `grants` (codes, refresh tokens, device codes), `signing_keys`, `policies`, `scope_grants` and `audit`. Secondary indexes (the client ID) are derived and rebuilt from the tables, never trusted as authoritative.
+Tables are `credentials`, `factors` (TOTP secrets, WebAuthn credentials, recovery codes), `app_passwords`, `sessions`, `grants` (refresh tokens), `signing_keys` and `audit`.
 
 A user is keyed by a random 128-bit ID and found by name or address through the image's indexes, both folded to lower case on the way in, so `Alice` and `alice` cannot both exist. A group is found by name the same way. Because a removal is final and its key is never used again, anything that can be removed and then made again gets a key of its own each time: a membership is `<group>/<user>/<instance>`, a factor `<user>/<kind>/<instance>`. A group's policy is never removed; clearing it writes "none". The audit log is one record per entry in `audit`, keyed by a zero-padded sequence number. Every write the directory makes carries the version it read, so two administrators editing one user cannot silently overwrite each other.
 
@@ -154,7 +155,7 @@ An application is an OAuth client that an administrator has registered and allow
 - **Kinds:** `web` (a server-side backend: confidential), `spa` or `native` (public, PKCE only), `service` (machine to machine, no user), `api` (a resource server: it defines scopes and is an `aud`, and does not sign users in itself).
 - **Client authentication:** confidential clients use `private_key_jwt` (the app holds the private key and Lugh the public one) or `tls_client_auth`. `client_secret_basic` is allowed only where `oauth.allow_client_secrets` is on; the secret is shown once, stored as an Argon2id hash, and rotated with a day's overlap.
 - **Redirect URIs** match exactly: no wildcards, no prefixes. https only, except loopback `http://127.0.0.1` and `http://[::1]` for native apps, whose port is ignored (RFC 8252).
-- **Who may sign in:** `app_access`, the groups whose members may use the app. Anyone else is refused after authenticating, and no code or token is issued.
+- **Who may sign in:** the application's `access`, the groups whose members may use the app. Anyone else is refused after authenticating, and no code or token is issued.
 - **Roles:** groups mapped to the app's own role names, sent as a `roles` claim for that audience only, so each system keeps its own role model.
 - **Assurance:** the minimum `acr` the app requires, and a `max_age` after which the user must sign in again.
 - **Edits made apart:** two nodes that could not hear each other may each register an `api` with one scope prefix, or each make a change that is sound alone and not with the other. Such an application serves nobody, says why (`fault` in the API), and works again once an administrator mends it; no order of the edits is taken to decide between them.
