@@ -329,3 +329,27 @@ TEST_F(DirectoryRegisterSpace, APeersCommitReachesTheFollower) {
   }));
   follower->stop();
 }
+
+// What a request still in flight meets once the node under the space has stopped: its API is gone by then.
+TEST_F(DirectoryRegisterSpace, OneClosedAnswersWithoutTheNode) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  ASSERT_TRUE(written(space, {{"k", sealed("v"), {}}}).ok());
+  const auto held = newest(space);
+  ASSERT_TRUE(held.ok()) << held.message;
+  const auto executor = cluster.io().context.get_executor();
+  const auto watch = space.watch(executor, [] {});
+  space.close();
+  cluster[0].stop();
+
+  EXPECT_EQ(newest(space).fault, Fault::unavailable);
+  EXPECT_EQ(caught_up(space).fault, Fault::unavailable);
+  EXPECT_EQ(wait<Page>([&](auto on, auto done) { space.list(held.value, std::nullopt, kDeadline, on, done); }).fault, Fault::unavailable);
+  EXPECT_EQ(wait<Page>([&](auto on, auto done) { space.changed(held.value, held.value, std::nullopt, kDeadline, on, done); }).fault, Fault::unavailable);
+  EXPECT_EQ(wait<Stored>([&](auto on, auto done) { space.read(held.value, "k", kDeadline, on, done); }).fault, Fault::unavailable);
+  EXPECT_EQ(written(space, {{"k", sealed("w"), {}}}).fault, Fault::unavailable);
+  EXPECT_THROW(space.watch(executor, [] {}), std::runtime_error);
+  space.unwatch(watch);
+  space.close();
+}

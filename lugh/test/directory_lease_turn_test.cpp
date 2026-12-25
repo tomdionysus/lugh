@@ -132,3 +132,15 @@ TEST_F(DirectoryLeaseTurn, OneStoppedAnswersWhoeverWaits) {
   EXPECT_EQ(answered(std::move(waiting)).fault, Fault::cancelled);
   EXPECT_EQ(answered(take(*b)).fault, Fault::cancelled);
 }
+
+// A sign-up in flight gives its turn back as the node stops, when Dagda's own node may be gone.
+TEST_F(DirectoryLeaseTurn, OneStoppedAsksNothingMoreOfTheNode) {
+  const auto a = turn_on(0);
+  ASSERT_TRUE(answered(take(*a)).ok());
+  a->stop();
+  a->give_back();
+  EXPECT_EQ(answered(take(*turn_on(1), 2s)).fault, Fault::timed_out) << "it was given back";
+  turn_on(0)->start();
+  const auto after = answered(take(*turn_on(1)));
+  EXPECT_TRUE(after.ok()) << after.message;
+}

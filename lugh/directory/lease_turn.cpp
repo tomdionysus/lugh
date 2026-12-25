@@ -8,6 +8,7 @@
 #include "lugh/directory/lease_turn.h"
 
 #include <chrono>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -47,6 +48,7 @@ void LeaseTurn::stop() {
     waiter = std::exchange(_waiter, nullptr);
   }
   if (waiter) waiter->finish(Outcome<>::failure(Fault::cancelled, "this node is stopping"));
+  _entrance.close();
 }
 
 bool LeaseTurn::_wanted() const { return _waiter && !_waiter->answered(); }
@@ -96,7 +98,10 @@ void LeaseTurn::_missed() {
 }
 
 void LeaseTurn::_ask() {
-  _dagda.leases().acquire(_scope, _name, kStepDeadline, _executor, [self = shared_from_this()](Acquisition got) { self->_asked(std::move(got)); }, 0, kAbsence);
+  _entrance.enter([&] {
+    _dagda.leases().acquire(
+        _scope, _name, kStepDeadline, _executor, [self = shared_from_this()](Acquisition got) { self->_asked(std::move(got)); }, 0, kAbsence);
+  });
 }
 
 void LeaseTurn::_asked(Acquisition got) {
@@ -133,16 +138,18 @@ void LeaseTurn::_ask_again() {
     }
   }
   // Dagda asks its peers for the record on a read, and not on an acquire that another node's record refuses.
-  (void)_dagda.leases().read(_scope, _name);
+  _entrance.enter([&] { (void)_dagda.leases().read(_scope, _name); });
   _ask();
 }
 
 void LeaseTurn::_release(dagda::lease::Lease lease) {
-  _dagda.leases().release(_scope, _name, lease, kStepDeadline, _executor, [self = shared_from_this(), lease](dagda::lease::Release gone) {
-    // Not this node's any more by the record it holds: an earlier release that landed after its answer, or a takeover.
-    if (gone.released || gone.from_held_record) return self->_given_back();
-    self->_logger.warn("the turn " + self->_name + " was not given back, and is tried again: " + gone.why);
-    self->_later(kTryLater, [lease](LeaseTurn& turn) { turn._release(lease); });
+  _entrance.enter([&] {
+    _dagda.leases().release(_scope, _name, lease, kStepDeadline, _executor, [self = shared_from_this(), lease](dagda::lease::Release gone) {
+      // Not this node's any more by the record it holds: an earlier release that landed after its answer, or a takeover.
+      if (gone.released || gone.from_held_record) return self->_given_back();
+      self->_logger.warn("the turn " + self->_name + " was not given back, and is tried again: " + gone.why);
+      self->_later(kTryLater, [lease](LeaseTurn& turn) { turn._release(lease); });
+    });
   });
 }
 
@@ -163,7 +170,8 @@ void LeaseTurn::_sweep() {
     idle = _state == State::idle;
   }
   if (idle) {
-    const auto held = _dagda.leases().read(_scope, _name);
+    std::optional<dagda::lease::Lease> held;
+    _entrance.enter([&] { held = _dagda.leases().read(_scope, _name); });
     bool left = held && held->holder == _self;
     if (left) {
       dannan::contract::Lock lock(_mutex);

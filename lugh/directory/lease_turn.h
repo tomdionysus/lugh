@@ -14,6 +14,7 @@
 #include "dannan/contract/thread_safety.h"
 #include "dannan/identity/node_id.h"
 #include "dannan/status/log.h"
+#include "lugh/directory/entrance.h"
 #include "lugh/directory/turn.h"
 
 namespace lugh::directory {
@@ -33,7 +34,7 @@ class LeaseTurn final : public Turn, public std::enable_shared_from_this<LeaseTu
             Executor executor, dannan::contract::Schedule schedule);
 
   void start();
-  // Whoever waits is answered. A lease held now is given back by the next start.
+  // Whoever waits is answered, and nothing here calls the node again. A lease held now is given back by the next start.
   void stop();
 
   void take(Deadline deadline, Executor executor, Done<Outcome<>> done) override;
@@ -62,6 +63,7 @@ class LeaseTurn final : public Turn, public std::enable_shared_from_this<LeaseTu
   const std::string _name;
   Executor _executor;
   dannan::contract::Schedule _schedule;
+  Entrance _entrance;
 
   mutable dannan::contract::Mutex _mutex;
   State _state DANNAN_GUARDED_BY(_mutex) = State::idle;
