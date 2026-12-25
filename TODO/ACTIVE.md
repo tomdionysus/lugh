@@ -45,18 +45,12 @@ and test counts.
    Genesis against the founding, asked for by the coordinator, is written at a82e96b and not compiled yet: `DirectoryFounding.*`,
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
    until Dagda's mend is in.
-   Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (`2026-12-25-p84-access.md`, on `feature/p8-access`, off
-   `feature/p8-root`): all six steps are written with their
-   tests. Everything compiles with no warning and 1237 of 1238 unit tests pass (0e5f96e, 2026-12-25; the one,
-   `OAuthEndpointsTest.TheDevicePagesWhenTheApplicationOrTheStoreFails`, still looked for the groups' message where one view now
-   misses the application first: the test's own fault, mended at b716bb2, and passes). Its three-node cases and process
-   tests wait on Dagda's mend, as P8.3's do.
-   Then P8.6 (`2026-12-25-p86-registers.md`). Part A, on `feature/p8-registers` (780bcb8), is written whole, the port, `Factors` over
-   it and the adapter on the registers: it compiles with no warning and 1249 of 1251 unit tests pass (ecda013, 2026-12-25), the
-   adapter's on Dannan's simulation among them. The two, `StoreFaultsTest.ACodeSpentAtTheSameMomentElsewhereIsRefused` and
-   `ARecoveryCode...`, forced the race in the store's table, where a use no longer is; mended at 780bcb8, in a build now. It stays on its branch until
-   part B, the founding and placement, on Dagda 0.10.0 with Dannan 0.16.0. P8.5 is on Dagda 0.10.0. The live directory waits on
-   all four.
+   Merging to `develop` waits on Dagda 0.9.0's tag.
+   - `feature/p8-access` (b716bb2, off `feature/p8-root`): P8.4 (`2026-12-25-p84-access.md`), all six steps, whole and passed but for
+     its three-node cases and process tests, which wait on Dagda's mend as P8.3's do.
+   - `feature/p8-registers` (780bcb8, off the last): P8.6 part A (`2026-12-25-p86-registers.md`), whole and its unit tests passed
+     (`COMPLETED.md`). It stays on its branch until part B, the founding and placement, on Dagda 0.10.0 with Dannan 0.16.0: until
+     then a real node refuses every TOTP and recovery code. P8.5 is on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test

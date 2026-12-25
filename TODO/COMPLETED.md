@@ -2,6 +2,19 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: access over the shared view (P8.4), and used codes in agreed registers (P8.6, part A): their unit runs
+
+- `feature/p8-access`, on a build node, a release build with no warnings: 1237 of 1238 at 0e5f96e, every test but the process tests
+  and the three suites that found a cluster. The one,
+  `OAuthEndpointsTest.TheDevicePagesWhenTheApplicationOrTheStoreFails`, looked for the message of unreadable groups where one view
+  now misses the application first; mended at b716bb2, passed in the next run.
+- `feature/p8-registers`, the same tests and no warnings: 1249 of 1251 at ecda013, `RegisterUsesTest.*` on Dannan's simulation of three
+  nodes among them. The two, `StoreFaultsTest.ACodeSpentAtTheSameMomentElsewhereIsRefused` and
+  `StoreFaultsTest.ARecoveryCodeSpentAtTheSameMomentElsewhereIsRefused`, failed a write of the store's table, where a use is no longer
+  kept. They now race the use through the port, and a cluster that cannot be asked answers `unavailable` where a failed write
+  answered `failed`; `StoreFaultsTest.*` 12 of 12 at 780bcb8.
+- Still to pass: the three-node cases, on Dagda's mend, and the process tests; the sanitizers at the phase's end.
+
 ## 2026-12-25: the directory's move, step 6: the root over Dagda's node, its unit run
 
 On `feature/p8-root` at e0a94c1, on a build node, once: `lugh-node` and `lugh_tests` compiled with no warnings, and 1194 of 1194
