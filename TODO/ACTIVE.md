@@ -12,7 +12,8 @@ and test counts.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md`, on `feature/p8-directory` off `feature/crypto-update`). Steps 1 and 2, the
    shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
    `directory/space` on Dagda's registers is whole (751defa: `read(head, key)` and `commit(writes)` beside the reads), and its first
-   run on Dagda's cluster fixture is under way. Next: step 3, `Directory` over the space, its tests first (the design, section 4). Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
+   run on Dagda's cluster fixture is under way. Next: step 3, `Directory` over the space, its tests first (the design,
+   sections 4 and 7; no code of it is written). Dagda 0.9.0's tag to merge. Then P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits
    on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
@@ -607,6 +608,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 - P8.3, the port's write side (2026-12-24): a key is read at a head the caller names, so all the keys of one change are read at one
   moment and the adapter needs no clock to share out a deadline; `refused` is a fault of its own, so a caller can tell that nothing
   was written from a change that may yet be made.
+- P8.3, step 3's tests (2026-12-24, the design's section 7): the directory's faults are made in its space and no longer in the store's
+  tables, since reads come from the view; and the fresh caught-up query joins the port at step 5, not step 3, because one node
+  has nobody to catch up with.
 - P8.3 goes before P8.2 (2026-12-24): P8.2 puts codes, device grants and replay caches in a node-local space, redeemable only where
   they were issued, and whether that stays is with the maintainer. Built first, it may be thrown away. P8.3 depends on nothing
   of it, and the live directory waits on P8.3.
