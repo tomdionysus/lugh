@@ -12,23 +12,21 @@ and test counts.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
    - `feature/p8-directory` (e2d8835, off `feature/crypto-update`): steps 1 to 3, the shared records, the view, the adapter on
-     Dagda's registers, and `Directory` over the space. Steps 1 and 2 passed (`COMPLETED.md`); step 3 has not run. To record when it
-     passes, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
+     Dagda's registers, and `Directory` over the space. Steps 1 and 2 passed (`COMPLETED.md`); step 3 ran in the
+     joint run below. To record when that is whole, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
      unread memberships, and the LDAP lost race, which fails an assertion only where the request made one.
-   - `feature/p8-numbers` (1c5f2ae): step 4, not run: `turn.h` and `posix_numbers` over it, the adapter `lease_turn` with its cluster
+   - `feature/p8-numbers` (1c5f2ae): step 4, in the joint run: `turn.h` and `posix_numbers` over it, the adapter `lease_turn` with its cluster
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
-   - `feature/p8-three-nodes` (00c33d5): step 5, not run: the port's `caught_up` and its bound, the counter's mark,
+   - `feature/p8-three-nodes` (b36cc04): step 5, in the joint run: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
-     Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
-     and the case of two nodes writing apart, whose commits are now short of a majority.
-   - `feature/p8-root` (its tip, off the last): step 6, not compiled yet. Done: the guard that lets no late request reach Dagda once
+   - `feature/p8-root` (4900299, off the last): step 6, compiling for the first time. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
      check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
      and its tests (954497d); the sealed store without the directory's tables (a3c16d2);
      the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
      `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the first compile and
-     the run at its tip (45f5117), with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
+     the run at its tip, with `lugh-node` and the process tests in it (`build/p83-root.sh`, on the node with its bundle). How it is wired is in the design, section 7, step 6.
    Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
    process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
    mends) failed in its set-up, so it has still to be seen red for its own reason. The nine, from three causes:
@@ -45,9 +43,7 @@ and test counts.
    Also owed, before P8.3 merges: genesis against the founding, with the order forced and not timed: on A before B founds, while B
    and C found at once, and after B founded but before A's view has it. Each ends with one genesis, or a named refusal that a
    retry clears; never a root lost or doubled.
-   `lugh-node` is left out, as it cannot compile until step 6.
-   Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
-   changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
+   Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
    its step 1, the pure records, goes on meanwhile in `feature/p8-access`) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
    live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
