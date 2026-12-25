@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
 #include <chrono>
@@ -20,12 +21,14 @@
 #include <utility>
 #include <vector>
 
+#include "dagda/heads/messages.h"
 #include "dagda/test/fixtures/cluster.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/follower.h"
 #include "lugh/directory/readiness.h"
 #include "lugh/directory/register_space.h"
 #include "lugh/test/fixtures/authn_rig.h"
+#include "lugh/test/fixtures/held_space.h"
 
 // One directory on three nodes (TODO/2026-12-24-p83-directory.md, "The records" and "What must be unique"): what one node changes the
 // others read, what two change apart is merged alike on all, and a node cut off from the others gives out no name.
@@ -39,7 +42,8 @@ namespace {
 constexpr lugh::Deadline kDeadline = 10s;
 constexpr const char* kSpace = RegisterSpace::kName;
 
-class DirectoryThreeNodes : public ::testing::Test {
+// Three nodes that know each other, none of which has opened the space.
+class ThreeNodes : public ::testing::Test {
  protected:
   // What a node last said of itself.
   struct Said {
@@ -49,6 +53,7 @@ class DirectoryThreeNodes : public ::testing::Test {
   // What Lugh runs on one node. Made anew each time the node starts, but for its own store.
   struct Member {
     std::unique_ptr<RegisterSpace> space;
+    std::unique_ptr<HeldSpace> asked;
     std::shared_ptr<Follower> follower;
     std::shared_ptr<Said> said;
     std::shared_ptr<Watchkeeper> watchkeeper;
@@ -67,17 +72,9 @@ class DirectoryThreeNodes : public ::testing::Test {
     }
     cluster.start_all();
     ASSERT_TRUE(cluster.converged());
-    for (std::size_t node = 0; node < members.size(); ++node) serve(node);
-    // Any of the three may found the space, and more than one at once. These cases are of what comes after: DirectoryRegisterSpace
-    // has a space nobody has founded.
-    meet();
-    const auto begun = wait<lugh::Nothing>([&](auto executor, auto done) {
-      members[0].directory->begin(admin, {"root-id", "root", "Root", "administrators-id", "administrators", ""}, kDeadline, executor, done);
-    });
-    ASSERT_TRUE(begun.ok()) << begun.message;
-    everywhere("the genesis", [&](Directory& directory) { return user(directory, "root-id").has_value(); });
   }
   void TearDown() override {
+    for (std::size_t node = 0; node < members.size(); ++node) cluster[node].interpose({});
     for (std::size_t node = 0; node < members.size(); ++node) stop(node);
   }
 
@@ -88,6 +85,7 @@ class DirectoryThreeNodes : public ::testing::Test {
   void stop(std::size_t node) {
     auto& member = members[node];
     if (!member.directory) return;
+    member.asked->release();
     // Whatever is under way still uses the node, and holds what it was asked of.
     EXPECT_TRUE(dagda::test::wait_until([&] { return member.directory.use_count() == 1; }));
     member.directory.reset();
@@ -96,6 +94,7 @@ class DirectoryThreeNodes : public ::testing::Test {
     member.watchkeeper.reset();
     EXPECT_TRUE(dagda::test::wait_until([&] { return member.follower.use_count() == 1; }));
     member.follower.reset();
+    member.asked.reset();
     member.space.reset();
     cluster[node].stop();
   }
@@ -130,12 +129,23 @@ class DirectoryThreeNodes : public ::testing::Test {
   }
 
   template <typename T, typename Ask>
-  Outcome<T> wait(Ask&& ask) {
+  std::future<Outcome<T>> asked(Ask&& ask) {
     auto promise = std::make_shared<std::promise<Outcome<T>>>();
     auto future = promise->get_future();
     ask(cluster.io().context.get_executor(), [promise](Outcome<T> outcome) { promise->set_value(std::move(outcome)); });
+    return future;
+  }
+  template <typename T>
+  static Outcome<T> answer(std::future<Outcome<T>> future) {
     if (future.wait_for(30s) != std::future_status::ready) return Outcome<T>::failure(Fault::timed_out, "never answered");
     return future.get();
+  }
+  template <typename T, typename Ask>
+  Outcome<T> wait(Ask&& ask) {
+    return answer(asked<T>(std::forward<Ask>(ask)));
+  }
+  std::future<Outcome<>> genesis(std::size_t node, lugh::Deadline deadline = kDeadline) {
+    return asked<lugh::Nothing>([&](auto executor, auto done) { members[node].directory->begin(admin, kFounders, deadline, executor, done); });
   }
   Outcome<User> create(Directory& directory, const std::string& name) {
     return wait<User>(
@@ -174,6 +184,31 @@ class DirectoryThreeNodes : public ::testing::Test {
     return made.value.id;
   }
 
+  // Opens the space on a node and runs a directory on it. Held, the node asks its space nothing that would found it.
+  void serve(std::size_t node, bool held = false) {
+    const auto opened = cluster[node].api().registers().open(kSpace, RegisterSpace::options(), kDeadline);
+    ASSERT_TRUE(opened.opened) << opened.why;
+    auto& member = members[node];
+    member.space = std::make_unique<RegisterSpace>(cluster[node].api(), opened.space);
+    member.asked = std::make_unique<HeldSpace>(*member.space, held);
+    member.follower = std::make_shared<Follower>(logger, *member.asked, cluster.io().context.get_executor(),
+                                                 [this](std::chrono::milliseconds delay, std::function<void()> then) { later(delay, std::move(then)); });
+    member.audit = audit_open(logger, member.store, wall).value;
+    const auto changes = std::make_shared<Changes>(logger, *member.asked, member.follower, member.audit);
+    member.directory = std::make_shared<Directory>(logger, changes, member.follower, wall, password_ports().entropy);
+    member.said = std::make_shared<Said>();
+    member.watchkeeper = std::make_shared<Watchkeeper>(cluster[node].api(), opened.space, member.follower, boost::asio::make_strand(cluster.io().context),
+                                                       [said = member.said](Standing standing) {
+                                                         const std::lock_guard lock(said->mutex);
+                                                         said->standing = std::move(standing);
+                                                       });
+    member.watchkeeper->start();
+    member.follower->start();
+  }
+
+  const Founders kFounders{"root-id", "root", "Root", "administrators-id", "administrators", "", {"lugh:directory.read"}};
+  // Before the cluster, whose nodes ask it.
+  std::atomic<bool> apart_still = true;
   const lugh::audit::Actor admin{"admin", "192.0.2.10"};
   std::shared_ptr<RecordingSink> logger = std::make_shared<RecordingSink>();
   dannan::test::SteppedWall wall{1792281600000ull};
@@ -186,25 +221,76 @@ class DirectoryThreeNodes : public ::testing::Test {
     auto timer = std::make_shared<boost::asio::steady_timer>(cluster.io().context, delay);
     timer->async_wait([timer, then = std::move(then)](const boost::system::error_code&) { then(); });
   }
+};
 
-  void serve(std::size_t node) {
-    const auto opened = cluster[node].api().registers().open(kSpace, RegisterSpace::options(), kDeadline);
-    ASSERT_TRUE(opened.opened) << opened.why;
-    auto& member = members[node];
-    member.space = std::make_unique<RegisterSpace>(cluster[node].api(), opened.space);
-    member.follower = std::make_shared<Follower>(logger, *member.space, cluster.io().context.get_executor(),
-                                                 [this](std::chrono::milliseconds delay, std::function<void()> then) { later(delay, std::move(then)); });
-    member.audit = audit_open(logger, member.store, wall).value;
-    const auto changes = std::make_shared<Changes>(logger, *member.space, member.follower, member.audit);
-    member.directory = std::make_shared<Directory>(logger, changes, member.follower, wall, password_ports().entropy);
-    member.said = std::make_shared<Said>();
-    member.watchkeeper = std::make_shared<Watchkeeper>(cluster[node].api(), opened.space, member.follower, boost::asio::make_strand(cluster.io().context),
-                                                       [said = member.said](Standing standing) {
-                                                         const std::lock_guard lock(said->mutex);
-                                                         said->standing = std::move(standing);
-                                                       });
-    member.watchkeeper->start();
-    member.follower->start();
+// With a directory that has been begun, which every node reads.
+class DirectoryThreeNodes : public ThreeNodes {
+ protected:
+  void SetUp() override {
+    ThreeNodes::SetUp();
+    if (HasFatalFailure()) return;
+    for (std::size_t node = 0; node < members.size(); ++node) serve(node);
+    // Any of the three may found the space, and more than one at once. These cases are of what comes after: DirectoryFounding has
+    // the founding itself.
+    meet();
+    const auto begun = answer(genesis(0));
+    ASSERT_TRUE(begun.ok()) << begun.message;
+    everywhere("the genesis", [&](Directory& directory) { return user(directory, "root-id").has_value(); });
+  }
+};
+
+// Genesis against the founding of the space it is written to (the design, "Genesis"), in each order the two can come. What another
+// node has done by the time genesis asks is forced, never timed.
+class DirectoryFounding : public ThreeNodes {
+ protected:
+  // Longer than what the others do while it is held.
+  static constexpr lugh::Deadline kHeldDeadline = 25s;
+
+  // No node answers another about its spaces' heads, or takes one from it, until together().
+  void keep_apart() {
+    for (std::size_t node = 0; node < members.size(); ++node)
+      cluster[node].interpose(
+          [this](dannan::net::MessageType type, const dannan::membership::NodeRecord&, const dannan::net::Message&) -> std::optional<dannan::net::Handled> {
+            static const dagda::heads::message::Numbers numbers;
+            if (!apart_still) return std::nullopt;
+            if (type == numbers.notice) return dannan::net::Handled::processed();
+            for (const auto heads : {numbers.put_history_entry, numbers.put_commit, numbers.accept_commit, numbers.get_history_entry, numbers.has_history_entry,
+                                     numbers.get_heads, numbers.get_history_record, numbers.get_committed, numbers.get_current})
+              if (type == heads) return dannan::net::Handled::failed(503, "kept_apart", "kept apart by the test");
+            return std::nullopt;
+          });
+  }
+  void together() { apart_still = false; }
+
+  // The head a node founds the space with, or finds it founded at.
+  Head founded(std::size_t node) {
+    const auto newest = wait<Head>([&](auto executor, auto done) { members[node].space->newest(kDeadline, executor, done); });
+    EXPECT_TRUE(newest.ok()) << "node " << node << ": " << newest.message;
+    EXPECT_GT(newest.value.generation, 1u) << "node " << node;
+    return newest.value;
+  }
+
+  // Genesis was made, or refused with nothing written and made by asking once more; then there is one of it on every node, and no
+  // node makes another.
+  void one_genesis(Outcome<> first) {
+    if (!first.ok()) {
+      EXPECT_EQ(first.fault, Fault::unavailable) << first.message;
+      meet();
+      const auto again = answer(genesis(0));
+      ASSERT_TRUE(again.ok()) << "first: " << first.message << "; again: " << again.message;
+    }
+    everywhere("the genesis", [&](Directory& directory) { return user(directory, "root-id").has_value(); });
+    meet();
+    for (std::size_t node = 0; node < members.size(); ++node) {
+      EXPECT_EQ(answer(genesis(node)).fault, Fault::refused) << "a second genesis, on node " << node;
+      const auto view = members[node].follower->current();
+      ASSERT_TRUE(view.ok()) << view.message;
+      EXPECT_TRUE(view.value->has_begun()) << "node " << node;
+      EXPECT_EQ(view.value->users().size(), 1u) << "node " << node;
+      EXPECT_EQ(view.value->groups().size(), 1u) << "node " << node;
+      EXPECT_EQ(view.value->memberships().size(), 1u) << "node " << node;
+      EXPECT_TRUE(view.value->unsettled().empty()) << "node " << node;
+    }
   }
 };
 
@@ -347,4 +433,40 @@ TEST_F(DirectoryThreeNodes, ANameTwoPeopleHoldFindsNeitherUntilOneIsRenamed) {
     const auto alicia = by_name(directory, "alicia");
     return alice.ok() && alice.value && alice.value->id == id && alicia.ok() && alicia.value && alicia.value->id == "other-id";
   });
+}
+
+TEST_F(DirectoryFounding, GenesisBeforeAnyOtherNodeHasOpenedTheSpace) {
+  serve(0);
+  auto first = answer(genesis(0));
+  serve(1);
+  serve(2);
+  one_genesis(std::move(first));
+}
+
+TEST_F(DirectoryFounding, GenesisWhileTheOtherTwoFoundTheSpaceUnknownToEachOther) {
+  keep_apart();
+  serve(0, true);
+  auto first = genesis(0, kHeldDeadline);
+  ASSERT_TRUE(dagda::test::wait_until([&] { return members[0].asked->asking_caught_up() == 1; }));
+  serve(1);
+  serve(2);
+  EXPECT_EQ(founded(1), founded(2)) << "whoever founds it founds the same";
+  together();
+  members[0].asked->release();
+  one_genesis(answer(std::move(first)));
+}
+
+TEST_F(DirectoryFounding, GenesisAfterAnotherFoundedTheSpaceAndBeforeThisNodeKnows) {
+  keep_apart();
+  serve(0, true);
+  serve(1);
+  serve(2, true);
+  founded(1);
+  auto first = genesis(0, kHeldDeadline);
+  ASSERT_TRUE(dagda::test::wait_until([&] { return members[0].asked->asking_caught_up() == 1; }));
+  // What the first node learns of the founding, it learns from here on.
+  together();
+  members[0].asked->release();
+  members[2].asked->release();
+  one_genesis(answer(std::move(first)));
 }
