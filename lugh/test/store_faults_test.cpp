@@ -301,8 +301,8 @@ TEST_F(StoreFaultsTest, AnApplicationThatCannotBeWrittenIsNotChanged) {
 // A POSIX number that cannot be counted out makes no user: the number is never given twice.
 TEST_F(StoreFaultsTest, APosixNumberThatCannotBeCountedMakesNoUser) {
   using lugh::directory::PosixNumbers;
-  rig.directory->numbers_set(std::make_shared<PosixNumbers>(rig.shared.space, std::make_shared<SharedTurn>(), test_pool().get_executor(),
-                                                            PosixNumbers::Range{10000, 19999}, PosixNumbers::Range{20000, 29999}));
+  rig.directory->numbers_set(std::make_shared<PosixNumbers>(rig.shared.space, std::make_shared<SharedTurn>(), test_pool(), PosixNumbers::Range{10000, 19999},
+                                                            PosixNumbers::Range{20000, 29999}));
   rig.shared.space.fail_next_commit = Fault::failed;
   const auto made = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
     rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "carol", "carol@example.com", "Carol", "", ""}, kTestDeadline, executor, done);
