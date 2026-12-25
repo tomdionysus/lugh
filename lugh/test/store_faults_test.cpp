@@ -250,39 +250,39 @@ TEST_F(StoreFaultsTest, UserinfoWhoseApplicationCannotBeReadIsAServerError) {
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, {{"Authorization", "Bearer " + access}}).status, 200u);
 }
 
-// A TOTP code is spent by writing its step; a write that lost to another use of the same code
-// at the same moment is that code's replay, refused.
+// A TOTP code is spent by taking its step for the whole cluster; one that lost to another use of the same code at the
+// same moment is that code's replay, refused. One the cluster could not be asked about is not spent.
 TEST_F(StoreFaultsTest, ACodeSpentAtTheSameMomentElsewhereIsRefused) {
   rig.advance(std::chrono::seconds(30));
-  rig.store->fail_writes(lugh::authn::Factors::kTable, StoreError::conflict);
+  rig.uses->fail_next();
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+              rig.factors->totp_check(alice.id, rig.code_for(rig.secret), kTestDeadline, executor, done);
+            }).fault,
+            Fault::unavailable);
+  rig.uses->race_next();
   EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
               rig.factors->totp_check(alice.id, rig.code_for(rig.secret), kTestDeadline, executor, done);
             }).fault,
             Fault::refused);
-  rig.store->fail_writes(lugh::authn::Factors::kTable, StoreError::failed);
-  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
-              rig.factors->totp_check(alice.id, rig.code_for(rig.secret), kTestDeadline, executor, done);
-            }).fault,
-            Fault::failed);
 }
 
 // A recovery code's slot is spent the same way.
 TEST_F(StoreFaultsTest, ARecoveryCodeSpentAtTheSameMomentElsewhereIsRefused) {
-  ASSERT_FALSE(rig.recovery.empty());
-  rig.store->fail_writes(lugh::authn::Factors::kTable, StoreError::conflict);
+  ASSERT_GE(rig.recovery.size(), 2u);
+  rig.uses->race_next();
   EXPECT_EQ(wait_for<lugh::Outcome<std::size_t>>([&](lugh::Executor executor, auto done) {
               rig.factors->recovery_use(alice.id, copy_of(rig.recovery[0]), kTestDeadline, executor, done);
             }).fault,
             Fault::refused);
-  rig.store->fail_writes(lugh::authn::Factors::kTable, StoreError::failed);
+  rig.uses->fail_next();
   EXPECT_EQ(wait_for<lugh::Outcome<std::size_t>>([&](lugh::Executor executor, auto done) {
-              rig.factors->recovery_use(alice.id, copy_of(rig.recovery[0]), kTestDeadline, executor, done);
+              rig.factors->recovery_use(alice.id, copy_of(rig.recovery[1]), kTestDeadline, executor, done);
             }).fault,
-            Fault::failed);
+            Fault::unavailable);
   EXPECT_TRUE(wait_for<lugh::Outcome<std::size_t>>([&](lugh::Executor executor, auto done) {
-                rig.factors->recovery_use(alice.id, copy_of(rig.recovery[0]), kTestDeadline, executor, done);
+                rig.factors->recovery_use(alice.id, copy_of(rig.recovery[1]), kTestDeadline, executor, done);
               }).ok())
-      << "unspent after both";
+      << "unspent when the cluster could not be asked";
 }
 
 // An application whose record cannot be written is not changed, and says that it failed.
