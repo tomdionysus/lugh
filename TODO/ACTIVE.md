@@ -35,11 +35,13 @@ and test counts.
    - **Dagda's, to be mended there before 0.9.0** (seven or eight of them): on a space nobody has founded, the collector's inventory
      and a caught-up answer call `Space::follow` with the genesis record, generation one. That becomes the current view, and a local
      read is answered from it and never founds the space. Lugh sees "this node holds no directory yet".
-   - **Ours**: `RegisterSpace::caught_up` takes a cluster agreed at generation one for "no directory", so genesis on a fresh cluster is
-     refused if it asks before a read has founded the space. When all agree there is nothing, it is to read the newest head,
-     which founds it, and answer with that. For `feature/p8-directory`, merged upwards.
-   - **A test's**: `SigninPages.RootsFirstSignIn` ran genesis on a rig whose directory had been begun; it is to ask for one nobody has.
-   Next: those mends, Dagda's library with its own in the private prefix, then the nine once, and the cut-off case at `p83-red` first.
+   - **Ours, mended at b36cc04 (`feature/p8-three-nodes`; on `p83-red` at 34febed), not yet run**: `RegisterSpace::caught_up` took a
+     cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
+     genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
+     it now waits until all three hold one head.
+   Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
+   (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` at `feature/p8-three-nodes`.
+   Step 6 at `feature/p8-root` can be compiled before that.
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
    changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
