@@ -218,9 +218,9 @@ TEST(HttpServer, AMiddlewareThatThrowsIs500AndLogged) {
   EXPECT_NE(running.logger->text().find("boom"), std::string::npos);
 }
 
-// An access token and its DPoP proof signed with ML-DSA-65 are over 12 KiB together; past the limit
-// the connection ends with no answer.
-TEST(HttpServer, TheRequestHeadersMayBe32KiBAndNoMore) {
+// An access token and its DPoP proof signed with ML-DSA-65 are over 12 KiB together. Past the limit
+// the client is told so: a connection dropped with no answer is a proxy's 502.
+TEST(HttpServer, TheRequestHeadersMayBe32KiBAndMoreIs431) {
   Running running({answer("/a", "x")});
   {
     Client client(running.server->port());
@@ -232,7 +232,22 @@ TEST(HttpServer, TheRequestHeadersMayBe32KiBAndNoMore) {
   Client client(running.server->port());
   auto request = get("/a");
   request.set(http::field::authorization, "DPoP " + std::string(33 * 1024, 'a'));
-  EXPECT_THROW(client.send(request), boost::system::system_error);
+  const auto response = client.send(request);
+  EXPECT_EQ(response.result(), http::status::request_header_fields_too_large);
+  EXPECT_FALSE(response.keep_alive());
+  EXPECT_EQ(boost::json::parse(response.body()).at("error").at("code").as_string(), "headers_too_large");
+}
+
+TEST(HttpServer, TheMostRequestHeadersIsTheOperators) {
+  HttpPipeline::Limits limits;
+  limits.header_bytes = 64 * 1024;
+  Running running({answer("/a", "x")}, limits);
+  Client client(running.server->port());
+  auto request = get("/a");
+  request.set(http::field::authorization, "DPoP " + std::string(48 * 1024, 'a'));
+  EXPECT_EQ(client.send(request).result(), http::status::ok);
+  request.set("DPoP", std::string(17 * 1024, 'b'));
+  EXPECT_EQ(client.send(request).result(), http::status::request_header_fields_too_large);
 }
 
 TEST(HttpServer, ABodyOverTheLimitIs413) {

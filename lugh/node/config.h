@@ -44,6 +44,10 @@ struct Config {
   // above the most that every listener may hold together, the LDAP ones' 4096 each included.
   std::size_t https_most_connections = 1024;
 
+  // A request line and headers over this are answered 431, on both listeners. An access token and its
+  // DPoP proof signed with ML-DSA-65 need nearly 14 KiB of it, so no less than 16 KiB may be set.
+  std::uint32_t https_most_header_bytes = 32 * 1024;
+
   // Both required to serve: there is no plaintext listener. `lugh-node init` needs neither.
   std::string tls_certificate;
   std::string tls_key;

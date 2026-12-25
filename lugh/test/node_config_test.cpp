@@ -143,6 +143,24 @@ TEST(Config, TheMostHttpsConnections) {
   }
 }
 
+TEST(Config, TheMostHttpsHeaderBytes) {
+  const auto by_default = Loader().load(with_tls({}));
+  ASSERT_TRUE(by_default.ok) << by_default.error;
+  EXPECT_EQ(by_default.value.https_most_header_bytes, 32u * 1024);
+
+  TempDirectory dir;
+  const auto with = [&](const std::string& most) {
+    const auto path = dir.write("headers-" + most + ".yaml", "https: { most_header_bytes: " + most + " }\n");
+    return Loader().load(with_tls({"--config", path.string()}));
+  };
+  for (const auto* taken : {"16384", "262144"}) EXPECT_EQ(std::to_string(with(taken).value.https_most_header_bytes), taken);
+  for (const auto* refused : {"16383", "262145", "many"}) {
+    const auto result = with(refused);
+    EXPECT_FALSE(result.ok) << refused;
+    EXPECT_NE(result.error.find("https.most_header_bytes is a number, 16384 to 262144"), std::string::npos) << result.error;
+  }
+}
+
 TEST(Config, UnknownFlagsAndMissingValuesAreErrors) {
   const auto unknown = Loader().load(with_tls({"--prot", "80"}));
   EXPECT_FALSE(unknown.ok);
