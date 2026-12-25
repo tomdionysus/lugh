@@ -27,11 +27,11 @@ its document, on the forge). The services have been told; it goes into `develop`
    see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
    Added to P0 from the trial's findings (2026-12-25), one commit each on the branch, tests first:
-   - **The request header limit**, its run and the roots' under way since 2026-12-25 (one line of four steps, then `lugh-node` built once at eb3b128): f52552f has the tests and an unused setting, a01bc8f the mend.
+   - **The request header limit**, its run and the roots' under way since 2026-12-25 (one line of four steps, then `lugh-node` built once at eb3b128; the first step is
+     done, below): f52552f has the tests and an unused setting, a01bc8f the mend.
      `https.most_header_bytes` (default 32 KiB, 16 to 256) for both listeners, and `431 headers_too_large` where the connection was
-     dropped. Next, once each on the node that has the branch's prefix: `HttpServer.*:Config.*` at f52552f, where
-     `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and `Config.TheMostHttpsHeaderBytes` must
-     fail, then green at eb3b128, which holds the mend, a01bc8f.
+     dropped. At f52552f, once: `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and
+     `Config.TheMostHttpsHeaderBytes` failed, as they must without the mend, and the other 41 passed. Next, green at eb3b128.
    - **The system's roots** (the coordinator, after Fintan found that Dannan 0.16.0 refuses `ClientTrust("")`): `HttpsClient`, Lugh's one
      outgoing TLS client, makes `ClientTrust(environment)` when no CA path is given and never the other, checked by reading. eb3b128, not
      built: `SystemRootsTest`, two cases of a real key fetch with `SSL_CERT_FILE` naming the test's root and another; and a second
