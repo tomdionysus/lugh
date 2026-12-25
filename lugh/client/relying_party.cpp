@@ -128,18 +128,21 @@ TokenSource::TokenSource(Https& https, Executor executor, Settings settings, con
 }
 
 void TokenSource::start() {
-  boost::asio::post(_strand, [self = shared_from_this()] {
-    if (self->_running) return;
-    self->_running = true;
-    self->_fetch();
-  });
+  {
+    dannan::contract::Lock use(_use);
+    if (_running) return;
+    _running = true;
+  }
+  boost::asio::post(_strand, [self = shared_from_this()] { self->_begin(); });
 }
 
 void TokenSource::stop() {
-  boost::asio::post(_strand, [self = shared_from_this()] {
-    self->_running = false;
-    self->_timer.cancel();
-  });
+  {
+    dannan::contract::Lock use(_use);
+    _running = false;
+  }
+  // Whoever holds the lock may be using the client or a clock; from here nobody will.
+  boost::asio::post(_strand, [self = shared_from_this()] { self->_timer.cancel(); });
 }
 
 std::optional<std::string> TokenSource::current() const {
@@ -152,8 +155,17 @@ TokenSource::Status TokenSource::status() const {
   return _status;
 }
 
+void TokenSource::_begin() {
+  dannan::contract::Lock use(_use);
+  _fetch();
+}
+
+void TokenSource::_wake() {
+  dannan::contract::Lock use(_use);
+  if (_running) _wait();
+}
+
 void TokenSource::_later(std::chrono::milliseconds delay) {
-  if (!_running) return;
   _due = _time.now() + delay;
   _wait();
 }
@@ -166,7 +178,7 @@ void TokenSource::_wait() {
   _timer.expires_after(_time.wake_within(remaining));
   _timer.async_wait([weak = weak_from_this()](const boost::system::error_code& ec) {
     if (ec) return;
-    if (const auto self = weak.lock(); self && self->_running) self->_wait();
+    if (const auto self = weak.lock()) self->_wake();
   });
 }
 
@@ -182,33 +194,22 @@ void TokenSource::_failed(std::string why) {
 }
 
 void TokenSource::_fetch() {
-  if (!_running) return;
+  if (!_running || _in_flight) return;
+  _in_flight = true;
   const auto index = _next;
-  const auto& issuer = _settings.issuers[index];
   if (!_clients[index]) {
-    discover(_https, issuer, _settings.step_deadline, _strand,
+    discover(_https, _settings.issuers[index], _settings.step_deadline, _strand,
              [self = shared_from_this(), index](Outcome<Endpoints> found) { self->_discovered(index, std::move(found)); });
     return;
   }
-  _clients[index]->client_credentials(_settings.scopes, _settings.step_deadline, _strand, [self = shared_from_this(), index](Outcome<TokenSet> got) {
-    if (!self->_running) return;
-    const auto& from = self->_settings.issuers[index];
-    if (!got.ok() || !got.value.access_token) return self->_failed(from + ": " + (got.ok() ? "no access token in the answer" : got.message));
-    {
-      dannan::contract::Lock lock(self->_mutex);
-      self->_token = text_of(*got.value.access_token);
-      self->_status.issuer = from;
-      self->_status.has_token = true;
-      self->_status.failures = 0;
-      self->_status.last_error.clear();
-    }
-    self->_retries.succeeded();
-    const auto life = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::seconds(got.value.expires_in));
-    self->_later(std::max<std::chrono::milliseconds>(kLeastRefresh, life * 2 / 3));
-  });
+  _clients[index]->client_credentials(_settings.scopes, _settings.step_deadline, _strand,
+                                      [self = shared_from_this(), index](Outcome<TokenSet> got) { self->_answered(index, std::move(got)); });
 }
 
 void TokenSource::_discovered(std::size_t index, Outcome<Endpoints> found) {
+  dannan::contract::Lock use(_use);
+  _in_flight = false;
+  // Stopped: the client and the clocks may be gone.
   if (!_running) return;
   if (!found.ok()) return _failed(found.message);
   try {
@@ -217,6 +218,25 @@ void TokenSource::_discovered(std::size_t index, Outcome<Endpoints> found) {
     return _failed(_settings.issuers[index] + ": " + refused.what());
   }
   _fetch();
+}
+
+void TokenSource::_answered(std::size_t index, Outcome<TokenSet> got) {
+  dannan::contract::Lock use(_use);
+  _in_flight = false;
+  if (!_running) return;
+  const auto& from = _settings.issuers[index];
+  if (!got.ok() || !got.value.access_token) return _failed(from + ": " + (got.ok() ? "no access token in the answer" : got.message));
+  {
+    dannan::contract::Lock lock(_mutex);
+    _token = text_of(*got.value.access_token);
+    _status.issuer = from;
+    _status.has_token = true;
+    _status.failures = 0;
+    _status.last_error.clear();
+  }
+  _retries.succeeded();
+  const auto life = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::seconds(got.value.expires_in));
+  _later(std::max<std::chrono::milliseconds>(kLeastRefresh, life * 2 / 3));
 }
 
 }  // namespace lugh::client

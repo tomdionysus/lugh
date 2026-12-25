@@ -90,6 +90,8 @@ keys->start();
 - `TokenSource` keeps a service's own client-credentials token: fetched at start and again at two thirds of its life (never
   sooner than 10 seconds), trying the next issuer in order after a back-off of 5 seconds doubling to 5 minutes; `current()`
   answers at once.
+  `stop()` ends its use of the HTTPS client and the clocks before it returns, as the key source's does; the token held stays.
+  Stop it before letting go of it, since a request under way keeps it alive.
 - `discover()` reads an issuer's endpoints, and `bearer_token()` takes the token from an `Authorization` value of at most 16 KiB.
 
 ## HTTPS

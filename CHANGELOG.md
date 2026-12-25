@@ -22,6 +22,10 @@ code. Newest first. The tags are on `main`.
 - **Fixed:** a `RelyingParty` destroyed, or a `HttpsKeySource` stopped and its verifier and client destroyed, while a fetch of
   keys was under way: the fetch went on to use them when its answer came. `stop()` now ends their use before it returns, and an
   answer that comes later is dropped, where its keys were still taken before.
+- **Fixed:** a `TokenSource` stopped while its issuer was answering could still ask for a token with the host's client and clocks
+  after `stop()` returned, and one stopped and started again could have two requests under way. `stop()` ends their use before it
+  returns, and there is one request at a time.
+- **On upgrading:** a host that relied on `stop()` letting a fetch finish no longer gets its keys or token: call `start()` again.
 
 ### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first
 

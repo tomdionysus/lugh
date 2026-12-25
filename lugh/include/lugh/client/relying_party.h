@@ -134,13 +134,16 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
     std::string last_error;
   };
 
-  // `https` and the clocks outlive this. Throws std::invalid_argument for no issuers, or an
-  // identity that cannot sign in by private_key_jwt or client_secret_basic.
+  // `https` and the clocks are used until stop() returns. Throws std::invalid_argument for no
+  // issuers, or an identity that cannot sign in by private_key_jwt or client_secret_basic.
   static std::shared_ptr<TokenSource> make(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time,
                                            const dannan::contract::WallClock& wall);
 
-  // Each waits on nothing. Nothing is asked of an issuer after stop(), and an answer that
-  // comes after it is dropped.
+  // Each waits on nothing but a request being made or an answer being taken in, never on an issuer.
+  // Once stop() returns, an answer still to come is dropped, and the client and the clocks are not
+  // touched again: they may go, with the io context's threads still running. The host stops it
+  // before letting go of it: a request under way keeps it alive. The token held stays, and start()
+  // begins again.
   void start();
   void stop();
   // The newest token, or nothing before the first came. Never waits.
@@ -150,12 +153,16 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
  private:
   TokenSource(Https& https, Executor executor, Settings settings, const dannan::contract::TimeSource& time, const dannan::contract::WallClock& wall);
 
-  // On the strand.
-  void _fetch();
+  // On the strand. The client and the clocks are used with `_use` held and only while running, so
+  // that stop() ends their use.
+  void _begin();
+  void _wake();
   void _discovered(std::size_t index, Outcome<Endpoints> found);
-  void _failed(std::string why);
-  void _later(std::chrono::milliseconds delay);
-  void _wait();
+  void _answered(std::size_t index, Outcome<TokenSet> got);
+  void _fetch() DANNAN_REQUIRES(_use);
+  void _failed(std::string why) DANNAN_REQUIRES(_use);
+  void _later(std::chrono::milliseconds delay) DANNAN_REQUIRES(_use);
+  void _wait() DANNAN_REQUIRES(_use);
 
   Https& _https;
   const Settings _settings;
@@ -164,12 +171,16 @@ class TokenSource : public std::enable_shared_from_this<TokenSource> {
   Verifier _verifier;
   boost::asio::strand<Executor> _strand;
   boost::asio::steady_timer _timer;
-  // On the strand only.
-  std::vector<std::unique_ptr<OAuthClient>> _clients;
-  std::size_t _next = 0;
-  dannan::contract::TimePoint _due{};
-  dannan::sched::RetryState _retries;
-  bool _running = false;
+
+  // Lock order: _use, then _mutex. Two, so that current() never waits for a request's signature.
+  dannan::contract::Mutex _use;
+  std::vector<std::unique_ptr<OAuthClient>> _clients DANNAN_GUARDED_BY(_use);
+  std::size_t _next DANNAN_GUARDED_BY(_use) = 0;
+  dannan::contract::TimePoint _due DANNAN_GUARDED_BY(_use){};
+  dannan::sched::RetryState _retries DANNAN_GUARDED_BY(_use);
+  bool _running DANNAN_GUARDED_BY(_use) = false;
+  // One request at a time, across a stop and a start.
+  bool _in_flight DANNAN_GUARDED_BY(_use) = false;
 
   mutable dannan::contract::Mutex _mutex;
   std::optional<std::string> _token DANNAN_GUARDED_BY(_mutex);
