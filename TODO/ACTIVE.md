@@ -21,11 +21,11 @@ and test counts.
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
      Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
      and the case of two nodes writing apart, whose commits are now short of a majority.
-   - `feature/p8-root` (2fc9273, off the last): step 6, not compiled yet. Done: the guard that lets no late request reach Dagda once
+   - `feature/p8-root` (aa1fa9b, off the last): step 6, not compiled yet. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
-     check `lugh.directory`, and `/ready` answering 503). Left: a readiness case in the three-node test, the 202 answer and its text
-     in the API's document, the process tests (`node_process_init_test.cpp` looks for `state/store/users.log`, which is now the space's)
+     check `lugh.directory`, and `/ready` answering 503). a three-node case for it. Left: the 202 answer (design, section 4, "How the 202 is told")
+     and its text in the API's document, the process tests (`node_process_init_test.cpp` looks for `state/store/users.log`, which is now the space's)
      and the documents. How it is wired is in the design, section 7, step 6.
    Now on a build node, restarted after two compile faults in step 5 were mended (31d6534): the cut-off case alone at 13f2983 (branch
    `p83-red`: the commit before the bound, with that mend), where it should fail with `timed_out`; then at 31d6534 every test but the
