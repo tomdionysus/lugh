@@ -25,7 +25,8 @@ class PolicyRoutes {
   void register_routes(http::Router& router);
 
  private:
-  void _get(http::RouteContext context) const;
+  // Every policy; `owed` when a change just made to one is owed to the other nodes.
+  void _get(http::RouteContext context, bool owed = false) const;
   void _set_global(http::RouteContext context);
   void _set_group(http::RouteContext context);
 

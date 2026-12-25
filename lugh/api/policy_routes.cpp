@@ -44,7 +44,7 @@ void PolicyRoutes::register_routes(http::Router& router) {
   router.add(verb::put, "/api/v1/policies/groups/{id}", kPoliciesWrite, [this](http::RouteContext context) { _set_group(std::move(context)); });
 }
 
-void PolicyRoutes::_get(http::RouteContext context) const {
+void PolicyRoutes::_get(http::RouteContext context, bool owed) const {
   const auto policies = _policies;
   const auto directory = _directory;
   policies->global(kRouteDeadline, context.executor, [=](Outcome<authn::Assurance> global) {
@@ -74,7 +74,8 @@ void PolicyRoutes::_get(http::RouteContext context) const {
             boost::json::object body;
             body["global"] = std::string(authn::acr(global.value));
             body["groups"] = std::move(*own);
-            answer_json(context, http::status::ok, body);
+            write_made(context, http::status::ok, std::move(body), owed);
+            context.done();
           });
     });
   });
@@ -85,7 +86,7 @@ void PolicyRoutes::_set_global(http::RouteContext context) {
   if (!acr_member(context, false, level)) return context.done();
   _policies->global_set(actor_of(context), *level, kRouteDeadline, context.executor, [this, context](Outcome<> set) {
     if (!set.ok()) return answer_fault(context, set);
-    _get(context);
+    _get(context, directory::owed(set));
   });
 }
 
@@ -94,7 +95,7 @@ void PolicyRoutes::_set_group(http::RouteContext context) {
   if (!acr_member(context, true, level)) return context.done();
   _policies->group_set(actor_of(context), context.parameter("id"), level, kRouteDeadline, context.executor, [this, context](Outcome<> set) {
     if (!set.ok()) return answer_fault(context, set);
-    _get(context);
+    _get(context, directory::owed(set));
   });
 }
 

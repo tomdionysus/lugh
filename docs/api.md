@@ -122,7 +122,7 @@ need `If-Match` with the ETag last read (or `*` to skip the check). A stale one 
 the client reads again. Policies are written whole with `PUT`, and memberships are `PUT` and
 `DELETE` on the membership itself, so both are safe to repeat and take no version.
 
-A write to a user, a group, a membership or an application is made on the node that was asked, and answered `200`, `201` or `204` once most of the
+A write to the directory (a user, a group and the scopes it grants, a membership, an application or a policy) is made on the node that was asked, and answered `200`, `201` or `204` once most of the
 cluster's nodes hold it. Where most cannot be reached, or are not heard from in time, a change that takes no new name or address is
 made all the same, and answered `202`: with the record and `"settled": false` beside its fields, or `{"settled": false}` alone where
 the answer would be `204`. The change stands on that node, and reaches the others when they meet; it is lost only if that node never

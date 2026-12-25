@@ -39,6 +39,27 @@ TEST(PolicyRoutes, OnlyTheThreeLevels) {
             lugh::authn::Assurance::mfa);
 }
 
+// Where most of the other nodes are away a level is set all the same, and the answer says the change is owed to them.
+TEST(PolicyRoutes, ALevelSetWithTheOtherNodesAwayIsAccepted) {
+  ApiRig rig;
+  const auto group = std::string(rig.post("/api/v1/groups", R"({"name":"admins"})").body.at("id").as_string());
+  rig.shared.space.majority = false;
+  const auto global = rig.request(verb::put, "/api/v1/policies/global", R"({"acr":"urn:lugh:acr:phr"})");
+  EXPECT_EQ(global.status, 202u) << global.response->body();
+  EXPECT_EQ(global.body.at("settled"), false);
+  EXPECT_EQ(global.body.at("global"), "urn:lugh:acr:phr");
+  const auto own = rig.request(verb::put, "/api/v1/policies/groups/" + group, R"({"acr":"urn:lugh:acr:phr"})");
+  EXPECT_EQ(own.status, 202u) << own.response->body();
+  EXPECT_EQ(own.body.at("settled"), false);
+  EXPECT_EQ(own.body.at("groups").as_array().size(), 1u);
+  EXPECT_FALSE(rig.get("/api/v1/policies").body.as_object().contains("settled"));
+
+  rig.shared.space.majority = true;
+  const auto settled = rig.request(verb::put, "/api/v1/policies/global", R"({"acr":"urn:lugh:acr:mfa"})");
+  EXPECT_EQ(settled.status, 200u) << settled.response->body();
+  EXPECT_FALSE(settled.body.as_object().contains("settled"));
+}
+
 // What the policy routes refuse, and a directory that cannot be read or written.
 TEST(PolicyRouteFaults, RefusalsAndFailures) {
   ApiRig rig;

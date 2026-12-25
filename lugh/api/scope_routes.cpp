@@ -12,6 +12,7 @@
 #include "lugh/api/api_support.h"
 #include "lugh/api/scopes.h"
 #include "lugh/api/within_reach.h"
+#include "lugh/directory/changes.h"
 
 namespace lugh::api {
 
@@ -23,10 +24,10 @@ boost::json::array strings(const std::vector<std::string>& values) {
   return out;
 }
 
-void answer_granted(const http::RouteContext& context, const scopes::Granted& granted) {
+void answer_granted(const http::RouteContext& context, const scopes::Granted& granted, bool owed = false) {
   boost::json::object body;
   body["scopes"] = strings(granted.scopes);
-  http::write_json(context.response, http::status::ok, body);
+  write_made(context, http::status::ok, std::move(body), owed);
   context.response->set(http::field::etag, etag(granted.version));
   context.done();
 }
@@ -88,7 +89,7 @@ void ScopeRoutes::_group_set(http::RouteContext context) {
     grants->group_set(actor_of(context), id, wanted, precondition.expected, kRouteDeadline, context.executor,
                       [context, turn](Outcome<scopes::Granted> granted) {
                         if (!granted.ok()) return answer_fault(context, granted);
-                        answer_granted(context, granted.value);
+                        answer_granted(context, granted.value, directory::owed(granted));
                       });
   });
 }

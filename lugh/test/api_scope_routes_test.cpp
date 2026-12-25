@@ -49,12 +49,31 @@ TEST_F(ScopeRoutesTest, AGroupsScopesWithETags) {
   const auto set = rig.request(verb::put, path, R"({"scopes":["toms:dns","openid","toms:dns"]})", {{field::if_match, "\"0\""}});
   ASSERT_EQ(set.status, 200u) << set.response->body();
   EXPECT_EQ(set.body.at("scopes"), (boost::json::array{"openid", "toms:dns"}));
-  EXPECT_EQ(set.header(field::etag), "\"1\"");
+  EXPECT_NE(set.header(field::etag), "\"0\"");
+  EXPECT_EQ(rig.get(path).header(field::etag), set.header(field::etag));
 
   const auto stale = rig.request(verb::put, path, R"({"scopes":[]})", {{field::if_match, "\"0\""}});
   EXPECT_EQ(stale.status, 412u);
   EXPECT_EQ(stale.error(), "changed");
-  EXPECT_EQ(rig.request(verb::put, path, R"({"scopes":[]})", {{field::if_match, "*"}}).header(field::etag), "\"2\"");
+  const auto cleared = rig.request(verb::put, path, R"({"scopes":[]})", {{field::if_match, "*"}});
+  EXPECT_EQ(cleared.status, 200u) << cleared.response->body();
+  EXPECT_NE(cleared.header(field::etag), set.header(field::etag));
+  EXPECT_NE(cleared.header(field::etag), "\"0\"") << "a group that has had scopes is not one never granted any";
+}
+
+// Where most of the other nodes are away a group's scopes are set all the same, and the answer says the change is owed to them.
+TEST_F(ScopeRoutesTest, ScopesSetWithTheOtherNodesAwayAreAccepted) {
+  const auto path = "/api/v1/groups/" + made_group("staff") + "/scopes";
+  rig.shared.space.majority = false;
+  const auto set = rig.request(verb::put, path, R"({"scopes":["openid"]})", {{field::if_match, "\"0\""}});
+  ASSERT_EQ(set.status, 202u) << set.response->body();
+  EXPECT_EQ(set.body.at("settled"), false);
+  EXPECT_EQ(set.body.at("scopes"), (boost::json::array{"openid"}));
+
+  const auto read = rig.get(path);
+  EXPECT_EQ(read.status, 200u);
+  EXPECT_FALSE(read.body.as_object().contains("settled"));
+  EXPECT_EQ(read.header(field::etag), set.header(field::etag)) << "what was made owed is what is read";
 }
 
 TEST_F(ScopeRoutesTest, RefusesWhatCannotBeGranted) {
