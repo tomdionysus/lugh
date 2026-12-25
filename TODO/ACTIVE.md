@@ -422,16 +422,20 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
   6. Routing (the maintainer, 2026-12-25, the last word on it: "Proper grown up RESTful paths, no amateur-hour hash or query routing,
      real paths, path base injection (that's what the admin shell is for), refreshes work properly, hard linking works properly. No
      exceptions."). An admin is on its own host name, and nothing in it names "/" or a fixed path: the shell is given its base and
-     hands it on, and router, links, assets and API addresses are built on that. The plugin's router already is. Lugh's gaps, sent to the
-     coordinator, whose acceptance the work waits on: the standalone page has no base (`/api/v1`, `/signin?continue=dashboard`,
+     hands it on, and router, links, assets and API addresses are built on that. The plugin's router already is. Lugh's gaps, whose
+     plan the coordinator accepted the same day: the standalone page has no base (`/api/v1`, `/signin?continue=dashboard`,
      `/signout`, Vite's `base`, the manifest's `/assets/plugin-<hash>.js`); signing in returns to the first screen and not the one
      asked for; the node serves its files at the root only, and takes a last segment with a dot for a file; its page policy,
      `base-uri 'none'`, rules out a `<base>` element. Before any admin work merges: three browser tests on the built admin under a
      base that is not "/", red first (a hard link to a deep screen, a refresh there, a link that keeps the base), and a fourth
      of ours, a hard link opened signed out.
-     Proposed for the sign-on's return: redirect URIs stay matched exactly, so the base is part of the registration (origin, base,
-     `signed-on`); the screen asked for is kept by the shell under the request's `state`, and never put in the redirect URI. Tir
-     Admin and the library design how a shell is given its base, once for all.
+     The sign-on's return, accepted: redirect URIs stay matched exactly, since a looser match lets a code go to an address nobody
+     registered, so the base is part of the registration (origin, base, `signed-on`, and origin and base for the post-logout);
+     the screen asked for is kept by the shell in sessionStorage under the request's `state`, checked to be under the base, and
+     never put in the redirect URI; no plugin has a screen named `signed-on`; `init` is told the admin's public address, as
+     registration data. API paths and router targets joined to the base are allowed. The issuer's `/signin`, `/oauth2` and
+     `/.well-known` are published addresses and outside the ruling; the account page uses real paths. Waits on the one design by
+     Tir Admin and the library of how a shell is given its base, and on the library's tag.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
