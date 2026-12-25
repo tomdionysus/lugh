@@ -2,6 +2,25 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: the request header limit a setting, and the system's roots guarded
+
+On P0's branch (`feature/crypto-update`), not yet in `develop`. An ML-DSA-65 token with its proof is over 12 KiB, and the server
+dropped a connection whose headers were too long without a word: `https.most_header_bytes` (default 32 KiB, 16 to 256) now holds
+for both listeners, and more is answered `431 headers_too_large`. `HttpsClient` was found, by reading, to take the system's roots
+as Dannan 0.16.0 requires; two tests now hold it to that, and a second constructor takes the caller's own `ClientTrust`. Each run
+once on Dannan 0.15.0, a release build with no warnings:
+
+| Commit | Result |
+|---|---|
+| f52552f (the tests, no mend) | 41 of 44; `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and `Config.TheMostHttpsHeaderBytes` red |
+| 7befd38 (throwaway: `ClientTrust` given an empty path) | 0 of 2: the constructor throws, so both `SystemRootsTest` cases are red |
+| e5c6073 (throwaway: the server's check turned off) | 1 of 2; `NoKeysAreReadWhenTheyDoNot` red, keys read where none should be |
+| eb3b128 | 65 of 65 (`HttpServer`, `Config`, `IocCheck`, `HttpsTest`, `MtlsHttpsTest`, `SystemRootsTest`, `OutboundTest`) |
+
+The second break turns off the check and does not remove the trust line, because Dannan refuses an empty trust while checking, and
+the case would have passed. The header test that ended `...AndNoMore` is now `TheRequestHeadersMayBe32KiBAndMoreIs431`: it asserted
+the dropped connection, which was the fault.
+
 ## 2026-12-25: the client library's log, and the end of its use of what it is lent
 
 Two findings of the services: the library logged nothing when an issuer's keys could not be fetched, and a fetch under way when a

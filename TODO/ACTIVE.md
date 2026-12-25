@@ -26,19 +26,9 @@ its document, on the forge). The services have been told; it goes into `develop`
    passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
    see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-   Added to P0 from the trial's findings (2026-12-25), one commit each on the branch, tests first:
-   - **The request header limit**, its run and the roots' under way since 2026-12-25 (one line of four steps, then `lugh-node` built once at eb3b128; the first step is
-     done, below): f52552f has the tests and an unused setting, a01bc8f the mend.
-     `https.most_header_bytes` (default 32 KiB, 16 to 256) for both listeners, and `431 headers_too_large` where the connection was
-     dropped. At f52552f, once: `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and
-     `Config.TheMostHttpsHeaderBytes` failed, as they must without the mend, and the other 41 passed. Next, green at eb3b128.
-   - **The system's roots** (the coordinator, after Fintan found that Dannan 0.16.0 refuses `ClientTrust("")`): `HttpsClient`, Lugh's one
-     outgoing TLS client, makes `ClientTrust(environment)` when no CA path is given and never the other, checked by reading. eb3b128, not
-     built: `SystemRootsTest`, two cases of a real key fetch with `SSL_CERT_FILE` naming the test's root and another; and a second
-     constructor that takes the caller's own `ClientTrust` (`HttpsTest.TheCallersOwnRootsAreUsed`). The fault is not there, so each case is
-     seen to fail once against a build broken on purpose (the coordinator): the empty path given to `ClientTrust`, and the server's
-     check turned off, both on throwaway branches (`trust-red-roots` 7befd38, `trust-red-check` e5c6073), then the whole green at eb3b128. The second turns off the server's
-     check, since Dannan refuses to start with the trust line merely removed, and the case would still pass.
+   Added to P0 from the trial's findings (2026-12-25), and passed (`COMPLETED.md`): the request header limit
+   (`https.most_header_bytes`, `431 headers_too_large`) and the guards that the outgoing client reads the system's roots. Left of
+   that run: `lugh-node` built once at eb3b128, first in the joint run below.
    - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
      for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
    - **On Dagda's repin to Dannan 0.16.0, ahead of the tags** (the coordinator, 2026-12-25): Dagda 6c77b6dac on Dannan 2cede831, both
@@ -79,7 +69,7 @@ its document, on the forge). The services have been told; it goes into `develop`
      cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
      genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
      it now waits until all three hold one head.
-   Next, behind the header limit's run: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
+   Under way since 2026-12-25, one line of steps: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
    the view). Its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
    Then the process tests at `feature/p8-root`.
