@@ -141,7 +141,7 @@ stopping the unused 0.6.0 trial on one build node (state kept; both recommend ye
   **Again on Dannan's 92b859af (2026-12-25), where every schedule returns a cancel:** 2c3dfcc, unchanged, built with no warnings
   and the same tests run once, 13 and 11, all passing (`client160-prefix`, on one node). Named to Louhi and the coordinator.
   The branch is mirrored to the forge since then, by name. The crypto update's branch and the P8 branches over it are not yet;
-  they go when they merge.
+  they go at once with the release that carries them (the maintainer, 2026-12-25, through the coordinator).
   The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on all four nodes (seven packages, the
   three CMake configurations found, nothing missing from the system); no gate has run on it yet.
   One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
