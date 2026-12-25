@@ -50,8 +50,8 @@ and test counts.
    policies in the view; their first compile and unit run is on a build node now. Step 4, applications, is in hand:
    its code is written (the view, `Apps` on `Changes` and the follower, the wiring, the three checks of a sound application, the
    API's `fault` and 202s) and so are its tests, none compiled yet: its first compile and unit run follows the one above. Step 5,
-   consents, is written whole with its tests (feature/p8-access ca7cfc2), uncompiled. Step 6 is under way: what it takes out is
-   listed in the design, "Step 6". After it the three-node cases and the documents. Then P8.6, on
+   consents, is written whole with its tests (feature/p8-access ca7cfc2), uncompiled. Step 6 is under way: the
+    202s are in (7b7da1f), and what is left, in order, is in the design, "Step 6". Then P8.6, on
    Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
