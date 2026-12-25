@@ -25,9 +25,10 @@ and test counts.
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
      it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
      check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
-     and its tests (954497d); the sealed store without the directory's tables (a3c16d2). Left: the first compile, the process
-     tests (`/ready` on a lone node, a restart that keeps the directory, `init` refused where `cluster.bootstrap` is set, and the
-     "users, groups" line one of them waits for in the log), and the documents. How it is wired is in the design, section 7, step 6.
+     and its tests (954497d); the sealed store without the directory's tables (a3c16d2);
+     the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
+     `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the first compile and
+     the run, with `lugh-node` and the process tests in it. How it is wired is in the design, section 7, step 6.
    Now on a build node, restarted after two compile faults in step 5 were mended (31d6534): the cut-off case alone at 13f2983 (branch
    `p83-red`: the commit before the bound, with that mend), where it should fail with `timed_out`; then at 31d6534 every test but the
    process tests, once.
