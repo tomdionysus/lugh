@@ -18,12 +18,16 @@ and test counts.
      but the process tests once. To record when they pass, with the reasons in the design's section 7: the cases that fell
      together, the removal that no longer goes on past unread memberships, and the LDAP lost race, which fails an assertion
      only where the request made one.
+     The first compile found one fault, in two places: `directory_follower_test.cpp` lines 143 and 285 copy `asked_newest`, an
+     atomic now; both need `.load()`. It goes on past them (`-k 0`), and no test runs until they are mended and it is built again.
    - `feature/p8-numbers` (5a502aa): step 4, written, not compiled: `turn.h` and `posix_numbers` over it, the adapter `lease_turn`
      with its cluster test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
    - `feature/p8-three-nodes` (e7c6a1d): step 5, not compiled. Written: the port's `caught_up`, asked before a name, an address, a
      number or a genesis is judged; the counter's mark; `RegisterSpace::options()`, Dagda's defaults with `majority` on, which
      the tests open the space with and the root must at step 6; the unit cases, a genesis in a minority among them; and on
-     Dagda's cluster a node with a majority, a node cut off, and a joiner without peers. Left: the design's cases on three nodes.
+     Dagda's cluster a node with a majority, a node cut off, and a joiner without peers. Left: the bound on
+     the fresh query in `RegisterSpace::caught_up` (half the caller's deadline, five seconds at most; the design, step 5, says why),
+     and the design's cases on three nodes, a new `directory_three_nodes_test.cpp`.
      Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
      and the case of two nodes writing apart, whose commits are now short of a majority.
    Next, in order: step 3's failures; step 4's build and one run of what it touches, then its merge; the same for step 5; step 6,
