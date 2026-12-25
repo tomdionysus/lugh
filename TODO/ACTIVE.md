@@ -11,8 +11,10 @@ issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code
 verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has not met a running `lugh-node` before.
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
-and works once), and any scopes the services still name (eighteen now; `lir:clients.write` and `lir:retained.write` were added
-2026-12-25; Mimir has still to answer). Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
+and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
+added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Asked for:
+a token for Louhi with `louhi` in its audiences, from a test person of ours in the operators group, `louhi:read` alone, made when
+Louhi's node is up and the moment agreed, left as a 0600 file on its node; it lives five minutes. Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
 for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
 `feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
 yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
@@ -25,6 +27,14 @@ trial ends: the node stopped and its directory removed.
    passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
    see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
+   Added to P0 from the trial's findings (2026-12-25), one commit each on the branch, tests first:
+   - **The request header limit.** 0.8.1 takes 8 KiB (Beast's default) and the branch 32 KiB, but it is a constant and a request over
+     it is dropped. To do: a setting (`https.most_header_bytes` or the like, default 32 KiB, for both listeners), and `431` with the
+     JSON error as `413` has, for `TheRequestHeadersMayBe32KiBAndNoMore` in `http_server_test.cpp`, whose drop is the red.
+     Then `CHANGELOG.md`, `docs/packaging.md` step 4 (581bb7b), the installed configuration and `LLMS.yaml`.
+   - **The order for the apis, in the upgrade notes.** No api is moved to ML-DSA-65 until its service runs the client library that
+     checks it. An api registered before the upgrade stays on ES256 by itself; one registered after it is ML-DSA-65 unless it is
+     registered with `token_signing_alg` `ES256`, so a fresh directory whose services are not rebuilt must say so for each.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
    - `feature/p8-directory` (e2d8835, off `feature/crypto-update`): steps 1 to 3, the shared records, the view, the adapter on
@@ -684,6 +694,12 @@ coordinator).
 fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
+
+- **Admin apis stay on plain bearer tokens in P0** (2026-12-25). P0 changes nothing here: a token is bound only where the
+  application's `sender_constraint` says so or its client sends a proof. No service accepts a bound token today and the console has
+  no DPoP. If it is wanted later, the check belongs once in Dannan's admin kit, with a plan first.
+- **No hybrid token signature** (2026-12-25, agreed with the coordinator): one signature a token, both keys published, and a switch
+  for each application and api, so ordinary JWT verifiers go on reading them.
 
 - Law 2 as reworded (2026-12-25, the maintainer's "Carry it as written", through the coordinator): background work always has a
   reserved share, all of an idle node, rising with its backlog to a bound; the loader has its own; the shares are documented options
