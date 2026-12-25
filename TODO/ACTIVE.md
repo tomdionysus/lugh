@@ -136,6 +136,8 @@ stopping the unused 0.6.0 trial on one build node (state kept; both recommend ye
   the node build yet. The coordinator is told and tells the services. The prefix is on all four nodes, from one
   archive checked by SHA-256. Before the
   branch lands it moves to Dannan's 0.16.0 tag. `docs/admin-verifier.md` says what the `<service>:admin` rule does (2c3dfcc).
+  **Again on Dannan's 92b859af (2026-12-25), where every schedule returns a cancel:** 2c3dfcc, unchanged, built with no warnings
+  and the same tests run once, 13 and 11, all passing (`client160-prefix`, on one node). Named to Louhi and the coordinator.
   The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on all four nodes (seven packages, the
   three CMake configurations found, nothing missing from the system); no gate has run on it yet.
   One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
