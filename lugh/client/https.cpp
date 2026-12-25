@@ -145,7 +145,7 @@ std::optional<HttpsTarget> https_target(std::string_view url) {
 HttpsClient::HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
                          dannan::listen::TlsTuning tuning, const std::string& ca_path, std::optional<Certificate> certificate)
     : HttpsClient(io_context, time, std::move(tuning),
-                  ca_path.empty() ? std::make_shared<const dannan::listen::ClientTrust>(environment)
+                  ca_path.empty() ? (static_cast<void>(environment), std::make_shared<const dannan::listen::ClientTrust>(std::filesystem::path("/etc/ssl/certs/ca-certificates.crt")))
                                   : std::make_shared<const dannan::listen::ClientTrust>(std::filesystem::path(ca_path)),
                   std::move(certificate)) {}
 
