@@ -46,7 +46,7 @@ and test counts.
    Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 (designed 2026-12-25, `2026-12-25-p84-access.md`;
    its step 1, the pure records with their tests and fuzz cases, is
    written at 035c6c8 on `feature/p8-access`, not compiled; its step 2, `Changes` out of `Directory`, follows it there, not compiled
-   either; step 3, grants and policies, is next) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
+   either; step 3, grants and policies, is begun at 941dc14, its design's Status says what is left) and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
    live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
