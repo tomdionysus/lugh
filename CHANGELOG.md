@@ -5,6 +5,17 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
+### Changed: users and groups are in Dagda
+
+Users, groups and memberships moved out of Lugh's sealed store into the Dagda space `lugh/scope` (`docs/architecture.md`, "The
+directory"). **An existing directory is not carried over**: there is no import, and a node starts from a new `lugh-node init`. An
+old store's `users`, `groups`, `memberships` and `counters` files are left where they are, unread.
+
+- `GET /ready` answers `503` until the node knows whether it is behind the rest of its cluster. A node alone is ready by itself.
+- A change to a user, group or membership that is made but not yet seen to be held by most nodes answers `202`.
+- `lugh-node init` is refused where `cluster.bootstrap` is set. `lugh-node recover` starts the node while it works, and changes
+  nothing where it cannot catch up with the others.
+
 ### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first
 
 Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of a cluster stops and starts again together

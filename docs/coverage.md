@@ -15,7 +15,7 @@ the remaining branch is the second half of a condition whose first half is teste
 These need a fault the test cannot inject without a seam in production code, which was ruled out.
 
 - **The composition root** (`tools/lugh_node.cpp`, about 32). Each step of `lugh-node init`
-  failing after the one before succeeded (the store, the audit log, the root password, saving the
+  failing after the one before succeeded (the store, the audit log, the node, the root password, saving the
   new keyring, writing the master key to standard output), the session, key and audit opens at
   start failing, an LDAP listener that cannot bind, the process hardening refused by the kernel
   (core dumps, ptrace), memory that could not be locked, and each periodic timer cancelled at

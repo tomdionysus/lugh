@@ -63,9 +63,9 @@ project:
       - Root on the host is trusted, since it holds the master key and the process.
     constraints:
       - >-
-        The directory lives on one node, in Lugh's own sealed store. Moving it
-        into Dagda, so that several nodes serve one directory, is planned and
-        not built.
+        Users and groups are in Dagda, but credentials, sessions, applications and
+        signing keys are still in one node's own sealed store, so several nodes
+        do not serve one directory yet: that is planned.
       - OAuth, OpenID Connect and passkeys are served only once an issuer URL is configured.
       - Clients must speak TLS 1.3.
       - >-

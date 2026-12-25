@@ -59,8 +59,8 @@ certificate and a keyring before it can start. On another system, build it from 
 
    This also makes the user `root`, in the group `administrators`, and prints root's password
    once on the terminal. Lugh keeps only its hash. If the encrypt step fails, delete
-   `/var/lib/lugh/keyring` and `/var/lib/lugh/store` and run it again: init never replaces a
-   keyring.
+   what is in `/var/lib/lugh`, all of it that init's own, and run it again: init never replaces a keyring. Name no other node
+   in `cluster.bootstrap` yet: init begins a new directory, and is refused where there is one to join.
 
 4. **Start it.**
 
