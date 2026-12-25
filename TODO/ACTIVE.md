@@ -9,9 +9,9 @@ and test counts.
 nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
 issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
 verifier (d71d9ad, the same code as 2c3dfcc; 902ce5f at their next build after it), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
-The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
-request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
-and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
+The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. The checks'
+user has an enrolment link (made 2026-12-25 21:35Z, good for 72 hours, once). Owed on request: the operator's, when Tir Admin says the
+console is ready, and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
 added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Louhi's token was made, used and
 removed (`COMPLETED.md`). Through the proxy a service's own token was read: its `iss` is the discovery document's. The test person,
 `louhi-check`, stays enrolled until the trial ends. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
