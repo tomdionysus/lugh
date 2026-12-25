@@ -776,7 +776,8 @@ TEST_F(DirectoryTest, OfTwoCreationsOfOneNameAtOnceOneIsMade) {
 // A commit that stands here and that no majority was seen to hold is made all the same; the log says what is owed.
 TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
   const auto log = std::make_shared<RecordingSink>();
-  const auto logged = std::make_shared<Directory>(log, space, rig.shared.follower, rig.wall, password_ports().entropy, rig.audit);
+  const auto changes = std::make_shared<Changes>(log, space, rig.shared.follower, rig.audit);
+  const auto logged = std::make_shared<Directory>(log, changes, rig.shared.follower, rig.wall, password_ports().entropy);
   const auto create = [&](const std::string& name) {
     return wait_for<lugh::Outcome<User>>(
         [&](lugh::Executor e, auto d) { logged->create_user(admin, {Kind::person, name, "", "", "", ""}, kTestDeadline, e, d); });

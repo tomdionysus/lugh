@@ -370,7 +370,8 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   if (!audit.ok) co_return failed(audit.error);
 
   if (const auto view = co_await loaded_view(shared); !view.ok()) co_return failed(view.message);
-  auto directory = std::make_shared<directory::Directory>(ports.log, shared.space(), shared.follower(), ports.wall, ports.entropy, audit.value);
+  const auto changes = std::make_shared<directory::Changes>(ports.log, shared.space(), shared.follower(), audit.value);
+  auto directory = std::make_shared<directory::Directory>(ports.log, changes, shared.follower(), ports.wall, ports.entropy);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, opened.value, ports.wall, audit.value, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, authn::BreachedPasswords{});
   auto links = std::make_shared<authn::EnrolmentLinks>(opened.value, ports.wall, ports.entropy, directory, audit.value);
@@ -473,7 +474,8 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   }
 
   const auto& store = services.store;
-  services.directory = std::make_shared<directory::Directory>(ports.log, shared.space(), shared.follower(), ports.wall, ports.entropy, services.audit);
+  const auto changes = std::make_shared<directory::Changes>(ports.log, shared.space(), shared.follower(), services.audit);
+  services.directory = std::make_shared<directory::Directory>(ports.log, changes, shared.follower(), ports.wall, ports.entropy);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, store, ports.wall, services.audit, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, std::move(breached));
   services.factors =

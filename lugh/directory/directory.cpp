@@ -8,7 +8,6 @@
 #include "lugh/directory/directory.h"
 
 #include <algorithm>
-#include <map>
 
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/random_id.h"
@@ -27,35 +26,15 @@ constexpr const char* kNamePartRule = "a given or family name is printable UTF-8
 constexpr const char* kDescriptionRule = "a description is printable UTF-8, at most 1024 bytes";
 constexpr const char* kNoUser = "no such user";
 constexpr const char* kNoGroup = "no such group";
-constexpr const char* kChangeLate = "the directory did not answer within the deadline; the change may yet be made";
-constexpr const char* kNotBegun = "there is no directory here yet: genesis makes it, or it comes from the other nodes";
 // The founders' membership, given for the same reason as their ids.
 constexpr const char* kFoundersInstance = "0000000000000001";
 
 constexpr Deadline kBackfillDeadline = std::chrono::seconds(30);
-// What the audit log is given to record a change the directory has made.
-constexpr Deadline kAuditDeadline = std::chrono::seconds(30);
 
 std::string join_change(const std::vector<std::string>& fields) {
   std::string out;
   for (const auto& field : fields) out += (out.empty() ? "" : ", ") + field;
   return out;
-}
-
-// What a change read, by key.
-using Read = std::map<std::string, Stored>;
-
-// The live record at `key`, checked against the version its caller saw.
-template <typename Record, typename Values, typename View>
-Outcome<Record> live(const Read& read, const std::string& key, const std::optional<std::uint64_t>& expected, Values read_values, View version,
-                     const char* absent, const char* changed) {
-  const auto found = read.find(key);
-  if (found == read.end() || found->second.values.empty()) return Outcome<Record>::failure(Fault::not_found, absent);
-  auto record = read_values(found->second.values);
-  if (!record) return Outcome<Record>::failure(Fault::failed, "the directory holds a record this node cannot read, at " + key);
-  if (record->is_removed()) return Outcome<Record>::failure(Fault::not_found, absent);
-  if (expected && *expected != version(*record)) return Outcome<Record>::failure(Fault::conflict, changed);
-  return Outcome<Record>::success(std::move(*record));
 }
 
 Outcome<SharedUser> live_user(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected = std::nullopt) {
@@ -93,32 +72,9 @@ Outcome<std::optional<Record>> only(const Held<Record>& held, const std::string&
   return Answer::success(held.record ? std::optional<Record>(*held.record) : std::nullopt);
 }
 
-// `view`, unless it is of a space with no directory in it.
-Outcome<Follower::View> begun(Outcome<Follower::View> view) {
-  if (view.ok() && !view.value->has_begun()) return Outcome<Follower::View>::failure(Fault::unavailable, kNotBegun);
-  return view;
-}
-
-// Answered from the view as it stands.
-template <typename T, typename Ask>
-void answer_from(const Follower& follower, Executor executor, Done<Outcome<T>> done, Ask ask) {
-  const auto view = begun(follower.current());
-  answer_now(executor, std::move(done), view.ok() ? ask(*view.value) : Outcome<T>::from(view));
-}
-
 template <typename Record>
 std::optional<Record> copied(const Record* record) {
   return record ? std::optional<Record>(*record) : std::nullopt;
-}
-
-template <typename T>
-std::function<bool()> answered(std::shared_ptr<Completion<Outcome<T>>> answer) {
-  return [answer] { return answer->answered(); };
-}
-
-template <typename T>
-Done<Outcome<T>> finishing(std::shared_ptr<Completion<Outcome<T>>> answer) {
-  return [answer](Outcome<T> outcome) { answer->finish(std::move(outcome)); };
 }
 
 }  // namespace
@@ -142,83 +98,9 @@ Fault fault_of(store::StoreError error) {
   return Fault::failed;
 }
 
-// Used by one change, a step at a time, so only the set they are kept in is locked.
-class Directory::Claims {
- public:
-  explicit Claims(std::shared_ptr<const Directory> directory) : _directory(std::move(directory)) {}
-  ~Claims() { release(); }
-  Claims(const Claims&) = delete;
-  Claims& operator=(const Claims&) = delete;
-
-  // Whether `value` is this change's: false while another change has it.
-  bool take(const std::string& value) {
-    if (_mine.contains(value)) return true;
-    auto& directory = const_cast<Directory&>(*_directory);
-    dannan::contract::Lock lock(directory._claimed_mutex);
-    if (!directory._claimed.insert(value).second) return false;
-    _mine.insert(value);
-    return true;
-  }
-
-  void release() {
-    if (_mine.empty()) return;
-    auto& directory = const_cast<Directory&>(*_directory);
-    dannan::contract::Lock lock(directory._claimed_mutex);
-    for (const auto& value : _mine) directory._claimed.erase(value);
-    _mine.clear();
-  }
-
- private:
-  std::shared_ptr<const Directory> _directory;
-  std::set<std::string> _mine;
-};
-
-struct Directory::Edit {
-  std::string action;
-  std::string detail;
-};
-
-template <typename T>
-struct Directory::Judged {
-  // The answer once `writes` are made, or at once when there are none.
-  Outcome<T> outcome;
-  std::vector<Write> writes;
-  std::string action;
-  std::string subject;
-  std::string detail;
-};
-
-template <typename T>
-struct Directory::Change {
-  audit::Actor actor;
-  // Both are called again after a conflict, with the newer view and what the keys hold then.
-  Keys keys;
-  std::function<Judged<T>(const Image&, const Read&)> judge;
-  // Null for a change that names nothing that must be unique, which is made whether or not the other nodes are heard.
-  std::shared_ptr<Claims> claims;
-  // Whether the caller has had an answer, so that nothing more is begun for them.
-  std::function<bool()> over;
-  Deadline deadline;
-  Executor executor;
-  Done<Outcome<T>> done;
-  // Set only by begin(): every other change is of a directory there already.
-  bool begins = false;
-
-  Follower::View view;
-  Head at;
-  std::vector<std::string> wanted;
-  Read read;
-
-  // The claims go first: whoever is told may ask for the same name at once.
-  void end(Outcome<T> outcome) {
-    if (claims) claims->release();
-    done(std::move(outcome));
-  }
-};
-
-Directory::Directory(std::shared_ptr<dannan::status::LogSink> log, Space& space, std::shared_ptr<Follower> follower, const dannan::contract::WallClock& wall,
-                     dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit)
-    : _logger(std::move(log), "directory"), _space(space), _follower(std::move(follower)), _wall(wall), _entropy(entropy), _audit_log(std::move(audit)) {}
+Directory::Directory(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower,
+                     const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy)
+    : _logger(std::move(log), "directory"), _changes(std::move(changes)), _follower(std::move(follower)), _wall(wall), _entropy(entropy) {}
 
 void Directory::dependent_add(const std::shared_ptr<Dependent>& dependent) { _dependents.push_back(dependent); }
 
@@ -267,7 +149,7 @@ void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, 
   change->deadline = deadline;
   change->executor = std::move(executor);
   change->done = finishing(answer);
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
 
 // ---------------------------------------------------------------- users
@@ -289,7 +171,7 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
     return answer->finish(Answer::failure(Fault::invalid, kNamePartRule));
 
   auto self = shared_from_this();
-  auto claims = std::make_shared<Claims>(self);
+  auto claims = _changes->claims();
   const auto free = [self, claims, name = *name, email] {
     const auto free_name = self->_claim_user_name(*claims, name);
     return free_name.ok() ? self->_claim_user_email(*claims, email) : free_name;
@@ -323,11 +205,11 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
     change->deadline = deadline;
     change->executor = executor;
     change->done = finishing(answer);
-    self->_begin(std::move(change));
+    self->_changes->make(std::move(change));
   };
 
   // Looked at before a number is asked for, so that a creation refused for its name, or for want of a majority, spends none.
-  _covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
+  _changes->covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
     const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto unclaimed = free(); !unclaimed.ok()) return refuse(unclaimed);
@@ -373,7 +255,7 @@ void Directory::update_user(audit::Actor actor, std::string id, UserChange chang
                             Done<Outcome<User>> done) {
   auto answer = answering<User>(deadline, executor, std::move(done), kChangeLate);
   auto self = shared_from_this();
-  auto claims = change.name || change.email ? std::make_shared<Claims>(self) : nullptr;
+  auto claims = change.name || change.email ? _changes->claims() : nullptr;
   const auto apply = [self, claims, change](SharedUser& user, Stamp stamp) {
     using Answer = Outcome<Edit>;
     // Checked first, all of them, before anything is looked up.
@@ -484,7 +366,7 @@ void Directory::remove_user(audit::Actor actor, std::string id, std::optional<st
         },
         [answer, removed] { answer->finish(removed); });
   };
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
 
 // ---------------------------------------------------------------- groups
@@ -497,7 +379,7 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
   if (!printable(description, kMostDescriptionBytes)) return answer->finish(Answer::failure(Fault::invalid, kDescriptionRule));
 
   auto self = shared_from_this();
-  auto claims = std::make_shared<Claims>(self);
+  auto claims = _changes->claims();
   const auto refuse = [claims, answer](const auto& why) {
     claims->release();
     answer->finish(Answer::from(why));
@@ -527,10 +409,10 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
     change->deadline = deadline;
     change->executor = executor;
     change->done = finishing(answer);
-    self->_begin(std::move(change));
+    self->_changes->make(std::move(change));
   };
 
-  _covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
+  _changes->covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
     const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) return refuse(free);
@@ -563,7 +445,7 @@ void Directory::update_group(audit::Actor actor, std::string id, GroupChange cha
                              Executor executor, Done<Outcome<Group>> done) {
   auto answer = answering<Group>(deadline, executor, std::move(done), kChangeLate);
   auto self = shared_from_this();
-  auto claims = change.name ? std::make_shared<Claims>(self) : nullptr;
+  auto claims = change.name ? _changes->claims() : nullptr;
   const auto apply = [self, claims, change](SharedGroup& group, Stamp stamp) {
     using Answer = Outcome<Edit>;
     std::optional<std::string> name;
@@ -614,7 +496,7 @@ void Directory::remove_group(audit::Actor actor, std::string id, std::optional<s
   change->deadline = deadline;
   change->executor = std::move(executor);
   change->done = finishing(answer);
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
 
 // ---------------------------------------------------------------- memberships
@@ -654,7 +536,7 @@ void Directory::add_member(audit::Actor actor, std::string group_id, std::string
   change->deadline = deadline;
   change->executor = std::move(executor);
   change->done = finishing(answer);
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
 
 void Directory::remove_member(audit::Actor actor, std::string group_id, std::string user_id, Deadline deadline, Executor executor, Done<Outcome<>> done) {
@@ -682,7 +564,7 @@ void Directory::remove_member(audit::Actor actor, std::string group_id, std::str
   change->deadline = deadline;
   change->executor = std::move(executor);
   change->done = finishing(answer);
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
 
 void Directory::members(std::string group_id, Deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const {
@@ -721,8 +603,9 @@ void Directory::allocate_numbers(audit::Actor actor, Deadline deadline, Executor
     auto failure = std::make_shared<std::optional<Answer>>();
     const auto finish = [=] {
       // One entry for the pass, whatever came of it, as well as each record's own.
-      self->_audit(actor, "ldap.posix.allocate", "directory", std::to_string(counted->users) + " users, " + std::to_string(counted->groups) + " groups",
-                   executor, [=] { answer->finish(failure->value_or(Answer::success(*counted))); });
+      self->_changes->record(actor, "ldap.posix.allocate", "directory",
+                             std::to_string(counted->users) + " users, " + std::to_string(counted->groups) + " groups", executor,
+                             [=] { answer->finish(failure->value_or(Answer::success(*counted))); });
     };
     // One removed or numbered meanwhile is passed over.
     const auto count = [=](const auto& put, std::uint32_t number, std::size_t& into) {
@@ -783,74 +666,6 @@ void Directory::allocate_numbers(audit::Actor actor, Deadline deadline, Executor
 
 std::string Directory::_new_id() const { return dannan::identity::to_string(dannan::identity::RandomId<RecordIdTag>::random(_entropy)); }
 
-void Directory::_covered(bool unique, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const {
-  if (!unique) return _follower->covered(deadline, std::move(executor), std::move(done));
-  // The space has what the others hold first, and the view what the space has after.
-  _space.caught_up(deadline, executor, [self = shared_from_this(), deadline, executor, done = std::move(done)](Outcome<Head> at) {
-    if (!at.ok()) return done(Outcome<Follower::View>::from(at));
-    self->_follower->covered(deadline, executor, done);
-  });
-}
-
-template <typename T>
-void Directory::_begin(std::shared_ptr<Change<T>> change) {
-  // Only after a conflict, when nothing of this change was made.
-  if (change->over()) return change->end(Outcome<T>::failure(Fault::timed_out, kChangeLate));
-  auto self = shared_from_this();
-  const bool unique = change->claims || change->begins;
-  _covered(unique, change->deadline, change->executor, [self, change](Outcome<Follower::View> covered) {
-    auto view = change->begins ? std::move(covered) : begun(std::move(covered));
-    if (!view.ok()) return change->end(Outcome<T>::from(view));
-    change->view = std::move(view.value);
-    self->_space.newest(change->deadline, change->executor, [self, change](Outcome<Head> newest) {
-      if (!newest.ok()) return change->end(Outcome<T>::from(newest));
-      change->at = std::move(newest.value);
-      change->wanted = change->keys(*change->view);
-      change->read.clear();
-      self->_read(change);
-    });
-  });
-}
-
-template <typename T>
-void Directory::_read(std::shared_ptr<Change<T>> change) {
-  if (change->read.size() == change->wanted.size()) return _commit(std::move(change));
-  const auto key = change->wanted[change->read.size()];
-  _space.read(change->at, key, change->deadline, change->executor, [self = shared_from_this(), change, key](Outcome<Stored> stored) {
-    // A head no longer held is not a record that is not there.
-    if (!stored.ok()) return change->end(Outcome<T>::failure(undecided(stored.fault) ? stored.fault : Fault::failed, stored.message));
-    change->read.emplace(key, std::move(stored.value));
-    self->_read(change);
-  });
-}
-
-template <typename T>
-void Directory::_commit(std::shared_ptr<Change<T>> change) {
-  auto judged = std::make_shared<Judged<T>>(change->judge(*change->view, change->read));
-  if (!judged->outcome.ok() || judged->writes.empty()) return change->end(std::move(judged->outcome));
-  _space.commit(std::move(judged->writes), change->deadline, change->executor, [self = shared_from_this(), change, judged](Outcome<Committed> committed) {
-    if (committed.fault == Fault::conflict) return self->_begin(change);
-    if (!committed.ok()) return change->end(Outcome<T>::from(committed));
-    self->_made(change, judged, committed.value.safe);
-  });
-}
-
-template <typename T>
-void Directory::_made(std::shared_ptr<Change<T>> change, std::shared_ptr<Judged<T>> judged, bool safe) {
-  if (!safe) {
-    _logger.warn(judged->action + " of " + judged->subject + " stands on this node, and no majority was seen to hold it yet");
-    judged->outcome.message = kOwed;
-  }
-  auto self = shared_from_this();
-  _audit(change->actor, judged->action, judged->subject, judged->detail, change->executor, [self, change, judged] {
-    self->_follower->covered(change->deadline, change->executor, [self, change, judged](Outcome<Follower::View> view) {
-      // Made all the same, and said so: this node only reads it later.
-      if (!view.ok()) self->_logger.warn(judged->action + " of " + judged->subject + " was made, and this node does not read it yet: " + view.message);
-      change->end(std::move(judged->outcome));
-    });
-  });
-}
-
 void Directory::_edit_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedUser&, Stamp)> apply,
                            std::shared_ptr<Claims> claims, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<User>> done) {
   auto change = std::make_shared<Change<User>>();
@@ -875,7 +690,7 @@ void Directory::_edit_user(audit::Actor actor, std::string id, std::optional<std
   change->deadline = deadline;
   change->executor = std::move(executor);
   change->done = std::move(done);
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
 
 void Directory::_edit_group(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedGroup&, Stamp)> apply,
@@ -902,40 +717,19 @@ void Directory::_edit_group(audit::Actor actor, std::string id, std::optional<st
   change->deadline = deadline;
   change->executor = std::move(executor);
   change->done = std::move(done);
-  _begin(std::move(change));
+  _changes->make(std::move(change));
 }
-
-namespace {
-
-// Claimed first and looked up after: another change gives its claim up only once the view has what it wrote.
-template <typename Claims, typename Find>
-Outcome<> claimed(Claims& claims, const Follower& follower, const std::string& kind, const std::string& value, const std::string& taken, Find find) {
-  if (value.empty()) return Outcome<>::success();
-  if (!claims.take(kind + "/" + value)) return Outcome<>::failure(Fault::duplicate, taken);
-  const auto view = follower.current();
-  if (!view.ok()) return Outcome<>::from(view);
-  const auto held = find(*view.value);
-  return held.record || held.ambiguous ? Outcome<>::failure(Fault::duplicate, taken) : Outcome<>::success();
-}
-
-}  // namespace
 
 Outcome<> Directory::_claim_user_name(Claims& claims, const std::string& name) const {
-  return claimed(claims, *_follower, "user name", name, "the name " + name + " is taken", [&](const Image& image) { return image.user_by_name(name); });
+  return _changes->claim(claims, "user name", name, "the name " + name + " is taken", [&](const Image& image) { return image.user_by_name(name); });
 }
 
 Outcome<> Directory::_claim_user_email(Claims& claims, const std::string& email) const {
-  return claimed(claims, *_follower, "user email", email, "the address " + email + " is taken", [&](const Image& image) { return image.user_by_email(email); });
+  return _changes->claim(claims, "user email", email, "the address " + email + " is taken", [&](const Image& image) { return image.user_by_email(email); });
 }
 
 Outcome<> Directory::_claim_group_name(Claims& claims, const std::string& name) const {
-  return claimed(claims, *_follower, "group name", name, "the name " + name + " is taken", [&](const Image& image) { return image.group_by_name(name); });
-}
-
-void Directory::_audit(const audit::Actor& actor, std::string action, std::string subject, std::string detail, Executor executor, Then then) {
-  // A failure is logged by the audit log itself; the change has been made.
-  _audit_log->record(audit::Event{std::move(action), actor.id, std::move(subject), actor.source, std::move(detail)}, kAuditDeadline, std::move(executor),
-                     [then = std::move(then)](Status) { then(); });
+  return _changes->claim(claims, "group name", name, "the name " + name + " is taken", [&](const Image& image) { return image.group_by_name(name); });
 }
 
 }  // namespace lugh::directory

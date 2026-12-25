@@ -125,6 +125,7 @@ add_library(lugh STATIC
     authn/policy.cpp
     authn/totp.cpp
     crypto/aead.cpp
+    directory/changes.cpp
     directory/directory.cpp
     directory/follower.cpp
     directory/image.cpp

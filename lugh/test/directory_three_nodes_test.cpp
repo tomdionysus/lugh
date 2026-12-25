@@ -195,7 +195,8 @@ class DirectoryThreeNodes : public ::testing::Test {
     member.follower = std::make_shared<Follower>(logger, *member.space, cluster.io().context.get_executor(),
                                                  [this](std::chrono::milliseconds delay, std::function<void()> then) { later(delay, std::move(then)); });
     member.audit = audit_open(logger, member.store, wall).value;
-    member.directory = std::make_shared<Directory>(logger, *member.space, member.follower, wall, password_ports().entropy, member.audit);
+    const auto changes = std::make_shared<Changes>(logger, *member.space, member.follower, member.audit);
+    member.directory = std::make_shared<Directory>(logger, changes, member.follower, wall, password_ports().entropy);
     member.said = std::make_shared<Said>();
     member.watchkeeper = std::make_shared<Watchkeeper>(cluster[node].api(), opened.space, member.follower, boost::asio::make_strand(cluster.io().context),
                                                        [said = member.said](Standing standing) {

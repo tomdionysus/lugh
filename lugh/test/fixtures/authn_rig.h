@@ -56,7 +56,8 @@ class AuthnRig {
                     lugh::authn::TotpCrypto totp = totp_crypto(), FollowedSpace::Begun begun = FollowedSpace::Begun::yes)
       : shared(logger, begun) {
     audit = audit_open(logger, store, wall).value;
-    directory = std::make_shared<lugh::directory::Directory>(logger, shared.space, shared.follower, wall, password_ports().entropy, audit);
+    changes = std::make_shared<lugh::directory::Changes>(logger, shared.space, shared.follower, audit);
+    directory = std::make_shared<lugh::directory::Directory>(logger, changes, shared.follower, wall, password_ports().entropy);
     passwords = std::make_shared<lugh::authn::Passwords>(logger, store, wall, audit, test_pool(), password_ports(), kTestArgon2, lugh::authn::PasswordRules{},
                                                          std::move(breached));
     factors = std::make_shared<lugh::authn::Factors>(logger, store, wall, audit, test_pool(), password_ports(), std::move(totp), verifiers(), kTestArgon2);
@@ -145,6 +146,7 @@ class AuthnRig {
   dannan::test::SteppedWall wall{1792281600000ull};
   std::shared_ptr<lugh::audit::AuditLog> audit;
   std::shared_ptr<lugh::directory::Directory> directory;
+  std::shared_ptr<lugh::directory::Changes> changes;
   std::shared_ptr<lugh::authn::Passwords> passwords;
   std::shared_ptr<lugh::authn::Factors> factors;
   std::shared_ptr<lugh::authn::AppPasswords> app_passwords;

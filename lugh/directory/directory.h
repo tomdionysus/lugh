@@ -11,11 +11,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
-#include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
 #include "dannan/crypto/ports.h"
 #include "dannan/status/log.h"
@@ -24,11 +22,11 @@
 #include "lugh/core/outcome.h"
 #include "lugh/core/status.h"
 #include "lugh/core/task.h"
+#include "lugh/directory/changes.h"
 #include "lugh/directory/follower.h"
 #include "lugh/directory/posix_numbers.h"
 #include "lugh/directory/records.h"
 #include "lugh/directory/shared_records.h"
-#include "lugh/directory/space.h"
 #include "lugh/store/store.h"
 
 namespace lugh::directory {
@@ -82,14 +80,6 @@ struct Numbered {
   std::size_t groups = 0;
 };
 
-// Whether a change that was made stands on this node and is still owed to the others: no majority of the nodes was seen to hold
-// it. Its outcome is a success that says so in its message; every other success has none.
-template <typename T>
-bool owed(const Outcome<T>& made) {
-  return made.ok() && !made.message.empty();
-}
-inline constexpr const char* kOwed = "made on this node, and not yet seen to be held by most of the others";
-
 // Users, groups and who is in which, over the space every node holds, with every change audited. Names and
 // addresses are checked and folded here, so the space holds them one way only.
 //
@@ -111,11 +101,11 @@ inline constexpr const char* kOwed = "made on this node, and not yet seen to be 
 //
 // Every operation takes Dannan's shape: its arguments, a deadline, the caller's executor
 // and `done`, posted there once. Safe from any number of threads; made with std::make_shared.
-// The space outlives it; whoever made the follower starts and stops it.
+// `changes` is over the same follower; whoever made that starts and stops it.
 class Directory : public std::enable_shared_from_this<Directory> {
  public:
-  Directory(std::shared_ptr<dannan::status::LogSink> log, Space& space, std::shared_ptr<Follower> follower, const dannan::contract::WallClock& wall,
-            dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit);
+  Directory(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower,
+            const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy);
 
   // Whether there is a directory in the space, as this node sees it.
   void has_begun(Deadline deadline, Executor executor, Done<Outcome<bool>> done) const;
@@ -176,35 +166,16 @@ class Directory : public std::enable_shared_from_this<Directory> {
   void memberships(Deadline deadline, Executor executor, Done<Outcome<std::vector<Membership>>> done) const;
 
  private:
-  using Then = std::function<void()>;
-  using Keys = std::function<std::vector<std::string>(const Image&)>;
+  using Claims = Changes::Claims;
+  using Edit = Changes::Edit;
+  template <typename T>
+  using Judged = Changes::Judged<T>;
+  template <typename T>
+  using Change = Changes::Change<T>;
 
   // A user's or a group's id: Dannan's RandomId, sixteen random bytes, spelled in hex.
   struct RecordIdTag {};
   std::string _new_id() const;
-
-  // The unique values one change is taking, until its view has them.
-  class Claims;
-  // What an edit does to a record: how it is audited, or no action when it changes nothing.
-  struct Edit;
-  // What a change makes of the keys it read, and a change under way.
-  template <typename T>
-  struct Judged;
-  template <typename T>
-  struct Change;
-
-  // The steps of a change, in order: the view and the newest head, each key at that head, what to make of them, the commit,
-  // the audit entry, and the view again. A conflict begins it anew.
-  template <typename T>
-  void _begin(std::shared_ptr<Change<T>> change);
-  // The view with the newest head here in it; and for what must be `unique`, first with whatever the other nodes hold.
-  void _covered(bool unique, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const;
-  template <typename T>
-  void _read(std::shared_ptr<Change<T>> change);
-  template <typename T>
-  void _commit(std::shared_ptr<Change<T>> change);
-  template <typename T>
-  void _made(std::shared_ptr<Change<T>> change, std::shared_ptr<Judged<T>> judged, bool safe);
 
   // One live record edited by `apply`, which may be called again with a newer one.
   void _edit_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedUser&, Stamp)> apply,
@@ -217,20 +188,13 @@ class Directory : public std::enable_shared_from_this<Directory> {
   Outcome<> _claim_user_email(Claims& claims, const std::string& email) const;
   Outcome<> _claim_group_name(Claims& claims, const std::string& name) const;
 
-  void _audit(const audit::Actor& actor, std::string action, std::string subject, std::string detail, Executor executor, Then then);
-
   dannan::status::ScopedLogger _logger;
-  Space& _space;
+  std::shared_ptr<Changes> _changes;
   std::shared_ptr<Follower> _follower;
   const dannan::contract::WallClock& _wall;
   dannan::crypto::Entropy& _entropy;
-  std::shared_ptr<audit::AuditLog> _audit_log;
   std::vector<std::weak_ptr<Dependent>> _dependents;
   std::shared_ptr<PosixNumbers> _numbers;
-
-  // Held for a moment and never while anything is called.
-  mutable dannan::contract::Mutex _claimed_mutex;
-  std::set<std::string> _claimed DANNAN_GUARDED_BY(_claimed_mutex);
 };
 
 // The store's refusal, as the directory says it.
