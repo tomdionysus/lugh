@@ -153,9 +153,9 @@ TEST_F(GenesisTest, AWrongPasswordIsStillWrong) {
   EXPECT_EQ(step.sign_in.stage, Stage::ended);
 }
 
-// Genesis fails at whichever step the store refuses, saying so, and shows no password: each
-// read, and each write of root, administrators, the membership, the scopes, the password and
-// the first sign-in.
+// Genesis fails at whichever step the directory or the store refuses, saying so, and shows no
+// password: the read, and each write of root, administrators, the membership, the scopes, the
+// password and the first sign-in.
 TEST(GenesisSteps, EachStepTheStoreRefuses) {
   using lugh::store::StoreError;
   const auto run_genesis = [](AuthnRig& rig) {
@@ -163,13 +163,17 @@ TEST(GenesisSteps, EachStepTheStoreRefuses) {
       lugh::authn::Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
     });
   };
-  for (const char* table : {lugh::directory::kUsers, lugh::directory::kGroups}) {
-    AuthnRig rig;
-    rig.store->fail_reads(table);
-    EXPECT_EQ(run_genesis(rig).fault, lugh::Fault::failed) << table;
+  {
+    AuthnRig unread;
+    unread.shared.spoil();
+    EXPECT_EQ(run_genesis(unread).fault, lugh::Fault::failed);
   }
-  for (const char* table : {lugh::directory::kUsers, lugh::directory::kGroups, lugh::directory::kMemberships, lugh::scopes::Grants::kTable,
-                            lugh::authn::Passwords::kTable, lugh::authn::EnrolmentLinks::kTable}) {
+  for (const std::size_t made : {0u, 1u, 2u}) {
+    AuthnRig rig;
+    rig.shared.fail_commit_after(made);
+    EXPECT_FALSE(run_genesis(rig).ok()) << "with " << made << " of root, administrators and the membership made";
+  }
+  for (const char* table : {lugh::scopes::Grants::kTable, lugh::authn::Passwords::kTable, lugh::authn::EnrolmentLinks::kTable}) {
     AuthnRig rig;
     rig.store->fail_writes(table, StoreError::failed);
     EXPECT_FALSE(run_genesis(rig).ok()) << table;

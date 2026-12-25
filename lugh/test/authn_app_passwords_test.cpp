@@ -185,8 +185,9 @@ TEST_F(AppPasswordsTest, WhenTheStoreCannotAnswer) {
   ASSERT_TRUE(made.ok());
   const std::string password(lugh::secret_text(made.value.password));
 
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(create(alice.id, "x").fault, Fault::failed);
+  rig.shared.mend();
   rig.store->fail_reads(AppPasswords::kTable);
   EXPECT_EQ(create(alice.id, "x").fault, Fault::failed);
   rig.store->fail_writes(AppPasswords::kTable, StoreError::failed);
@@ -196,8 +197,9 @@ TEST_F(AppPasswordsTest, WhenTheStoreCannotAnswer) {
               rig.app_passwords->list(alice.id, kTestDeadline, executor, done);
             }).fault,
             Fault::failed);
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(verify(alice.id, password).fault, Fault::failed);
+  rig.shared.mend();
   rig.store->fail_reads(AppPasswords::kTable);
   EXPECT_EQ(verify(alice.id, password).fault, Fault::failed);
   EXPECT_TRUE(verify(alice.id, password).ok());

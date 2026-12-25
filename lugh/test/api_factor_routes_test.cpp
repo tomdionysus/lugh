@@ -413,21 +413,31 @@ TEST_F(FactorRoutesTest, WhatTheStoreCannotAnswerFails) {
   using lugh::authn::Factors;
   using lugh::authn::Policies;
   // The request as the dashboard sends it, with the session's CSRF token read before the store
-  // is made to fail, so the failure falls on the endpoint's own read.
-  const auto failing = [&](const char* table, verb method, const std::string& target, const std::string& body = "{}") {
+  // or the directory is made to fail, so the failure falls on the request.
+  const auto csrf = [&] {
     const auto about = boost::json::parse(rig.get("/api/v1/me").body);
-    const auto token = std::string(about.at("session").at("csrf_token").as_string());
+    return std::string(about.at("session").at("csrf_token").as_string());
+  };
+  const auto failing = [&](const char* table, verb method, const std::string& target, const std::string& body = "{}") {
+    const auto token = csrf();
     rig.store->fail_reads(table);
     return rig.send(method, target, body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", token}}).status;
+  };
+  const auto unread = [&](const std::string& target, const std::string& body) {
+    const auto token = csrf();
+    rig.shared.spoil();
+    const auto status = rig.send(verb::post, target, body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", token}}).status;
+    rig.shared.mend();
+    return status;
   };
   EXPECT_GE(failing(Factors::kTable, verb::get, "/api/v1/me/factors", ""), 500u);
   EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"reauthenticate"})"), 500u);
   EXPECT_GE(failing(Policies::kTable, verb::post, "/api/v1/me/reauthenticate", R"({"code":")" + rig.code_for(rig.secret) + R"("})"), 500u);
   ASSERT_EQ(reauthenticate_with_code(rig.code_for(rig.secret)).status, 200u);
 
-  EXPECT_GE(failing(lugh::directory::kUsers, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"register"})"), 500u);
+  EXPECT_GE(unread("/api/v1/me/webauthn/options", R"({"purpose":"register"})"), 500u);
   EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/webauthn/options", R"({"purpose":"register"})"), 500u);
-  EXPECT_GE(failing(lugh::directory::kUsers, verb::post, "/api/v1/me/factors/totp"), 500u);
+  EXPECT_GE(unread("/api/v1/me/factors/totp", "{}"), 500u);
   EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/factors/totp"), 500u);
   EXPECT_GE(failing(Factors::kTable, verb::post, "/api/v1/me/factors/recovery"), 500u);
   EXPECT_EQ(factors().size(), 2u) << "nothing changed";

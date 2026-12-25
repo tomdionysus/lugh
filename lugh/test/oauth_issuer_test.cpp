@@ -52,7 +52,7 @@ class IssuerTest : public ::testing::Test {
 
 }  // namespace
 
-// Only a person enrolled and not disabled has claims; the store failing is a failure.
+// Only a person enrolled and not disabled has claims; the directory failing is a failure.
 TEST_F(IssuerTest, WhoMayHaveClaims) {
   const auto alice = rig.enrolled("alice");
   EXPECT_EQ(claims("no-such-user", {"openid"}).fault, Fault::refused);
@@ -62,12 +62,10 @@ TEST_F(IssuerTest, WhoMayHaveClaims) {
   disable(carol.id);
   EXPECT_EQ(claims(carol.id, {"openid"}).fault, Fault::refused) << "disabled";
 
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(claims(alice.id, {"openid"}).fault, Fault::failed);
-  rig.store->fail_reads(lugh::directory::kMemberships);
   EXPECT_EQ(claims(alice.id, {"openid", "groups"}).fault, Fault::failed);
-  rig.store->fail_reads(lugh::directory::kGroups);
-  EXPECT_EQ(claims(alice.id, {"openid", "groups"}).fault, Fault::failed);
+  rig.shared.mend();
 }
 
 // profile gives the names held, and no empty ones; email only an address there is; the roles
@@ -117,8 +115,9 @@ TEST_F(IssuerTest, TokensForAPerson) {
   grant.client_id = app.client_id;
   grant.user_id = alice.id;
   grant.scopes = {"openid"};
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   EXPECT_EQ(for_person(grant).fault, Fault::failed);
+  rig.shared.mend();
   disable(alice.id);
   EXPECT_EQ(for_person(grant).fault, Fault::refused);
 }

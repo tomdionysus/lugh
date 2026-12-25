@@ -289,15 +289,16 @@ SigninRig::Page options(SigninRig& rig, const std::string& csrf, const std::stri
 
 }  // namespace
 
-// A store that cannot answer is "not now" (500), never a refusal: at the password, at the
-// session a code would open, at the signed-in page and at signing out.
+// A directory or a store that cannot answer is "not now" (500), never a refusal: at the password,
+// at the session a code would open, at the signed-in page and at signing out.
 TEST(SigninPages, AStoreThatCannotAnswerIsNotNow) {
   SigninRig rig;
   rig.enrolled("alice");
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   const auto unread = rig.sign_in("alice", kPassword);
   EXPECT_EQ(unread.status, 500u);
   EXPECT_TRUE(unread.says("Signing in could not be completed"));
+  rig.shared.mend();
 
   ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
   const auto factor = rig.get("/signin/factor");
@@ -309,16 +310,18 @@ TEST(SigninPages, AStoreThatCannotAnswerIsNotNow) {
   ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
   ASSERT_EQ(rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}}).location(), "/signin/done");
   const auto done = rig.get("/signin/done");
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(rig.get("/signin/done").status, 500u);
+  rig.shared.mend();
   EXPECT_EQ(rig.send(verb::post, "/signout", "csrf=a&csrf=b", {{"Content-Type", kFormType}}).status, 403u);
   EXPECT_EQ(rig.post("/signout", {{"csrf", done.csrf()}}).status, 200u);
   EXPECT_EQ(rig.post("/signout", {}).status, 200u) << "signed out already, it says so again";
 
   // The enrolment page's factor cannot be begun.
   at_enrolment(rig, "bob");
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(rig.get("/signin/enrol/totp").status, 500u);
+  rig.shared.mend();
 }
 
 // Each step's page, reached out of turn, sends the visitor back to the start; a form that
@@ -397,8 +400,9 @@ TEST(SigninPages, WebAuthnOutOfTurnOrUnanswered) {
   // At enrolment: the person, then the credentials, cannot be read.
   at_enrolment(rig, "bob");
   const auto enrolling = rig.get("/signin/enrol/totp").csrf();
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 500u);
+  rig.shared.mend();
   rig.store->fail_reads(lugh::authn::Factors::kTable);
   EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 500u);
   EXPECT_EQ(options(rig, enrolling, R"({"purpose":"enrol"})").status, 200u);

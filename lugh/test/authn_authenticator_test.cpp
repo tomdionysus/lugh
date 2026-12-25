@@ -341,7 +341,6 @@ TEST_F(AuthenticatorTest, AResetMeansEnrollingAgain) {
 
 namespace {
 
-using lugh::directory::kUsers;
 using lugh::store::StoreError;
 
 // The steps' own failures: a store that cannot answer fails the step, and is never taken for a
@@ -393,7 +392,10 @@ class AuthenticatorFaultTest : public AuthenticatorTest {
 TEST_F(AuthenticatorFaultTest, APasswordStepTheStoreCannotAnswerFails) {
   rig.enrolled("alice");
   // The user, the password, the policy, the factors: each read in its turn.
-  for (const char* table : {kUsers, Passwords::kTable, Policies::kTable, Factors::kTable}) {
+  rig.shared.spoil();
+  EXPECT_EQ(password("alice", kPassword).kind, Kind::failed);
+  rig.shared.mend();
+  for (const char* table : {Passwords::kTable, Policies::kTable, Factors::kTable}) {
     rig.store->fail_reads(table);
     EXPECT_EQ(password("alice", kPassword).kind, Kind::failed) << table;
   }
@@ -471,8 +473,9 @@ TEST_F(AuthenticatorFaultTest, RedeemingALinkTheStoreCannotAnswer) {
   const auto token = link_for(bob);
   rig.store->fail_reads(EnrolmentLinks::kTable);
   EXPECT_EQ(redeem(token, kPassword).kind, Kind::failed);
-  rig.store->fail_reads(kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(redeem(token, kPassword).kind, Kind::failed);
+  rig.shared.mend();
   // Spending it fails: still kept.
   rig.store->fail_writes(EnrolmentLinks::kTable, StoreError::failed);
   EXPECT_EQ(redeem(token, kPassword).kind, Kind::failed);
@@ -507,8 +510,9 @@ TEST_F(AuthenticatorFaultTest, EnrolmentTheStoreCannotAnswer) {
   ASSERT_EQ(redeem(link_for(erin), kPassword).kind, Kind::next);
   const auto at_enrolment = sign_in;
 
-  rig.store->fail_reads(kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(enrol_begin().fault, Fault::failed);
+  rig.shared.mend();
   sign_in.user_id = "no-such-user";
   EXPECT_EQ(enrol_begin().fault, Fault::not_found);
   sign_in = at_enrolment;
@@ -521,7 +525,7 @@ TEST_F(AuthenticatorFaultTest, EnrolmentTheStoreCannotAnswer) {
 
   // The factor is confirmed and the codes made, and the user cannot be marked enrolled: the
   // sign-in does not finish, and they are not enrolled.
-  rig.store->fail_writes(kUsers, StoreError::failed);
+  rig.shared.space.fail_next_commit = Fault::failed;
   EXPECT_EQ(enrol_confirm(setup.value.factor_id, rig.code_for(setup.value.secret)).kind, Kind::failed);
   EXPECT_NE(sign_in.stage, Stage::complete);
   EXPECT_FALSE(enrolled(erin.id));
@@ -542,10 +546,11 @@ TEST_F(AuthenticatorFaultTest, RemovingAndResettingWhenTheStoreCannotAnswer) {
   rig.store->fail_reads(Factors::kTable);
   EXPECT_EQ(remove_factor(alice.id, "anything").fault, Fault::failed);
 
-  rig.store->fail_reads(kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(reset(alice.id).fault, Fault::failed);
+  rig.shared.mend();
   EXPECT_EQ(reset("no-such-user").fault, Fault::not_found);
-  rig.store->fail_writes(kUsers, StoreError::failed);
+  rig.shared.space.fail_next_commit = Fault::failed;
   EXPECT_EQ(reset(alice.id).fault, Fault::failed);
   EXPECT_TRUE(enrolled(alice.id)) << "nothing changed";
 
@@ -764,7 +769,10 @@ TEST_F(WebAuthnSignInTest, APasskeyForNoOneWhoCanSignIn) {
   EXPECT_EQ(passkey(authenticator, bob.id).kind, Kind::refused) << "not enrolled";
 
   // The user, the credential and the policy, each unreadable in turn: failed, not refused.
-  for (const char* table : {lugh::directory::kUsers, Factors::kTable, Policies::kTable}) {
+  rig.shared.spoil();
+  EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::failed);
+  rig.shared.mend();
+  for (const char* table : {Factors::kTable, Policies::kTable}) {
     rig.store->fail_reads(table);
     EXPECT_EQ(passkey(authenticator, alice.id).kind, Kind::failed) << table;
   }

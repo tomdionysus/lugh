@@ -35,13 +35,17 @@ TEST(GroupRoutes, CreateUpdateRemove) {
   EXPECT_EQ(rig.post("/api/v1/groups", R"({"description":"x"})").status, 400u);
   EXPECT_EQ(rig.get("/api/v1/groups?name=staff").body.at("groups").as_array().size(), 1u);
 
-  const auto renamed = rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":"people"})", {{field::if_match, "\"1\""}});
+  const auto first = made.header(field::etag);
+  ASSERT_FALSE(first.empty());
+  const auto renamed = rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":"people"})", {{field::if_match, first}});
   ASSERT_EQ(renamed.status, 200u);
   EXPECT_EQ(renamed.body.at("name"), "people");
-  EXPECT_EQ(renamed.header(field::etag), "\"2\"");
+  const auto second = renamed.header(field::etag);
+  EXPECT_NE(second, first);
   EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":"x"})").status, 428u);
 
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "\"2\""}}).status, 204u);
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, first}}).status, 412u);
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, second}}).status, 204u);
   EXPECT_EQ(rig.get("/api/v1/groups/" + id).status, 404u);
 }
 
@@ -67,7 +71,8 @@ TEST(GroupRoutes, Members) {
 // the ETag.
 TEST(GroupRoutes, ListAndRead) {
   ApiRig rig;
-  const auto staff = std::string(rig.post("/api/v1/groups", R"({"name":"staff","description":"Everyone"})").body.at("id").as_string());
+  const auto made = rig.post("/api/v1/groups", R"({"name":"staff","description":"Everyone"})");
+  const auto staff = std::string(made.body.at("id").as_string());
   rig.post("/api/v1/groups", R"({"name":"ops"})");
   const auto all = rig.get("/api/v1/groups");
   ASSERT_EQ(all.status, 200u);
@@ -77,38 +82,32 @@ TEST(GroupRoutes, ListAndRead) {
   ASSERT_EQ(one.status, 200u);
   EXPECT_EQ(one.body.at("name"), "staff");
   EXPECT_EQ(one.body.at("description"), "Everyone");
-  EXPECT_EQ(one.header(field::etag), "\"1\"");
+  EXPECT_FALSE(one.header(field::etag).empty());
+  EXPECT_EQ(one.header(field::etag), made.header(field::etag));
   EXPECT_EQ(rig.get("/api/v1/groups/nobody").status, 404u);
 }
 
-// A store that cannot answer is a server's failure (5xx) at each read and write a group route
+// A directory that cannot answer is a server's failure (5xx) at each read and write a group route
 // makes, never a group that is not there.
-TEST_F(GroupRoutesTest, WhenTheStoreCannotAnswer) {
-  using lugh::directory::kGroups;
-  using lugh::directory::kMemberships;
-  using lugh::directory::kUsers;
-  using lugh::store::StoreError;
+TEST_F(GroupRoutesTest, WhenTheDirectoryCannotAnswer) {
   const auto made = rig.post("/api/v1/groups", R"({"name":"staff"})");
   ASSERT_EQ(made.status, 201u);
   const auto id = std::string(made.body.at("id").as_string());
   const auto alice = rig.made_user("alice");
   ASSERT_EQ(rig.request(verb::put, "/api/v1/groups/" + id + "/members/" + alice).status, 204u);
 
-  const auto reading = [&](const char* table, const std::string& target) {
-    rig.store->fail_reads(table);
-    return rig.get(target).status;
-  };
-  EXPECT_GE(reading(kGroups, "/api/v1/groups"), 500u);
-  EXPECT_GE(reading(kGroups, "/api/v1/groups?name=staff"), 500u);
-  EXPECT_GE(reading(kGroups, "/api/v1/groups/" + id), 500u);
-  EXPECT_GE(reading(kGroups, "/api/v1/groups/" + id + "/members"), 500u);
-  EXPECT_GE(reading(kMemberships, "/api/v1/groups/" + id + "/members"), 500u);
-  EXPECT_GE(reading(kUsers, "/api/v1/groups/" + id + "/members"), 500u);
+  rig.shared.spoil();
+  EXPECT_GE(rig.get("/api/v1/groups").status, 500u);
+  EXPECT_GE(rig.get("/api/v1/groups?name=staff").status, 500u);
+  EXPECT_GE(rig.get("/api/v1/groups/" + id).status, 500u);
+  EXPECT_GE(rig.get("/api/v1/groups/" + id + "/members").status, 500u);
+  rig.shared.mend();
 
-  rig.store->fail_writes(kGroups, StoreError::failed);
+  rig.shared.space.fail_next_commit = lugh::Fault::failed;
   EXPECT_GE(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"description":"x"})", {{field::if_match, "*"}}).status, 500u);
-  rig.store->fail_writes(kGroups, StoreError::failed);
+  rig.shared.space.fail_next_commit = lugh::Fault::failed;
   EXPECT_GE(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "*"}}).status, 500u);
+  EXPECT_EQ(rig.get("/api/v1/groups/" + id).body.at("description"), "");
   EXPECT_EQ(rig.get("/api/v1/groups/" + id + "/members").status, 200u);
 }
 
@@ -125,6 +124,6 @@ TEST_F(GroupRoutesTest, MoreThatTheRoutesRefuse) {
   EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"description":7})", {{field::if_match, "*"}}).status, 400u);
   EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":7})", {{field::if_match, "*"}}).status, 400u);
   // RFC 9110 section 13.1.1: If-Match compares strongly, so a weak tag never matches.
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "W/\"1\""}}).status, 412u);
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "W/" + made.header(field::etag)}}).status, 412u);
   EXPECT_EQ(rig.request(verb::put, "/api/v1/groups/" + id + "/members/" + rig.made_user("bob"), "[]").status, 400u);
 }

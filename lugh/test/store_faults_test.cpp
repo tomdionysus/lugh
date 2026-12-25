@@ -148,8 +148,9 @@ TEST_F(StoreFaultsTest, AnAuthorizationWhoseReadsFailSaysSo) {
   EXPECT_EQ(query_value(resumed, "error"), "server_error") << resumed;
 
   // Signed in: the person's groups, then whether they consented.
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   EXPECT_EQ(query_value(rig.get(authorize_target(app.client_id)).location(), "error"), "server_error");
+  rig.shared.mend();
   // The session that notes the application cannot be written: no code goes back.
   rig.store->fail_writes(lugh::session::Sessions::kTable, StoreError::failed);
   const auto unnoted = rig.get(authorize_target(app.client_id)).location();
@@ -308,14 +309,15 @@ TEST_F(StoreFaultsTest, APosixNumberThatCannotBeCountedMakesNoUser) {
   EXPECT_EQ(rig.person("carol").posix_number, 10000u);
 }
 
-// Removing a user whose memberships cannot be read still removes the user; the memberships are
-// left for the next removal pass, as the log says.
-TEST_F(StoreFaultsTest, RemovingAUserWhoseMembershipsCannotBeReadStillRemovesThem) {
-  rig.store->fail_reads(lugh::directory::kMemberships);
-  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
-                rig.directory->remove_user(rig.admin, alice.id, std::nullopt, kTestDeadline, executor, done);
-              }).ok());
-  EXPECT_FALSE(read_value<std::optional<lugh::directory::User>>(
+// A person and their memberships are removed in one commit: a directory that cannot say what
+// they are removes neither.
+TEST_F(StoreFaultsTest, RemovingAUserFromADirectoryThatCannotBeReadRemovesNothing) {
+  rig.shared.spoil();
+  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+              rig.directory->remove_user(rig.admin, alice.id, std::nullopt, kTestDeadline, executor, done);
+            }).fault,
+            Fault::failed);
+  rig.shared.mend();
+  EXPECT_TRUE(read_value<std::optional<lugh::directory::User>>(
       [&](lugh::Executor executor, auto done) { rig.directory->user(alice.id, kTestDeadline, executor, done); }));
-  EXPECT_NE(rig.logger->text().find("cannot read memberships to remove"), std::string::npos);
 }

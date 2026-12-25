@@ -1557,9 +1557,10 @@ TEST_F(OAuthEndpointsTest, TheDevicePagesWhenTheApplicationOrTheStoreFails) {
   // The person's groups, then their session, cannot be read or written.
   const auto groups_code = user_code_for(tv);
   const auto groups_page = rig.get("/signin/device?user_code=" + groups_code);
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   EXPECT_TRUE(
       rig.post("/signin/device", {{"csrf", groups_page.csrf()}, {"user_code", groups_code}, {"decision", "allow"}}).says("Your groups could not be read."));
+  rig.shared.mend();
   const auto noted_code = user_code_for(tv);
   const auto noted_page = rig.get("/signin/device?user_code=" + noted_code);
   rig.store->fail_writes(lugh::session::Sessions::kTable, lugh::store::StoreError::failed);
@@ -1614,8 +1615,9 @@ TEST_F(OAuthEndpointsTest, UserinfoRefusesOrFails) {
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo").status, 401u);
   rig.store->fail_reads(lugh::apps::kTable);
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, bearer).status, 500u);
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(rig.request(verb::get, "/oauth2/userinfo", {}, bearer).status, 500u);
+  rig.shared.mend();
   EXPECT_EQ(rig.request(verb::post, "/oauth2/userinfo", {}, bearer).status, 200u);
 
   // A disabled person's token opens nothing.
@@ -1652,16 +1654,17 @@ class OAuthGrantFailureTest : public OAuthRefreshTest {
 }  // namespace
 
 // RFC 6749 section 5.2: each grant's tokens are made only for a person who may still have them,
-// and a store that cannot answer at the token endpoint is a server error, never a bad grant.
+// and a directory or a store that cannot answer at the token endpoint is a server error, never a bad grant.
 TEST_F(OAuthGrantFailureTest, TheTokensOfEachGrantWhenTheyCannotBeMade) {
   const auto with = start();
 
   // The code: the person's scopes cannot be read, then the refresh family cannot be written.
   const auto first_code = code_for(with);
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   const auto unread = redeem(with.app.client_id, with.secret, first_code);
   EXPECT_EQ(unread.status, 500u) << unread.body;
   EXPECT_EQ(error_of(unread), "server_error");
+  rig.shared.mend();
   const auto offline_code = code_for(with, kOfflineScope);
   rig.store->fail_writes(lugh::oauth::RefreshTokens::kTable, lugh::store::StoreError::failed);
   const auto unwritten = redeem(with.app.client_id, with.secret, offline_code);
@@ -1669,8 +1672,9 @@ TEST_F(OAuthGrantFailureTest, TheTokensOfEachGrantWhenTheyCannotBeMade) {
 
   // A refresh whose tokens cannot be made: the scopes unread.
   const auto family = another_family(with);
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   EXPECT_EQ(error_of(refresh(with, family)), "server_error");
+  rig.shared.mend();
 
   // The person disabled: a code and a refresh are each a grant no longer good.
   const auto code = code_for(with);

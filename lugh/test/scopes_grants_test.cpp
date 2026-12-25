@@ -191,14 +191,14 @@ TEST(GrantFaults, WhenTheStoreCannotAnswer) {
   EXPECT_EQ(set("no-such-group").fault, Fault::not_found);
   rig.store->fail_reads(lugh::apps::kTable);
   EXPECT_EQ(set(staff.id).fault, Fault::failed);
-  rig.store->fail_reads(lugh::directory::kGroups);
+  rig.shared.spoil();
   EXPECT_EQ(set(staff.id).fault, Fault::failed);
+  EXPECT_EQ(read().fault, Fault::failed);
+  rig.shared.mend();
   rig.store->fail_reads(lugh::scopes::Grants::kTable);
   EXPECT_EQ(set(staff.id).fault, Fault::failed);
   rig.store->fail_writes(lugh::scopes::Grants::kTable, lugh::store::StoreError::failed);
   EXPECT_EQ(set(staff.id).fault, Fault::failed);
-  rig.store->fail_reads(lugh::directory::kGroups);
-  EXPECT_EQ(read().fault, Fault::failed);
   rig.store->fail_reads(lugh::scopes::Grants::kTable);
   EXPECT_EQ(read().fault, Fault::failed);
   rig.store->fail_reads(lugh::scopes::Grants::kTable);

@@ -110,12 +110,12 @@ TEST(PolicyFaults, WhenTheStoreCannotAnswer) {
   EXPECT_EQ(
       wait_for<lugh::Outcome<lugh::authn::Assurance>>([&](lugh::Executor executor, auto done) { rig.policies->global(kTestDeadline, executor, done); }).fault,
       lugh::Fault::failed);
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   EXPECT_EQ(required().fault, lugh::Fault::failed);
+  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
+  rig.shared.mend();
   rig.store->fail_reads(lugh::authn::Policies::kTable);
   EXPECT_EQ(required().fault, lugh::Fault::failed) << "the global policy unread";
-  rig.store->fail_reads(lugh::directory::kGroups);
-  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
   rig.store->fail_writes(lugh::authn::Policies::kTable, lugh::store::StoreError::failed);
   EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
 

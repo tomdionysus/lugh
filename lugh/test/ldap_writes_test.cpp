@@ -473,75 +473,102 @@ TEST_F(LdapWritesTest, PasswordModifyHasTheBackOff) {
   EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::success);
 }
 
-// TODO/2026-11-04-ldap.md, "Results": a store that cannot answer is unavailable (52), never
-// taken for an entry that is not there or a request refused, at every step of every write.
-TEST_F(LdapWritesTest, AStoreThatCannotAnswerIsUnavailable) {
-  using lugh::directory::kGroups;
-  using lugh::directory::kMemberships;
-  using lugh::directory::kUsers;
+// TODO/2026-11-04-ldap.md, "Results": a directory or a store that cannot answer is unavailable
+// (52), never taken for an entry that is not there or a request refused, at every write.
+TEST_F(LdapWritesTest, ADirectoryOrAStoreThatCannotAnswerIsUnavailable) {
   using lugh::store::StoreError;
   rig.person("bob");
 
   // Finding the entry.
-  rig.store->fail_reads(kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("cn", "x")}), ResultCode::unavailable);
-  rig.store->fail_reads(kGroups);
   EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), ResultCode::unavailable);
+  // Naming the members of a new group.
+  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"member", {person_dn("bob")}}}), ResultCode::unavailable)
+      << "a member that cannot be read is not taken for nobody";
+  rig.shared.mend();
+  EXPECT_FALSE(group_named("ops"));
 
   // Writing it.
-  rig.store->fail_writes(kUsers, StoreError::failed);
+  auto& failing = rig.shared.space.fail_next_commit;
+  failing = lugh::Fault::failed;
   EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("cn", "x")}), ResultCode::unavailable);
-  rig.store->fail_writes(kGroups, StoreError::failed);
+  failing = lugh::Fault::failed;
   EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), ResultCode::unavailable);
-  rig.store->fail_writes(kUsers, StoreError::failed);
+  failing = lugh::Fault::failed;
   EXPECT_EQ(rename(writer(), person_dn("bob"), "uid=robert"), ResultCode::unavailable);
-  rig.store->fail_writes(kGroups, StoreError::failed);
+  failing = lugh::Fault::failed;
   EXPECT_EQ(rename(writer(), group_dn("staff"), "cn=team"), ResultCode::unavailable);
-  rig.store->fail_writes(kUsers, StoreError::failed);
+  failing = lugh::Fault::failed;
   EXPECT_EQ(remove(writer(), person_dn("bob")), ResultCode::unavailable);
   EXPECT_TRUE(has_user("bob"));
-  rig.store->fail_writes(kUsers, StoreError::failed);
+  failing = lugh::Fault::failed;
+  EXPECT_EQ(remove(writer(), group_dn("staff")), ResultCode::unavailable);
+  EXPECT_TRUE(group_named("staff"));
+  failing = lugh::Fault::failed;
   EXPECT_EQ(add(writer(), person_dn("new"), person_attributes("new")), ResultCode::unavailable);
-  rig.store->fail_writes(kGroups, StoreError::failed);
+  EXPECT_FALSE(has_user("new"));
+  failing = lugh::Fault::failed;
   EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}}), ResultCode::unavailable);
-
-  // Members: naming them, reading the group's, and adding each.
-  rig.store->fail_reads(kUsers);
-  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("bob")})}), ResultCode::unavailable)
-      << "a member that cannot be read is not taken for nobody";
-  rig.store->fail_reads(kUsers);
-  EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"member", {person_dn("bob")}}}), ResultCode::unavailable);
   EXPECT_FALSE(group_named("ops"));
-  rig.store->fail_reads(kMemberships);
-  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("bob")})}), ResultCode::unavailable);
-  rig.store->fail_writes(kMemberships, StoreError::failed);
+
+  // Adding each member, after the group itself where it is new.
+  failing = lugh::Fault::failed;
   EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("alice"), person_dn("bob")})}), ResultCode::unavailable);
   EXPECT_TRUE(members("staff").empty()) << "the first failure is reported and the rest not tried";
-  rig.store->fail_writes(kMemberships, StoreError::failed);
+  rig.shared.fail_commit_after(1);
   EXPECT_EQ(add(writer(), group_dn("ops"), {{"objectClass", {"groupOfNames"}}, {"member", {person_dn("alice"), person_dn("bob")}}}), ResultCode::unavailable);
+  EXPECT_TRUE(group_named("ops"));
   EXPECT_TRUE(members("ops").empty());
 
   // Password Modify: the user, then the password, cannot be read.
   password_policy();
-  rig.store->fail_reads(kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::unavailable);
+  rig.shared.mend();
   rig.store->fail_reads(lugh::authn::Passwords::kTable);
   EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::unavailable);
   rig.store->fail_writes(lugh::authn::Passwords::kTable, StoreError::failed);
   EXPECT_EQ(change_password(as({}), std::nullopt, kPassword, "a much better passphrase"), ResultCode::unavailable);
 }
 
-// A write another request beat to the entry is an assertion that failed (122).
-TEST_F(LdapWritesTest, AWriteThatLostARaceFailsItsAssertion) {
-  using lugh::store::StoreError;
-  rig.store->fail_writes(lugh::directory::kUsers, StoreError::conflict);
-  EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("cn", "x")}), ResultCode::assertion_failed);
-  rig.store->fail_writes(lugh::directory::kGroups, StoreError::conflict);
-  EXPECT_EQ(modify(writer(), group_dn("staff"), {replace("description", "x")}), ResultCode::assertion_failed);
-  rig.store->fail_writes(lugh::directory::kGroups, StoreError::conflict);
-  EXPECT_EQ(remove(writer(), group_dn("staff")), ResultCode::assertion_failed);
-  rig.store->fail_writes(lugh::directory::kMemberships, StoreError::duplicate);
-  EXPECT_EQ(modify(writer(), group_dn("staff"), {change(ModifyOperation::add, "member", {person_dn("alice")})}), ResultCode::entry_already_exists);
+// A write that another beat to the entry: where the request asserted a version, that assertion
+// failed (122) and nothing is written; where it did not, it is made over the other's.
+TEST_F(LdapWritesTest, AWriteThatLostARace) {
+  auto& before = rig.shared.space.before_commit;
+  const auto alice_edited = [this] {
+    lugh::directory::UserChange theirs;
+    theirs.given_name = "Theirs";
+    ASSERT_TRUE(wait_for<Outcome<User>>([&](Executor executor, auto done) {
+                  rig.directory->update_user(rig.admin, alice.id, theirs, std::nullopt, kTestDeadline, executor, done);
+                }).ok());
+  };
+  const auto staff_edited = [this, id = group_named("staff")->id] {
+    lugh::directory::GroupChange theirs;
+    theirs.description = "theirs";
+    ASSERT_TRUE(wait_for<Outcome<Group>>([&](Executor executor, auto done) {
+                  rig.directory->update_group(rig.admin, id, theirs, std::nullopt, kTestDeadline, executor, done);
+                }).ok());
+  };
+
+  before = alice_edited;
+  EXPECT_EQ(modify(writer(version_is(user_named("alice").version)), person_dn("alice"), {replace("sn", "Mine")}), ResultCode::assertion_failed);
+  EXPECT_EQ(user_named("alice").given_name, "Theirs");
+  EXPECT_NE(user_named("alice").family_name, "Mine");
+  before = staff_edited;
+  EXPECT_EQ(remove(writer(version_is(group_named("staff")->version)), group_dn("staff")), ResultCode::assertion_failed);
+  ASSERT_TRUE(group_named("staff"));
+  EXPECT_EQ(group_named("staff")->description, "theirs");
+
+  EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("givenName", "Alice")}), ResultCode::success);
+  before = alice_edited;
+  EXPECT_EQ(modify(writer(), person_dn("alice"), {replace("sn", "Mine")}), ResultCode::success);
+  EXPECT_EQ(user_named("alice").given_name, "Theirs");
+  EXPECT_EQ(user_named("alice").family_name, "Mine");
+
+  // Another took the name of a new entry first.
+  before = [this] { rig.person("new"); };
+  EXPECT_EQ(add(writer(), person_dn("new"), person_attributes("new")), ResultCode::entry_already_exists);
 }
 
 // What a modify of a group, a rename or a removal refuses, past the cases above.

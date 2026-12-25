@@ -190,14 +190,15 @@ TEST_F(SessionRoutesTest, APasswordChangeThatCannotBeMade) {
   EXPECT_EQ(change(R"({"current":7,"new":"a much better passphrase"})"), 400u);
   EXPECT_EQ(change(R"({"current":"correct horse battery","new":7})"), 400u);
 
-  const auto failing = [&](const char* table, const std::string& body) {
+  const auto failing = [&](const auto& break_it, const std::string& body) {
     const auto csrf = token();
-    rig.store->fail_reads(table);
+    break_it();
     return rig.send(verb::post, "/api/v1/me/password", body, {{"Content-Type", "application/json"}, {"X-CSRF-Token", csrf}}).status;
   };
   const std::string good = R"({"current":"correct horse battery","new":"a much better passphrase"})";
-  EXPECT_GE(failing(lugh::directory::kUsers, good), 500u);
-  EXPECT_GE(failing(lugh::authn::Passwords::kTable, good), 500u);
+  EXPECT_GE(failing([&] { rig.shared.spoil(); }, good), 500u);
+  rig.shared.mend();
+  EXPECT_GE(failing([&] { rig.store->fail_reads(lugh::authn::Passwords::kTable); }, good), 500u);
   EXPECT_EQ(change(R"({"current":"correct horse battery","new":"short"})"), 400u) << "the rules refuse it";
   EXPECT_EQ(change(good), 204u) << "and the old password still works";
 }

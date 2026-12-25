@@ -185,8 +185,9 @@ TEST_F(EnrolmentLinksTest, WhenTheStoreCannotAnswer) {
   const auto issue = [&] {
     return wait_for<lugh::Outcome<lugh::Secret>>([&](lugh::Executor executor, auto done) { links->issue(rig.admin, alice.id, kTestDeadline, executor, done); });
   };
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   EXPECT_EQ(issue().fault, Fault::failed);
+  rig.shared.mend();
   rig.store->fail_reads(EnrolmentLinks::kTable);
   EXPECT_EQ(issue().fault, Fault::failed);
   rig.store->fail_writes(EnrolmentLinks::kTable, StoreError::failed);

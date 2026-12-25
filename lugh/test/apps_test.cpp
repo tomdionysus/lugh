@@ -323,12 +323,12 @@ TEST_F(AppsTest, WhenTheStoreCannotAnswer) {
   rig.store->fail_reads(kTable);
   EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
             Fault::failed);
-  rig.store->fail_reads(lugh::directory::kGroups);
+  rig.shared.spoil();
   EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->access_set(rig.admin, id, staff.id, true, kTestDeadline, e, d); }).fault,
             Fault::failed);
-  rig.store->fail_reads(lugh::directory::kGroups);
   EXPECT_EQ(wait_for<Outcome<App>>([&](lugh::Executor e, auto d) { rig.apps->roles_set(rig.admin, id, staff.id, {"r"}, kTestDeadline, e, d); }).fault,
             Fault::failed);
+  rig.shared.mend();
   rig.store->fail_writes(kTable, store_failed());
   EXPECT_EQ(create(service_draft()).fault, Fault::failed);
   rig.store->fail_writes(kTable, lugh::store::StoreError::duplicate);

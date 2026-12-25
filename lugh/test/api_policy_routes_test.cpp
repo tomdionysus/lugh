@@ -54,8 +54,9 @@ TEST(PolicyRouteFaults, RefusalsAndFailures) {
 
   rig.store->fail_reads(lugh::authn::Policies::kTable);
   EXPECT_GE(rig.get("/api/v1/policies").status, 500u);
-  rig.store->fail_reads(lugh::directory::kGroups);
+  rig.shared.spoil();
   EXPECT_GE(rig.get("/api/v1/policies").status, 500u);
+  rig.shared.mend();
   rig.store->fail_writes(lugh::authn::Policies::kTable, lugh::store::StoreError::failed);
   EXPECT_GE(rig.request(lugh::http::verb::put, "/api/v1/policies/global", R"({"acr":"urn:lugh:acr:phr"})").status, 500u);
   EXPECT_EQ(rig.get("/api/v1/policies").status, 200u);

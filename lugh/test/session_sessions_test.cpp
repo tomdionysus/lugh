@@ -318,8 +318,9 @@ TEST_F(SessionsTest, WhenTheStoreCannotAnswer) {
     return wait_for<Outcome<Sessions::Created>>(
         [&](lugh::Executor executor, auto done) { sessions->create(rig.admin, alice.id, Assurance::mfa, {"pwd"}, kTestDeadline, executor, done); });
   };
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.spoil();
   EXPECT_FALSE(creating().ok()) << "the scopes could not be read";
+  rig.shared.mend();
   rig.store->fail_writes(Sessions::kTable, StoreError::failed);
   EXPECT_EQ(creating().fault, lugh::Fault::failed);
   EXPECT_TRUE(sessions->of_user(alice.id).empty());
@@ -372,10 +373,12 @@ TEST_F(SessionsTest, ARefreshThatCannotReadLeavesTheSession) {
   const auto sessions = opened();
   const auto alice = rig.person("alice");
   const auto made = create(sessions, alice.id);
-  rig.store->fail_reads(lugh::directory::kUsers);
+  rig.shared.spoil();
   refresh(sessions);
   EXPECT_TRUE(sessions->find(handle(made)));
-  rig.store->fail_reads(lugh::directory::kMemberships);
+  rig.shared.mend();
+  // The user is read, and their scopes are not.
+  rig.store->fail_reads(lugh::scopes::Grants::kTable);
   refresh(sessions);
   EXPECT_TRUE(sessions->find(handle(made)));
 

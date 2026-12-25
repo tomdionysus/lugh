@@ -53,6 +53,14 @@ class FollowedSpace {
     space.commit({{lugh::directory::user_key("spoiled"), {}}});
     followed();
   }
+  // The next commit but `others` fails, with nothing written.
+  void fail_commit_after(std::size_t others) {
+    if (others == 0) {
+      space.before_commit = [this] { space.fail_next_commit = lugh::Fault::failed; };
+    } else {
+      space.before_commit = [this, others] { fail_commit_after(others - 1); };
+    }
+  }
 
   MemorySpace space;
 
