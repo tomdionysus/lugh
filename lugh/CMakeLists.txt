@@ -123,6 +123,7 @@ add_library(lugh STATIC
     authn/password_hash.cpp
     authn/passwords.cpp
     authn/policy.cpp
+    authn/register_uses.cpp
     authn/totp.cpp
     crypto/aead.cpp
     directory/changes.cpp

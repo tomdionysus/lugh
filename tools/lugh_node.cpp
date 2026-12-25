@@ -73,6 +73,7 @@
 #include "lugh/authn/authenticator.h"
 #include "lugh/authn/challenges.h"
 #include "lugh/authn/genesis.h"
+#include "lugh/authn/register_uses.h"
 #include "lugh/client/https.h"
 #include "lugh/client/signing.h"
 #include "lugh/core/awaited.h"
@@ -295,9 +296,9 @@ class SharedDirectory {
  public:
   using Say = std::function<void(directory::Standing)>;
   // Waits on the devices. `numbers`: whether POSIX numbers are given out here. `say`: told where the directory stands, or null.
-  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers,
-                  Say say)
-      : SharedDirectory(std::move(log), node, dagda, io, numbers, std::move(say), _opened(dagda)) {}
+  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, const dannan::contract::TimeSource& time, dannan::Context& node, dagda::Context& dagda,
+                  boost::asio::io_context& io, bool numbers, Say say)
+      : SharedDirectory(std::move(log), time, node, dagda, io, numbers, std::move(say), _opened(dagda)) {}
 
   void start() {
     if (_watchkeeper) _watchkeeper->start();
@@ -315,11 +316,16 @@ class SharedDirectory {
   const std::shared_ptr<directory::Follower>& follower() const { return _follower; }
   // Null when no numbers are given out here.
   const std::shared_ptr<directory::LeaseTurn>& turn() const { return _turn; }
+  // What has been used of each factor. Nobody has founded its space yet, so every take is refused as unavailable.
+  const std::shared_ptr<authn::RegisterUses>& uses() const { return _uses; }
 
  private:
-  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, dannan::Context& node, dagda::Context& dagda, boost::asio::io_context& io, bool numbers,
-                  Say say, const dagda::heads::SpaceId& space)
-      : _space(dagda, space), _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))) {
+  SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, const dannan::contract::TimeSource& time, dannan::Context& node, dagda::Context& dagda,
+                  boost::asio::io_context& io, bool numbers, Say say, const dagda::heads::SpaceId& space)
+      : _space(dagda, space),
+        _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_on(io))),
+        _registers(node.agreement(), "lugh/uses", &time),
+        _uses(std::make_shared<authn::RegisterUses>(log, _registers)) {
     if (say) _watchkeeper = std::make_shared<directory::Watchkeeper>(dagda, space, _follower, boost::asio::make_strand(io), std::move(say));
     if (numbers) {
       _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_on(io));
@@ -334,6 +340,8 @@ class SharedDirectory {
 
   directory::RegisterSpace _space;
   std::shared_ptr<directory::Follower> _follower;
+  dannan::agree::Registers _registers;
+  std::shared_ptr<authn::RegisterUses> _uses;
   // Null when nobody is told.
   std::shared_ptr<directory::Watchkeeper> _watchkeeper;
   std::shared_ptr<directory::LeaseTurn> _turn;
@@ -473,8 +481,8 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   services.directory = std::make_shared<directory::Directory>(ports.log, changes, shared.follower(), ports.wall, ports.entropy);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, store, ports.wall, services.audit, ports.hashing, ports.passwords, crypto::Argon2Costs{},
                                                       authn::PasswordRules{}, std::move(breached));
-  services.factors =
-      std::make_shared<authn::Factors>(ports.log, store, ports.wall, services.audit, ports.hashing, ports.passwords, ports.totp, ports.verifiers);
+  services.factors = std::make_shared<authn::Factors>(ports.log, store, shared.uses(), ports.wall, services.audit, ports.hashing, ports.passwords, ports.totp,
+                                                      ports.verifiers);
   services.directory->dependent_add(passwords);
   services.directory->dependent_add(services.factors);
   services.app_passwords = std::make_shared<authn::AppPasswords>(store, ports.wall, services.directory, services.audit, ports.hashing, ports.passwords);
@@ -1055,7 +1063,7 @@ class CommandNode {
   // `source`: the custody the keyring was opened under. `disk`: where the node finds it.
   CommandNode(const Host& host, const dannan::config::Settings& settings, const Config& config, std::shared_ptr<dannan::status::LogSink> log,
               const keys::Custody::Source& source, dannan::storage::FileSystem& disk)
-      : _log(std::move(log)), _work(boost::asio::make_work_guard(_io)) {
+      : _time(host.time), _log(std::move(log)), _work(boost::asio::make_work_guard(_io)) {
     const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
     const auto kdf = std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha384);
     auto node = dannan::config::node_config(settings, host.environment, [&](const std::filesystem::path& file) {
@@ -1078,7 +1086,7 @@ class CommandNode {
     _node->start();
     for (const auto& revocation : _revoked) _node->context().identity().revoke(revocation);
     _store->open_store();
-    _shared = std::make_unique<SharedDirectory>(_log, _node->context(), _store->context(), _io, false, nullptr);
+    _shared = std::make_unique<SharedDirectory>(_log, _time, _node->context(), _store->context(), _io, false, nullptr);
     _shared->start();
     return *_shared;
   }
@@ -1098,6 +1106,7 @@ class CommandNode {
     _threads.clear();
   }
 
+  const dannan::contract::TimeSource& _time;
   std::shared_ptr<dannan::status::LogSink> _log;
   // Before the io_context, as main holds its own.
   std::unique_ptr<SharedDirectory> _shared;
@@ -1296,7 +1305,7 @@ int main(int argc, char* argv[]) {
       if (!ready) logger.warn("Not ready: " + standing.reason);
       readiness.set("lugh.directory", standing.health, std::move(standing.reason));
     };
-    shared = std::make_unique<SharedDirectory>(log, program.context(), store->context(), program.io(), config.ldap_uid_range.has_value(), say);
+    shared = std::make_unique<SharedDirectory>(log, host.time, program.context(), store->context(), program.io(), config.ldap_uid_range.has_value(), say);
     shared->start();
     serving = std::make_shared<Serving>(host, program, config, log, std::move(keyring), *shared);
     serving->start();

@@ -34,6 +34,7 @@ add_executable(lugh_tests
     authn_password_hash_test.cpp
     authn_passwords_test.cpp
     authn_policy_test.cpp
+    authn_register_uses_test.cpp
     authn_totp_test.cpp
     client_access_token_test.cpp
     client_api_test.cpp
