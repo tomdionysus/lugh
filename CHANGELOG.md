@@ -15,6 +15,9 @@ code. Newest first. The tags are on `main`.
   service can drop:** a token check, a scope filter and an issuer key cache of its own behind its admin API.
 - `Verifier::resolve_access` is `verify_access` with the refusal typed (`Refusal`: the reason, and `no_keys` when a trusted
   issuer's keys are not held), for a caller that must tell "no" from "cannot say yet".
+- `HttpsKeySource::Settings::logger` (through `RelyingParty`, `Settings::keys.logger`) takes the host's log. An issuer whose
+  keys cannot be read was visible only in `status()`, so an operator saw 503s and no reason; it is now one warning when the fault
+  begins or its reason changes, and one info line when the keys are read. Without a logger nothing is written, as before.
 - The client library is built on Dannan 0.16.0.
 
 ### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first

@@ -73,6 +73,9 @@ keys->start();
 - A failure keeps the keys already held and is tried again after a backoff of 5 seconds doubling to 5 minutes. `status()` shows
   each issuer as waiting for its first keys, fresh, or stale, with its failures and last error; `refresh_now()` fetches every
   issuer at once; `stop()` ends the schedule, and the verifier keeps its keys.
+- Hand it the host's log, `settings.logger.emplace(log, "lugh")` (Dannan's `status::ScopedLogger`), or a fault shows only in
+  `status()`. An issuer that cannot be read is a warning naming it and the reason, once when the fault begins and again only when
+  the reason changes; its keys are an info line when first read and when a fault ends. No token and no repeated try adds a line.
 - The settings (`refresh`, `missing_gap`, `first_backoff`, `most_backoff`, `fetch_deadline`) change those times.
 
 ## Relying party helpers

@@ -28,6 +28,7 @@ lugh::client::RelyingParty::Settings settings;
 settings.issuers = {"https://id.example"};   // each Lugh trusted, as its tokens name it
 settings.audience = "hearth";                // the service's name at Lugh
 settings.tls = tls;                          // client.md, "HTTPS"
+settings.keys.logger.emplace(log, "lugh");   // says once when an issuer's keys cannot be read, and when they are again
 lugh::client::RelyingParty lugh(io, settings, time, wall, environment);
 lugh::client::AdminVerifier who(lugh.verifier(), "hearth");
 

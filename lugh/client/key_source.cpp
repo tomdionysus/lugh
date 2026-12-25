@@ -141,19 +141,32 @@ void HttpsKeySource::_fetch(std::size_t index) {
   });
 }
 
+// Says to the host's log only what changed: a fault that begins or whose reason is another one, and
+// the keys of an issuer that had none or was failing.
 void HttpsKeySource::_fetched(std::size_t index, std::string error, std::size_t keys) {
+  auto level = dannan::status::LogLevel::info;
+  std::string line;
   {
     dannan::contract::Lock lock(_mutex);
     auto& issuer = _issuers[index];
     issuer.in_flight = false;
     const auto now = _time.now();
     if (error.empty()) {
+      if (issuer.status.state != State::fresh) line = "read the keys of " + issuer.status.issuer + " (" + std::to_string(keys) + ")";
       issuer.status.state = State::fresh;
       issuer.status.keys = keys;
       issuer.status.failures = 0;
       issuer.status.last_error.clear();
       issuer.due = now + _settings.refresh;
     } else {
+      // After stop() a failure is the host's own ending, not a fault.
+      if (_running && (issuer.status.failures == 0 || error != issuer.status.last_error)) {
+        level = dannan::status::LogLevel::warn;
+        line = issuer.status.state == State::waiting
+                   ? "no keys from " + issuer.status.issuer + ": " + error + "; its tokens cannot be checked until they are read, which is tried again"
+                   : "the keys of " + issuer.status.issuer + " could not be read again: " + error + "; the " + std::to_string(issuer.status.keys) +
+                         " held stay in use, and it is tried again";
+      }
       ++issuer.status.failures;
       issuer.status.last_error = std::move(error);
       // The keys held stay, so an issuer that had them is stale, not without.
@@ -163,6 +176,7 @@ void HttpsKeySource::_fetched(std::size_t index, std::string error, std::size_t 
       issuer.due = now + std::min(backoff, _settings.most_backoff);
     }
   }
+  if (_settings.logger && !line.empty()) _settings.logger->log(level, line);
   _arm();
 }
 
