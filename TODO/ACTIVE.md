@@ -419,10 +419,12 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
      request's Host as its Origin, under any name, the front door passing Host unchanged; a route that returns a bearer token and
      sets no cookie takes its own origin or one in the configured list. Dannan's kit refuses any other with 403, and Lugh writes no
      check of its own where the kit has it. Lugh's passkey ceremonies take the issuer's origin only, as they must.
-  6. Any path prefix as well as the root of a host (the maintainer, 2026-12-25: "run-time base path handling and that should be in the
-     common lib"), once a tag of `tir-admin-ui` carries it: every asset, manifest entry, API call and link relative or built from the
-     library's base path. Fixed to the root today: `/api/v1`, `/signin?continue=dashboard`, `/signout`, the manifest's
-     `/assets/plugin-<hash>.js`, the standalone router and Vite's `base`.
+  6. Served at the root of its own host name and under no prefix, but written so that nothing assumes the root (the maintainer,
+     2026-12-25, in place of an earlier answer the same day: "No, drop path. Just domain. But - write in such a way as the resulting
+     SPA does not assume it's under the root (relative links etc)"). Assets resolve against the script's own address, API calls
+     are built from `host.apiBase`, the manifest's `entry` and `password` have no leading slash, in-app links go through the
+     router's base, with `tir-admin-ui`'s helpers; a plain "/x" is a fault. Those today: `/api/v1`, `/signin?continue=dashboard`,
+     `/signout`, the manifest's `/assets/plugin-<hash>.js`, the standalone router and Vite's `base`.
   7. Dark and light, both the library's (the maintainer, the same day); the two rules of Lugh's own go with the account page.
   The web standard's amendment is the coordinator's to draft and the maintainer's to approve; nobody edits it meanwhile.
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
