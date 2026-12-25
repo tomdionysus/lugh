@@ -206,6 +206,17 @@ TEST_F(DirectoryRegisterSpace, ASpaceFoundedHereIsAHeadToWriteOver) {
   EXPECT_EQ(texts(stored(space, "k")), std::vector<std::string>{"v"});
 }
 
+// Nothing has read the space before the question, so nothing has founded it.
+TEST_F(DirectoryRegisterSpace, ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas) {
+  add("a");
+  cluster.start_all();
+  RegisterSpace space(cluster[0].api(), open(0));
+  const auto at = caught_up(space);
+  ASSERT_TRUE(at.ok()) << at.message;
+  EXPECT_GT(at.value.generation, 1U);
+  EXPECT_EQ(listed(space, at.value), Held{});
+}
+
 TEST_F(DirectoryRegisterSpace, AHeadThatIsNotHeldFailsAndIsNotEmpty) {
   add("a");
   cluster.start_all();
