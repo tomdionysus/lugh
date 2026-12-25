@@ -192,6 +192,7 @@ void HttpsClient::send(HttpsRequest request, Deadline deadline, Executor executo
   tls.certificate = _certificate;
   tls.tuning = _tuning;
   tls.minimum = dannan::listen::TlsVersion::tls12;
+  tls.verify = dannan::listen::ServerVerify::none;
   std::make_shared<Exchange>(_io_context, std::move(*where), *port, method, std::move(request), deadline, answer)->start(*_connector, std::move(tls));
 }
 
