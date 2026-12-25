@@ -13,7 +13,9 @@
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <charconv>
+#include <filesystem>
 #include <memory>
+#include <stdexcept>
 
 #include "dannan/listen/certificates.h"
 #include "dannan/listen/connector.h"
@@ -142,10 +144,15 @@ std::optional<HttpsTarget> https_target(std::string_view url) {
 
 HttpsClient::HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
                          dannan::listen::TlsTuning tuning, const std::string& ca_path, std::optional<Certificate> certificate)
-    : _io_context(io_context),
-      _tuning(std::move(tuning)),
-      _trust(ca_path.empty() ? std::make_shared<const dannan::listen::ClientTrust>(environment)
-                             : std::make_shared<const dannan::listen::ClientTrust>(std::filesystem::path(ca_path))) {
+    : HttpsClient(io_context, time, std::move(tuning),
+                  ca_path.empty() ? std::make_shared<const dannan::listen::ClientTrust>(environment)
+                                  : std::make_shared<const dannan::listen::ClientTrust>(std::filesystem::path(ca_path)),
+                  std::move(certificate)) {}
+
+HttpsClient::HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, dannan::listen::TlsTuning tuning,
+                         std::shared_ptr<const dannan::listen::ClientTrust> trust, std::optional<Certificate> certificate)
+    : _io_context(io_context), _tuning(std::move(tuning)), _trust(std::move(trust)) {
+  if (!_trust) throw std::invalid_argument("an HTTPS client needs the roots it trusts");
   if (certificate) {
     _certificate = std::make_shared<dannan::listen::Certificates>(dannan::listen::CertificatePaths{certificate->chain_path, certificate->key_path, {}});
   }

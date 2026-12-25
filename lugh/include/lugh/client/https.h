@@ -96,6 +96,11 @@ class HttpsClient final : public Https {
   // the root's (dannan::listen::TlsTuning). Empty lists are refused at the first request.
   HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, const dannan::config::Environment& environment,
               dannan::listen::TlsTuning tuning, const std::string& ca_path = "", std::optional<Certificate> certificate = std::nullopt);
+  // As above, with roots the caller has read already (dannan::listen::ClientTrust), shared with its
+  // other clients: a service that holds one reads its roots once. Throws std::invalid_argument for
+  // none.
+  HttpsClient(boost::asio::io_context& io_context, const dannan::contract::TimeSource& time, dannan::listen::TlsTuning tuning,
+              std::shared_ptr<const dannan::listen::ClientTrust> trust, std::optional<Certificate> certificate = std::nullopt);
   // Closes any connection still open.
   ~HttpsClient() override;
   HttpsClient(const HttpsClient&) = delete;

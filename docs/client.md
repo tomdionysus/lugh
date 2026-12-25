@@ -103,6 +103,9 @@ connection made by Dannan's `StreamConnector`. The roots (a PEM bundle, or the s
 given) and the client's certificate are read once when the client is made, so a bad path is an error then, not at the first
 request.
 
+A program that already holds a Dannan `listen::ClientTrust` lends it instead, `HttpsClient https(io_context, steady_time, tls,
+trust);`, so its roots are read once for all its clients. `RelyingParty` and the rest take that client as their `Https`.
+
 The client makes none of what it depends on; the program's composition root hands it in:
 
 | Argument | What it is |
