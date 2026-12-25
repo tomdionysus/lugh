@@ -137,7 +137,7 @@ What follows, credentials, sessions and sign-in's own state, is still in Lugh's 
 
 Each table is one log, `<state>/store/<table>.log`. It has a header sealed under the table's data key, then one AES-256-GCM frame per change, each bound to the table, its data key epoch and the frame before it. Every write is appended and synced before it is acknowledged. A torn tail is cut at the next open. Damage in the middle stops the open, because a record dropped from a security table might be a revocation. Records are held in memory sealed and opened on each read, the indexes are rebuilt at every open, and a table is compacted (rewritten under its current data key, then renamed over the old) once it is more than half superseded or its key is rotated. A removal leaves a tombstone kept for ever, and a removed key can never be written again. Every record has a version, which the API's ETags use.
 
-Tables are `credentials`, `factors` (TOTP secrets, WebAuthn credentials, recovery codes), `app_passwords`, `sessions`, `grants` (refresh tokens and enrolment links), `signing_keys` and `audit`.
+Tables are `credentials`, `factors` (TOTP secrets, WebAuthn credentials, recovery codes' hashes), `app_passwords`, `sessions`, `grants` (refresh tokens and enrolment links), `signing_keys` and `audit`.
 
 A user is keyed by a random 128-bit ID and found by name or address through the image's indexes, both folded to lower case on the way in, so `Alice` and `alice` cannot both exist. A group is found by name the same way. Because a removal is final and its key is never used again, anything that can be removed and then made again gets a key of its own each time: a membership is `<group>/<user>/<instance>`, a factor `<user>/<kind>/<instance>`. A group's policy is never removed; clearing it writes "none". The audit log is one record per entry in `audit`, keyed by a zero-padded sequence number. Every write the directory makes carries the version it read, so two administrators editing one user cannot silently overwrite each other.
 
@@ -185,8 +185,8 @@ Every person signs in with two factors: a password and a second factor, or a pas
 | Factor | Details |
 |---|---|
 | WebAuthn and passkeys | Security keys and platform authenticators, ES256 and EdDSA; RSA is refused at enrolment and at sign-in, and an RSA passkey enrolled before signs no one in but stays listed so its owner can remove it. Attestation `none`, the AAGUID kept as a claim. A passkey with user verification signs in alone at `phr`; a password with any WebAuthn credential also reaches `phr`. A sign count that goes backwards is refused. Offered only when `oauth.issuer` is set, whose host is the RP ID |
-| TOTP | RFC 6238, SHA-1, 6 digits, 30-second steps, one step of drift either way. A code already used (same or earlier step) is refused. A new secret counts only once a code from it has been typed back. The secret is shown once, at enrolment, as a QR code |
-| Recovery codes | Ten single-use codes, 16 base32 characters (80 bits) each, shown once and stored as Argon2id hashes at light costs, since 80 random bits need no slow hash. Using one is audited. They stand in for a second factor; they are not one |
+| TOTP | RFC 6238, SHA-1, 6 digits, 30-second steps, one step of drift either way. A code already used (same or earlier step) is refused on every node: the last step used is in a register the cluster agrees on, and a code that cannot be recorded there signs no one in. A new secret counts only once a code from it has been typed back. The secret is shown once, at enrolment, as a QR code |
+| Recovery codes | Ten single-use codes, 16 base32 characters (80 bits) each, shown once and stored as Argon2id hashes at light costs, since 80 random bits need no slow hash. Using one is audited, and is recorded in a register the cluster agrees on, as a TOTP step is. They stand in for a second factor; they are not one |
 | Not offered | SMS and email codes |
 
 ### Policy
