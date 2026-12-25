@@ -42,7 +42,7 @@ and test counts.
    Next, when Dagda has a commit with its mend: its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
    Then the process tests at `feature/p8-root`.
-   Genesis against the founding, asked for by the coordinator, is written at a82e96b and not compiled yet: `DirectoryFounding.*`,
+   Genesis against the founding, asked for by the coordinator, is written at a82e96b, compiled and not run yet: `DirectoryFounding.*`,
    three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
    until Dagda's mend is in.
    Merging to `develop` waits on Dagda 0.9.0's tag.
