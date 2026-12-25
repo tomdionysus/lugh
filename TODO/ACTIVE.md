@@ -30,6 +30,8 @@ and test counts.
      the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
      `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the process
      tests, on Dagda's mend. How it is wired is in the design, section 7, step 6.
+     Checked by reading (2026-12-25): a node that cannot start under `init` or `recover` is reported and exits 1, by `genesis_on` for
+     the first and by Dannan's command runner for the second.
    Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
    process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
    mends) failed in its set-up, so it has still to be seen red for its own reason. The nine, from three causes:
@@ -138,6 +140,8 @@ stopping the unused 0.6.0 trial on one build node (state kept; both recommend ye
   branch lands it moves to Dannan's 0.16.0 tag. `docs/admin-verifier.md` says what the `<service>:admin` rule does (2c3dfcc).
   **Again on Dannan's 92b859af (2026-12-25), where every schedule returns a cancel:** 2c3dfcc, unchanged, built with no warnings
   and the same tests run once, 13 and 11, all passing (`client160-prefix`, on one node). Named to Louhi and the coordinator.
+  The branch is mirrored to the forge since then, by name. The crypto update's branch and the P8 branches over it are not yet;
+  they go when they merge.
   The pinned packages' prefix for the 0.8 line's gates is unpacked and checked on all four nodes (seven packages, the
   three CMake configurations found, nothing missing from the system); no gate has run on it yet.
   One node has the 0.8 line's Dannan installed in its system, so a private result is read with `ldd`
