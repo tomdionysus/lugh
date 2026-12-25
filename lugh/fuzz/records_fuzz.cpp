@@ -26,7 +26,7 @@
 #include "lugh/authn/enrolment_links.h"
 #include "lugh/authn/factors.h"
 #include "lugh/core/encoding.h"
-#include "lugh/directory/records.h"
+#include "lugh/directory/shared_records.h"
 #include "lugh/fuzz/target.h"
 #include "lugh/scopes/grants.h"
 
@@ -39,18 +39,6 @@ void same(const Encoded& again, std::span<const unsigned char> input) {
     lugh::fuzz::finding("a record that does not write back as itself");
 }
 
-// A user or group in format 1, which is still read and never written: it is written in the
-// current format, so the bytes differ by design. What it says must survive instead: rewritten,
-// read and rewritten again, it is the same (fuzz_records, 2026-11-16).
-template <typename Record, typename Decode>
-void same_or_upgraded(const Record& record, std::span<const unsigned char> input, Decode decode) {
-  const auto written = lugh::directory::encode(record);
-  if (input.empty() || input[0] != 1) return same(written, input);
-  const auto read = decode(std::span<const unsigned char>(written.data(), written.size()));
-  if (!read) lugh::fuzz::finding("a record upgraded from format 1 that does not read again");
-  same(lugh::directory::encode(*read), std::span<const unsigned char>(written.data(), written.size()));
-}
-
 int run(const std::uint8_t* data, std::size_t size) {
   if (size == 0) return 0;
   const std::span<const unsigned char> input(data + 1, size - 1);
@@ -59,10 +47,10 @@ int run(const std::uint8_t* data, std::size_t size) {
   using namespace lugh;
   switch (data[0] % 11) {
     case 0:
-      if (const auto user = directory::decode_user(input)) same_or_upgraded(*user, input, directory::decode_user);
+      if (const auto user = directory::decode_shared_user(input)) same(directory::encode(*user), input);
       break;
     case 1:
-      if (const auto group = directory::decode_group(input)) same_or_upgraded(*group, input, directory::decode_group);
+      if (const auto group = directory::decode_shared_group(input)) same(directory::encode(*group), input);
       break;
     case 2:
       if (const auto membership = directory::decode_membership(input)) same(directory::encode(*membership), input);
@@ -116,8 +104,8 @@ std::vector<lugh::fuzz::Bytes> seeds() {
   using namespace lugh;
   const auto text = [](unsigned char selector, std::string_view words) { return fuzz::selected(selector, words); };
   return {
-      written(0, directory::decode_user, [](const auto& v) { return directory::encode(v); }),
-      written(1, directory::decode_group, [](const auto& v) { return directory::encode(v); }),
+      written(0, directory::decode_shared_user, [](const auto& v) { return directory::encode(v); }),
+      written(1, directory::decode_shared_group, [](const auto& v) { return directory::encode(v); }),
       written(2, directory::decode_membership, [](const auto& v) { return directory::encode(v); }),
       written(3, authn::decode_totp, [](const auto& v) { return authn::encode(v); }),
       written(3, authn::decode_webauthn, [](const auto& v) { return authn::encode(v); }),

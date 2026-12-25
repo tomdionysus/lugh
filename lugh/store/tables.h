@@ -12,11 +12,10 @@
 
 namespace lugh::store {
 
-// Every table, as docs/architecture.md names them. The directory gives them their indexes
-// as it arrives (P4); until then they open with none.
-inline constexpr std::array<std::string_view, 16> kTables{
-    "users",    "credentials", "factors", "app_passwords", "groups",   "memberships",  "apps",  "app_access",
-    "consents", "sessions",    "grants",  "signing_keys",  "policies", "scope_grants", "audit", "counters",
+// Every table, as docs/architecture.md names them. Users, groups, memberships and the POSIX
+// counters are not here: every node holds those, in the directory's space.
+inline constexpr std::array<std::string_view, 12> kTables{
+    "credentials", "factors", "app_passwords", "apps", "app_access", "consents", "sessions", "grants", "signing_keys", "policies", "scope_grants", "audit",
 };
 
 }  // namespace lugh::store

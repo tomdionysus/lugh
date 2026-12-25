@@ -82,7 +82,9 @@ TEST(NodeProcessInit, WithACredential) {
   EXPECT_TRUE(base64url(password)) << "genesis shows root's password: " << made.err;
   EXPECT_EQ(made.out.find(password), std::string::npos) << "not on standard output";
   EXPECT_FALSE(password.empty() || on_disk(state, password)) << "nor anywhere on disk";
-  EXPECT_TRUE(std::filesystem::is_regular_file(state / "store" / "users.log")) << "genesis makes the store";
+  EXPECT_TRUE(std::filesystem::is_regular_file(state / "store" / "credentials.log")) << "genesis makes the store";
+  EXPECT_TRUE(std::filesystem::is_directory(state / "dagda")) << "and the directory's space, where root is";
+  EXPECT_FALSE(std::filesystem::exists(state / "store" / "users.log")) << "and only there";
 
   write_file(credentials / kCredential, made.out);
   const auto keyring = read_file(state / "keyring");

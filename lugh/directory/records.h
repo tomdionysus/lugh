@@ -16,7 +16,6 @@
 
 #include "lugh/core/encoding.h"
 #include "lugh/core/secure_bytes.h"
-#include "lugh/store/store.h"
 
 namespace lugh::directory {
 
@@ -25,7 +24,7 @@ namespace lugh::directory {
 enum class Kind : std::uint8_t { person = 1, service = 2 };
 
 struct User {
-  // The record's key, and its version in the store; neither is in the value.
+  // From the record's key, and a digest of the merged record (user_of); neither is in the value.
   std::string id;
   std::uint64_t version = 0;
 
@@ -72,10 +71,6 @@ struct Membership {
   std::uint64_t added = 0;
 };
 
-inline constexpr const char* kUsers = "users";
-inline constexpr const char* kGroups = "groups";
-inline constexpr const char* kMemberships = "memberships";
-
 inline constexpr std::size_t kMostNameBytes = 64;
 inline constexpr std::size_t kMostEmailBytes = 254;
 inline constexpr std::size_t kMostDisplayBytes = 128;
@@ -93,15 +88,8 @@ std::optional<std::string> normal_email(std::string_view text);
 // Printable: no control characters, valid UTF-8, within `most` bytes (encoding.h).
 using encoding::printable;
 
-// SecureBuffer: a record of a person is theirs, and is sealed before it leaves memory.
-SecureBuffer encode(const User& user);
-std::optional<User> decode_user(std::span<const unsigned char> value);
-SecureBuffer encode(const Group& group);
-std::optional<Group> decode_group(std::span<const unsigned char> value);
+// As the space holds it; users and groups are in shared_records.h.
 SecureBuffer encode(const Membership& membership);
 std::optional<Membership> decode_membership(std::span<const unsigned char> value);
-
-// The directory's tables, with their indexes: users by name and email, groups by name.
-std::vector<store::TableSpec> table_specs();
 
 }  // namespace lugh::directory

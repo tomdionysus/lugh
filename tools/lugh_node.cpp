@@ -12,8 +12,9 @@
 // with one passphrase; it prepares Dagda's node on the Dannan node before it starts, opens Dagda's store
 // once it has, then builds the adapters and the pools they block on, opens its own store in a coroutine
 // on the node's io_context, starts its listeners, and advertises that the node serves Lugh. The helper
-// drains and stops it, in reverse. `lugh-node init` is genesis: the keyring, the store, and root.
-// `lugh-node recover <name>` takes one person's account back, with the service stopped.
+// drains and stops it, in reverse. `lugh-node init` is genesis: the keyring, the store, and root in the
+// directory's space. `lugh-node recover <name>` takes one person's account back, with the service
+// stopped. Both run a node of their own to reach that space.
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -170,14 +171,9 @@ bool write_all(int fd, const SecureBuffer& data) {
 // Every table, with the indexes of those that have any.
 std::vector<store::TableSpec> all_tables() {
   std::vector<store::TableSpec> tables;
-  auto indexed = directory::table_specs();
-  indexed.push_back(apps::table_spec());
+  const auto indexed = apps::table_spec();
   for (const auto name : store::kTables) {
-    store::TableSpec spec{std::string(name), {}};
-    for (const auto& one : indexed) {
-      if (one.name == name) spec = one;
-    }
-    tables.push_back(std::move(spec));
+    tables.push_back(name == indexed.name ? indexed : store::TableSpec{std::string(name), {}});
   }
   return tables;
 }
