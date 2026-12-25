@@ -154,7 +154,8 @@ TEST(NodeProcessInit, ANodeAloneIsReadyAndKeepsItsDirectory) {
 // P8.1: an install from before custody, its keyring under the credential's own bytes as its master
 // key and no custody, as Lugh 0.6 left it (made here from a new install, turned back). Its first
 // start moves the keyring under custody, which adopts the same credential, so the install keeps its
-// one credential and nothing new is sealed; the next start opens it under custody.
+// one credential and nothing new is sealed; the next start opens it under custody. Its users are not
+// carried into the space, so it answers and is not ready: a new genesis is what gives it a directory.
 TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
   Workspace workspace;
   const auto state = workspace.path("state");
@@ -164,7 +165,7 @@ TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
   ASSERT_EQ(made.status, 0) << made.err;
   write_file(credentials / kCredential, made.out);
 
-  // Back to before custody: the keyring under the credential itself, and no custody.
+  // Back to before custody: the keyring under the credential itself, and beside it the store alone, with nothing of a node's.
   {
     using lugh::keys::Custody;
     TestHost host;
@@ -179,14 +180,19 @@ TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
     const auto sealed = keyring.value.seal(at_rest());
     ASSERT_TRUE(sealed.ok) << sealed.error;
     write_file(state / "keyring", std::string(sealed.value.begin(), sealed.value.end()));
-    std::filesystem::remove(state / "identity" / "custody");
+    std::vector<std::filesystem::path> later;
+    for (const auto& entry : std::filesystem::directory_iterator(state)) {
+      const auto name = entry.path().filename();
+      if (name != "keyring" && name != "store") later.push_back(entry.path());
+    }
+    for (const auto& path : later) std::filesystem::remove_all(path);
   }
   const auto before = read_file(state / "keyring");
   ASSERT_EQ(static_cast<unsigned char>(before.at(9)), 1u) << "the keyring's source: the credential";
 
   {
     Serving serving(workspace, state, credentials);
-    ASSERT_TRUE(serving.up()) << "the first start moves it and comes up\n" << serving.log();
+    ASSERT_TRUE(serving.answering()) << "the first start moves it and comes up\n" << serving.log();
     const auto text = serving.stop();
     EXPECT_NE(text.find("moved under the node's key custody (adopted)"), std::string::npos) << text;
   }
@@ -198,7 +204,10 @@ TEST(NodeProcessInit, AnInstallFromBeforeCustodyMovesUnderItAtItsFirstStart) {
 
   {
     Serving serving(workspace, state, credentials);
-    EXPECT_TRUE(serving.up()) << "the next start opens it under custody, with the same credential\n" << serving.log();
+    EXPECT_TRUE(serving.answering()) << "the next start opens it under custody, with the same credential\n" << serving.log();
+    const auto ready = request(serving.port(), boost::beast::http::verb::get, "/ready");
+    ASSERT_TRUE(ready);
+    EXPECT_EQ(ready->status, 503u) << "no directory has begun here";
     const auto text = serving.stop();
     EXPECT_NE(text.find("Opened keyring"), std::string::npos) << text;
     EXPECT_EQ(text.find("moved under"), std::string::npos) << "nothing is moved twice\n" << text;
