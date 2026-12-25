@@ -21,7 +21,7 @@ and test counts.
    dependency out in its own tree), runs on a build node, then every test but the process tests once.
    To record in `COMPLETED.md` when they
    pass, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
-   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Step 4 is designed (its section 7) and not begun. Then steps 5 and 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
+   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Step 4 is designed (its section 7) and begun, uncommitted in the worktree: `turn.h` and `posix_numbers` over it; the counter records, the lease adapter, genesis and the tests are still to write. Then steps 5 and 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
    P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
