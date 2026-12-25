@@ -26,7 +26,9 @@ namespace {
 
 Outcome<Follower::View> loaded(bool begun = true) {
   auto image = std::make_shared<Image>();
-  if (begun) EXPECT_TRUE(image->put(std::string(kGenesisKey), {encode_genesis(1'800'000'000'000'000)}));
+  if (begun) {
+    EXPECT_TRUE(image->put(std::string(kGenesisKey), {encode_genesis(1'800'000'000'000'000)}));
+  }
   return Outcome<Follower::View>::success(std::move(image));
 }
 
