@@ -13,15 +13,15 @@ and test counts.
    shared records and the view each node reads, are built and pass their tests (`COMPLETED.md`). The adapter of the port
    `directory/space` on Dagda's registers is whole (751defa: `read(head, key)` and `commit(writes)` beside the reads), and its first
    run on Dagda's cluster fixture is under way. In hand: step 3, `Directory` over the space (the design, sections 4 and 7). Its code is
-   committed on the branch (6501618) and not yet compiled; next its tests. The authentication rig already
+   on the branch (6501618). The authentication rig already
    makes its directory over the space in memory with a follower (`test/fixtures/followed_space.h`: a thread of its own, joined before
    the space goes; `spoil()` puts in a record no node can read, so that reads fail; `mend()` takes it out; `fail_commit_after(n)`
-   fails the commit after `n` others). Converted, none of it compiled yet: directory_test (with section 7's new cases),
-   directory_posix, the five api_*_routes, store_faults, apps, authn_app_passwords, authn_authenticator, authn_enrolment_links,
-   authn_genesis, authn_policy, ldap_operations, ldap_writes. Left, each to say its fault over the space, one case for the three
-   tables: oauth_flow, oauth_issuer, scopes_grants, session_sessions, signin_pages. To record in `COMPLETED.md` when they
+   fails the commit after `n` others). Every test that failed the directory's tables now fails its space instead (96839ec),
+   none of it compiled yet. Next: build the test binary without `lugh-node`, which cannot compile until step 6 rewires the root
+   (the build script leaves the dependency out in its own tree), and run every test but the process tests once.
+   To record in `COMPLETED.md` when they
    pass, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
-   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Then `tools/lugh_node.cpp` as far as it must change to build. Then steps 4 to 6. Merging waits on Dagda 0.9.0's tag. After it
+   unread memberships, and the LDAP lost race, which fails an assertion only where the request made one. Then steps 4 to 6; the root, `tools/lugh_node.cpp`, changes once, at step 6. Merging waits on Dagda 0.9.0's tag. After it
    P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
