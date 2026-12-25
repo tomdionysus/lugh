@@ -49,7 +49,8 @@ and test counts.
    `feature/p8-root`): steps 1 to 3 are written with their tests, the pure records, `Changes` out of `Directory`, and grants and
    policies in the view; their first compile and unit run is on a build node now. Step 4, applications, is in hand:
    its code is written (the view, `Apps` on `Changes` and the follower, the wiring, the three checks of a sound application, the
-   API's `fault` and 202s), and next are its tests: the view's, the applications' own, and those that name the old table. Then P8.6, on
+   API's `fault` and 202s), with the view's tests and the applications' own; next are
+   the tests that still name the old table (the API's, the sign-in flow's, logout, grants and the store's faults), then its first compile. Then P8.6, on
    Dagda 0.9.0; P8.5 on Dagda 0.10.0. The live directory waits on all four.
 3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
 
