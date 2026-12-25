@@ -37,7 +37,7 @@ namespace {
 class PosixTest : public ::testing::Test {
  protected:
   std::shared_ptr<PosixNumbers> counting(PosixNumbers::Range users = {10000, 19999}, PosixNumbers::Range groups = {20000, 29999}) {
-    return std::make_shared<PosixNumbers>(rig.shared.space, turn, test_pool().get_executor(), users, groups);
+    return std::make_shared<PosixNumbers>(rig.shared.space, turn, test_pool(), users, groups);
   }
   void numbered(PosixNumbers::Range users = {10000, 19999}, PosixNumbers::Range groups = {20000, 29999}) {
     rig.directory->numbers_set(counting(users, groups));
@@ -54,7 +54,7 @@ class PosixTest : public ::testing::Test {
     for (std::size_t i = 0; i < count; ++i) {
       auto given = std::make_shared<std::promise<Outcome<std::uint32_t>>>();
       answers.push_back(given->get_future());
-      counters[i % counters.size()]->next_user(test_pool().get_executor(), [given](Outcome<std::uint32_t> one) { given->set_value(std::move(one)); });
+      counters[i % counters.size()]->next_user(test_pool(), [given](Outcome<std::uint32_t> one) { given->set_value(std::move(one)); });
     }
     return answers;
   }
