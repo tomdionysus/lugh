@@ -14,7 +14,8 @@ request: an enrolment link for the checks' user, and the operator's when Tir Adm
 and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
 added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Asked for:
 a token for Louhi with `louhi` in its audiences, from a test person of ours in the operators group, `louhi:read` alone, made when
-Louhi's node is up and the moment agreed, left as a 0600 file on its node; it lives five minutes. Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
+Louhi says "ready" (its node then holds the issuer's keys), written under another name and renamed to
+`/root/louhi-work/trial-token`, 0600, ours to remove afterwards; it lives five minutes. Louhi needs no other scope. Through the proxy a service's own token was read: its `iss` is the discovery document's. A finding of Mimir's, asked
 for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
 `feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
 yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
@@ -23,18 +24,18 @@ seven apis are registered on the first day, since a scope is accepted only once 
 trial ends: the node stopped and its directory removed.
 
 **Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`, 581bb7b): all four steps are written on the branch, and the whole suite
+1. P0, the post-quantum update (`feature/crypto-update`, a01bc8f): all four steps are written on the branch, and the whole suite
    passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
    see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
    lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
    Added to P0 from the trial's findings (2026-12-25), one commit each on the branch, tests first:
-   - **The request header limit.** 0.8.1 takes 8 KiB (Beast's default) and the branch 32 KiB, but it is a constant and a request over
-     it is dropped. To do: a setting (`https.most_header_bytes` or the like, default 32 KiB, for both listeners), and `431` with the
-     JSON error as `413` has, for `TheRequestHeadersMayBe32KiBAndNoMore` in `http_server_test.cpp`, whose drop is the red.
-     Then `CHANGELOG.md`, `docs/packaging.md` step 4 (581bb7b), the installed configuration and `LLMS.yaml`.
-   - **The order for the apis, in the upgrade notes.** No api is moved to ML-DSA-65 until its service runs the client library that
-     checks it. An api registered before the upgrade stays on ES256 by itself; one registered after it is ML-DSA-65 unless it is
-     registered with `token_signing_alg` `ES256`, so a fresh directory whose services are not rebuilt must say so for each.
+   - **The request header limit**, written, not built or run: f52552f has the tests and an unused setting, a01bc8f the mend.
+     `https.most_header_bytes` (default 32 KiB, 16 to 256) for both listeners, and `431 headers_too_large` where the connection was
+     dropped. Next, once each on the node that has the branch's prefix: `HttpServer.*:Config.*` at f52552f, where
+     `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and `Config.TheMostHttpsHeaderBytes` must
+     fail, then at a01bc8f, all green.
+   - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
+     for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
    - `feature/p8-directory` (e2d8835, off `feature/crypto-update`): steps 1 to 3, the shared records, the view, the adapter on
