@@ -10,8 +10,8 @@ Build-Depends:
  dannan-boost1.92-dev,
  libssl-dev (>= 3.5~),
  libyaml-cpp-dev,
- libdannan-dev (>= 0.15.0),
- libdannan-dev (<< 0.16~),
+ libdannan-dev (>= 0.16.0),
+ libdannan-dev (<< 0.17~),
  nodejs (>= 20),
  npm,
  libdagda-dev (>= 0.9.0),
@@ -33,8 +33,8 @@ Architecture: any
 Depends:
  ${shlibs:Depends},
  ${misc:Depends},
- dannan-tools (>= 0.15.0),
- dannan-tools (<< 0.16~),
+ dannan-tools (>= 0.16.0),
+ dannan-tools (<< 0.17~),
 Recommends:
  systemd,
 Description: directory and single sign-on for a cluster of trusted machines
@@ -53,8 +53,8 @@ Section: libdevel
 Architecture: any
 Multi-Arch: same
 Depends:
- libdannan-dev (>= 0.15.0),
- libdannan-dev (<< 0.16~),
+ libdannan-dev (>= 0.16.0),
+ libdannan-dev (<< 0.17~),
  dannan-boost1.92-dev,
  libssl-dev (>= 3.5~),
  ${misc:Depends},

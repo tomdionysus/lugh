@@ -58,17 +58,18 @@ find_package(OpenSSL 3.5 REQUIRED)
 # prefix named by CMAKE_PREFIX_PATH. Not cache variables: a moved pin takes effect in a build tree
 # that already exists.
 #
-# Dannan 0.15.0 (libdannan0.15), found by minor: the crypto ports and the Suite the root builds
+# Dannan 0.16.0 (libdannan0.16), found by minor: the crypto ports and the Suite the root builds
 # (X25519MLKEM768, ML-DSA-65, SHA-384), custody version 2, the clocks, disk and environment as
-# ports with no process-wide default, and TLS lists a root must state, with a named Relaxation for
-# each classical exception. One way: 0.14 cannot open what a node on 0.15.0 has written.
-set(LUGH_DANNAN_REF "0.15.0")
-# Dagda 0.9.0, on Dannan 0.15.0, found by minor (Dagda promises a minor's ABI from 0.9.0): the
+# ports with no process-wide default, TLS lists a root must state, with a named Relaxation for
+# each classical exception, and schedules that return a cancel. One way: 0.14 cannot open what a
+# node on 0.15.0 or later has written.
+set(LUGH_DANNAN_REF "0.16.0")
+# Dagda 0.9.0, on Dannan 0.16.0, found by minor (Dagda promises a minor's ABI from 0.9.0): the
 # node takes its wrap suite and storage key from the root, and its wall clock and files by port.
 # Only the node needs it; lugh_client never does.
 set(LUGH_DAGDA_REF "0.9.0")
 # Lir 0.2.1 (liblir-dev): its MQTT codec, the stack's one, for lugh::client_topics. It moves to
-# Lir's release on Dannan 0.15.0 when that is tagged.
+# Lir's release on Dannan 0.16.0 when that is tagged.
 set(LUGH_LIR_REF "0.2.1")
 # A sanitizer or fuzz build instruments every library in the process, and the installed ones are
 # built without it, so until Dannan, Dagda and Lir ship sanitized -dev packages those builds clone
@@ -200,6 +201,9 @@ endif()
 # not how anything linking it does.
 function(lugh_flags target)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
+    # An error in every build, warnings as errors or not: a schedule returns a contract::Cancel, and
+    # a lambda that returns one on one path only compiles, and crashes when it is called.
+    target_compile_options(${target} PRIVATE -Werror=return-type)
     if (LUGH_WARNINGS_AS_ERRORS)
         target_compile_options(${target} PRIVATE -Werror)
     endif()

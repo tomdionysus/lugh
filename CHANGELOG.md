@@ -5,10 +5,11 @@ code. Newest first. The tags are on `main`.
 
 ## Unreleased
 
-### Changed: Dannan 0.15.0 and Dagda 0.9.0, and post-quantum TLS first
+### Changed: Dannan 0.16.0 and Dagda 0.9.0, and post-quantum TLS first
 
-Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of a cluster stops and starts again together
-(Dannan's wire version 3), and there is no way back: read Dannan's `docs/upgrading.md`, "To 0.15.0", before the outage.
+Lugh is on Dannan 0.16.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of a cluster stops and starts again together
+(Dannan's wire version 4), and there is no way back: read Dannan's `docs/upgrading.md`, "To 0.15.0" and "To 0.16.0", before
+the outage. The one move takes both.
 
 - **With the node stopped and the new packages installed**, on each node: `dannan-custody upgrade --state <cluster.state>`,
   given the credential or the passphrase the node already has (step 3 there), moves its key custody to version 2. A node
@@ -23,7 +24,7 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
 - **The keyring** is sealed again at the first start. The upgraded custody derives its key another way (HKDF-SHA384), so a
   keyring 0.8 sealed is opened once more under the earlier key, sealed under the new one and saved, with one line in the log;
   its data keys do not change. A start that cannot save it fails. The earlier derivation leaves with the release that moves
-  to Dannan 0.16.0, so every install starts once on this release before going past it.
+  to Dannan 0.17.0, so every install starts once on this release before going past it.
 - **TOTP** is under a Relaxation too, `totp.sha1`, since authenticator apps make its codes with HMAC-SHA1: each right code
   logs one warning. `tls.relaxations.totp.sha1.refuse` turns codes off, at sign-in and at enrolment alike; read who has a
   passkey first.
@@ -39,7 +40,7 @@ Lugh is on Dannan 0.15.0 and Dagda 0.9.0, which need OpenSSL 3.5. Every node of 
   What checks a signature is handed `client::Verifiers`, Dannan's `Verifier` for ES256, Ed25519 and ML-DSA-65:
   `Verifier(issuers, wall, verifiers)`. `client::SigningKey` replaces `dannan::identity::SigningKey`, made over a Dannan `Signer`:
   `SigningKey::generate(signer)`, `SigningKey::from_pkcs8(signer, der)`.
-- The packages need `libdannan0.15` and `libdagda0.9`, and `lugh` now depends on `dannan-tools`, so `dannan-custody` is there
+- The packages need `libdannan0.16` and `libdagda0.9`, and `lugh` now depends on `dannan-tools`, so `dannan-custody` is there
   when the upgrade asks for it. The steps for a packaged node are in `docs/packaging.md`, "Upgrading from 0.8 to 0.9.0".
 
 ### Changed: tokens are signed with ML-DSA-65

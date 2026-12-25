@@ -37,7 +37,7 @@ allows a privileged container: `tools/install_test/container.sh x.y.z`.
 ## Dependencies
 
 Lugh links Dannan's and Dagda's shared libraries (`${shlibs:Depends}`); nothing is bundled. It
-builds against `libdannan-dev` (>= 0.15.0, << 0.16), with the Boost that package names
+builds against `libdannan-dev` (>= 0.16.0, << 0.17), with the Boost that package names
 (`dannan-boost1.92-dev`), `libdagda-dev` (>= 0.9.0, << 0.10), `liblir-dev` (>= 0.2.1, << 0.3), Lir's MQTT codec, and
 OpenSSL 3.5 or later. The `lugh` package also depends on `dannan-tools`, for `dannan-custody`, which an upgrade across
 a custody version needs with the node stopped ("Upgrading from 0.8 to 0.9.0", below).
@@ -98,9 +98,9 @@ or the script refuses it. Only builds of a tag are released.
 
 ## Upgrading from 0.8 to 0.9.0
 
-0.9.0 is on Dannan 0.15.0 and Dagda 0.9.0. The move is one way and stops every node of a cluster together: a node on
+0.9.0 is on Dannan 0.16.0 and Dagda 0.9.0. The move is one way and stops every node of a cluster together: a node on
 0.8 and a node on 0.9.0 refuse each other, and 0.8 cannot open what 0.9.0 has written. Dannan's `docs/upgrading.md`,
-"To 0.15.0", and Dagda's guide, "Upgrading a cluster", are the full account. These are their steps as they fall on a
+"To 0.15.0" and "To 0.16.0", and Dagda's guide, "Upgrading a cluster", are the full account. These are their steps as they fall on a
 node installed from this package: the state in `/var/lib/lugh`, the service's user `lugh`, the credential
 `lugh-master-key`.
 
@@ -108,7 +108,7 @@ Before the outage, on every node:
 
 1. The clock is right and kept so by time synchronisation. From 0.9.0 a node whose stamps have run ahead of real time
    refuses to issue more until time catches up.
-2. Read how far the node's stamps have gone with 0.15.0's own `dannan-custody ceiling`, run from its unpacked packages
+2. Read how far the node's stamps have gone with the new `dannan-tools`' own `dannan-custody ceiling`, run from its unpacked packages
    beside the running 0.8 (dannan-custody(1), "EXAMPLE", with `--state /var/lib/lugh --credential lugh-master-key`, as
    the `lugh` user). It only reads. It exits 0 on a node that is well and 3 on one that would refuse to stamp; mend that
    one first (Dannan's guide, "The clocks").
@@ -134,7 +134,7 @@ sudo systemd-run --pipe --wait -p User=lugh -p StateDirectory=lugh \
 
 - The copy is the only way back, and only for every node at once, with the 0.8 packages put back. Keep it where
   nothing but root reads it, and remove it once the cluster has run well.
-- `apt install lugh` brings `libdannan0.15`, `libdagda0.9` and `dannan-tools`, which holds `dannan-custody`. If the
+- `apt install lugh` brings `libdannan0.16`, `libdagda0.9` and `dannan-tools`, which holds `dannan-custody`. If the
   package starts the service before the next step, the node refuses to start and says which command to run.
 - `dannan-custody upgrade` moves the node's key custody to version 2 under the credential it already has. It keeps the
   node's id and prints the id and the new public key as one line of JSON. A node whose keyring is under a passphrase
@@ -153,7 +153,7 @@ When every node has been through that, `sudo systemctl start lugh` on each, in a
 
 - At its first start a node opens its keyring under the key custody derived before, seals it again under the new one
   and saves it, with one line in the log. The data keys do not change. A start that cannot save the keyring fails.
-- That earlier derivation leaves with the release that moves to Dannan 0.16.0, so every install starts once on 0.9
+- That earlier derivation leaves with the release that moves to Dannan 0.17.0, so every install starts once on 0.9
   before it goes past it.
 - The store in `/var/lib/lugh/dagda` stays under its earlier key, and each start warns of it in two lines: one from `node`,
   one from `dagda.node`. There is nothing to run for it on 0.9.0: the store moves to its new key in a later release, whose
