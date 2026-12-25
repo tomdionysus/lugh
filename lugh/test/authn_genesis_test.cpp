@@ -32,7 +32,7 @@ struct NewRig : AuthnRig {
 
 lugh::Outcome<Secret> genesis_of(AuthnRig& rig) {
   return wait_for<lugh::Outcome<Secret>>([&](lugh::Executor executor, auto done) {
-    Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.grants, rig.audit).run(kTestDeadline, executor, done);
+    Genesis(password_ports().entropy, rig.directory, rig.passwords, rig.links, rig.audit).run(kTestDeadline, executor, done);
   });
 }
 
@@ -68,9 +68,12 @@ TEST_F(GenesisTest, RootInAdministratorsWithARandomPassword) {
   EXPECT_TRUE(rig.audited("genesis"));
 
   // Administrators hold every Lugh scope, and so root does; nothing else is granted.
+  const auto every = lugh::scopes::united(lugh::scopes::lugh_scopes());
   EXPECT_EQ(read_value<std::vector<std::string>>([&](lugh::Executor executor, auto done) { rig.grants->effective(root->id, kTestDeadline, executor, done); }),
-            lugh::scopes::united(lugh::scopes::lugh_scopes()));
-  EXPECT_TRUE(rig.audited("scopes.set"));
+            every);
+  std::string begun;
+  for (const auto& entry : audit_entries(rig.audit, 1, 100)) begun = entry.event.action == "directory.begin" ? entry.event.detail : begun;
+  for (const auto& scope : every) EXPECT_NE(begun.find(scope), std::string::npos) << scope << " is not in the audit log";
 }
 
 TEST_F(GenesisTest, OnceOnly) {
@@ -219,7 +222,7 @@ TEST(GenesisSteps, EachStepRefusedIsRunAgain) {
     unread.shared.mend();
     whole_after(unread, "the read");
   }
-  for (const char* table : {lugh::scopes::Grants::kTable, lugh::authn::Passwords::kTable, lugh::authn::EnrolmentLinks::kTable}) {
+  for (const char* table : {lugh::authn::Passwords::kTable, lugh::authn::EnrolmentLinks::kTable}) {
     NewRig rig;
     rig.store->fail_writes(table, StoreError::failed);
     EXPECT_FALSE(genesis_of(rig).ok()) << table;
@@ -240,12 +243,12 @@ TEST(GenesisTwice, TwoBegunApartAreOneDirectory) {
   ASSERT_TRUE(genesis_of(other).ok());
   const auto first = one.shared.space.everything();
   const auto second = other.shared.space.everything();
-  ASSERT_EQ(first.size(), 4u);
+  ASSERT_EQ(first.size(), 5u);
 
   for (const bool swapped : {false, true}) {
     std::map<std::string, MemorySpace::Values> both = swapped ? second : first;
     for (const auto& [key, values] : swapped ? first : second) both[key].insert(both[key].end(), values.begin(), values.end());
-    ASSERT_EQ(both.size(), 4u) << "the same keys";
+    ASSERT_EQ(both.size(), 5u) << "the same keys";
     NewRig met;
     met.shared.space.commit(both);
     const auto view = met.shared.followed();
@@ -257,5 +260,6 @@ TEST(GenesisTwice, TwoBegunApartAreOneDirectory) {
     const auto administrators = read_value<std::vector<std::string>>(
         [&](lugh::Executor executor, auto done) { met.directory->groups_of(Genesis::kRootId, kTestDeadline, executor, done); });
     EXPECT_EQ(administrators, std::vector<std::string>{Genesis::kAdministratorsId});
+    EXPECT_EQ(view.value->scopes_of(Genesis::kRootId), lugh::scopes::united(lugh::scopes::lugh_scopes()));
   }
 }

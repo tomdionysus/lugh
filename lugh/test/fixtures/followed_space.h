@@ -50,15 +50,16 @@ class FollowedSpace {
     return answer.get();
   }
 
-  // A record no node can read, so that every read of the directory fails until mend().
-  void spoil() {
-    space.commit({{lugh::directory::user_key("spoiled"), {lugh::SecureBuffer{'?'}}}});
+  // A record no node can read, at `key`, so that every read of the directory fails until mend() takes it away.
+  void spoil(const std::string& key = kSpoiled) {
+    space.commit({{key, {lugh::SecureBuffer{'?'}}}});
     followed();
   }
-  void mend() {
-    space.commit({{lugh::directory::user_key("spoiled"), {}}});
+  void mend(const std::string& key = kSpoiled) {
+    space.commit({{key, {}}});
     followed();
   }
+  static inline const std::string kSpoiled = lugh::directory::user_key("spoiled");
   // The next commit but `others` fails, with nothing written.
   void fail_commit_after(std::size_t others) {
     if (others == 0) {

@@ -86,9 +86,9 @@ TEST(Policy, TheStrictestWins) {
   EXPECT_TRUE(rig.audited("policy.set"));
 }
 
-// A store that cannot answer fails each policy call; a policy record that is not one Lugh wrote
-// reads as no policy.
-TEST(PolicyFaults, WhenTheStoreCannotAnswer) {
+// A directory that cannot be read fails each policy call. A policy that cannot be read is such a fault too, and never the
+// default, which may ask less than was set.
+TEST(PolicyFaults, WhenTheDirectoryCannotAnswer) {
   AuthnRig rig;
   const auto alice = rig.person("alice");
   const auto staff = wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
@@ -106,22 +106,27 @@ TEST(PolicyFaults, WhenTheStoreCannotAnswer) {
         [&](lugh::Executor executor, auto done) { rig.policies->group_set(rig.admin, staff.id, level, kTestDeadline, executor, done); });
   };
 
-  rig.store->fail_reads(lugh::authn::Policies::kTable);
-  EXPECT_EQ(
-      wait_for<lugh::Outcome<lugh::authn::Assurance>>([&](lugh::Executor executor, auto done) { rig.policies->global(kTestDeadline, executor, done); }).fault,
-      lugh::Fault::failed);
-  rig.shared.spoil();
-  EXPECT_EQ(required().fault, lugh::Fault::failed);
-  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
-  rig.shared.mend();
-  rig.store->fail_reads(lugh::authn::Policies::kTable);
-  EXPECT_EQ(required().fault, lugh::Fault::failed) << "the global policy unread";
-  rig.store->fail_writes(lugh::authn::Policies::kTable, lugh::store::StoreError::failed);
-  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
-
-  // Records Lugh never writes: the wrong length, the wrong format, a level out of range.
-  for (const auto& value : {std::vector<unsigned char>{1}, std::vector<unsigned char>{9, 2}, std::vector<unsigned char>{1, 9}}) {
-    ASSERT_TRUE(rig.store->put_now(lugh::authn::Policies::kTable, "group/" + staff.id, value).ok());
-    EXPECT_EQ(required().value, lugh::authn::Assurance::mfa) << "the default, as if none were set";
+  for (const auto& key : {FollowedSpace::kSpoiled, std::string(lugh::directory::kGlobalPolicyKey), lugh::directory::group_policy_key(staff.id)}) {
+    rig.shared.spoil(key);
+    EXPECT_EQ(
+        wait_for<lugh::Outcome<lugh::authn::Assurance>>([&](lugh::Executor executor, auto done) { rig.policies->global(kTestDeadline, executor, done); }).fault,
+        lugh::Fault::failed)
+        << key;
+    EXPECT_EQ(required().fault, lugh::Fault::failed) << key;
+    EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed) << key;
+    rig.shared.mend(key);
   }
+  rig.shared.fail_commit_after(0);
+  EXPECT_EQ(set_group(lugh::authn::Assurance::phr).fault, lugh::Fault::failed);
+  EXPECT_EQ(required().value, lugh::authn::Assurance::mfa) << "nothing was written";
+  EXPECT_FALSE(rig.audited("policy.set"));
+
+  // The group's removal takes its policy with it.
+  ASSERT_TRUE(set_group(lugh::authn::Assurance::phr).ok());
+  EXPECT_EQ(required().value, lugh::authn::Assurance::phr);
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
+                rig.directory->remove_group(rig.admin, staff.id, std::nullopt, kTestDeadline, executor, done);
+              }).ok());
+  EXPECT_EQ(required().value, lugh::authn::Assurance::mfa);
+  EXPECT_FALSE(rig.shared.space.everything().contains(lugh::directory::group_policy_key(staff.id)));
 }

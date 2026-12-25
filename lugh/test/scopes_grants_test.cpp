@@ -83,20 +83,23 @@ TEST_F(GrantsTest, SetIsSortedOnceAndVersioned) {
   const auto made = set(staff.id, {"toms:dns", "lugh:directory.read", "toms:dns", "openid"}, 0);
   ASSERT_TRUE(made.ok()) << made.message;
   EXPECT_EQ(made.value.scopes, (Scopes{"lugh:directory.read", "openid", "toms:dns"}));
-  EXPECT_EQ(made.value.version, 1u);
+  EXPECT_NE(made.value.version, 0u);
   EXPECT_EQ(of(staff.id).value.scopes, made.value.scopes);
+  EXPECT_EQ(of(staff.id).value.version, made.value.version);
   EXPECT_TRUE(rig.audited("scopes.set"));
 
   // The same set again writes nothing.
-  EXPECT_EQ(set(staff.id, {"openid", "toms:dns", "lugh:directory.read"}).value.version, 1u);
+  EXPECT_EQ(set(staff.id, {"openid", "toms:dns", "lugh:directory.read"}).value.version, made.value.version);
 
   // A writer holding an old version loses; the current one wins; clearing writes empty.
   EXPECT_EQ(set(staff.id, {"openid"}, 0).fault, Fault::conflict);
-  const auto cleared = set(staff.id, {}, 1);
+  const auto cleared = set(staff.id, {}, made.value.version);
   ASSERT_TRUE(cleared.ok()) << cleared.message;
   EXPECT_TRUE(cleared.value.scopes.empty());
-  EXPECT_EQ(cleared.value.version, 2u);
-  EXPECT_EQ(set(staff.id, {"openid"}, 2).value.version, 3u);
+  EXPECT_NE(cleared.value.version, made.value.version);
+  const auto again = set(staff.id, {"openid"}, cleared.value.version);
+  ASSERT_TRUE(again.ok()) << again.message;
+  EXPECT_NE(again.value.version, cleared.value.version);
 }
 
 TEST_F(GrantsTest, OnlyGrantableScopesOnRealGroups) {
@@ -143,6 +146,7 @@ TEST_F(GrantsTest, ARemovedGroupGrantsNothing) {
                 rig.directory->remove_group(rig.admin, staff.id, std::nullopt, kTestDeadline, executor, done);
               }).ok());
   EXPECT_TRUE(effective(alice.id).empty());
+  EXPECT_FALSE(rig.shared.space.everything().contains(lugh::directory::grant_key(staff.id))) << "it goes in the group's own commit";
 }
 
 TEST(GrantsRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
@@ -163,9 +167,9 @@ TEST(GrantsRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   EXPECT_FALSE(Grants::decode(count));
 }
 
-// A store that cannot answer fails each grant call, and a grant record that does not decode is
-// a failure, never some other set of scopes.
-TEST(GrantFaults, WhenTheStoreCannotAnswer) {
+// A directory that cannot be read, or an application store that cannot, fails each grant call, and a grant that does not
+// decode is a failure, never some other set of scopes.
+TEST(GrantFaults, WhenTheDirectoryOrTheStoreCannotAnswer) {
   AuthnRig rig;
   const auto alice = rig.person("alice");
   const auto staff = wait_for<lugh::Outcome<lugh::directory::Group>>([&](lugh::Executor executor, auto done) {
@@ -191,20 +195,17 @@ TEST(GrantFaults, WhenTheStoreCannotAnswer) {
   EXPECT_EQ(set("no-such-group").fault, Fault::not_found);
   rig.store->fail_reads(lugh::apps::kTable);
   EXPECT_EQ(set(staff.id).fault, Fault::failed);
-  rig.shared.spoil();
+  for (const auto& key : {FollowedSpace::kSpoiled, lugh::directory::grant_key(staff.id)}) {
+    rig.shared.spoil(key);
+    EXPECT_EQ(set(staff.id).fault, Fault::failed) << key;
+    EXPECT_EQ(read().fault, Fault::failed) << key;
+    EXPECT_EQ(effective().fault, Fault::failed) << key;
+    rig.shared.mend(key);
+  }
+  rig.shared.fail_commit_after(0);
   EXPECT_EQ(set(staff.id).fault, Fault::failed);
-  EXPECT_EQ(read().fault, Fault::failed);
-  rig.shared.mend();
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
-  EXPECT_EQ(set(staff.id).fault, Fault::failed);
-  rig.store->fail_writes(lugh::scopes::Grants::kTable, lugh::store::StoreError::failed);
-  EXPECT_EQ(set(staff.id).fault, Fault::failed);
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
-  EXPECT_EQ(read().fault, Fault::failed);
-  rig.store->fail_reads(lugh::scopes::Grants::kTable);
-  EXPECT_EQ(effective().fault, Fault::failed);
-
-  ASSERT_TRUE(rig.store->put_now(lugh::scopes::Grants::kTable, staff.id, std::vector<unsigned char>{9}).ok());
-  EXPECT_EQ(read().fault, Fault::failed);
-  EXPECT_EQ(effective().fault, Fault::failed);
+  const auto unwritten = read();
+  ASSERT_TRUE(unwritten.ok()) << unwritten.message;
+  EXPECT_EQ(unwritten.value.version, 0u);
+  EXPECT_FALSE(rig.audited("scopes.set"));
 }
