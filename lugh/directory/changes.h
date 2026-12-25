@@ -24,6 +24,7 @@
 #include "lugh/core/outcome.h"
 #include "lugh/core/steps.h"
 #include "lugh/directory/follower.h"
+#include "lugh/directory/shared_records.h"
 #include "lugh/directory/space.h"
 
 namespace lugh::directory {
@@ -37,6 +38,7 @@ bool owed(const Outcome<T>& made) {
 inline constexpr const char* kOwed = "made on this node, and not yet seen to be held by most of the others";
 
 inline constexpr const char* kChangeLate = "the directory did not answer within the deadline; the change may yet be made";
+inline constexpr const char* kNoGroup = "no such group";
 // What the audit log, and whatever else is told of it, is given once a change has been made.
 inline constexpr Deadline kAuditDeadline = std::chrono::seconds(30);
 
@@ -63,18 +65,33 @@ Done<Outcome<T>> finishing(std::shared_ptr<Completion<Outcome<T>>> answer) {
   return [answer](Outcome<T> outcome) { answer->finish(std::move(outcome)); };
 }
 
+// The record at `key`, or nothing where there is none.
+template <typename Record, typename Values>
+Outcome<std::optional<Record>> held_at(const Read& read, const std::string& key, Values read_values) {
+  using Answer = Outcome<std::optional<Record>>;
+  const auto found = read.find(key);
+  if (found == read.end() || found->second.values.empty()) return Answer::success(std::nullopt);
+  std::optional<Record> record = read_values(found->second.values);
+  if (!record) return Answer::failure(Fault::failed, "the directory holds a record this node cannot read, at " + key);
+  return Answer::success(std::move(record));
+}
+
 // The live record at `key`, checked against the version its caller saw.
 template <typename Record, typename Values, typename Version>
 Outcome<Record> live(const Read& read, const std::string& key, const std::optional<std::uint64_t>& expected, Values read_values, Version version,
                      const char* absent, const char* changed) {
-  const auto found = read.find(key);
-  if (found == read.end() || found->second.values.empty()) return Outcome<Record>::failure(Fault::not_found, absent);
-  auto record = read_values(found->second.values);
-  if (!record) return Outcome<Record>::failure(Fault::failed, "the directory holds a record this node cannot read, at " + key);
-  if (record->is_removed()) return Outcome<Record>::failure(Fault::not_found, absent);
-  if (expected && *expected != version(*record)) return Outcome<Record>::failure(Fault::conflict, changed);
-  return Outcome<Record>::success(std::move(*record));
+  auto held = held_at<Record>(read, key, std::move(read_values));
+  if (!held.ok()) return Outcome<Record>::from(held);
+  if (!held.value || held.value->is_removed()) return Outcome<Record>::failure(Fault::not_found, absent);
+  if (expected && *expected != version(*held.value)) return Outcome<Record>::failure(Fault::conflict, changed);
+  return Outcome<Record>::success(std::move(*held.value));
 }
+
+// The live group `id`, whose key the change read: what a group's grant and policy are judged with, too.
+Outcome<SharedGroup> live_group(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected = std::nullopt);
+
+// `key`, if there is anything at it, removed.
+void remove_at(const Read& read, const std::string& key, std::vector<Write>& writes);
 
 // How a change to the shared directory is made, whichever component makes it: the view and the newest head, each key at that
 // head, what to make of them, the commit, the audit entry, and the view again. A conflict begins it anew.

@@ -72,6 +72,8 @@ struct Founders {
   std::string group_id;
   std::string group_name;
   std::string group_description;
+  // What the group grants.
+  std::vector<std::string> scopes;
 };
 
 // What a backfill numbered.

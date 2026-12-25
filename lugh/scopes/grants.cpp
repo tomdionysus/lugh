@@ -7,8 +7,11 @@
 
 #include "lugh/scopes/grants.h"
 
+#include <utility>
+
 #include "lugh/core/codec.h"
 #include "lugh/core/steps.h"
+#include "lugh/directory/shared_access.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::scopes {
@@ -16,15 +19,13 @@ namespace lugh::scopes {
 namespace {
 
 constexpr std::uint8_t kFormat = 1;
-constexpr const char* kReadLate = "the scope grants were not read within the deadline";
-constexpr const char* kChangeLate = "the scope grants did not answer within the deadline; the change may yet be made";
 constexpr Deadline kStepDeadline = std::chrono::seconds(30);
 
 }  // namespace
 
-Grants::Grants(std::shared_ptr<store::Store> store, std::shared_ptr<directory::Directory> directory, std::shared_ptr<apps::Apps> apps,
-               std::shared_ptr<audit::AuditLog> audit)
-    : _calls(std::move(store)), _directory(std::move(directory)), _apps(std::move(apps)), _audit(std::move(audit)) {}
+Grants::Grants(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall,
+               std::shared_ptr<apps::Apps> apps)
+    : _changes(std::move(changes)), _follower(std::move(follower)), _wall(wall), _apps(std::move(apps)) {}
 
 SecureBuffer Grants::encode(const std::vector<std::string>& scopes) {
   SecureWriter writer;
@@ -46,101 +47,69 @@ std::optional<std::vector<std::string>> Grants::decode(std::span<const unsigned 
   });
 }
 
-void Grants::_read(std::string group_id, Executor executor, Done<Outcome<Granted>> done) const {
-  using Answer = Outcome<Granted>;
-  _calls.get_settled(kTable, std::move(group_id), std::move(executor), [done = std::move(done)](Outcome<std::optional<store::Record>> record) {
-    if (!record.ok()) return done(Answer::from(record));
-    if (!record.value) return done(Answer::success({}));
-    auto scopes = decode(record.value->value);
-    // A record that does not decode grants nothing, and says so: it is never read as some
-    // other set.
-    if (!scopes) return done(Answer::failure(Fault::failed, "a scope grant record does not decode"));
-    done(Answer::success(Granted{std::move(*scopes), record.value->version}));
-  });
-}
-
-void Grants::_write(audit::Actor actor, std::string group_id, std::vector<std::string> sorted, std::optional<std::uint64_t> expected, Executor executor,
-                    Done<Outcome<Granted>> done) {
-  using Answer = Outcome<Granted>;
-  auto self = shared_from_this();
-  auto value = encode(sorted);
-  _calls.put_settled(kTable, group_id, std::move(value), expected, executor, [=, sorted = std::move(sorted)](store::Write written) {
-    if (!written.ok()) return done(Answer::failure(directory::fault_of(written.error), written.message));
-    Granted made{sorted, written.version};
-    // A failure is logged by the audit log itself; the change has been made.
-    self->_audit->record(audit::Event{"scopes.set", actor.id, group_id, actor.source, join(sorted)}, kStepDeadline, executor,
-                         [done, made](Status) { done(Answer::success(made)); });
-  });
-}
-
-void Grants::group(std::string group_id, Deadline deadline, Executor executor, Done<Outcome<Granted>> done) const {
-  using Answer = Outcome<Granted>;
-  auto answer = answering<Granted>(deadline, executor, std::move(done), kReadLate);
-  auto self = shared_from_this();
-  _directory->group(group_id, kStepDeadline, executor, [=](Outcome<std::optional<directory::Group>> found) {
-    if (!found.ok()) return answer->finish(Answer::from(found));
-    if (!found.value) return answer->finish(Answer::failure(Fault::not_found, "no such group"));
-    self->_read(group_id, executor, [answer](Answer granted) { answer->finish(std::move(granted)); });
+void Grants::group(std::string group_id, Deadline, Executor executor, Done<Outcome<Granted>> done) const {
+  directory::answer_from<Granted>(*_follower, std::move(executor), std::move(done), [&](const directory::Image& image) {
+    if (!image.group(group_id)) return Outcome<Granted>::failure(Fault::not_found, directory::kNoGroup);
+    return Outcome<Granted>::success(image.granted(group_id));
   });
 }
 
 void Grants::group_set(audit::Actor actor, std::string group_id, std::vector<std::string> scopes, std::optional<std::uint64_t> expected, Deadline deadline,
                        Executor executor, Done<Outcome<Granted>> done) {
   using Answer = Outcome<Granted>;
-  auto answer = answering<Granted>(deadline, executor, std::move(done), kChangeLate);
+  auto answer = answering<Granted>(deadline, executor, std::move(done), directory::kChangeLate);
   if (scopes.size() > kMostScopes) return answer->finish(Answer::failure(Fault::invalid, "a group grants at most 256 scopes"));
   for (const auto& scope : scopes) {
     const auto kind = grantable(scope);
     if (!kind.ok()) return answer->finish(Answer::from(kind));
   }
-  auto sorted = std::make_shared<std::vector<std::string>>(united(std::move(scopes)));
 
-  auto self = shared_from_this();
-  _apps->prefixes(kStepDeadline, executor, [=](Outcome<std::vector<std::string>> registered) {
+  const auto wanted = united(std::move(scopes));
+  auto change = std::make_shared<directory::Changes::Change<Granted>>();
+  change->actor = std::move(actor);
+  change->keys = [group_id](const directory::Image&) { return std::vector<std::string>{directory::group_key(group_id), directory::grant_key(group_id)}; };
+  change->judge = [self = shared_from_this(), group_id, expected, sorted = wanted](const directory::Image&, const directory::Read& read) {
+    directory::Changes::Judged<Granted> judged;
+    const auto key = directory::grant_key(group_id);
+    const auto group = directory::live_group(read, group_id);
+    const auto held = directory::held_at<directory::SharedScopes>(read, key, directory::read_scopes);
+    if (!group.ok() || !held.ok()) {
+      judged.outcome = group.ok() ? Answer::from(held) : Answer::from(group);
+      return judged;
+    }
+    const auto version = held.value ? directory::version_of(directory::encode(*held.value)) : 0;
+    if (expected && *expected != version) {
+      judged.outcome = Answer::failure(Fault::conflict, "the group's scopes have changed since they were read");
+      return judged;
+    }
+    auto grant = held.value.value_or(directory::SharedScopes{});
+    if (!grant.set(sorted, grant.next_stamp(self->_wall.unix_us()))) {
+      judged.outcome = Answer::success(Granted{sorted, version});
+      return judged;
+    }
+    auto value = directory::encode(grant);
+    judged.outcome = Answer::success(Granted{sorted, directory::version_of(value)});
+    judged.writes.push_back({key, std::move(value), read.at(key).seen});
+    judged.action = "scopes.set";
+    judged.subject = group_id;
+    judged.detail = join(sorted);
+    return judged;
+  };
+  change->over = directory::answered(answer);
+  change->deadline = deadline;
+  change->executor = executor;
+  change->done = directory::finishing(answer);
+
+  _apps->prefixes(kStepDeadline, std::move(executor), [self = shared_from_this(), answer, change, wanted](auto registered) {
     if (!registered.ok()) return answer->finish(Answer::from(registered));
-    if (const auto ok = apps::Apps::references_ok(registered.value, "", *sorted, {}); !ok.ok()) return answer->finish(Answer::from(ok));
-    self->_directory->group(group_id, kStepDeadline, executor, [=](Outcome<std::optional<directory::Group>> found) {
-      if (!found.ok()) return answer->finish(Answer::from(found));
-      if (!found.value) return answer->finish(Answer::failure(Fault::not_found, "no such group"));
-      self->_read(group_id, executor, [=](Answer current) {
-        if (!current.ok()) return answer->finish(std::move(current));
-        if (expected && *expected != current.value.version)
-          return answer->finish(Answer::failure(Fault::conflict, "the group's scopes have changed since they were read"));
-        if (current.value.version != 0 && current.value.scopes == *sorted) return answer->finish(std::move(current));
-        self->_write(actor, group_id, *sorted, current.value.version, executor, [answer](Answer written) { answer->finish(std::move(written)); });
-      });
-    });
+    if (const auto ok = apps::Apps::references_ok(registered.value, "", wanted, {}); !ok.ok()) return answer->finish(Answer::from(ok));
+    self->_changes->make(change);
   });
 }
 
-void Grants::founders_set(audit::Actor actor, std::string group_id, Deadline deadline, Executor executor, Done<Outcome<Granted>> done) {
-  auto answer = answering<Granted>(deadline, executor, std::move(done), kChangeLate);
-  _write(std::move(actor), std::move(group_id), united(lugh_scopes()), std::nullopt, executor,
-         [answer](Outcome<Granted> written) { answer->finish(std::move(written)); });
-}
-
-void Grants::effective(std::string user_id, Deadline deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const {
-  using Answer = Outcome<std::vector<std::string>>;
-  auto answer = answering<std::vector<std::string>>(deadline, executor, std::move(done), kReadLate);
-  auto self = shared_from_this();
-  _directory->groups_of(user_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> groups) {
-    if (!groups.ok()) return answer->finish(Answer::from(groups));
-    auto all = std::make_shared<std::vector<std::string>>();
-    auto failed = std::make_shared<std::optional<Answer>>();
-    in_turn<std::string>(
-        std::make_shared<std::vector<std::string>>(std::move(groups.value)), 0,
-        [=](const std::string& group_id, std::function<void()> next) {
-          if (*failed) return next();
-          self->_read(group_id, executor, [=](Outcome<Granted> granted) {
-            if (!granted.ok()) {
-              *failed = Answer::from(granted);
-            } else {
-              all->insert(all->end(), granted.value.scopes.begin(), granted.value.scopes.end());
-            }
-            next();
-          });
-        },
-        [=] { answer->finish(*failed ? std::move(**failed) : Answer::success(united(std::move(*all)))); });
+void Grants::effective(std::string user_id, Deadline, Executor executor, Done<Outcome<std::vector<std::string>>> done) const {
+  directory::answer_from<std::vector<std::string>>(*_follower, std::move(executor), std::move(done), [&](const directory::Image& image) {
+    return Outcome<std::vector<std::string>>::success(image.scopes_of(user_id));
   });
 }
 

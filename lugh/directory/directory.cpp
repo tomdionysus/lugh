@@ -14,6 +14,7 @@
 #include "lugh/core/encoding.h"
 #include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
+#include "lugh/directory/shared_access.h"
 
 namespace lugh::directory {
 
@@ -25,7 +26,6 @@ constexpr const char* kDisplayNameRule = "a display name is printable UTF-8, at 
 constexpr const char* kNamePartRule = "a given or family name is printable UTF-8, at most 128 bytes";
 constexpr const char* kDescriptionRule = "a description is printable UTF-8, at most 1024 bytes";
 constexpr const char* kNoUser = "no such user";
-constexpr const char* kNoGroup = "no such group";
 // The founders' membership, given for the same reason as their ids.
 constexpr const char* kFoundersInstance = "0000000000000001";
 
@@ -41,12 +41,6 @@ Outcome<SharedUser> live_user(const Read& read, const std::string& id, const std
   return live<SharedUser>(
       read, user_key(id), expected, read_user, [](const SharedUser& user) { return version_of(encode(user)); }, kNoUser,
       "the user has changed since it was read");
-}
-
-Outcome<SharedGroup> live_group(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected = std::nullopt) {
-  return live<SharedGroup>(
-      read, group_key(id), expected, read_group, [](const SharedGroup& group) { return version_of(encode(group)); }, kNoGroup,
-      "the group has changed since it was read");
 }
 
 // `key` and the memberships that match, each to be removed with it.
@@ -119,12 +113,13 @@ void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, 
   const auto user = user_key(founders.user_id);
   const auto group = group_key(founders.group_id);
   const auto membership = membership_key(founders.group_id, founders.user_id, kFoundersInstance);
+  const auto grant = grant_key(founders.group_id);
   const std::string genesis(kGenesisKey);
 
   auto change = std::make_shared<Change<Nothing>>();
   change->begins = true;
   change->actor = std::move(actor);
-  change->keys = [=](const Image&) { return std::vector<std::string>{user, group, membership, genesis}; };
+  change->keys = [=](const Image&) { return std::vector<std::string>{user, group, membership, grant, genesis}; };
   change->judge = [=, self = shared_from_this()](const Image&, const Read& read) {
     Judged<Nothing> judged;
     if (!read.at(genesis).values.empty()) {
@@ -139,10 +134,13 @@ void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, 
     judged.writes.push_back({user, encode(SharedUser::make({Kind::person, founders.user_name, "", founders.display_name, "", "", std::nullopt}, now)), {}});
     judged.writes.push_back({group, encode(SharedGroup::make(founders.group_name, founders.group_description, std::nullopt, now)), {}});
     judged.writes.push_back({membership, encode(member), {}});
+    SharedScopes scopes;
+    scopes.set(founders.scopes, now);
+    judged.writes.push_back({grant, encode(scopes), {}});
     judged.writes.push_back({genesis, encode_genesis(now), {}});
     judged.action = "directory.begin";
     judged.subject = "directory";
-    judged.detail = founders.user_name + " in " + founders.group_name;
+    judged.detail = founders.user_name + " in " + founders.group_name + ", which grants " + join_change(founders.scopes);
     return judged;
   };
   change->over = answered(answer);
@@ -477,7 +475,10 @@ void Directory::remove_group(audit::Actor actor, std::string id, std::optional<s
   change->actor = std::move(actor);
   change->keys = [id](const Image& image) {
     if (!image.group(id)) return std::vector<std::string>{};
-    return with_memberships(image, group_key(id), [&](const Membership& membership) { return membership.group_id == id; });
+    auto keys = with_memberships(image, group_key(id), [&](const Membership& membership) { return membership.group_id == id; });
+    keys.push_back(grant_key(id));
+    keys.push_back(group_policy_key(id));
+    return keys;
   };
   change->judge = [self, id, expected](const Image&, const Read& read) {
     Judged<Nothing> judged;
@@ -490,6 +491,8 @@ void Directory::remove_group(audit::Actor actor, std::string id, std::optional<s
     group.value.remove(group.value.next_stamp(self->_wall.unix_us()));
     judged.writes.push_back({group_key(id), encode(group.value), read.at(group_key(id)).seen});
     remove_memberships(read, judged.writes);
+    remove_at(read, grant_key(id), judged.writes);
+    remove_at(read, group_policy_key(id), judged.writes);
     return judged;
   };
   change->over = answered(answer);

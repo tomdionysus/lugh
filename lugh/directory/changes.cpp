@@ -20,6 +20,17 @@ Outcome<Follower::View> begun(Outcome<Follower::View> view) {
   return view;
 }
 
+Outcome<SharedGroup> live_group(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected) {
+  return live<SharedGroup>(
+      read, group_key(id), expected, read_group, [](const SharedGroup& group) { return version_of(encode(group)); }, kNoGroup,
+      "the group has changed since it was read");
+}
+
+void remove_at(const Read& read, const std::string& key, std::vector<Write>& writes) {
+  const auto found = read.find(key);
+  if (found != read.end() && !found->second.values.empty()) writes.push_back({key, std::nullopt, found->second.seen});
+}
+
 bool Changes::Claims::take(const std::string& value) {
   if (_mine.contains(value)) return true;
   dannan::contract::Lock lock(_changes->_claimed_mutex);
