@@ -19,9 +19,14 @@ Louhi says "ready" (its node then holds the issuer's keys), written under anothe
 for by the coordinator: the client library logged nothing when an issuer's keys could not be fetched. Written test first on
 `feature/client-key-log` (off `feature/admin-verifier`; d6ddbec has the tests and an unused setting, 0ac0a08 the mend), not built
 yet: it runs before P8.3 at the next turn on a build node, red then green, and then the services are told
-(`settings.keys.logger`). Not yet seen: a user enrolling, the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
+(`settings.keys.logger`). On the same branch, found by Aonbharr's session by reading, and asked
+for in P0 by the coordinator: a fetch still under way when a `RelyingParty` is destroyed went on to use its client and verifier. c9d823a
+has the three tests (one is for the address sanitizer to see), the commit after it the mend: `stop()` ends their use under the source's own lock, and
+a late answer is dropped. Not built yet; it joins the key log's run, so that the services rebuild once. A test person of ours,
+`louhi-check`, is enrolled with a passkey (2026-12-25, the first person through an enrolment link on a running node); the token follows when Louhi
+says its node waits. Not yet seen: the console's own sign-on. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
-trial ends: the node stopped and its directory removed.
+trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) and Louhi's token removed.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, a01bc8f): all four steps are written on the branch, and the whole suite
@@ -34,6 +39,11 @@ trial ends: the node stopped and its directory removed.
      dropped. Next, once each on the node that has the branch's prefix: `HttpServer.*:Config.*` at f52552f, where
      `TheRequestHeadersMayBe32KiBAndMoreIs431`, `TheMostRequestHeadersIsTheOperators` and `Config.TheMostHttpsHeaderBytes` must
      fail, then at a01bc8f, all green.
+   - **The system's roots, a test to write** (the coordinator, after Fintan found that Dannan 0.16.0 refuses `ClientTrust("")`): `HttpsClient`,
+     Lugh's one outgoing TLS client, makes `ClientTrust(environment)` when no CA path is given and never the other, checked by reading; no
+     test covers it. Two cases on this branch: a real key fetch with no CA path and `SSL_CERT_FILE` naming the test's root, and one
+     naming another, refused. The fault is not there, so they are guards, not a red test. Perhaps with it, if cheap (Louhi's
+     suggestion): a constructor that takes the caller's own `ClientTrust`, so a service reads its roots once.
    - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
      for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
@@ -397,6 +407,8 @@ dependants items 2 and 3, Aonbharr's L2, and anything else the update does not n
 
 ## Open, owned by Lugh
 
+- `TokenSource` has the gap the key source had: its `stop()` posts, so a call under way may use the host's HTTPS client and clocks
+  after it returns. Test first, the same mend, with its log line (small, after the key source's passes).
 - **Law 2 as reworded is not met yet** (the maintainer's "Carry it as written", through the coordinator, 2026-12-25; the text is
   in `docs/principles-and-laws.md`, after Dagda's eed9af232). Found by reading the code against it:
   - No share is reserved for loader or background work, and there is no option for one. Session refresh, key rotation and logout
@@ -695,6 +707,10 @@ coordinator).
 fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
+
+- **`HttpsKeySource::stop()` ends the use of what it was lent** (2026-12-25): the verifier, the client and the clock are used only under its lock
+  and while it runs. Shared ownership was the other choice; a host lends an `Https` and a clock it cannot always share, and a stop
+  that returns before use has ended is a trap for each host.
 
 - **The client library's key log** (2026-12-25, asked for by the coordinator): the logger is an optional setting the host hands in,
   so a service already wiring the verifier still compiles, at the price that a host which gives none stays silent, which both
