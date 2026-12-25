@@ -56,13 +56,15 @@ Outcome<Record> live(const Read& read, const std::string& key, const std::option
 }
 
 Outcome<SharedUser> live_user(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected = std::nullopt) {
-  return live<SharedUser>(read, user_key(id), expected, read_user, [](const SharedUser& user) { return version_of(encode(user)); }, kNoUser,
-                          "the user has changed since it was read");
+  return live<SharedUser>(
+      read, user_key(id), expected, read_user, [](const SharedUser& user) { return version_of(encode(user)); }, kNoUser,
+      "the user has changed since it was read");
 }
 
 Outcome<SharedGroup> live_group(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected = std::nullopt) {
-  return live<SharedGroup>(read, group_key(id), expected, read_group, [](const SharedGroup& group) { return version_of(encode(group)); }, kNoGroup,
-                           "the group has changed since it was read");
+  return live<SharedGroup>(
+      read, group_key(id), expected, read_group, [](const SharedGroup& group) { return version_of(encode(group)); }, kNoGroup,
+      "the group has changed since it was read");
 }
 
 // `key` and the memberships that match, each to be removed with it.
@@ -205,12 +207,7 @@ struct Directory::Change {
 
 Directory::Directory(std::shared_ptr<dannan::status::LogSink> log, Space& space, std::shared_ptr<Follower> follower, const dannan::contract::WallClock& wall,
                      dannan::crypto::Entropy& entropy, std::shared_ptr<audit::AuditLog> audit)
-    : _logger(std::move(log), "directory"),
-      _space(space),
-      _follower(std::move(follower)),
-      _wall(wall),
-      _entropy(entropy),
-      _audit_log(std::move(audit)) {}
+    : _logger(std::move(log), "directory"), _space(space), _follower(std::move(follower)), _wall(wall), _entropy(entropy), _audit_log(std::move(audit)) {}
 
 void Directory::dependent_add(const std::shared_ptr<Dependent>& dependent) { _dependents.push_back(dependent); }
 
@@ -256,8 +253,7 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
         judged.outcome = Answer::from(still);
         return judged;
       }
-      const auto made =
-          SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, number}, self->_wall.unix_us());
+      const auto made = SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, number}, self->_wall.unix_us());
       judged.outcome = Answer::success(user_of(id, made));
       judged.writes.push_back({user_key(id), encode(made), read.at(user_key(id)).seen});
       judged.action = "user.create";
@@ -808,9 +804,8 @@ void Directory::_edit_user(audit::Actor actor, std::string id, std::optional<std
   _begin(std::move(change));
 }
 
-void Directory::_edit_group(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected,
-                            std::function<Outcome<Edit>(SharedGroup&, Stamp)> apply, std::shared_ptr<Claims> claims, std::function<bool()> over,
-                            Deadline deadline, Executor executor, Done<Outcome<Group>> done) {
+void Directory::_edit_group(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedGroup&, Stamp)> apply,
+                            std::shared_ptr<Claims> claims, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<Group>> done) {
   auto change = std::make_shared<Change<Group>>();
   change->actor = std::move(actor);
   change->keys = [id](const Image& image) { return image.group(id) ? std::vector<std::string>{group_key(id)} : std::vector<std::string>{}; };

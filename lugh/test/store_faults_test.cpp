@@ -161,9 +161,9 @@ TEST_F(StoreFaultsTest, AnAuthorizationWhoseReadsFailSaysSo) {
 
 TEST_F(StoreFaultsTest, AConsentThatCannotBeReadIsNotTakenForNone) {
   const auto made = web_app().first;
-  auto app = *wait_for<lugh::Outcome<std::optional<lugh::apps::App>>>(
-                  [&](lugh::Executor executor, auto done) { rig.apps->app(made.client_id, kTestDeadline, executor, done); })
-                  .value;
+  auto app = *wait_for<lugh::Outcome<std::optional<lugh::apps::App>>>([&](lugh::Executor executor, auto done) {
+                rig.apps->app(made.client_id, kTestDeadline, executor, done);
+              }).value;
   app.first_party = false;
   ASSERT_TRUE(wait_for<lugh::Outcome<lugh::apps::App>>([&](lugh::Executor executor, auto done) {
                 rig.apps->replace(rig.admin, app, std::nullopt, kTestDeadline, executor, done);

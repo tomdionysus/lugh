@@ -44,9 +44,7 @@ class DirectoryTest : public ::testing::Test {
   Head newest() {
     return read_value<Head>([&](lugh::Executor executor, auto done) { space.newest(kTestDeadline, executor, done); });
   }
-  std::uint64_t generation() {
-    return newest().generation;
-  }
+  std::uint64_t generation() { return newest().generation; }
   std::vector<SecureBuffer> values_of(const std::string& key) {
     const auto at = newest();
     return read_value<Stored>([&](lugh::Executor executor, auto done) { space.read(at, key, kTestDeadline, executor, done); }).values;
@@ -425,8 +423,7 @@ TEST_F(DirectoryTest, PastItsDeadlineAChangeCommittedIsMade) {
   space.holding = false;
   space.release();
   rig.shared.followed();
-  EXPECT_TRUE(
-      read_value<std::optional<User>>([&](lugh::Executor executor, auto done) { directory->user_by_name("bob", kTestDeadline, executor, done); }));
+  EXPECT_TRUE(read_value<std::optional<User>>([&](lugh::Executor executor, auto done) { directory->user_by_name("bob", kTestDeadline, executor, done); }));
 }
 
 // The store's refusals as the directory says them: what is gone is not found, a stale version
@@ -509,13 +506,11 @@ TEST_F(DirectoryTest, ADirectoryThatCannotBeReadIsNeverTakenForAbsence) {
   renamed.display_name = "Alice B";
   GroupChange described;
   described.description = "everyone";
-  EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) {
-              directory->create_user(admin, {Kind::person, "bob", "", "", "", ""}, kTestDeadline, e, d);
-            }).fault,
-            Fault::failed);
   EXPECT_EQ(
-      wait_for<Changed>([&](lugh::Executor e, auto d) { directory->update_user(admin, alice.id, renamed, std::nullopt, kTestDeadline, e, d); }).fault,
+      wait_for<Changed>([&](lugh::Executor e, auto d) { directory->create_user(admin, {Kind::person, "bob", "", "", "", ""}, kTestDeadline, e, d); }).fault,
       Fault::failed);
+  EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) { directory->update_user(admin, alice.id, renamed, std::nullopt, kTestDeadline, e, d); }).fault,
+            Fault::failed);
   EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, true, std::nullopt, kTestDeadline, e, d); }).fault,
             Fault::failed);
   EXPECT_EQ(wait_for<Changed>([&](lugh::Executor e, auto d) { directory->enrolled_set(admin, alice.id, true, kTestDeadline, e, d); }).fault, Fault::failed);
@@ -525,10 +520,9 @@ TEST_F(DirectoryTest, ADirectoryThatCannotBeReadIsNeverTakenForAbsence) {
               directory->update_group(admin, staff.value.id, described, std::nullopt, kTestDeadline, e, d);
             }).fault,
             Fault::failed);
-  EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) {
-              directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d);
-            }).fault,
-            Fault::failed);
+  EXPECT_EQ(
+      wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d); }).fault,
+      Fault::failed);
   EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).fault,
             Fault::failed);
   EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).fault,
@@ -716,8 +710,7 @@ TEST_F(DirectoryTest, ARemovalTakesItsMembershipsInTheSameCommit) {
   const auto staff =
       wait_for<lugh::Outcome<Group>>([&](lugh::Executor executor, auto done) { directory->create_group(admin, "staff", "", kTestDeadline, executor, done); });
   ASSERT_TRUE(staff.ok());
-  ASSERT_TRUE(
-      wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
+  ASSERT_TRUE(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->add_member(admin, staff.value.id, alice.id, kTestDeadline, e, d); }).ok());
   const auto memberships = read_value<std::vector<Membership>>([&](lugh::Executor e, auto d) { directory->memberships(kTestDeadline, e, d); });
   ASSERT_EQ(memberships.size(), 1u);
   const auto key = std::string(kMembershipKeys) + memberships[0].key;
@@ -785,9 +778,8 @@ TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
   const auto log = std::make_shared<RecordingSink>();
   const auto logged = std::make_shared<Directory>(log, space, rig.shared.follower, rig.wall, password_ports().entropy, rig.audit);
   const auto create = [&](const std::string& name) {
-    return wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
-      logged->create_user(admin, {Kind::person, name, "", "", "", ""}, kTestDeadline, e, d);
-    });
+    return wait_for<lugh::Outcome<User>>(
+        [&](lugh::Executor e, auto d) { logged->create_user(admin, {Kind::person, name, "", "", "", ""}, kTestDeadline, e, d); });
   };
   ASSERT_TRUE(create("alice").ok());
   EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 0u);

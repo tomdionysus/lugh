@@ -162,9 +162,7 @@ class MemorySpace final : public lugh::directory::Space {
     if (!telling) return;
     for (const auto& [_, watcher] : _watchers) boost::asio::post(watcher.first, watcher.second);
   }
-  std::map<std::string, Values> _newest() const DANNAN_REQUIRES(_mutex) {
-    return _heads.empty() ? std::map<std::string, Values>{} : _heads.rbegin()->second;
-  }
+  std::map<std::string, Values> _newest() const DANNAN_REQUIRES(_mutex) { return _heads.empty() ? std::map<std::string, Values>{} : _heads.rbegin()->second; }
   // A name for each value the key held at `generation`, and one for a removal.
   std::vector<std::string> _seen(std::uint64_t generation, const std::string& key) const DANNAN_REQUIRES(_mutex) {
     const auto written = _written.find(key);
