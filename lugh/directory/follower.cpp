@@ -27,6 +27,9 @@ struct Follower::Advance {
   Head to;
   // Read from nothing at `to`, not from the changes since `from`.
   bool whole = false;
+  // The view at `from`, copied into `image` once there is a change to make to it: a consent alone makes none.
+  View before;
+  bool changes = false;
   Image image;
 };
 
@@ -105,7 +108,7 @@ void Follower::_move_to(Head head) {
   auto advance = std::make_shared<Advance>();
   advance->from = std::move(at);
   advance->to = std::move(head);
-  advance->image = *view;
+  advance->before = std::move(view);
   _next_page(std::move(advance), std::nullopt);
 }
 
@@ -113,6 +116,7 @@ void Follower::_load(Head head) {
   auto advance = std::make_shared<Advance>();
   advance->to = std::move(head);
   advance->whole = true;
+  advance->changes = true;
   _next_page(std::move(advance), std::nullopt);
 }
 
@@ -129,6 +133,11 @@ void Follower::_take(std::shared_ptr<Advance> advance, Outcome<Page> page) {
   }
   if (!page.ok()) return _end(Outcome<View>::from(page), true);
   for (const auto& entry : page.value.entries) {
+    if (entry.key.starts_with(kConsentKeys)) continue;
+    if (!advance->changes) {
+      advance->image = *advance->before;
+      advance->changes = true;
+    }
     if (advance->image.put(entry.key, entry.values)) continue;
     const auto why = "the directory holds a record this node cannot read, at " + entry.key;
     bool said = false;
@@ -149,17 +158,20 @@ void Follower::_take(std::shared_ptr<Advance> advance, Outcome<Page> page) {
 }
 
 void Follower::_publish(std::shared_ptr<Advance> advance) {
-  const View view = std::make_shared<const Image>(std::move(advance->image));
+  const View view = advance->changes ? std::make_shared<const Image>(std::move(advance->image)) : std::move(advance->before);
   bool first = false;
+  bool answers_anew = false;
   {
     dannan::contract::Lock lock(_mutex);
     first = !_view;
+    // The same view again is news to whoever was refused it.
+    answers_anew = _view != view || !_unreadable.empty();
     _view = view;
     _at = advance->to;
     _unreadable.clear();
   }
   if (first) _logger.info(std::to_string(view->users().size()) + " users, " + std::to_string(view->groups().size()) + " groups");
-  _changed();
+  if (answers_anew) _changed();
   _end(Outcome<View>::success(view), false);
 }
 

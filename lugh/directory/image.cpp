@@ -68,6 +68,10 @@ std::string group_policy_key(std::string_view group_id) { return std::string(kGr
 
 std::string app_key(std::string_view client_id) { return std::string(kAppKeys).append(client_id); }
 
+std::string consent_key(std::string_view user_id, std::string_view client_id) {
+  return std::string(kConsentKeys).append(user_id).append("/").append(client_id);
+}
+
 bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values) {
   const auto after = [&](std::string_view kind) { return key.substr(kind.size()); };
   bool read = false;

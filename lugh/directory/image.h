@@ -34,6 +34,9 @@ inline constexpr std::string_view kGlobalPolicyKey = "policy/global";
 inline constexpr std::string_view kGroupPolicyKeys = "policy/group/";
 // The applications, by client_id.
 inline constexpr std::string_view kAppKeys = "app/";
+// What each person let each application have, by user and then client_id. As many as people times applications, and written by
+// sign-ins, so no image holds them: they are read in the space (oauth/consents.h).
+inline constexpr std::string_view kConsentKeys = "consent/";
 // The next uidNumber and gidNumber to give (posix_numbers.h). Never removed.
 inline constexpr std::string_view kUserNumberKey = "number/uid";
 inline constexpr std::string_view kGroupNumberKey = "number/gid";
@@ -46,6 +49,8 @@ std::string membership_key(std::string_view group_id, std::string_view user_id, 
 std::string grant_key(std::string_view group_id);
 std::string group_policy_key(std::string_view group_id);
 std::string app_key(std::string_view client_id);
+// With no client_id, what every consent of the user's begins with.
+std::string consent_key(std::string_view user_id, std::string_view client_id);
 
 // What a unique value leads to: the record, or nothing, and whether that is because more than one holds it. Whatever looks
 // a person up by such a value (a sign-in, a bind) refuses until an administrator changes one.
