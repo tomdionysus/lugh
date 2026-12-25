@@ -2,6 +2,13 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: the console trial's issuer, rehearsed
+
+`develop`'s node (built at b4388b6, 1164 of 1164) set up once on a build node under a throwaway name, then removed: genesis, root's
+passkey in Chromium, a registrar client, seven apis, the group `operators` with fourteen scopes, the console as a first-party `spa`,
+two users. Discovery named the issuer behind the proxy's port, CORS answered the console's origin, each user got an enrolment link
+and the link's page answered 200. Not covered: a proxy in front, a user enrolling, the console's sign-on.
+
 ## 2026-12-25: applications, the cases step 4 of P8.4 still lacked
 
 `feature/p8-access` 2a4a955, merged up to `feature/p8-registers` 278c8b9 and run there once: no warnings, `AppsTest.*` 19 of 19.
