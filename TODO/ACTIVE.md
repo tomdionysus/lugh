@@ -8,7 +8,7 @@ and test counts.
 **First, a trial of the admin console on the build nodes** (the maintainer's choice, through the coordinator; Tir Admin runs it, untagged and
 nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
 issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
-verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
+verifier (d71d9ad, the same code as 2c3dfcc; 902ce5f since, at their next build), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
 and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
@@ -18,20 +18,8 @@ removed (`COMPLETED.md`). Through the proxy a service's own token was read: its 
 seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
 trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) removed, `louhi-check` with the directory.
 
-**Beside it, the client library's log and lifetime** (`feature/client-key-log`, off `feature/admin-verifier`; written, nothing
-built or run). From two findings of the services: the library logged nothing when an issuer's keys could not be fetched (Mimir's),
-and a fetch under way when a `RelyingParty` was destroyed went on to use its client and verifier (Aonbharr's). `TokenSource` had
-both. Each pair is run red, then green, once, with the address sanitizer, at the next turn on a build node:
-
-| Red | Mend | What |
-|---|---|---|
-| d6ddbec | 0ac0a08 | the key source's log |
-| c9d823a | 1db68f8 | the key source's `stop()` (one of its three cases is the sanitizer's to see) |
-| 96228b3 | 3dc6661, 416b0f4 | the token source's `stop()`, then its log (five cases) |
-
-Then the whole client library at 416b0f4, and the services are told once: the commit, `settings.keys.logger` and
-`settings.logger`, that `Settings` changed so they rebuild, and what `stop()` now promises. It goes into `feature/admin-verifier`,
-which goes to the forge, and into `develop` with it after Dannan 0.16.0's tag.
+**Beside it, the client library's log and lifetime** passed (2026-12-25, `COMPLETED.md`) and is in `feature/admin-verifier` (902ce5f, on
+the forge). The services have been told; it goes into `develop` with that branch, after Dannan 0.16.0's tag.
 
 **Where it stands, in the order of work:**
 1. P0, the post-quantum update (`feature/crypto-update`, eb3b128): all four steps are written on the branch, and the whole suite
@@ -85,7 +73,7 @@ which goes to the forge, and into `develop` with it after Dannan 0.16.0's tag.
      cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
      genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
      it now waits until all three hold one head.
-   Next, behind the trial and the key log's run: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
+   Next, behind the header limit's run: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
    the view). Its library in the private prefix, then once each the cut-off case at `p83-red`
    (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
    Then the process tests at `feature/p8-root`.

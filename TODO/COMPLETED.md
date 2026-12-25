@@ -2,6 +2,24 @@
 
 What shipped, newest first, with the date and why.
 
+## 2026-12-25: the client library's log, and the end of its use of what it is lent
+
+Two findings of the services: the library logged nothing when an issuer's keys could not be fetched, and a fetch under way when a
+`RelyingParty` was destroyed went on to use its client and verifier. `TokenSource` had both. Merged into `feature/admin-verifier`
+at 902ce5f. Each run once under ASan and UBSan, on a commit of Dannan's 0.16.0 branch:
+
+| Commit | Result |
+|---|---|
+| d6ddbec | 9 of 11, the two log cases red |
+| 0ac0a08 | 11 of 11 |
+| c9d823a | the four lifetime cases red, one by the sanitizer (heap-use-after-free) |
+| 1db68f8 | `KeySourceTest` 11 of 11, `RelyingPartyTest` 21 of 21 |
+| 96228b3 | the five `TokenSource` cases red |
+| 902ce5f | the whole client library: 38 of 38, 13 of 13, 11 of 11 |
+
+3dc6661, `TokenSource`'s `stop()`, was not run alone. The log's mend was first written as 416b0f4, which did not compile (a variable declared in the block before its
+use), and amended before it was pushed.
+
 ## 2026-12-25: a person's token from the trial's issuer, taken by a service
 
 - `louhi-check`, a test person in the operators group, was enrolled by a link (a password, then a passkey) in a headless Chromium on the
