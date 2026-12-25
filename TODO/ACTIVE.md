@@ -17,16 +17,19 @@ and test counts.
      unread memberships, and the LDAP lost race, which fails an assertion only where the request made one.
    - `feature/p8-numbers` (1c5f2ae): step 4, not run: `turn.h` and `posix_numbers` over it, the adapter `lease_turn` with its cluster
      test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
-   - `feature/p8-three-nodes` (3d2ed61): step 5, not run: the port's `caught_up` and its bound, the counter's mark,
+   - `feature/p8-three-nodes` (31d6534): step 5, not run: the port's `caught_up` and its bound, the counter's mark,
      `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
      Watch at its first run: a creation asks the space more often, so a case that counts questions or fails the next one may move,
      and the case of two nodes writing apart, whose commits are now short of a majority.
-   - `feature/p8-root` (49cebbe, off the last): step 6, not compiled yet. Done: the guard that lets no late request reach Dagda once
+   - `feature/p8-root` (2fc9273, off the last): step 6, not compiled yet. Done: the guard that lets no late request reach Dagda once
      its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
-     it has just made; the root itself, with `init` and `recover` each on a node of their own. Left: readiness, the 202 answer, the
-     API's document, the process tests and the documents. How it is wired is in the design, section 7, step 6.
-   Now on a build node, in one incremental build of the last branch, since it holds the other two: the cut-off case alone at
-   7a105e1, before the bound, where it should fail with `timed_out`; then at 3d2ed61 every test but the process tests, once.
+     it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
+     check `lugh.directory`, and `/ready` answering 503). Left: a readiness case in the three-node test, the 202 answer and its text
+     in the API's document, the process tests (`node_process_init_test.cpp` looks for `state/store/users.log`, which is now the space's)
+     and the documents. How it is wired is in the design, section 7, step 6.
+   Now on a build node, restarted after two compile faults in step 5 were mended (31d6534): the cut-off case alone at 13f2983 (branch
+   `p83-red`: the commit before the bound, with that mend), where it should fail with `timed_out`; then at 31d6534 every test but the
+   process tests, once.
    `lugh-node` is left out, as it cannot compile until step 6.
    Next, in order: that run's failures; the merges into `feature/p8-directory`; step 6, where the root, `tools/lugh_node.cpp`,
    changes once. Merging to `develop` waits on Dagda 0.9.0's tag. After it P8.4 and P8.6, on Dagda 0.9.0; P8.5 on Dagda 0.10.0. The
