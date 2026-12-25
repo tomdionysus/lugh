@@ -8,7 +8,7 @@ and test counts.
 **First, a trial of the admin console on the build nodes** (the maintainer's choice, through the coordinator; Tir Admin runs it, untagged and
 nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
 issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
-verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; it has not met a running `lugh-node` before.
+verifier (d71d9ad, the same code as 2c3dfcc), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
 The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. Owed on
 request: an enrolment link for the checks' user, and the operator's when Tir Admin says the console is ready (each lasts 72 hours
 and works once), and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
