@@ -42,10 +42,10 @@ its document, on the forge). The services have been told; it goes into `develop`
    - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
      for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
    - **On Dagda's repin to Dannan 0.16.0, ahead of the tags** (the coordinator, 2026-12-25): Dagda 6c77b6dac on Dannan 2cede831, both
-     green and unreleased, in a private prefix. Branch `feature/stack-0160` (off eb3b128, nothing on it yet): the pins, and
+     green and unreleased, in a private prefix. Branch `feature/stack-0160` (3b63abd, off eb3b128): the pins in the build, the packages, CI and the documents, and
      `-Werror=return-type` on every target in every build, since a schedule now returns a cancel and a lambda that returns on one
-     path only compiles and crashes. By reading, Lugh's node calls nothing of what 0.16.0 changed. Then the build and the suite
-     once. That Dagda lacks two mends for unfounded register spaces (88cefefc3, 5f0d17deb), so P8.3 does not run on it: it
+     path only compiles and crashes. By reading, Lugh's node calls nothing of what 0.16.0 changed. Waiting for two cores on any
+     node (`build/p0160/`): the prefix, every target, the dashboard's checks and the suite, once each. That Dagda lacks two mends for unfounded register spaces (88cefefc3, 5f0d17deb), so P8.3 does not run on it: it
      runs on fb3c4dea3, which has both, and again on the 0.9.0 stack.
 2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
    step's run finds is mended on its own branch:
