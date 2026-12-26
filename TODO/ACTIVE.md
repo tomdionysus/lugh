@@ -15,7 +15,14 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 - Decided: `lugh/uses` (used codes), `lugh/names` (who holds a unique name), `lugh/numbers` (the POSIX counter); the signing key with P8.5.
 - Each decided change is meant to touch one key. A rename claims the new name, then frees the old, as two changes.
 
-**Next, in order, on `feature/cluster-model` (made 2026-12-26 off `feature/p8-registers` 278c8b9; step 1 of the design's order is written, uncommitted, and not yet built or run: `claimed.h`, `decided.h`, their test and fake), behind Lugh's own ports with fakes, tests first from the design's text:**
+**Next, in order, on `feature/cluster-model` (local; off `feature/p8-registers` 278c8b9), behind Lugh's own ports with fakes, tests first from the
+design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree, has its own order of work for items 1 and 2:
+- Written: the port to decided keys and its fake; a unique value's states, with a mark in each claim; users, groups and the image on them (ae0e597, e04053a).
+  Being built and run for the first time, with a deliberate break (`model-red`, throwaway) for the red run.
+- Now: `Claimant`, which settles the claims, over fakes. `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
+- Then: application prefixes on the same claims; creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
+
+The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
    rights and property, cannot sign in until an administrator acts, and its sessions and tokens end.
 2. POSIX numbers: the account made at once, its number when decided. The lease becomes a decided change; a new block after a founding again; the counter
@@ -30,8 +37,15 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-The design for items 1 and 2 is written, `TODO/2026-12-26-cluster-model.md` on that branch, uncommitted; its "Order of work" comes first. It replaces the draft on two directories meeting
-(clusters never merge). Both stay uncommitted until the coordinator says that the lift covers it. Until then nothing that describes the model is pushed.
+The model's design files stay uncommitted until the coordinator says that the lift covers them, and nothing that describes the model is pushed until then.
+The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
+
+**Decided in that design, 2026-12-26:**
+- Each claim to a unique value carries a mark made afresh, and the decided key holds the id and the mark. Without it, a node late to give up a first
+  claim would remove a second one by the same record.
+- A claim of a live record is never taken over. If that record no longer has the value, it is told of the claim and gives it up itself.
+- The marked name is worked out from the record and never written, so losing a name rewrites nothing.
+- Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 
 **Asked of the coordinator, 2026-12-26, unanswered:**
 - Drop two overtaken jobs, P8.3's joint run on Dagda fb3c4dea3 and the build ahead on Dagda 6c77b6dac, and test on the first conforming commits instead.
@@ -43,7 +57,7 @@ The design for items 1 and 2 is written, `TODO/2026-12-26-cluster-model.md` on t
 
 Still to ask: an export and restore from 0.8.1's sealed store (there is none; no live directory is known), and what P8.5's sign-in costs on a cut-off node.
 
-**Where the branches stand** (each clean; nothing runs, no claim is held):
+**Where the branches stand** (beside `feature/cluster-model`; each clean):
 
 | Branch | At | State |
 |---|---|---|
