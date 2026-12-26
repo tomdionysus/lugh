@@ -41,7 +41,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - The sessions and tokens of a lost name: they already ended, by the minute's refresh of the sessions and because every refresh token needs its
   session. Written: what the log says, and two tests, `SessionsTest.WhoeverLostTheirNameIsSignedOut` and `OAuthRefreshTest.ItEndsWithTheName`, to be
   run with the next build and seen red with the two checks in `Sessions::_refresh_one` taken out.
-- After that: POSIX numbers (item 2).
+- After that: POSIX numbers (item 2). Designed, nothing written: the design's "Numbers", "How it is built". Tests first: `directory_posix_test.cpp`
+  on the fake decided keys, creation in `directory_test.cpp`, the mark in the route tests, the pass in `ClaimantTest`. To ask the coordinator with the
+  next round: whether the later of two records with one number is given a new one (recommended), and whether a failed rename goes back to the
+  old name.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
