@@ -189,3 +189,13 @@ They end, and another name does not bring them back. Every node goes through its
 lost, which the audit log gives as the reason. Every refresh token, one with `offline_access` too, needs its session, so it ends then as
 well. Within that minute no new token is made, since the issuer refuses the person at once; an access token already given to an application lives
 out its few minutes, as when somebody is disabled on another node.
+
+## Genesis
+
+Root and administrators get random ids, as everybody does (3.7), so the ids that every cluster shared are gone. The password and the leave for a
+first sign-in are kept under root's id before the directory is begun, in one commit, so a genesis that fails has made nobody; the next run is for
+a new id, and what the failed one kept is no one's.
+
+Genesis still asks to have caught up with most of the members, because it has one winner by its own meaning ("must involve a majority"). In a
+cluster of one, which is what the found act makes, that is always so. Two made apart all the same give two whole roots, each with a group of
+its own, and one of them loses the name as anybody would.

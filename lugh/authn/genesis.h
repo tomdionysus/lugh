@@ -33,10 +33,6 @@ class Genesis {
  public:
   static constexpr const char* kRoot = "root";
   static constexpr const char* kAdministrators = "administrators";
-  // The same in every cluster, so that two nodes each begun alone hold one root and one administrators once they meet. No id
-  // made at random is ever one of these.
-  static constexpr const char* kRootId = "00000000000000000000000000000001";
-  static constexpr const char* kAdministratorsId = "00000000000000000000000000000002";
   // 144 bits, as 24 base64url characters.
   static constexpr std::size_t kPasswordBytes = 18;
 
@@ -45,7 +41,8 @@ class Genesis {
 
   // Root's password. refused where there is a directory already: genesis happens once. The
   // directory is begun last and in one commit, so a genesis that failed made none, and is run
-  // again. In Dannan's shape; the steps hold what they need, so the Genesis may go at once.
+  // again. Each run is for a root with an id of its own, so what a failed one kept is nobody's.
+  // In Dannan's shape; the steps hold what they need, so the Genesis may go at once.
   void run(Deadline deadline, Executor executor, Done<Outcome<Secret>> done) const;
 
  private:

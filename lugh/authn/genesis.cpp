@@ -30,7 +30,7 @@ void Genesis::run(Deadline deadline, Executor executor, Done<Outcome<Secret>> do
   constexpr Deadline kStep = std::chrono::seconds(30);
   // Only its id, its kind and its name are asked for before there is a directory to read it from.
   directory::User root;
-  root.id = kRootId;
+  root.id = directory::Directory::new_id(_entropy);
   root.kind = directory::Kind::person;
   root.name = kRoot;
 
@@ -42,14 +42,14 @@ void Genesis::run(Deadline deadline, Executor executor, Done<Outcome<Secret>> do
     auto password = std::make_shared<Secret>(text_secret(encoding::base64url(raw)));
     passwords->set(actor, root, Secret(password->reveal()), kStep, executor, [=](Outcome<> set) {
       if (!set.ok()) return answer->finish(Answer::from(set));
-      links->first_sign_in_allow(actor, kRootId, kStep, executor, [=](Outcome<> allowed) {
+      links->first_sign_in_allow(actor, root.id, kStep, executor, [=](Outcome<> allowed) {
         if (!allowed.ok()) return answer->finish(Answer::from(allowed));
         // The last step that can fail, so that a genesis which stopped before it is simply run again.
         directory::Founders founders{
-            kRootId, kRoot, "Root", kAdministratorsId, kAdministrators, "Administer Lugh itself", scopes::united(scopes::lugh_scopes())};
+            root.id, kRoot, "Root", directory::Directory::new_id(*entropy), kAdministrators, "Administer Lugh itself", scopes::united(scopes::lugh_scopes())};
         directory->begin(actor, std::move(founders), kStep, executor, [=](Outcome<> made) {
           if (!made.ok()) return answer->finish(Answer::from(made));
-          audit->record(audit::Event{"genesis", actor.id, kRootId, {}, "root, in administrators, which holds every Lugh scope"}, kStep, executor,
+          audit->record(audit::Event{"genesis", actor.id, root.id, {}, "root, in administrators, which holds every Lugh scope"}, kStep, executor,
                         [answer, password](Status) { answer->finish(Answer::success(std::move(*password))); });
         });
       });

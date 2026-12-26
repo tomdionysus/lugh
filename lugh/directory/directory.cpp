@@ -26,8 +26,6 @@ constexpr const char* kDisplayNameRule = "a display name is printable UTF-8, at 
 constexpr const char* kNamePartRule = "a given or family name is printable UTF-8, at most 128 bytes";
 constexpr const char* kDescriptionRule = "a description is printable UTF-8, at most 1024 bytes";
 constexpr const char* kNoUser = "no such user";
-// The founders' membership, given for the same reason as their ids.
-constexpr const char* kFoundersInstance = "0000000000000001";
 
 constexpr Deadline kBackfillDeadline = std::chrono::seconds(30);
 
@@ -111,7 +109,7 @@ void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, 
   auto answer = answering<Nothing>(deadline, executor, std::move(done), kChangeLate);
   const auto user = user_key(founders.user_id);
   const auto group = group_key(founders.group_id);
-  const auto membership = membership_key(founders.group_id, founders.user_id, kFoundersInstance);
+  const auto membership = membership_key(founders.group_id, founders.user_id, dannan::identity::hex(random_bytes(_entropy, 8)));
   const auto grant = grant_key(founders.group_id);
   const std::string genesis(kGenesisKey);
 
@@ -573,7 +571,9 @@ void Directory::allocate_numbers(audit::Actor actor, Deadline deadline, Executor
 
 // ---------------------------------------------------------------- steps
 
-std::string Directory::_new_id() const { return dannan::identity::to_string(dannan::identity::RandomId<RecordIdTag>::random(_entropy)); }
+std::string Directory::new_id(dannan::crypto::Entropy& entropy) {
+  return dannan::identity::to_string(dannan::identity::RandomId<RecordIdTag>::random(entropy));
+}
 
 void Directory::_edit_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedUser&, Stamp)> apply,
                            std::shared_ptr<Claims> claims, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<User>> done) {

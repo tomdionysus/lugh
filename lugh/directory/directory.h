@@ -63,8 +63,8 @@ struct GroupChange {
   std::optional<std::string> description;
 };
 
-// The first user, in the first group. Their ids are given, not made, so that two nodes each begun alone hold one of each when
-// they meet.
+// The first user, in the first group. Their ids are random, as everybody's, and made by the caller, who keeps something under the
+// user's before there is a directory.
 struct Founders {
   std::string user_id;
   std::string user_name;
@@ -101,6 +101,9 @@ class Directory : public std::enable_shared_from_this<Directory> {
  public:
   Directory(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower,
             const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy);
+
+  // A user's or a group's id: Dannan's RandomId, sixteen random bytes, spelled in hex.
+  static std::string new_id(dannan::crypto::Entropy& entropy);
 
   // Whether there is a directory in the space, as this node sees it.
   void has_begun(Deadline deadline, Executor executor, Done<Outcome<bool>> done) const;
@@ -169,9 +172,8 @@ class Directory : public std::enable_shared_from_this<Directory> {
   template <typename T>
   using Change = Changes::Change<T>;
 
-  // A user's or a group's id: Dannan's RandomId, sixteen random bytes, spelled in hex.
   struct RecordIdTag {};
-  std::string _new_id() const;
+  std::string _new_id() const { return new_id(_entropy); }
 
   // One live record edited by `apply`, which may be called again with a newer one.
   void _edit_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedUser&, Stamp)> apply,

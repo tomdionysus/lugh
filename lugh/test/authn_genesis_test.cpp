@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
+
 #include "lugh/authn/genesis.h"
 #include "lugh/directory/image.h"
 #include "lugh/directory/records.h"
@@ -110,7 +112,7 @@ TEST_F(GenesisTest, BeforeItThereIsNoDirectory) {
             }).fault,
             Fault::unavailable);
   EXPECT_EQ(wait_for<lugh::Outcome<>>([&](lugh::Executor executor, auto done) {
-              rig.directory->remove_user(rig.admin, Genesis::kRootId, std::nullopt, kTestDeadline, executor, done);
+              rig.directory->remove_user(rig.admin, "00112233445566778899aabbccddeeff", std::nullopt, kTestDeadline, executor, done);
             }).fault,
             Fault::unavailable);
   EXPECT_TRUE(genesis().ok()) << "and none of that was a beginning";
@@ -134,6 +136,19 @@ TEST_F(GenesisTest, EachGenesisAPasswordOfItsOwn) {
   NewRig other;
   const auto second = genesis_of(other).value;
   EXPECT_FALSE(first == second);
+}
+
+// A thing made by an explicit act has a random identity (the cluster model, 3.7), root as anybody.
+TEST_F(GenesisTest, EachGenesisARootOfItsOwn) {
+  ASSERT_TRUE(genesis().ok());
+  NewRig other;
+  ASSERT_TRUE(genesis_of(other).ok());
+  const auto one = rig.shared.followed();
+  const auto two = other.shared.followed();
+  ASSERT_EQ(one.value->users().size(), 1u);
+  ASSERT_EQ(two.value->users().size(), 1u);
+  EXPECT_NE(one.value->users()[0].id, two.value->users()[0].id);
+  EXPECT_NE(one.value->groups()[0].id, two.value->groups()[0].id);
 }
 
 TEST_F(GenesisTest, RootsFirstSignInIsEnrolment) {
@@ -234,8 +249,9 @@ TEST(GenesisSteps, EachStepRefusedIsRunAgain) {
   whole_after(rig, "the commit");
 }
 
-// Two nodes begun apart keep both writes of each entry when they meet, and read one directory from them, in either order.
-TEST(GenesisTwice, TwoBegunApartAreOneDirectory) {
+// Two geneses, each made before it heard of the other: a root and an administrators of each, whole, whichever is met first. Nothing of
+// one is merged into the other, and which root has the name is decided afterwards, as for any two people.
+TEST(GenesisTwice, TwoBegunApartAreTwoRootsInOneDirectory) {
   NewRig one;
   NewRig other;
   other.advance(std::chrono::seconds(90));
@@ -248,18 +264,24 @@ TEST(GenesisTwice, TwoBegunApartAreOneDirectory) {
   for (const bool swapped : {false, true}) {
     std::map<std::string, MemorySpace::Values> both = swapped ? second : first;
     for (const auto& [key, values] : swapped ? first : second) both[key].insert(both[key].end(), values.begin(), values.end());
-    ASSERT_EQ(both.size(), 5u) << "the same keys";
+    ASSERT_EQ(both.size(), 9u) << "the genesis, and four entries of each";
     NewRig met;
     met.shared.space.commit(both);
     const auto view = met.shared.followed();
     ASSERT_TRUE(view.ok()) << view.message;
     EXPECT_TRUE(view.value->has_begun());
-    ASSERT_EQ(view.value->users().size(), 1u);
-    EXPECT_EQ(view.value->users()[0].id, Genesis::kRootId);
-    EXPECT_EQ(view.value->users()[0].created, 1792281600u) << "the earlier, whichever is met first";
-    const auto administrators = read_value<std::vector<std::string>>(
-        [&](lugh::Executor executor, auto done) { met.directory->groups_of(Genesis::kRootId, kTestDeadline, executor, done); });
-    EXPECT_EQ(administrators, std::vector<std::string>{Genesis::kAdministratorsId});
-    EXPECT_EQ(view.value->scopes_of(Genesis::kRootId), lugh::scopes::united(lugh::scopes::lugh_scopes()));
+    const auto roots = view.value->users();
+    ASSERT_EQ(roots.size(), 2u);
+    EXPECT_NE(roots[0].id, roots[1].id);
+    std::set<std::string> groups;
+    for (const auto& root : roots) {
+      EXPECT_EQ(root.name, "root");
+      const auto administrators = view.value->groups_of(root.id);
+      ASSERT_EQ(administrators.size(), 1u);
+      groups.insert(administrators[0]);
+      EXPECT_EQ(view.value->members(administrators[0]), std::vector<std::string>{root.id});
+      EXPECT_EQ(view.value->scopes_of(root.id), lugh::scopes::united(lugh::scopes::lugh_scopes()));
+    }
+    EXPECT_EQ(groups.size(), 2u);
   }
 }
