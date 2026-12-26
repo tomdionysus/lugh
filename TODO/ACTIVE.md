@@ -36,7 +36,12 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `AnApiIsMadeWithoutAskingTheOtherNodes`; `CutOffNothingTakesANameOrAnAddress` became `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`;
   `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`; `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
-- After that: the sessions and tokens of a lost name end; then POSIX numbers (item 2).
+- That first build found one compile error in `claimant.cpp`, mended in 23e4204; `claimant-red` and `marks-red` are to be made again on the branch's
+  head before the next run (cherry-pick their own commits), and the whole list of errors is in `gate/p83-at-compile-1.log`.
+- The sessions and tokens of a lost name: they already ended, by the minute's refresh of the sessions and because every refresh token needs its
+  session. Written: what the log says, and two tests, `SessionsTest.WhoeverLostTheirNameIsSignedOut` and `OAuthRefreshTest.ItEndsWithTheName`, to be
+  run with the next build and seen red with the two checks in `Sessions::_refresh_one` taken out.
+- After that: POSIX numbers (item 2).
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
