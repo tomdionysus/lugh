@@ -63,7 +63,9 @@ is, a moment later or when they can next be reached. Until then it has no `posix
 class, and a search never allocates one. `POST /api/v1/ldap/posix/allocate` (`lugh:directory.write`,
 there only once the ranges are set) does the same at once, in one audited pass, answers how many users
 and groups it numbered, and can be run again to finish one that stopped. Should two be found with one
-number, neither shows it. A person's `gidNumber` is that of
+number, which only a cluster re-formed with a loss can leave, the older account keeps it. The other shows
+none until it is given a new one, which the log (a warning) and the audit record with the old: files it
+made still have the old number, and are for an administrator to sort out. A person's `gidNumber` is that of
 `primary_group`, so until that group exists and has a number they have no `posixAccount`. When a
 range is used up, whoever is made after that has no number, and the log says so; a wider range goes on
 from where the counter is.

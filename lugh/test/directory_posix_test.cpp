@@ -437,13 +437,114 @@ TEST_F(PosixTest, TheEntries) {
   EXPECT_TRUE(search(settings, alice_dn, at_least).entries.empty());
 }
 
-// Two people with one number have each other's files, so neither is shown with it.
-TEST_F(PosixTest, ANumberTwoRecordsHaveIsShownForNeither) {
+// "Older account keeps it": the other gets a new number, logged and audited, whether or not the lost one is still decided for it.
+TEST_F(PosixTest, TheLaterOfTwoWithOneNumberIsGivenAnother) {
+  configure();
+  const auto ours = person("ours").value;
+  allocated();
+  for (const bool decided_still : {true, false}) {
+    SCOPED_TRACE(decided_still);
+    rig.advance(std::chrono::seconds(1));
+    const auto later = person(decided_still ? "bob" : "carol").value;
+    rig.shared.edit_user(later.id, [](auto& user, auto stamp) { user.posix_number.set(10000, stamp); });
+    if (decided_still) decided.put(decided_for(later.id), "10000");
+    EXPECT_FALSE(read_user(later.id).posix_number);
+
+    const auto pass = allocate();
+    ASSERT_TRUE(pass.ok()) << pass.message;
+    EXPECT_EQ(pass.value.users, 1u);
+    const auto number = decided_still ? 10001u : 10002u;
+    const auto read = read_user(later.id);
+    EXPECT_EQ(read.posix_number, number);
+    EXPECT_EQ(read.version, later.version) << "it is nobody's edit";
+    EXPECT_EQ(decided.at(decided_for(later.id)), std::to_string(number));
+    EXPECT_EQ(read_user(ours.id).posix_number, 10000u);
+    const auto said = std::to_string(number) + " instead of 10000";
+    EXPECT_EQ(rig.logger->count(dannan::status::LogLevel::warn, said), 1u);
+    const auto entries = audit_entries(rig.audit, 1, 1000);
+    EXPECT_EQ(std::count_if(entries.begin(), entries.end(),
+                            [&](const auto& entry) {
+                              return entry.event.action == "user.update" && entry.event.subject == later.id &&
+                                     entry.event.detail.find(said) != std::string::npos;
+                            }),
+              1);
+  }
+  EXPECT_EQ(allocate().value.users, 0u) << "it is settled";
+}
+
+// Each node with both records sets out to renumber the same one: it is given one number, and the older account none.
+TEST_F(PosixTest, NodesRenumberingTogetherGiveOneNumber) {
+  const auto older = person("older").value;
+  rig.advance(std::chrono::seconds(1));
+  const auto later = person("later").value;
+  for (const auto& id : {older.id, later.id}) {
+    rig.shared.edit_user(id, [](auto& user, auto stamp) { user.posix_number.set(10000, stamp); });
+    decided.put(decided_for(id), "10000");
+  }
+  configure();
+  // Another node decides between this one's count and its decision, and its number is the one written.
+  decided.before_change = [&](const std::string& key) {
+    if (key == decided_for(later.id)) decided.put(key, "10050");
+  };
+  allocated();
+  EXPECT_EQ(read_user(later.id).posix_number, 10050u);
+  EXPECT_EQ(read_user(older.id).posix_number, 10000u);
+  EXPECT_EQ(decided.at(decided_for(older.id)), "10000");
+}
+
+// The outcome of the new number's decision that nobody heard: the next pass finds it, and spends no other.
+TEST_F(PosixTest, ARenumberingNobodyHeardOfIsFoundOutByTheNextPass) {
+  configure();
+  ASSERT_TRUE(person("older").ok());
+  allocated();
+  std::uint32_t expected = 10001;
+  for (const bool made : {true, false}) {
+    SCOPED_TRACE(made);
+    rig.advance(std::chrono::seconds(1));
+    const auto later = person("later" + std::to_string(expected)).value;
+    rig.shared.edit_user(later.id, [](auto& user, auto stamp) { user.posix_number.set(10000, stamp); });
+    decided.put(decided_for(later.id), "10000");
+    decided.before_change = [&](const std::string& key) {
+      if (key == decided_for(later.id)) decided.lose_next(made);
+    };
+    EXPECT_EQ(allocate().fault, Fault::unavailable);
+    EXPECT_FALSE(read_user(later.id).posix_number);
+    decided.before_change = nullptr;
+    allocated();
+    EXPECT_EQ(read_user(later.id).posix_number, expected);
+    ++expected;
+  }
+}
+
+// With nothing left to give, or nobody to decide it with, the older account still has its number.
+TEST_F(PosixTest, ANumberThatCannotBeReplacedStaysTheOlderAccounts) {
+  configure({10000, 10000}, {20000, 20000});
+  const auto older = person("older").value;
+  allocated();
+  rig.advance(std::chrono::seconds(1));
+  const auto later = person("later").value;
+  rig.shared.edit_user(later.id, [](auto& user, auto stamp) { user.posix_number.set(10000, stamp); });
+  const auto unchanged = [&] {
+    EXPECT_EQ(read_user(older.id).posix_number, 10000u);
+    EXPECT_FALSE(read_user(later.id).posix_number);
+    const auto marks = rig.get("/api/v1/users/" + later.id).body.at("marks").as_array();
+    EXPECT_NE(std::find(marks.begin(), marks.end(), boost::json::value("number_pending")), marks.end());
+  };
+  EXPECT_EQ(allocate().fault, Fault::refused);
+  unchanged();
+  decided.unreachable_set(true);
+  EXPECT_EQ(allocate().fault, Fault::unavailable);
+  unchanged();
+}
+
+// Two people with one number have each other's files, so only the older account is shown with it.
+TEST_F(PosixTest, ANumberTwoRecordsHaveIsShownForTheOlder) {
   configure();
   const auto settings = tree_settings();
   const auto staff = group("staff").value;
-  const auto ops = group("ops").value;
   const auto alice = person("alice").value;
+  rig.advance(std::chrono::seconds(1));
+  const auto ops = group("ops").value;
   const auto bob = person("bob").value;
   const auto carol = person("carol").value;
   const auto number = [&](const std::string& id, std::uint32_t to) {
@@ -458,14 +559,17 @@ TEST_F(PosixTest, ANumberTwoRecordsHaveIsShownForNeither) {
   number(carol.id, 10001);
   group_number(staff.id, 20000);
   group_number(ops.id, 20001);
-  EXPECT_TRUE(uid("alice").empty());
+  EXPECT_EQ(uid("alice"), (std::vector<std::string>{"10000"}));
   EXPECT_TRUE(uid("bob").empty());
   EXPECT_EQ(uid("carol"), (std::vector<std::string>{"10001"}));
 
   group_number(ops.id, 20000);
   EXPECT_FALSE(is_a(search(settings, "cn=ops,ou=groups,dc=example,dc=com").entries.at(0), "posixGroup"));
-  EXPECT_FALSE(is_a(search(settings, "cn=staff,ou=groups,dc=example,dc=com").entries.at(0), "posixGroup"));
-  EXPECT_TRUE(uid("carol").empty()) << "their primary group's number is not only its own";
+  EXPECT_TRUE(is_a(search(settings, "cn=staff,ou=groups,dc=example,dc=com").entries.at(0), "posixGroup"));
+  EXPECT_FALSE(uid("carol").empty()) << "their primary group has kept its number";
+  auto of_ops = settings;
+  of_ops.primary_group = "ops";
+  EXPECT_FALSE(is_a(search(of_ops, "uid=carol,ou=people,dc=example,dc=com").entries.at(0), "posixAccount")) << "that group has none of its own";
 }
 
 // With no primary group, a number cannot make a whole posixAccount.

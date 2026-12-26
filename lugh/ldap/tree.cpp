@@ -130,7 +130,7 @@ Entry Tree::_person(const directory::User& user, const std::vector<const directo
   // An address that is another's would send this one's mail to them.
   if (!user.email.empty() && user.email_claim != directory::Claim::lost) entry.add("mail", user.email);
   // Without a primary group a number cannot make a whole posixAccount.
-  if (user.kind == directory::Kind::person && user.posix_number && !user.number_repeated && primary_gid) {
+  if (user.kind == directory::Kind::person && user.posix_number && primary_gid) {
     entry.add("objectClass", "posixAccount");
     entry.add("uidNumber", std::to_string(*user.posix_number));
     entry.add("gidNumber", std::to_string(*primary_gid));
@@ -152,7 +152,7 @@ Entry Tree::_group(const directory::Group& group, const std::vector<const direct
   entry.add("cn", group.name);
   if (!group.description.empty()) entry.add("description", group.description);
   for (const auto* member : members) entry.add("member", dn_of(*member));
-  if (group.posix_number && !group.number_repeated) {
+  if (group.posix_number) {
     entry.add("objectClass", "posixGroup");
     entry.add("gidNumber", std::to_string(*group.posix_number));
   }
@@ -316,7 +316,7 @@ void Tree::_answer(std::shared_ptr<const Walk> walk, const Place& place, const L
   std::optional<std::uint32_t> primary_gid;
   if (!_settings.primary_group.empty()) {
     for (const auto& [id, group] : groups) {
-      if (group->name == _settings.primary_group && !group->number_repeated) primary_gid = group->posix_number;
+      if (group->name == _settings.primary_group) primary_gid = group->posix_number;
     }
   }
 

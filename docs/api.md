@@ -154,7 +154,7 @@ says what is to be known of these values, and is empty when each is theirs:
 | `name_lost` | Another record had the name first, and there was none to go back to: it is new, or another has asked for its old name since. `name` is then a marked one, `alice~0123456789ab`, which nobody can register. A user in that state shows `disabled: true` and cannot sign in or be enabled; a group grants what it did. Another name, by `PATCH`, clears it |
 | `email_lost` | Another user had the address first. `email` still shows it, so that whoever administers them sees what to replace, but it signs nobody in here, and is left out of LDAP's `mail` and of the `email` claim |
 | `prefix_lost` | Another `api` had the prefix first: this one is not served, and `fault` says so |
-| `number_pending` | A person or a group with no POSIX number yet, where ranges are configured. It comes once most of the nodes can be reached, unless the range is used up |
+| `number_pending` | A person or a group with no POSIX number yet, or whose number turned out to be an older account's, where ranges are configured. It comes once most of the nodes can be reached, unless the range is used up |
 
 Neither a value's confirmation nor a POSIX number changes the `ETag`, so the edit that follows a creation is not refused. A loss does change it.
 

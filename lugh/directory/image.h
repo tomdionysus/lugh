@@ -13,6 +13,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "lugh/apps/app.h"
@@ -122,7 +123,7 @@ class Image {
   // `app` with the fault the other records give it, where it has none of its own: another api has its prefix, or wants it too.
   apps::App judged(apps::App app) const;
 
-  // The record, saying whether another live one of its kind has its number too. users() and groups() say it already.
+  // The record, without its number where that is an older live one's of its kind (number_lost). users() and groups() are so already.
   User judged(User user) const;
   Group judged(Group group) const;
 
@@ -135,6 +136,15 @@ class Image {
   const std::set<std::string>& claiming() const { return _claiming; }
 
  private:
+  // Who has each number, by when they were made and then id: it is the first one's.
+  using Numbers = std::map<std::uint32_t, std::set<std::pair<std::uint64_t, std::string>>>;
+
+  template <typename Record>
+  static void _index_number(Numbers& in, const Record& record);
+  template <typename Record>
+  static void _unindex_number(Numbers& in, const Record& record);
+  template <typename Record>
+  static Record _judged_number(const Numbers& numbers, Record record);
   bool _put_user(const std::string& id, const std::vector<SecureBuffer>& values);
   bool _put_group(const std::string& id, const std::vector<SecureBuffer>& values);
   bool _put_membership(const std::string& place, const std::vector<SecureBuffer>& values);
@@ -157,9 +167,9 @@ class Image {
   std::map<std::string, std::shared_ptr<const apps::App>> _apps;
   ClaimIndex _user_names;
   ClaimIndex _user_emails;
-  merge::UniqueIndex _user_numbers;
+  Numbers _user_numbers;
   ClaimIndex _group_names;
-  merge::UniqueIndex _group_numbers;
+  Numbers _group_numbers;
   // The registered apis', and those that removed ones have.
   ClaimIndex _api_prefixes;
   merge::UniqueIndex _given_prefixes;

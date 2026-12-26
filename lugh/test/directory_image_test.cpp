@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -207,24 +208,53 @@ TEST_F(DirectoryImage, ARemovedRecordClaimsNothing) {
   EXPECT_TRUE(image.claiming().empty());
 }
 
-TEST_F(DirectoryImage, ANumberHeldTwiceIsSaid) {
-  auto alice = person("alice");
-  alice.posix_number.set(1000, kStart + 1);
-  auto bob = person("bob");
-  bob.posix_number.set(1000, kStart + 1);
-  put("u1", alice);
-  const auto repeated = [this](const std::string& id) { return image.judged(*image.user(id)).number_repeated; };
-  EXPECT_FALSE(repeated("u1"));
+// The older account keeps it, whichever is heard of first; made in one second, the one of the lower id.
+TEST_F(DirectoryImage, ANumberTwoHaveIsTheOlderAccounts) {
+  constexpr Stamp kSecond = 1'000'000;
+  const auto numbered = [](const std::string& name, Stamp made) {
+    NewSharedUser asked;
+    asked.name = name;
+    auto user = SharedUser::make(asked, made);
+    user.posix_number.set(1000, made + 1);
+    return user;
+  };
+  const auto expect_kept = [this](const std::string& id, bool kept) {
+    SCOPED_TRACE(id);
+    auto read = image.users();
+    std::erase_if(read, [&](const User& user) { return user.id != id; });
+    read.push_back(image.judged(*image.user(id)));
+    ASSERT_EQ(read.size(), 2u);
+    for (const auto& one : read) {
+      EXPECT_EQ(one.posix_number, kept ? std::optional<std::uint32_t>(1000) : std::nullopt);
+      EXPECT_EQ(one.number_lost, kept ? std::nullopt : std::optional<std::uint32_t>(1000));
+    }
+  };
+  put("u1", numbered("later", kStart + 5 * kSecond));
   // A group's number is its own series.
   put("g1", SharedGroup::make("staff", "", 1000, kStart));
-  EXPECT_FALSE(repeated("u1"));
-  put("u2", bob);
-  EXPECT_TRUE(repeated("u1"));
-  EXPECT_TRUE(repeated("u2"));
-  for (const auto& user : image.users()) EXPECT_TRUE(user.number_repeated) << user.name;
-  EXPECT_FALSE(image.judged(*image.group("g1")).number_repeated);
+  expect_kept("u1", true);
+
+  put("u3", numbered("older", kStart));
+  expect_kept("u3", true);
+  expect_kept("u1", false);
+  put("u2", numbered("as old", kStart));
+  expect_kept("u2", true);
+  expect_kept("u3", false);
+  expect_kept("u1", false);
+
+  // Those who had it before are gone: it is the next one's again.
+  for (const auto* id : {"u2", "u3"}) {
+    auto gone = numbered(id, kStart);
+    gone.remove(kStart + 9 * kSecond);
+    put(id, gone);
+  }
+  expect_kept("u1", true);
+
+  EXPECT_EQ(image.groups().at(0).posix_number, 1000u);
   put("g2", SharedGroup::make("others", "", 1000, kStart));
-  for (const auto& group : image.groups()) EXPECT_TRUE(group.number_repeated) << group.name;
+  EXPECT_EQ(image.groups().at(0).posix_number, 1000u);
+  EXPECT_FALSE(image.groups().at(1).posix_number);
+  EXPECT_EQ(image.groups().at(1).number_lost, 1000u);
 }
 
 TEST_F(DirectoryImage, SiblingsReadAsTheirMergeAndAreSaidToBeUnsettled) {

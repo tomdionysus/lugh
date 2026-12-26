@@ -58,8 +58,8 @@ struct User {
   std::string family_name;
   // The uidNumber LDAP shows, given once from a configured range and never reused (posix_numbers.h); nothing until then.
   std::optional<std::uint32_t> posix_number;
-  // Another live record has it too, as the directory read this one out. Files belong to numbers, so LDAP shows it for neither.
-  bool number_repeated = false;
+  // The number it had that is an older live record's, as the directory read this one out: it has none until it is given another.
+  std::optional<std::uint32_t> number_lost;
   // Seconds since the epoch.
   std::uint64_t created = 0;
   std::uint64_t updated = 0;
@@ -75,7 +75,7 @@ struct Group {
   std::string description;
   // The gidNumber, as User::posix_number.
   std::optional<std::uint32_t> posix_number;
-  bool number_repeated = false;
+  std::optional<std::uint32_t> number_lost;
   std::uint64_t created = 0;
   std::uint64_t updated = 0;
 };

@@ -29,8 +29,6 @@ void unindex(merge::UniqueIndex& in, const std::string& value, const std::string
 // A lost name is given as its marked name, which is this record's alone.
 Claim claim_of_name(Claim claim) { return claim == Claim::lost ? Claim::confirmed : claim; }
 
-std::string text(const std::optional<std::uint32_t>& number) { return number ? std::to_string(*number) : std::string(); }
-
 template <typename Record>
 const Record* at(const std::map<std::string, std::shared_ptr<const Record>>& records, const std::string& id) {
   const auto found = records.find(id);
@@ -117,6 +115,29 @@ bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values)
   return true;
 }
 
+template <typename Record>
+void Image::_index_number(Numbers& in, const Record& record) {
+  if (record.posix_number) in[*record.posix_number].emplace(record.created, record.id);
+}
+
+template <typename Record>
+void Image::_unindex_number(Numbers& in, const Record& record) {
+  if (!record.posix_number) return;
+  const auto found = in.find(*record.posix_number);
+  if (found == in.end()) return;
+  found->second.erase({record.created, record.id});
+  if (found->second.empty()) in.erase(found);
+}
+
+template <typename Record>
+Record Image::_judged_number(const Numbers& numbers, Record record) {
+  if (!record.posix_number) return record;
+  const auto found = numbers.find(*record.posix_number);
+  if (found != numbers.end() && *found->second.begin() < std::pair(record.created, record.id))
+    record.number_lost = std::exchange(record.posix_number, std::nullopt);
+  return record;
+}
+
 bool Image::_put_user(const std::string& id, const std::vector<SecureBuffer>& values) {
   if (!plain_id(id)) return false;
   std::optional<SharedUser> now;
@@ -128,7 +149,7 @@ bool Image::_put_user(const std::string& id, const std::vector<SecureBuffer>& va
   if (const auto* before = user(id)) {
     _user_names.remove(before->name, claim_of_name(before->name_claim), id);
     _user_emails.remove(before->email, before->email_claim, id);
-    unindex(_user_numbers, text(before->posix_number), id);
+    _unindex_number(_user_numbers, *before);
     _users.erase(id);
   }
   _claiming.erase(user_key(id));
@@ -138,7 +159,7 @@ bool Image::_put_user(const std::string& id, const std::vector<SecureBuffer>& va
   auto record = std::make_shared<const User>(user_of(id, *now));
   _user_names.add(record->name, claim_of_name(record->name_claim), id);
   _user_emails.add(record->email, record->email_claim, id);
-  index(_user_numbers, text(record->posix_number), id);
+  _index_number(_user_numbers, *record);
   _users.emplace(id, std::move(record));
   return true;
 }
@@ -153,7 +174,7 @@ bool Image::_put_group(const std::string& id, const std::vector<SecureBuffer>& v
 
   if (const auto* before = group(id)) {
     _group_names.remove(before->name, claim_of_name(before->name_claim), id);
-    unindex(_group_numbers, text(before->posix_number), id);
+    _unindex_number(_group_numbers, *before);
     _groups.erase(id);
   }
   _claiming.erase(group_key(id));
@@ -162,7 +183,7 @@ bool Image::_put_group(const std::string& id, const std::vector<SecureBuffer>& v
   if (!now->name.is_settled()) _claiming.insert(group_key(id));
   auto record = std::make_shared<const Group>(group_of(id, *now));
   _group_names.add(record->name, claim_of_name(record->name_claim), id);
-  index(_group_numbers, text(record->posix_number), id);
+  _index_number(_group_numbers, *record);
   _groups.emplace(id, std::move(record));
   return true;
 }
@@ -365,14 +386,8 @@ std::vector<std::string> Image::prefixes() const {
   return out;
 }
 
-User Image::judged(User user) const {
-  user.number_repeated = user.posix_number && _user_numbers.find(text(user.posix_number)).ambiguous;
-  return user;
-}
+User Image::judged(User user) const { return _judged_number(_user_numbers, std::move(user)); }
 
-Group Image::judged(Group group) const {
-  group.number_repeated = group.posix_number && _group_numbers.find(text(group.posix_number)).ambiguous;
-  return group;
-}
+Group Image::judged(Group group) const { return _judged_number(_group_numbers, std::move(group)); }
 
 }  // namespace lugh::directory

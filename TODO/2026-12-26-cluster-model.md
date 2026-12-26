@@ -151,8 +151,16 @@ How it is built:
   not keep the wait going: only a configuration change helps.
 - `allocate_numbers`, the operator's act, is the same pass, answered with what it did and audited.
 
-Open: one number on two live records, after a set was re-formed with a loss. Recommended: the record made first keeps it (then the lower id), the
-other is given a new one, logged and audited, because two people with one number have each other's files. To be asked of the coordinator.
+One number on two live records, which a set re-formed with a loss can leave: two people with one number have each other's files, so the older
+account keeps it (made first, to the second, the lower id breaking a tie), and the other is given a new one, logged and audited (the maintainer, 2026-12-26).
+
+- Whose it is follows from the records alone, so every node says the same as soon as it has both, asking nobody. The image reads the other out without
+  a number, and with the one it had in `number_lost`. LDAP and the API then show the older account as before and the other as anyone whose number is
+  pending: a cut-off node, or a range used up, takes nothing from the older one.
+- The pass numbers it with those that have none, in the same order and by the same steps. `number_of/<kind>/<id>` may still say the old number: that
+  counts as nothing decided yet, and step 4 is then set from what stands there. Any other number there was decided since, and is written.
+- Step 5 writes over the number it lost and no other. The record's version does not change; the audit and a warning name both numbers, since the
+  files the account made still have the old one, and only an administrator can tell whose each is.
 
 ## What goes
 
