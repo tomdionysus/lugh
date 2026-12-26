@@ -25,16 +25,18 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `Claimant`, the prefixes, creating and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the
   retried creation (`Change-Id`; `timed_out`, not `unavailable`, while the first is still being made, since that one may yet land).
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
-- Then the red branches, remade on the head because the old ones sit on commits before it (d4ea2c6, 366ea1a, 0ee12e3, 19f5f2c), in as few builds as
-  breaks that do not mask one another allow. Still to be made at all: genesis (`GenesisTest.EachGenesisARootOfItsOwn`,
-  `GenesisTwice.TwoBegunApartAreTwoRootsInOneDirectory`), the retried creation, the renumbering. Expected red of the rest:
-  - `claimant-red`, twelve of `ClaimantTest`, one of which (`AClaimItsLiveRecordNeverHeardOfIsHandedBackFirst`) is now `...IsHandedOver`;
-  - `marks-red`, which holds the breaks of the old `prefix-red` too:
+- Then the reds, remade on 9d3182a in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
+  repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
+  old four (`claimant-red`, `marks-red`, `numbers-red`, `rename-red`) are superseded. Expected red:
+  - `reds-a`: twelve of `ClaimantTest` (one, `...IsHandedBackFirst`, is now `...IsHandedOver`), `DirectoryImage.ANumberTwoHaveIsTheOlderAccounts`,
+    `PosixTest.ANumberTwoRecordsHaveIsShownForTheOlder` and the renumbering cases, for the wrong account;
+  - `reds-b`, marks and prefixes:
     `DirectoryImage.APrefixARemovedApiHadServesNoOther`, `AppsTest.PrefixesAreNeverReused`, `AppsTest.AnApiIsMadeWithoutAskingTheOtherNodes`,
     `DirectoryTest.CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`, `DirectoryTest.WhoeverLostTheirNameIsNotEnabledUntilTheyHaveOne`, the three `Marks*`
     route cases, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`, `IssuerTest.ALostAddressIsNotClaimed`, and, with both checks taken out of
     `Sessions::_refresh_one`, `SessionsTest.WhoeverLostTheirNameIsSignedOut`, `SessionsTest.RefreshFollowsTheDirectory`, `OAuthRefreshTest.ItEndsWithTheName`;
-  - `numbers-red` and `rename-red`, below.
+  - `reds-b`, the rest: the numbers' and the lost rename's lists below, `PosixTest.TheLaterOfTwoWithOneNumberIsGivenAnother`,
+    `GenesisTest.EachGenesisARootOfItsOwn`, `GenesisTwice.TwoBegunApartAreTwoRootsInOneDirectory`, and the retried creation's cases.
 - The root wires `Claimant` once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at
   the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's. `Follower::on_change` takes one listener
   and readiness has it, so the root must pass it on. Until it is wired every value stays unconfirmed, and `docs/api.md` there is ahead of the program.
