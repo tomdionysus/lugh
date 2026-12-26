@@ -93,7 +93,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
     removed, replace; its copy has the value, this one loses; its copy not past the claim, wait; else replace. `_let_go` and telling the other first go.
     A loss is written only if `wanted()` is still what was asked about. Going back to an old name sets it anew, so it is unconfirmed for one pass more.
     What is outgrown is given up in the pass that confirms the new value.
-  - Done: the tests of the value (`directory_claimed_test.cpp`, `directory_shared_records_test.cpp`). Next: `claimed.{h,cpp}`, `claimant.{h,cpp}`,
+  - Written, not compiled: `claimed.{h,cpp}`, `claimant.{h,cpp}`, `directory_claimed_test.cpp`, `directory_shared_records_test.cpp`. Next:
     `directory_claimant_test.cpp`, and the `.hold({value, "a1"}, ...)` calls in the tests `api_app_routes`, `api_group_routes`, `api_user_routes`,
     `apps_shared_app` and `directory_image` (use `x.hold(x.wanted(), stamp)`); then the design's "Unique values" and "Settling claims".
   - New cases for the claimant: a name taken back is claimed anew; a node with an older copy waits and does not hand it over; a claim whose stamp no copy
