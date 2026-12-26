@@ -55,8 +55,12 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
     `ASpaceThatCannotBeReadGivesNoNumber`, `TheSameCountMadeByAnotherNode...`, `ACountAnotherNodeWroteOver...`, `CutOffAfterTheCount...`, the turn counts of
     `ManyAtOnceNeverShare`, `TheCounterIsInTheSpace`, `GoesOnFromTheGreatestCounterThereIs`, all six of `DirectoryLeaseTurn`;
   - gone since a creation spends no number: `ARefusedCreationSpendsNothing`, `StoreFaultsTest.APosixNumberThatCannotBeCountedMakesNoUser`.
-- Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...). It settles that a rename that loses goes back to the name it had,
-  and lets the old one go at once if another asks for it (3.7): to be built in `Claimant` and `Claimed`, with its tests, after the numbers.
+- A lost rename (4g, 3.7) is written and never compiled, after the numbers (2a1cf55): it goes back to the name it had, unless another asks for that
+  one, which is handed over at once, the record told first. An address the same; a prefix never changes. Audited as the loss, naming both; the
+  record's version changes, since its readers see another name. `ClaimantTest`: ARenameThatLosesGoesBackToTheNameItHad,
+  AnAddressThatIsLostGoesBackToTheOneBefore, AnOldNameAnotherAsksForIsLetGoAtOnce, ALoserDoesNotGoBackToANameAnotherAsksFor,
+  AClaimItsLiveRecordNeverHeardOfIsHandedOver (was ...IsHandedBackFirst: it waited passes for what the draft now gives at once). Left: a red branch.
+- Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...).
   Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
   two live records with one number is given a new one (recommended) or an administrator decides. Until then LDAP withholds the number from both.
 
