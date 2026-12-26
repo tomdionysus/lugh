@@ -24,7 +24,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `ClaimantTest.*:Claimed.*:SharedRecords.*:DirectoryImage.*:Directory*`; red at 0f817ea: `ClaimantTest.*`.
 - After that the root wires it: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
   `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
-- Then: application prefixes on the same claims; creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
+- In hand while mars builds: application prefixes on the same claims. The rule is in the design ("An api's prefix"); no code yet. `SharedApp::prefix`
+  becomes a `Claimed`, written for a removed api too; `Image::claiming()` lists apis, removed ones included; `Claimant` learns the kind `prefix`;
+  `Apps::create` loses its `claims()` gate; the tests come first.
+- Then: creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -57,6 +60,8 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   hours asks seldom, and a new name is settled at once.
 - A claim that stands and that its record has given up for good is replaced by compare-and-set, whoever wants the value: left alone, it would
   keep the value from everybody.
+- An api's prefix is never given again, so a removed api's claim to it stands and a newcomer loses, where a removed person's name is taken over: grants
+  and tokens for the old prefix may still be about. An api removed before its prefix was decided is settled all the same.
 
 **Answered by the coordinator, 2026-12-26:**
 - P8.3's joint run on Dagda fb3c4dea3 and the build ahead on 6c77b6dac are dropped. Lugh tests on the first conforming commits.
