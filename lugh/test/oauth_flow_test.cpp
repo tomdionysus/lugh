@@ -899,6 +899,21 @@ TEST_F(OAuthRefreshTest, ItEndsWithTheSession) {
   EXPECT_EQ(boost::json::parse(refresh(with, text(with.tokens, "refresh_token")).body).at("error"), "invalid_grant");
 }
 
+// A name that turned out to be another's ends what its holder was signed in to, offline access too, and another name does not bring it back.
+TEST_F(OAuthRefreshTest, ItEndsWithTheName) {
+  const auto with = start();
+  rig.shared.edit_user(alice.id, [](auto& user, auto stamp) { user.name.lose(stamp); });
+  ASSERT_TRUE(wait_for<lugh::Status>([&](lugh::Executor executor, auto done) { rig.sessions->refresh(kTestDeadline, executor, done); }).ok);
+
+  lugh::directory::UserChange renamed;
+  renamed.name = "alicia";
+  const auto again = wait_for<lugh::Outcome<lugh::directory::User>>(
+      [&](lugh::Executor executor, auto done) { rig.directory->update_user(rig.admin, alice.id, renamed, std::nullopt, kTestDeadline, executor, done); });
+  ASSERT_TRUE(again.ok()) << again.message;
+  ASSERT_FALSE(again.value.disabled);
+  EXPECT_EQ(boost::json::parse(refresh(with, text(with.tokens, "refresh_token")).body).at("error"), "invalid_grant");
+}
+
 TEST_F(OAuthRefreshTest, ItEndsAtItsLifetimes) {
   const auto with = start();
   // The application's idle lifetime is a day; the session's is a day too, so use the session

@@ -143,5 +143,10 @@ Tests that a creation is refused while others are not heard will assert the oppo
 
 - A person renamed to a name that turns out to be lost still holds the old one. As ruled, they get the marked name and cannot sign in until an
   administrator acts. Going back to the old name would be kinder. To be asked.
-- Whether disabling someone ends their sessions or only suspends them. A lost name must end them, so it must not be left to the disabled
-  check alone if that only suspends. To be read in the code.
+
+## Sessions and tokens of a lost name
+
+They end, and another name does not bring them back. Every node goes through its sessions once a minute and removes those of a person whose name is
+lost, which the audit log gives as the reason. Every refresh token, one with `offline_access` too, needs its session, so it ends then as
+well. Within that minute no new token is made, since the issuer refuses the person at once; an access token already given to an application lives
+out its few minutes, as when somebody is disabled on another node.

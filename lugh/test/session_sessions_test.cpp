@@ -246,6 +246,27 @@ TEST_F(SessionsTest, RefreshFollowsTheDirectory) {
   EXPECT_TRUE(sessions->find(handle(made)));
 }
 
+// Two people were given one name on nodes that could not reach each other: whoever lost it is signed out, and the log does not say an
+// administrator did it.
+TEST_F(SessionsTest, WhoeverLostTheirNameIsSignedOut) {
+  const auto sessions = opened();
+  const auto alice = rig.person("alice");
+  const auto bob = rig.person("bob");
+  const auto hers = create(sessions, alice.id);
+  const auto his = create(sessions, bob.id);
+  rig.shared.edit_user(alice.id, [](auto& user, auto stamp) { user.name.lose(stamp); });
+  refresh(sessions);
+  EXPECT_FALSE(sessions->find(handle(hers)));
+  EXPECT_FALSE(opened()->find(handle(hers))) << "nor after a restart";
+  EXPECT_TRUE(sessions->find(handle(his)));
+
+  std::string why;
+  for (const auto& entry : audit_entries(rig.audit, 1, 1000)) {
+    if (entry.event.action == "session.end" && entry.event.subject == alice.id) why = entry.event.detail;
+  }
+  EXPECT_EQ(why, "another record has the user's name, sid " + hers.session.sid);
+}
+
 TEST(SessionRecord, RoundTripsAndRefusesWhatEncodingWouldNotMake) {
   Session session;
   session.user_id = "u";
