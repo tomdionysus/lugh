@@ -21,9 +21,11 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   (`Claimed`, `SharedRecords`, `DirectoryImage`, `Directory*`, `Apps*`, `Scopes*`, `Grants*`), no warnings; `model-red` (e818e7b): the seven guards it breaks, and no other.
 - 92d47a1 did not compile: one unbraced `if` round an assertion in `directory_claimant_test.cpp`, the only error in the tree; mended in 48ab544. No
   test ran. Nothing after e04053a has a test result yet.
-- Being built and run once on mars (claim `model`, `gate/head-run.sh`, result `gate/p83-at.result`): the head, 28f554e. It holds all of
-  `Claimant`, the prefixes, creating and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the
-  retried creation (`Change-Id`; `timed_out`, not `unavailable`, while the first is still being made, since that one may yet land).
+- 28f554e built and run once on mars, 2026-12-26 (`gate/p83-at-run-1.log`): no warnings, 419 of 424. It holds all of `Claimant`, the prefixes, creating
+  and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the retried creation. **Five red, to be
+  mended first** (failures in `build/scratch/head-28f554e-red.txt`): `GroupRoutes.ACreationSentAgainIsTheSameGroup`,
+  `ClaimantTest.AClaimAnotherRecordGaveUpAndLeftStandingIsTakenOver`, `DirectoryTest.PastItsDeadlineACreationNotYetBegunIsNotMade`,
+  `DirectoryTest.ACreationAskedForAgainWhileItIsBeingMadeIsNeverADuplicate`, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`.
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
 - Then the head (b172196: renumbering, readiness, claims by version), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 5c36436, `reds-b` 0b7baf6), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
@@ -94,6 +96,9 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   model's rule 1: `ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers` became the last of those; `BehindSaysByHowMuchAndWhoIsUnheard` became
   `NotWhileBehindANodeItReaches`; `NoAnswerIsNotCaughtUp` became part of `WhatTheStoreReportsOfTheOthers`.
 - Draft 4g's seventh pass (entries 115-119, cbe832b1...): no objection, answered 2026-12-26.
+- Its eighth pass (120-125): no objection, answered 2026-12-26. **Hold (Dannan): nothing over several keys or sets is built until the coordinator
+  says so**; Lugh has none. Asked back: whether a rename may stay two one-key changes, and whether "a space of its own" for administrators
+  binds Lugh, whose administrators are memberships in `lugh/scope` under a random instance, their removal final.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -112,7 +117,7 @@ The whole list:
      keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
    - The administrators' seed and a logged break-glass: not begun. One record per administrator under a random id; removal is final (Standing decisions).
    - An operator's act that frees a claim whose version no copy has.
-4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal; `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
+4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal (designed 2026-12-26, "What a refusal says"; no code yet); `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
    "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
@@ -141,6 +146,10 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   4g), if this node's copy is later than the claim.
 - A retry while the first attempt is still being made on that node is `503 timed_out`: not `409 duplicate`, the name being held by the caller's own first
   request, nor `unavailable`, which clients read as not made. A `Change-Id` given twice is `400`: which was meant cannot be known.
+- A named refusal travels as an `unavailable` whose whole message is one of the model's names (`core/waits.h`), since `Outcome` is the stack's type and has
+  no field for it; any other message stays in the log. `no_majority` is 409, the rest 503 with `reason`.
+- An outcome that is not known is `timed_out`, never `unavailable` or `failed`: callers read `unavailable` as not made. A code whose use is not known
+  lets nobody in, is not counted as wrong, and another is asked for.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 - Numbering a record does not change its version either, for the same reason: the number comes a moment after the creation, by nobody's edit. It does
