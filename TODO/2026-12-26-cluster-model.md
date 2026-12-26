@@ -50,6 +50,7 @@ follows a creation. A lost value stays in it.
 
 One component on every node, `Claimant`, reads the view, finds the records with something undecided and settles each. It runs after a local
 change, when the view moves, and when this node becomes able to decide. Any node may do any record, and doing it twice does no harm.
+Passes run one at a time. While something is left and no news comes, the next is after 1 second, then twice as long each time, up to 30.
 
 1. The value is neither confirmed nor lost: claim `<kind>/<value>` for this id with a new mark, if nobody has it.
    - Taken, or already this id's: the claim that stands is written in `held`.
@@ -57,7 +58,8 @@ change, when the view moves, and when this node becomes able to decide. Any node
    - Another id's, whose record is not here: nothing is done, since it has still to arrive.
    - Another live record's, which has the value: `lost` is written.
    - Another live record's, which no longer has the value: that record is given the claim to know of, if it does not, and gives it up by step 2.
-     Until then this one stays unconfirmed. A claim of a live record is never taken over.
+     Until then this one stays unconfirmed. A claim of a live record is never taken over, but for one that it has given up for good and
+     that stands all the same: that is replaced by compare-and-set.
    - No majority, still arriving, a change pending, or the outcome not known: left for the next pass.
 2. `held` has a claim to a value that the record no longer has, and the record's own value is confirmed or empty: the old claim is given up in
    three steps. It is put in `leaving`; the decided key is removed if it still has that claim, mark and all; it goes from both sets.

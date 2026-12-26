@@ -8,8 +8,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <boost/asio/io_context.hpp>
+#include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "lugh/directory/claimant.h"
 #include "lugh/test/fixtures/authn_rig.h"
@@ -84,10 +89,36 @@ class ClaimantTest : public ::testing::Test {
     return static_cast<std::size_t>(std::count(all.begin(), all.end(), action));
   }
 
+  // Wakes it, and returns once it rests or waits.
+  void wake() {
+    claimant->wake();
+    rest();
+  }
+  // Ends the wait that was set first.
+  void ring() {
+    ASSERT_FALSE(alarms.empty());
+    const auto alarm = std::move(alarms.front());
+    alarms.erase(alarms.begin());
+    alarm.then();
+    rest();
+  }
+  void rest() {
+    io.restart();
+    io.run();
+  }
+
+  struct Alarm {
+    std::chrono::milliseconds after;
+    std::function<void()> then;
+  };
+  std::vector<Alarm> alarms;
+  boost::asio::io_context io;
   AuthnRig rig;
   MemorySpace& space = rig.shared.space;
   MemoryDecided decided;
-  std::shared_ptr<Claimant> claimant = std::make_shared<Claimant>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, password_ports().entropy);
+  std::shared_ptr<Claimant> claimant =
+      std::make_shared<Claimant>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, password_ports().entropy, io.get_executor(),
+                                 [this](auto after, auto then) { alarms.push_back({after, std::move(then)}); });
 };
 
 TEST_F(ClaimantTest, WhatNobodyHasIsClaimedAndTheRecordSaysSo) {
@@ -366,4 +397,97 @@ TEST_F(ClaimantTest, ADirectoryThatCannotBeReadIsNotOneWithNothingLeft) {
   EXPECT_FALSE(settle().ok());
   rig.shared.mend();
   EXPECT_EQ(left(), 0u);
+}
+
+// The loop. The follower's news is not wired here, so only a test wakes it.
+
+TEST_F(ClaimantTest, WokenItSettlesWhatThereIsAndRests) {
+  user_put(kA, named("alice"));
+  wake();
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, WhatIsLeftIsTriedAgainAtLongerAndLongerWaits) {
+  user_put(kA, named("alice"));
+  decided.unreachable_set(true);
+  wake();
+  for (const int seconds : {1, 2, 4, 8, 16, 30, 30}) {
+    ASSERT_EQ(alarms.size(), 1u);
+    EXPECT_EQ(alarms.front().after, std::chrono::seconds(seconds));
+    ring();
+  }
+
+  decided.unreachable_set(false);
+  ring();
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, NewsIsActedOnAtOnceAndTheWaitItCutShortIsForgotten) {
+  user_put(kA, named("alice"));
+  decided.unreachable_set(true);
+  wake();
+  ring();
+  ASSERT_EQ(alarms.size(), 1u);
+  ASSERT_EQ(alarms.front().after, std::chrono::seconds(2));
+
+  auto asked = decided.changes();
+  wake();
+  EXPECT_GT(decided.changes(), asked);
+  ASSERT_EQ(alarms.size(), 2u);
+  EXPECT_EQ(alarms.back().after, std::chrono::seconds(1));
+
+  asked = decided.changes();
+  ring();
+  EXPECT_EQ(decided.changes(), asked);
+  ring();
+  EXPECT_GT(decided.changes(), asked);
+}
+
+TEST_F(ClaimantTest, NewsDuringAPassIsNotLeftForTheNextWait) {
+  user_put(kA, named("alice"));
+  space.before_commit = [&] {
+    space.commit({{user_key(kB), {encode(named("bob"))}}});
+    claimant->wake();
+  };
+  wake();
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, ADirectoryThatCannotBeReadIsTriedAgain) {
+  user_put(kA, named("alice"));
+  rig.shared.spoil();
+  wake();
+  EXPECT_EQ(alarms.size(), 1u);
+  rig.shared.mend();
+  ring();
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, StoppedItBeginsNothingMore) {
+  user_put(kA, named("alice"));
+  decided.unreachable_set(true);
+  wake();
+  ASSERT_EQ(alarms.size(), 1u);
+  const auto asked = decided.changes();
+  claimant->stop();
+  ring();
+  wake();
+  EXPECT_EQ(decided.changes(), asked);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, StoppedDuringAPassItBeginsNoOther) {
+  user_put(kA, named("alice"));
+  space.before_commit = [&] {
+    space.commit({{user_key(kB), {encode(named("bob"))}}});
+    claimant->wake();
+    claimant->stop();
+  };
+  wake();
+  EXPECT_EQ(user(kB).name.claim(), Claim::unconfirmed);
+  EXPECT_TRUE(alarms.empty());
 }

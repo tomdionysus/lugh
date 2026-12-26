@@ -7,6 +7,7 @@
 
 #include "lugh/directory/claimant.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -23,6 +24,9 @@ struct ClaimMarkTag {};
 constexpr const char* kUserKind = "user";
 constexpr const char* kEmailKind = "email";
 constexpr const char* kGroupKind = "group";
+constexpr Deadline kPassDeadline = std::chrono::seconds(30);
+constexpr std::chrono::milliseconds kFirstWait = std::chrono::seconds(1);
+constexpr std::chrono::milliseconds kLongestWait = std::chrono::seconds(30);
 constexpr const char* kSettleLate = "the names were not all settled within the deadline";
 
 Claimed& claimed_of(SharedUser& user, const std::string& kind) { return kind == kEmailKind ? user.email : user.name; }
@@ -39,8 +43,69 @@ std::string claim_text(const std::string& id, const std::string& mark) { return 
 }  // namespace
 
 Claimant::Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
-                   const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy)
-    : _logger(std::move(log), "claimant"), _changes(std::move(changes)), _follower(std::move(follower)), _decided(decided), _wall(wall), _entropy(entropy) {}
+                   const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, Executor executor, dannan::contract::Schedule schedule)
+    : _logger(std::move(log), "claimant"),
+      _changes(std::move(changes)),
+      _follower(std::move(follower)),
+      _decided(decided),
+      _wall(wall),
+      _entropy(entropy),
+      _executor(std::move(executor)),
+      _schedule(std::move(schedule)) {}
+
+void Claimant::wake() {
+  {
+    dannan::contract::Lock lock(_mutex);
+    if (_stopped) return;
+    _wait = kFirstWait;
+    if (_running) {
+      _again = true;
+      return;
+    }
+    _running = true;
+    ++_alarm;
+  }
+  _pass();
+}
+
+void Claimant::stop() {
+  dannan::contract::Lock lock(_mutex);
+  _stopped = true;
+}
+
+void Claimant::_pass() {
+  settle(kPassDeadline, _executor, [self = shared_from_this()](Outcome<std::size_t> left) { self->_passed(left); });
+}
+
+void Claimant::_passed(const Outcome<std::size_t>& left) {
+  std::chrono::milliseconds wait{};
+  std::uint64_t alarm = 0;
+  bool again = false;
+  {
+    dannan::contract::Lock lock(_mutex);
+    again = std::exchange(_again, false) && !_stopped;
+    if (!again) {
+      _running = false;
+      if (_stopped || (left.ok() && left.value == 0)) return;
+      wait = _wait;
+      _wait = std::min(_wait * 2, kLongestWait);
+      alarm = ++_alarm;
+    }
+  }
+  if (again) return _pass();
+  _schedule(wait, [weak = weak_from_this(), alarm] {
+    if (const auto self = weak.lock()) self->_ring(alarm);
+  });
+}
+
+void Claimant::_ring(std::uint64_t alarm) {
+  {
+    dannan::contract::Lock lock(_mutex);
+    if (_stopped || _running || alarm != _alarm) return;
+    _running = true;
+  }
+  _pass();
+}
 
 void Claimant::settle(Deadline deadline, Executor executor, Done<Outcome<std::size_t>> done) {
   using Answer = Outcome<std::size_t>;
