@@ -123,13 +123,16 @@ The whole list:
 4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal (the design's "What a refusal says"; in progress, below); `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
    "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
-   - Written, never compiled, not committed: `core/waits.h` with a name for programs and words for people; `RegisterUses`, `RegisterSpace` and the fakes
+   - Written, never compiled, committed as a3ac0d4 (after the head on mars, 41677e3): `core/waits.h` with a name for programs and words for people; `RegisterUses`, `RegisterSpace` and the fakes
      answer by it; the two sign-in steps `no_majority` and `not_known`, the forms for codes, re-authentication in the API; `write_not_made` with `reason` and
      `Retry-After`; LDAP's diagnostics; `begun()`; a number whose outcome is not known is `timed_out`; the client reads 409 `no_majority` as `unavailable`.
      Cases: `WaitsTest`, `WhereverTheAnswerIsLostACodeSaidNotToBeTakenIsNot`, `TheFormSaysWhetherACodeNotSettledMayBeTypedAgain`,
-     `ApiFaults.ANamedRefusalSaysWhatItWaitsForAndThatNothingWasDone`, `ApiFaults.ARefusalWithNoNameHasNoReason`.
-   - Left, in order: the words where `tools/lugh_node.cpp` prints an outcome's message; `follower.cpp`'s and `memory_space.h`'s names; the includes; cases for
-     the new steps in `authn_authenticator_test.cpp` and `api_factor_routes_test.cpp`; `docs/api.md`, `docs/ldap.md`, `docs/architecture.md`; build, run, a red.
+     `ApiFaults.ANamedRefusalSaysWhatItWaitsForAndThatNothingWasDone`, `ApiFaults.ARefusalWithNoNameHasNoReason`, `WaitsTest.APersonIsToldInWords`,
+     `AuthenticatorFaultTest` ACodeNotSettledSaysWhetherItMayBeTypedAgain, AnEnrolmentCodeNotSettledEnrolsNobody, ACodeStepThatRunsOutOfTimeIsNotKnown,
+     `FactorRoutesTest.ACodeNotSettledOpensNothing`. Docs: api, ldap, signin, architecture, and the design.
+   - Left: its build and run (the filter also needs `Waits*`, `Authenticator*`, `Factor*`, `Totp*`, `RegisterUses*`, `Api*`, `Client*`, `Readiness`), and a
+     red. For the red: `waits_of` always empty; `unsettled` always `failed`; `taking` as `stepping`; the client without `no_majority`.
+   - Not begun: `recover` without a majority where the data is merged.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
 6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
