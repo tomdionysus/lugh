@@ -56,7 +56,7 @@ bool plain_id(std::string_view id) { return !id.empty() && id.find('/') == std::
 bool registered(const apps::App& app) { return app.kind == apps::Kind::api && app.state != apps::State::removed; }
 
 // A removed api that never had its prefix keeps nobody else from it here, until it is decided which of them was given it.
-bool counts_for_prefix(const apps::App& app) { return registered(app) || (app.kind == apps::Kind::api && app.prefix_claim == Claim::confirmed); }
+bool counts_for_prefix(const apps::App& app) { return registered(app); }
 
 }  // namespace
 
@@ -354,7 +354,7 @@ Held<apps::App> Image::api_by_prefix(const std::string& prefix) const {
 }
 
 bool Image::prefix_given(const std::string& prefix) const {
-  const auto found = _given_prefixes.find(prefix);
+  const auto found = _api_prefixes.find(prefix);
   return found.key || found.ambiguous;
 }
 
