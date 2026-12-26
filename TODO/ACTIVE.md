@@ -32,7 +32,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - The root wires `Claimant` once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at
   the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's. `Follower::on_change` takes one listener
   and readiness has it, so the root must pass it on. Until it is wired every value stays unconfirmed, and `docs/api.md` there is ahead of the program.
-- `caught_up` is still asked for genesis (item 3).
+- `caught_up` is still asked for genesis, and stays: genesis has one winner by its own meaning, and a cluster of one always has.
 - Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `APrefixTakenOnANodeNotYetHeardIsTaken` became
   `AnApiIsMadeWithoutAskingTheOtherNodes`; `CutOffNothingTakesANameOrAnAddress` became `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`;
   `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`; `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became
@@ -55,6 +55,8 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
     `ASpaceThatCannotBeReadGivesNoNumber`, `TheSameCountMadeByAnotherNode...`, `ACountAnotherNodeWroteOver...`, `CutOffAfterTheCount...`, the turn counts of
     `ManyAtOnceNeverShare`, `TheCounterIsInTheSpace`, `GoesOnFromTheGreatestCounterThereIs`, all six of `DirectoryLeaseTurn`;
   - gone since a creation spends no number: `ARefusedCreationSpendsNothing`, `StoreFaultsTest.APosixNumberThatCannotBeCountedMakesNoUser`.
+- Decided with the lost rename: a live record's claim to a value it has moved on from is replaced at once when another asks (4g: "let go at once"),
+  which reverses "a live record's claim is never taken over"; a loser does not go back to a name another live record asks for.
 - A lost rename (4g, 3.7) is written and never compiled, after the numbers (2a1cf55): it goes back to the name it had, unless another asks for that
   one, which is handed over at once, the record told first. An address the same; a prefix never changes. Audited as the loss, naming both; the
   record's version changes, since its readers see another name. `ClaimantTest`: ARenameThatLosesGoesBackToTheNameItHad,
@@ -70,8 +72,17 @@ The whole list:
    rights and property, cannot sign in until an administrator acts, and its sessions and tokens end.
 2. POSIX numbers: the account made at once, its number when decided. The lease becomes a decided change; a new block after a founding again; the counter
    raised from the directory after a set is re-formed; a check for one number given to two people when nodes rejoin.
-3. Genesis: random ids for `root` and `administrators`; a retried create keeps its id. `lugh-node init` runs the found act, then writes genesis, can be run
-   again between the two, and is no longer refused where `cluster.bootstrap` is set. The administrators' seed and a logged break-glass.
+3. Genesis and creation, in four parts:
+   - Written, never compiled (the branch's head): random ids for `root` and `administrators`. `GenesisTest.EachGenesisARootOfItsOwn` is
+     new; `GenesisTwice.TwoBegunApartAreOneDirectory` became `TwoBegunApartAreTwoRootsInOneDirectory`, since 3.7 gives a thing made by an
+     explicit act a random id and merges nothing by name (for COMPLETED.md). Left: a red branch (the old constant ids; those two red).
+   - Next: a retried creation carries the same id (3.7). An optional `Change-Id` header, the web standard's own (16 random bytes, base64url, one per
+     user action, the same on each retry), on `POST` of users, groups and applications; the dashboard sends it. The record's id is a hash of the
+     kind, the caller and the `Change-Id`, so a caller cannot pick an id. The same again answers with the record there is; another body is 409;
+     one since removed is refused. Without the header the id is random, as today.
+   - With the root's wiring, once Dannan has the found act: `lugh-node init` runs that act, then genesis; it can be run again between the two (it opens the
+     keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
+   - The administrators' seed and a logged break-glass.
 4. A node cut off or waiting: `/ready`, and a named answer for each refusal; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
