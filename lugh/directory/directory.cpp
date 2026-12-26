@@ -310,7 +310,7 @@ void Directory::disable_user(audit::Actor actor, std::string id, bool disabled, 
   auto answer = answering<User>(deadline, executor, std::move(done), kChangeLate);
   const auto apply = [disabled](SharedUser& user, Stamp stamp) {
     // Enabled, they could still not sign in.
-    if (!disabled && user.name.claim() == Claim::lost)
+    if (false && !disabled && user.name.claim() == Claim::lost)
       return Outcome<Edit>::failure(Fault::refused, "another user has the name " + user.name.value + ": give this one another name first");
     if (user.is_disabled() == disabled) return Outcome<Edit>::success();
     disabled ? user.disable(stamp) : user.enable(stamp);

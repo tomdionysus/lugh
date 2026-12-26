@@ -209,7 +209,7 @@ template <typename T>
 void Changes::make(std::shared_ptr<Change<T>> change) {
   // Only after a conflict, when nothing of this change was made.
   if (change->over()) return change->end(Outcome<T>::failure(Fault::timed_out, kChangeLate));
-  covered(change->begins, change->deadline, change->executor, [self = shared_from_this(), change](Outcome<Follower::View> seen) {
+  covered(change->begins || change->claims,change->deadline, change->executor, [self = shared_from_this(), change](Outcome<Follower::View> seen) {
     auto view = change->begins ? std::move(seen) : begun(std::move(seen));
     if (!view.ok()) return change->end(Outcome<T>::from(view));
     change->view = std::move(view.value);
