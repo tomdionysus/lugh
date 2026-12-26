@@ -199,3 +199,19 @@ a new id, and what the failed one kept is no one's.
 Genesis still asks to have caught up with most of the members, because it has one winner by its own meaning ("must involve a majority"). In a
 cluster of one, which is what the found act makes, that is always so. Two made apart all the same give two whole roots, each with a group of
 its own, and one of them loses the name as anybody would.
+
+## A retried creation
+
+"A retry carries the same identity" (3.7). `POST` of a user, a group or an application takes an optional `Change-Id` (the web standard's: 16 random
+bytes in base64url, made once per user action and sent again on every retry). Without one the id is random, as it was.
+
+- The record's id is a hash of what is made, who asks, and the `Change-Id`: the same on every node, so a retry sent to another node that has not
+  heard of the first makes the same record, and the two merge into one. The caller cannot choose an id, nor reach another caller's.
+- The record keeps `asked`, the first 16 bytes of the SHA-256 of the body it was made from, never edited, and dropped when it is removed. It is
+  kept because a record changes after it is made: compared with its fields, an honest retry would be refused after somebody's edit.
+- The same again: the record as it stands, `201`. It is written again as it is, unaudited, so that the answer says truthfully whether most of the
+  nodes hold it (`settled`). Another body: `409 refused`. Since removed: `409 refused`, for an id is never used again.
+- An application's client secret is shown once and kept as a hash, so the answer to a retry has none; a new one is asked for if the first answer
+  was lost.
+- A `Change-Id` that is not 16 bytes in base64url is `400 invalid`. The API's CORS allows the header.
+- The dashboard sends it once the shared client can (asked of the component library's session).
