@@ -35,7 +35,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `CutOffNothingTakesANameOrAnAddress` became
   `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`; `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`;
   `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
-- Then: what the API, LDAP and the dashboard show; numbers.
+- In hand: what the API, LDAP, tokens and the dashboard show of a claim (decided below); then numbers.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -73,6 +73,11 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   keep the value from everybody.
 - An api whose prefix this node knows another api has, a removed one included, is not served even before its own loss is written: tokens for the
   prefix would otherwise be made for two apis.
+- The API shows the state of a claim as named values in `marks`, an array on each user, group and application, empty when there is nothing to say:
+  `name_unconfirmed`, `name_lost`, `email_unconfirmed`, `email_lost`, `prefix_unconfirmed`, `prefix_lost`. The model asks for named values, and an
+  array takes `number_pending` later without another field. Marks are not part of the version.
+- A lost address is left out of LDAP's `mail` and of the `email` claim: mail, or an account matched by it, would go to the wrong person. The API still
+  shows it to an administrator, with `email_lost`.
 - An api's prefix is never given again, so a removed api's claim to it stands and a newcomer loses, where a removed person's name is taken over: grants
   and tokens for the old prefix may still be about. An api removed before its prefix was decided is settled all the same.
 
