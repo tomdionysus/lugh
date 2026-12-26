@@ -25,7 +25,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `Claimant`, the prefixes, creating and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the
   retried creation (`Change-Id`; `timed_out`, not `unavailable`, while the first is still being made, since that one may yet land).
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
-- Then the renumbering's head (9d3182a), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, both ready), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
+- Then the head (b172196: renumbering, readiness, claims by version), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, both to be made again), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
   old four (`claimant-red`, `marks-red`, `numbers-red`, `rename-red`) are superseded. Expected red:
   - `reds-a`: twelve of `ClaimantTest` (one, `...IsHandedBackFirst`, is now `...IsHandedOver`), `DirectoryImage.ANumberTwoHaveIsTheOlderAccounts`,
@@ -80,27 +80,14 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   ANumberThatCannotBeReplacedStaysTheOlderAccounts. For COMPLETED.md, reversed by the ruling: `ANumberTwoRecordsHaveIsShownForNeither` became
   `...IsShownForTheOlder`, `DirectoryImage.ANumberHeldTwiceIsSaid` became `ANumberTwoHaveIsTheOlderAccounts`. Left: its build, its run and a red.
 
-- **In hand: old claims by version (4g entry 115)**, uncommitted in `wt-model`. Found by reading: a claim (`<id>/<mark>`) does not say which writing of the
-  field asked for it. A person renamed alice to bob and back to alice keeps the claim's old mark, so a node whose copy still says bob hands alice to
-  another, though alice was shown as confirmed. What it becomes:
-  - `Holding{value, asked}`, where `asked` is the stamp of the field's change; the claim's text is `<id>/<asked>` (decimal), and the element in `held` is
-    `<asked>/<value>`. The random mark goes, and with it `Claimant`'s entropy.
-  - `Claimed`: `wanted()` is `{value, at}`; confirmed by a held claim to the value with `asked >= at`; `is_past(holding)` is `(at, value) > (asked, holding.value)`,
-    merge's own order; `kept()` is past claims to other values, latest first; `outgrown()` is every past claim, once the value is confirmed or empty;
-    `give_up(holding, stamp)` takes one out of `held` for good. `leaving` and its three steps go: nothing can count on a past claim, so the claim
-    is removed by compare, then `give_up`. `stamp_in(text)` reads a stamp and nothing else.
-  - `Claimant`: a standing claim of its own is held if `asked` covers the wanted stamp, else replaced by compare. Another's: its record absent, wait;
-    removed, replace; its copy has the value, this one loses; its copy not past the claim, wait; else replace. `_let_go` and telling the other first go.
-    A loss is written only if `wanted()` is still what was asked about. Going back to an old name sets it anew, so it is unconfirmed for one pass more.
-    What is outgrown is given up in the pass that confirms the new value.
-  - Written, not compiled: `claimed.{h,cpp}`, `claimant.{h,cpp}`, `directory_claimed_test.cpp`, `directory_shared_records_test.cpp`. Next:
-    `directory_claimant_test.cpp`, and the `.hold({value, "a1"}, ...)` calls in the tests `api_app_routes`, `api_group_routes`, `api_user_routes`,
-    `apps_shared_app` and `directory_image` (use `x.hold(x.wanted(), stamp)`); then the design's "Unique values" and "Settling claims".
-  - New cases for the claimant: a name taken back is claimed anew; a node with an older copy waits and does not hand it over; a claim whose stamp no copy
-    has waits (freed by an operator's act, with item 3's acts); a removed record's claim is taken over, an absent one's is not.
+- Claims by version (4g entry 115) are written on the head, b172196, never compiled: the design's "Unique values" and "Settling claims". A claim says which
+  change asked for it, so a node with an older copy frees nothing shown as confirmed. Lugh's own field stamps serve; Dagda's entry versions are not needed.
+  - New: `ClaimantTest` ANameTakenBackIsClaimedAnew, ANodeWithAnOlderCopyFreesNothing, AClaimThisNodeCannotReadIsLeftAlone.
   - For COMPLETED.md: `IsGivenUpInThreeSteps`, `AValueBeingGivenUpIsNotCountedOn` and `AClaimGivenUpIsNotTakenForALaterOneToTheSameValue` became
-    `AClaimGivenUpIsNotHeldAgain` and `AClaimGivenUpElsewhereIsNotCountedOn`, since the steps they were about are gone.
-  - `reds-a` is then made again. Lugh's own field stamps serve; Dagda's entry versions are not needed.
+    `AClaimGivenUpIsNotHeldAgain` and `AClaimGivenUpElsewhereIsNotCountedOn`, since the steps they were about are gone;
+    `AClaimGivenUpAndStillStandingIsReplacedByAFreshOne` became `...ByALaterOne`.
+  - Left: its build and run, and `reds-a` made again on it (the claimant's guards, the version guard, the old readiness rule). `build/model.bundle` and
+    the commits in `build/scratch/reds-run.sh` are overtaken and are made again with it. A claim whose version no copy has waits for the operator's act (item 3).
 - Readiness (item 4, first part) is written on the head, 379bde7, never compiled: the design's "Readiness". A node cut off is `degraded` and `/ready` says 200;
   `Reach` is Lugh's own form of the node's states. Left: its run, and a red (the old rule: `AloneItServesAndSaysSo`,
   `WithTooFewOfTheOthersItServesAndSaysHowMany`, `ANodeAloneServesAndIsWholeOnceItHasHeardFromMostOfTheOthers`). For COMPLETED.md, reversed by the
@@ -123,7 +110,8 @@ The whole list:
      run with items 2 and 2b. Asked of the component library's session 2026-12-26: a way for the shared client to send the header.
    - With the root's wiring, once Dannan has the found act: `lugh-node init` runs that act, then genesis; it can be run again between the two (it opens the
      keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
-   - The administrators' seed and a logged break-glass.
+   - The administrators' seed and a logged break-glass: not begun. One record per administrator under a random id; removal is final (Standing decisions).
+   - An operator's act that frees a claim whose version no copy has.
 4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal; `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
    "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
@@ -149,10 +137,8 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - A record is made without its POSIX number, which a later pass gives; no creation asks for the gate any more.
 - Whether a number is repeated is said on the record itself when it is read out, as an application's fault is, so that LDAP needs no second question
   whose answer could be of another moment.
-- Each claim to a unique value carries a mark made afresh, and the decided key holds the id and the mark. Without it, a node late to give up a first
-  claim would remove a second one by the same record.
 - A claim of a live record is not taken over while the record has the value. Once it has moved on, the value goes at once to another that asks (draft
-  4g), the record told first.
+  4g), if this node's copy is later than the claim.
 - A retry while the first attempt is still being made on that node is `503 timed_out`: not `409 duplicate`, the name being held by the caller's own first
   request, nor `unavailable`, which clients read as not made. A `Change-Id` given twice is `400`: which was meant cannot be known.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
@@ -886,6 +872,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
 
+- Removing an administrator is final (the maintainer, 2026-12-26, through the coordinator). Each administrator is one record under a random id; a removal
+  marker beats any later edit of that id, and Dagda keeps the marker for good; adding the person again makes a new id; other edits stay later-write-wins.
+  Reason: otherwise a later edit on a side cut off would bring a removed administrator back.
 - **The stack's cluster model governs Lugh's directory** (the maintainer's rulings, 2026-12-25 and 2026-12-26, relayed by the coordinator; this wins over anything
   older below or in the P8 designs). What it changes for Lugh:
   - A node founds only by an explicit act, never by itself; clusters never merge, and there are no forks.
