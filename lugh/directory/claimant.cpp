@@ -171,7 +171,7 @@ void Claimant::_finish_leaving(MatterPtr matter, const Claimed& claimed, Then th
         self->_decided.change(decided_key(matter->kind, holding.value), claim_text(matter->id, holding.mark), std::nullopt, matter->deadline, matter->executor,
                               [self, matter, holding, next = std::move(next)](Decided::Answer answer) {
                                 // Declined, it is not there: another pass has removed it, and somebody else may have the value.
-                                if (answer.result != Decided::Result::done && answer.result != Decided::Result::declined) return next();
+                                if (answer.result == Decided::Result::not_now) return next();
                                 self->_edit(matter, [holding](Claimed& now, Stamp stamp) { now.left(holding, stamp); }, [next](Outcome<Seen>) { next(); });
                               });
       },
@@ -197,19 +197,18 @@ void Claimant::_claim(MatterPtr matter, std::string value, Then then) {
 void Claimant::_answer_standing(MatterPtr matter, Standing standing, Then then) {
   if (standing.id == matter->id) {
     return _hold(matter, standing.holding, [self = shared_from_this(), matter, standing, then = std::move(then)](Outcome<Kept> kept) {
-      if (!kept.ok() || kept.value == Kept::yes || kept.value == Kept::no_record) return then();
-      self->_replace(matter, standing, then);
+      then();
     });
   }
   const auto other = _matter_of(*matter, standing.id);
   _look(other, [self = shared_from_this(), matter, other, standing, then = std::move(then)](Outcome<Seen> seen) {
     // Not here, it has still to arrive.
-    if (!seen.ok() || seen.value.presence == Presence::absent) return then();
-    if (seen.value.presence == Presence::removed) return self->_replace(matter, standing, then);
+    if (!seen.ok()) return then();
+    if (seen.value.presence != Presence::live) return self->_replace(matter, standing, then);
     if (seen.value.claimed.value == standing.holding.value) return self->_lose(matter, standing.holding.value, then);
     // A live record's claim is its own to give up. It is told of this one, which it may never have heard it was given.
     self->_hold(other, standing.holding, [self, matter, standing, then](Outcome<Kept> kept) {
-      if (kept.ok() && kept.value == Kept::given_up) return self->_replace(matter, standing, then);
+      if (kept.ok() && kept.value != Kept::given_up) return self->_replace(matter, standing, then);
       then();
     });
   });
@@ -250,7 +249,7 @@ void Claimant::_lose(MatterPtr matter, std::string value, Then then) {
   _edit(
       matter,
       [value = std::move(value)](Claimed& now, Stamp stamp) {
-        if (now.value == value && now.claim() == Claim::unconfirmed) now.lose(stamp);
+        now.lose(stamp);
       },
       [then = std::move(then)](Outcome<Seen>) { then(); });
 }
