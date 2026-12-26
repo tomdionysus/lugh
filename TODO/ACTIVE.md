@@ -80,14 +80,27 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   ANumberThatCannotBeReplacedStaysTheOlderAccounts. For COMPLETED.md, reversed by the ruling: `ANumberTwoRecordsHaveIsShownForNeither` became
   `...IsShownForTheOlder`, `DirectoryImage.ANumberHeldTwiceIsSaid` became `ANumberTwoHaveIsTheOlderAccounts`. Left: its build, its run and a red.
 
-- **Next to write: old claims by version (4g entry 115).** Found by reading: a claim (`<id>/<mark>`) does not say which writing of the field asked
-  for it. A person renamed alice to bob and back to alice keeps the claim's old mark, so a node whose copy still says bob hands alice to another,
-  though alice was shown as confirmed. The same for a claim an older copy has never heard of. To do, red tests first: the claim carries the stamp
-  of the name's (address's) own field; it confirms only a value whose stamp it covers, so a name taken back is claimed anew and is unconfirmed until
-  then; a node frees or hands over a live record's claim only when its copy of the field is later than the claim's stamp, and the name asked for
-  now is decided, the record is removed, or another asks for the old one; a record that is not here frees nothing; a claim whose stamp no copy has
-  waits for an operator's act (with item 3's acts). `AClaimItsLiveRecordNeverHeardOfIsHandedOver` changes with it. Lugh's own field stamps serve;
-  Dagda's entry versions are not needed. The design's "Settling claims" is to be changed with the code. `reds-a` is then made again.
+- **In hand: old claims by version (4g entry 115)**, uncommitted in `wt-model`. Found by reading: a claim (`<id>/<mark>`) does not say which writing of the
+  field asked for it. A person renamed alice to bob and back to alice keeps the claim's old mark, so a node whose copy still says bob hands alice to
+  another, though alice was shown as confirmed. What it becomes:
+  - `Holding{value, asked}`, where `asked` is the stamp of the field's change; the claim's text is `<id>/<asked>` (decimal), and the element in `held` is
+    `<asked>/<value>`. The random mark goes, and with it `Claimant`'s entropy.
+  - `Claimed`: `wanted()` is `{value, at}`; confirmed by a held claim to the value with `asked >= at`; `is_past(holding)` is `(at, value) > (asked, holding.value)`,
+    merge's own order; `kept()` is past claims to other values, latest first; `outgrown()` is every past claim, once the value is confirmed or empty;
+    `give_up(holding, stamp)` takes one out of `held` for good. `leaving` and its three steps go: nothing can count on a past claim, so the claim
+    is removed by compare, then `give_up`. `stamp_in(text)` reads a stamp and nothing else.
+  - `Claimant`: a standing claim of its own is held if `asked` covers the wanted stamp, else replaced by compare. Another's: its record absent, wait;
+    removed, replace; its copy has the value, this one loses; its copy not past the claim, wait; else replace. `_let_go` and telling the other first go.
+    A loss is written only if `wanted()` is still what was asked about. Going back to an old name sets it anew, so it is unconfirmed for one pass more.
+    What is outgrown is given up in the pass that confirms the new value.
+  - Done: the tests of the value (`directory_claimed_test.cpp`, `directory_shared_records_test.cpp`). Next: `claimed.{h,cpp}`, `claimant.{h,cpp}`,
+    `directory_claimant_test.cpp`, and the `.hold({value, "a1"}, ...)` calls in the tests `api_app_routes`, `api_group_routes`, `api_user_routes`,
+    `apps_shared_app` and `directory_image` (use `x.hold(x.wanted(), stamp)`); then the design's "Unique values" and "Settling claims".
+  - New cases for the claimant: a name taken back is claimed anew; a node with an older copy waits and does not hand it over; a claim whose stamp no copy
+    has waits (freed by an operator's act, with item 3's acts); a removed record's claim is taken over, an absent one's is not.
+  - For COMPLETED.md: `IsGivenUpInThreeSteps`, `AValueBeingGivenUpIsNotCountedOn` and `AClaimGivenUpIsNotTakenForALaterOneToTheSameValue` became
+    `AClaimGivenUpIsNotHeldAgain` and `AClaimGivenUpElsewhereIsNotCountedOn`, since the steps they were about are gone.
+  - `reds-a` is then made again. Lugh's own field stamps serve; Dagda's entry versions are not needed.
 - Readiness (item 4, first part) is written on the head, 379bde7, never compiled: the design's "Readiness". A node cut off is `degraded` and `/ready` says 200;
   `Reach` is Lugh's own form of the node's states. Left: its run, and a red (the old rule: `AloneItServesAndSaysSo`,
   `WithTooFewOfTheOthersItServesAndSaysHowMany`, `ANodeAloneServesAndIsWholeOnceItHasHeardFromMostOfTheOthers`). For COMPLETED.md, reversed by the
@@ -126,6 +139,8 @@ releases need the maintainer's yes.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
 **Decided in that design, 2026-12-26:**
+- A claim is `<id>/<stamp of the change that asked>`, with no random mark: the draft says so, and a claim that has been passed can then never be counted on,
+  which removes the `leaving` set and a round of writes to the other record.
 - A node behind nobody it reaches is degraded, not "not ready", since a node must not be unworkable because it is alone; one behind a node it reaches
   is not ready, since that other node answers better. Dagda 0.9 tells only of changes of `caught_up`, so a node behind one that then leaves stays
   not ready until it is caught up; version 10's states end that.
