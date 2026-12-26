@@ -19,16 +19,22 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree, has its own order of work for items 1 and 2:
 - Run once each, 2026-12-26: the port to decided keys, a unique value's states, and users, groups and the image on them. e04053a: 160 of 160
   (`Claimed`, `SharedRecords`, `DirectoryImage`, `Directory*`, `Apps*`, `Scopes*`, `Grants*`), no warnings; `model-red` (e818e7b): the seven guards it breaks, and no other.
-- Being built and run on mars (claim `model`, `gate/marks-run.sh`, result `gate/p83-at.result`), once each:
-  - 92d47a1, all that follows: `Claimant` and its loop; application prefixes on the same claims; people and groups made and renamed without the
-    gate; the marks in the API, LDAP and the tokens;
-  - `claimant-red` (d4ea2c6), twelve of `ClaimantTest`;
-  - `marks-red` (366ea1a), which holds the prefix, gate and enable breaks of the old `prefix-red` and those of the marks. Expected red:
+- 92d47a1 did not compile: one unbraced `if` round an assertion in `directory_claimant_test.cpp`, the only error in the tree; mended in 48ab544. No
+  test ran. Nothing after e04053a has a test result yet.
+- Being built and run once on mars (claim `model`, `gate/head-run.sh`, result `gate/p83-at.result`): the head, 28f554e. It holds all of
+  `Claimant`, the prefixes, creating and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the
+  retried creation (`Change-Id`; `timed_out`, not `unavailable`, while the first is still being made, since that one may yet land).
+- Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
+- Then the red branches, remade on the head because the old ones sit on commits before it (d4ea2c6, 366ea1a, 0ee12e3, 19f5f2c), in as few builds as
+  breaks that do not mask one another allow. Still to be made at all: genesis (`GenesisTest.EachGenesisARootOfItsOwn`,
+  `GenesisTwice.TwoBegunApartAreTwoRootsInOneDirectory`), the retried creation, the renumbering. Expected red of the rest:
+  - `claimant-red`, twelve of `ClaimantTest`, one of which (`AClaimItsLiveRecordNeverHeardOfIsHandedBackFirst`) is now `...IsHandedOver`;
+  - `marks-red`, which holds the breaks of the old `prefix-red` too:
     `DirectoryImage.APrefixARemovedApiHadServesNoOther`, `AppsTest.PrefixesAreNeverReused`, `AppsTest.AnApiIsMadeWithoutAskingTheOtherNodes`,
     `DirectoryTest.CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`, `DirectoryTest.WhoeverLostTheirNameIsNotEnabledUntilTheyHaveOne`, the three `Marks*`
     route cases, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`, `IssuerTest.ALostAddressIsNotClaimed`, and, with both checks taken out of
-    `Sessions::_refresh_one`, `SessionsTest.WhoeverLostTheirNameIsSignedOut`, `SessionsTest.RefreshFollowsTheDirectory`, `OAuthRefreshTest.ItEndsWithTheName`.
-- Then, on the same claim: the dashboard's tests and type check at 92d47a1, green, and at `marks-red`, red (four new cases in `screens.test.tsx`).
+    `Sessions::_refresh_one`, `SessionsTest.WhoeverLostTheirNameIsSignedOut`, `SessionsTest.RefreshFollowsTheDirectory`, `OAuthRefreshTest.ItEndsWithTheName`;
+  - `numbers-red` and `rename-red`, below.
 - The root wires `Claimant` once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at
   the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's. `Follower::on_change` takes one listener
   and readiness has it, so the root must pass it on. Until it is wired every value stays unconfirmed, and `docs/api.md` there is ahead of the program.
@@ -39,14 +45,13 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
 - Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
   what the log says, and the two tests.
-- Meanwhile: POSIX numbers (item 2), written whole and never compiled, on the branch after 92d47a1: the design's "Numbers". The numbering pass; creation
+- POSIX numbers (item 2), written, in the head's build: the design's "Numbers". The numbering pass; creation
   without a number; `allocate_numbers` on the pass; `Claimant` runs it after the names, on the same wait and news, and does not wait for a range used up;
   `number_repeated` on a record as it is read out, which LDAP goes by; `number_pending` in the API and the dashboard. `Turn`, `LeaseTurn` and the
   counters in the space are gone. Red branch `numbers-red`, expected red: `PosixTest` WhatAnotherNodeDecidedStands,
   ANumberCountedForSomebodyIsTheirs, AnOutcomeNobodyHeardIsFoundOutByTheNextPass, ACounterBehindTheDirectoryIsPassed, ACounterOthersAreMoving,
   ADecidedValueThatCannotBeReadGivesNoNumber, AServiceHasNoNumber, TheBackfill, perhaps NodesNumberingTogetherGiveEachPersonOneNumber (a race);
-  `ClaimantTest` ANumberNotDecidedIsTriedAgainThoughEveryNameIsSettled, ARangeUsedUpIsNotWaitedFor. Left: one build and run of both (`DirectoryPosix*`, `ClaimantTest`, `DirectoryImage`, `StoreFaultsTest`,
-  `Ldap*`, the route tests, the dashboard's).
+  `ClaimantTest` ANumberNotDecidedIsTriedAgainThoughEveryNameIsSettled, ARangeUsedUpIsNotWaitedFor.
 - The root gives no numbers until contract 2 has a working `cluster::Registers`, as with `Claimant`: with a range set, `POST /api/v1/ldap/posix/allocate`
   answers `409 refused` until then, and `NodeProcessLdapPosix.TheBackfillOnTheRealBinary` is expected red. Neither may be released so.
 - For COMPLETED.md when item 2 has run, the cases that went or reversed:
@@ -57,15 +62,16 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   - gone since a creation spends no number: `ARefusedCreationSpendsNothing`, `StoreFaultsTest.APosixNumberThatCannotBeCountedMakesNoUser`.
 - Decided with the lost rename: a live record's claim to a value it has moved on from is replaced at once when another asks (4g: "let go at once"),
   which reverses "a live record's claim is never taken over"; a loser does not go back to a name another live record asks for.
-- A lost rename (4g, 3.7) is written and never compiled, after the numbers (2a1cf55): it goes back to the name it had, unless another asks for that
+- A lost rename (4g, 3.7) is written, in the head's build: it goes back to the name it had, unless another asks for that
   one, which is handed over at once, the record told first. An address the same; a prefix never changes. Audited as the loss, naming both; the
   record's version changes, since its readers see another name. `ClaimantTest`: ARenameThatLosesGoesBackToTheNameItHad,
   AnAddressThatIsLostGoesBackToTheOneBefore, AnOldNameAnotherAsksForIsLetGoAtOnce, ALoserDoesNotGoBackToANameAnotherAsksFor,
   AClaimItsLiveRecordNeverHeardOfIsHandedOver (was ...IsHandedBackFirst: it waited passes for what the draft now gives at once). Red branch
-  `rename-red`: those five. Left: one build and run of both, with the numbers'.
-- Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...).
-  Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
-  two live records with one number is given a new one (recommended) or an administrator decides. Until then LDAP withholds the number from both.
+  `rename-red`: those five.
+- Draft 4g answered 2026-12-26: no objection, no conditions (sha256 6cbc000e..., confirmed as the text that counts). Headers: Dannan's e34cf0bb,
+  Dagda's 2bd42dd22, now committed; the four points Lugh raised on Dagda's are to be checked against it.
+- Being built: the renumbering of the later of two live records with one number, as ruled (Standing decisions). Nothing of it is written yet. In
+  the design first ("Numbers", where it replaces "Open:"), then tests, then `PosixNumbers`; its red branch after.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -847,6 +853,9 @@ fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
   - A unique name is accepted at once and confirmed when decided, the loser kept under a marked name. This replaces the decision of 2026-11-13 that both are
     refused until renamed. A POSIX number is given when a majority is in reach.
   - People, groups and applications get random ids, genesis's own included, because constant ids made two foundings' `root` one person.
+  - One number on two live records, after decided state was lost: the older account keeps it, the lower id breaking a tie; the other gets a new
+    number, logged and audited (the maintainer, 2026-12-26), because two people with one number have each other's files.
+  - A rename not yet decided shows the new name, marked `name_unconfirmed`, and keeps the old claim until then. Built so; it stands unless Dannan objects.
   - Joining two accounts needs proof from both people; an administrator may only rename or remove.
   - A code whose outcome is not known is spent: the sign-in is refused and a new code asked for.
 
