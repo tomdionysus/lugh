@@ -154,7 +154,19 @@ The whole list:
      yet tagged. Both ship in one release, so the branch may stand between them.
    - Then: `Tir-Spread` and `"spread"` in the body in place of `202` and `"settled": false` (standard 1.5); it comes with Dannan's admin kit, so it waits
      for the kit.
-6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
+   - The red for items 4 and 5 is committed, never compiled: `reds-c` (eea26d7, off the head 36b5193), its breaks marked `RED` in seven files. Expected
+     red: the cases named under items 4 and 5, `ApiFaults` and LDAP cases that name a refusal, and every route case whose `If-Held` is wrong. Next on the
+     cluster, after the run on mars: 36b5193 green with items 4 and 5's filters, then `reds-c`.
+6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`). Read, nothing written:
+   - The draft (3.11, 4.10): the clock never refuses a write; a host is handed the corrected time, its bound, and whether this node is inside it (yes, no,
+     not known); a write stamped beyond the bound does not win by its stamp and reaches the host marked `clock_out_of_bounds`, on each version of a
+     keep-both key at a read. Whether it is beyond is judged from the heads and the list, never from the merging node's clock.
+   - Dannan's port is `cluster::Clock` (`now()`, `time()`) in its contract 2 `cluster/cluster.h`. Lugh is built on 0.15.0, so it needs a port of its own, with
+     an adapter over `WallClock` (inside: not known) until contract 2. The records' stamps are made from `unix_us()` in `directory.cpp`, `apps.cpp`, `policy.cpp`,
+     `claimant.cpp`, `posix_numbers.cpp`, `consents.cpp` and `grants.cpp`; those move to the port.
+   - To settle before writing: how a marked version merges with the others. The mark is the version's, the stamps are each field's, so a marked version also
+     holds sound fields. Proposed: the unmarked versions are merged first; a marked one's field stamped past all of theirs does not win; a removal, a
+     withdrawal and a raised mark stand whatever their stamps, being the safe side; what is dropped is logged. Every node must reach equal bytes.
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
