@@ -96,6 +96,8 @@ class MarkedSet {
   // The elements that are not withdrawn, in order.
   std::vector<std::string> values() const;
   bool contains(const std::string& element) const;
+  // Whether it was in the set once, as far as is remembered.
+  bool is_withdrawn(const std::string& element) const;
 
   // Makes the set `wanted`, marking only what differs; false when nothing did. Forgets what was withdrawn over kRemembered ago.
   bool set(const std::vector<std::string>& wanted, Stamp stamp);

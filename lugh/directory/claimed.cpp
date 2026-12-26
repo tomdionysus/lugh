@@ -16,15 +16,28 @@ namespace {
 
 constexpr std::size_t kMarkDigits = 12;
 
-void add(MarkedSet& set, const std::string& element, Stamp stamp) {
+// A mark is hexadecimal, so the first '/' ends it whatever the value holds.
+std::string element_of(const Holding& holding) { return holding.mark + "/" + holding.value; }
+
+std::vector<Holding> holdings(const MarkedSet& set) {
+  std::vector<Holding> out;
+  for (const auto& element : set.values()) {
+    const auto end = element.find('/');
+    if (end != std::string::npos) out.push_back({element.substr(end + 1), element.substr(0, end)});
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+void add(MarkedSet& set, const Holding& holding, Stamp stamp) {
   auto elements = set.values();
-  elements.push_back(element);
+  elements.push_back(element_of(holding));
   set.set(elements, stamp);
 }
 
-void withdraw(MarkedSet& set, const std::string& element, Stamp stamp) {
+void withdraw(MarkedSet& set, const Holding& holding, Stamp stamp) {
   auto elements = set.values();
-  std::erase(elements, element);
+  std::erase(elements, element_of(holding));
   set.set(elements, stamp);
 }
 
@@ -32,12 +45,13 @@ void withdraw(MarkedSet& set, const std::string& element, Stamp stamp) {
 
 Claim Claimed::claim() const {
   if (value.empty()) return Claim::none;
-  if (_leaving.contains(value)) return Claim::unconfirmed;
-  if (_held.contains(value)) return Claim::confirmed;
+  for (const auto& holding : holdings(_held)) {
+    if (holding.value == value && !_leaving.contains(element_of(holding))) return Claim::confirmed;
+  }
   return _lost.value == value ? Claim::lost : Claim::unconfirmed;
 }
 
-bool Claimed::is_settled() const { return claim() != Claim::unconfirmed && outgrown().empty() && _leaving.values().empty(); }
+bool Claimed::is_settled() const { return claim() != Claim::unconfirmed && outgrown().empty() && leaving().empty(); }
 
 void Claimed::set(std::string to, Stamp stamp) {
   if (!is_changed_by(to)) return;
@@ -46,32 +60,33 @@ void Claimed::set(std::string to, Stamp stamp) {
   _lost.set({}, stamp);
 }
 
-void Claimed::confirm(Stamp stamp) {
-  if (value.empty()) return;
-  add(_held, value, stamp);
-  _lost.set({}, stamp);
+bool Claimed::hold(const Holding& holding, Stamp stamp) {
+  const auto element = element_of(holding);
+  if (_held.contains(element) || _held.is_withdrawn(element)) return false;
+  add(_held, holding, stamp);
+  if (holding.value == value) _lost.set({}, stamp);
+  return true;
 }
 
 void Claimed::lose(Stamp stamp) {
   if (!value.empty()) _lost.set(value, stamp);
 }
 
-std::vector<std::string> Claimed::outgrown() const {
+std::vector<Holding> Claimed::outgrown() const {
   const auto now = claim();
   if (now != Claim::none && now != Claim::confirmed) return {};
-  auto claims = _held.values();
-  std::erase(claims, value);
+  auto claims = holdings(_held);
+  std::erase_if(claims, [this](const Holding& holding) { return holding.value == value || _leaving.contains(element_of(holding)); });
   return claims;
 }
 
-void Claimed::leave(const std::string& claim, Stamp stamp) {
-  withdraw(_held, claim, stamp);
-  add(_leaving, claim, stamp);
-}
+std::vector<Holding> Claimed::leaving() const { return holdings(_leaving); }
 
-void Claimed::left(const std::string& claim, Stamp stamp) {
-  withdraw(_held, claim, stamp);
-  withdraw(_leaving, claim, stamp);
+void Claimed::leave(const Holding& holding, Stamp stamp) { add(_leaving, holding, stamp); }
+
+void Claimed::left(const Holding& holding, Stamp stamp) {
+  withdraw(_held, holding, stamp);
+  withdraw(_leaving, holding, stamp);
 }
 
 Claimed Claimed::as_edited() const {

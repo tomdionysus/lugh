@@ -214,8 +214,8 @@ TEST(SharedRecords, TheUserTheRestOfLughSees) {
 TEST(SharedRecords, SettlingAClaimIsNobodysEdit) {
   const auto made = alice();
   auto settled = made;
-  settled.name.confirm(kStart + 1);
-  settled.email.confirm(kStart + 1);
+  settled.name.hold({made.name.value, "a1"}, kStart + 1);
+  settled.email.hold({made.email.value, "a2"}, kStart + 1);
   settled.touch(kStart + 1);
   EXPECT_EQ(version_of(settled), version_of(made));
 
@@ -224,8 +224,8 @@ TEST(SharedRecords, SettlingAClaimIsNobodysEdit) {
   renamed.touch(kStart + 2);
   EXPECT_NE(version_of(renamed), version_of(settled));
   auto given_up = renamed;
-  given_up.name.confirm(kStart + 3);
-  given_up.name.leave("alice", kStart + 4);
+  given_up.name.hold({"alicia", "b1"}, kStart + 3);
+  given_up.name.leave({made.name.value, "a1"}, kStart + 4);
   EXPECT_EQ(version_of(given_up), version_of(renamed));
 
   auto lost = made;
@@ -237,7 +237,7 @@ TEST(SharedRecords, SettlingAClaimIsNobodysEdit) {
   EXPECT_NE(version_of(disabled), version_of(made));
 
   auto group = staff();
-  group.name.confirm(kStart + 1);
+  group.name.hold({group.name.value, "c1"}, kStart + 1);
   group.touch(kStart + 1);
   EXPECT_EQ(version_of(group), version_of(staff()));
 }

@@ -7,9 +7,12 @@
 
 #pragma once
 
+#include <compare>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "lugh/directory/records.h"
@@ -18,6 +21,14 @@
 // A value only one record may have, such as a person's name (TODO/2026-12-26-cluster-model.md, "Unique values"). It is written at
 // once on any node, and which record holds it is decided afterwards, one key at a time, by whichever node can (decided.h).
 namespace lugh::directory {
+
+// One claim to a value. The mark is made afresh each time a value is claimed, so that a claim which was given up is never taken for
+// a later one to the same value, by a node that has not seen both.
+struct Holding {
+  std::string value;
+  std::string mark;
+  auto operator<=>(const Holding&) const = default;
+};
 
 class Claimed {
  public:
@@ -37,18 +48,20 @@ class Claimed {
   // Whether set() would do anything.
   bool is_changed_by(const std::string& to) const { return to != value || claim() == Claim::lost; }
 
-  // What was decided of the value as it is now.
-  void confirm(Stamp stamp);
+  // A claim that is this record's, whether or not it is to the value the record has now: one it no longer has is then given up like
+  // any other. False, and nothing changed, for one that is known already, or was given up.
+  bool hold(const Holding& holding, Stamp stamp);
+  // Another record has the value this one has now.
   void lose(Stamp stamp);
 
   // The claims this record has and no longer wants. None while the value it changed to is unsettled or lost: until it has the new
   // one it keeps the old. Each is given up in three steps, so that a node which dies between them leaves neither a claim that
   // nobody remembers nor a record that counts on one it has not got: `leave`, then the claim's removal, then `left`.
-  std::vector<std::string> outgrown() const;
-  // Those between the first step and the last. A value that is being given up is not claimed again until it is done.
-  std::vector<std::string> leaving() const { return _leaving.values(); }
-  void leave(const std::string& claim, Stamp stamp);
-  void left(const std::string& claim, Stamp stamp);
+  std::vector<Holding> outgrown() const;
+  // Those between the first step and the last.
+  std::vector<Holding> leaving() const;
+  void leave(const Holding& holding, Stamp stamp);
+  void left(const Holding& holding, Stamp stamp);
 
   // The same without the claims it holds, for a version that settling them does not change. A lost value stays lost in it.
   Claimed as_edited() const;
@@ -60,7 +73,7 @@ class Claimed {
   bool operator==(const Claimed&) const = default;
 
  private:
-  // Sets, not the last one known: two nodes may each confirm a different value, and both claims are then this record's.
+  // Sets, not the last one known: two nodes may each win a different value, and both claims are then this record's.
   MarkedSet _held;
   MarkedSet _leaving;
   Stamped<std::string> _lost;

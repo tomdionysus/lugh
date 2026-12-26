@@ -17,7 +17,7 @@
 // A unique value and what is decided of it, from the design (TODO/2026-12-26-cluster-model.md, "Unique values").
 using namespace lugh::directory;
 using lugh::test::merged_in_every_order;
-using Values = std::vector<std::string>;
+using Holdings = std::vector<Holding>;
 
 namespace lugh::directory {
 
@@ -33,11 +33,21 @@ SecureBuffer encode(const Claimed& claimed) {
 namespace {
 
 constexpr Stamp kStart = 1'800'000'000'000'000;
+const Holding kAlice{"alice", "a1"};
+const Holding kAlicia{"alicia", "b1"};
 
-Claimed held(const std::string& name) {
-  Claimed out(name, kStart);
-  out.confirm(kStart + 1);
+Claimed held(const Holding& holding) {
+  Claimed out(holding.value, kStart);
+  EXPECT_TRUE(out.hold(holding, kStart + 1));
   return out;
+}
+
+// Was alice, is alicia, and holds both.
+Claimed renamed() {
+  auto name = held(kAlice);
+  name.set("alicia", kStart + 2);
+  EXPECT_TRUE(name.hold(kAlicia, kStart + 3));
+  return name;
 }
 
 }  // namespace
@@ -47,14 +57,14 @@ TEST(Claimed, IsUnconfirmedUntilItIsDecided) {
   Claimed won("alice", kStart);
   EXPECT_EQ(won.claim(), Claim::unconfirmed);
   auto lost = won;
-  won.confirm(kStart + 1);
+  won.hold(kAlice, kStart + 1);
   EXPECT_EQ(won.claim(), Claim::confirmed);
   lost.lose(kStart + 1);
   EXPECT_EQ(lost.claim(), Claim::lost);
 }
 
 TEST(Claimed, WhatWasDecidedIsOfTheValueItWasDecidedOf) {
-  auto name = held("alice");
+  auto name = held(kAlice);
   name.set("alicia", kStart + 2);
   EXPECT_EQ(name.claim(), Claim::unconfirmed);
 
@@ -74,50 +84,49 @@ TEST(Claimed, SettingALostValueAgainAsksForItAgain) {
   EXPECT_EQ(name.claim(), Claim::unconfirmed);
   EXPECT_EQ(merged_in_every_order<Claimed>({before, name}).claim(), Claim::unconfirmed);
 
-  auto kept = held("carol");
+  auto kept = held(kAlice);
   const auto same = kept;
-  kept.set("carol", kStart + 9);
+  kept.set("alice", kStart + 9);
   EXPECT_EQ(kept, same) << "nothing to do for one that is its own";
 }
 
 TEST(Claimed, KeepsTheOldClaimUntilTheNewValueIsItsOwn) {
-  auto name = held("alice");
-  EXPECT_EQ(name.outgrown(), Values{});
+  auto name = held(kAlice);
+  EXPECT_EQ(name.outgrown(), Holdings{});
   name.set("alicia", kStart + 2);
-  EXPECT_EQ(name.outgrown(), Values{}) << "not decided yet";
+  EXPECT_EQ(name.outgrown(), Holdings{}) << "not decided yet";
 
   auto lost = name;
   lost.lose(kStart + 3);
-  EXPECT_EQ(lost.outgrown(), Values{}) << "it has no other name";
+  EXPECT_EQ(lost.outgrown(), Holdings{}) << "it has no other name";
 
-  name.confirm(kStart + 3);
-  EXPECT_EQ(name.outgrown(), Values{"alice"});
+  name.hold(kAlicia, kStart + 3);
+  EXPECT_EQ(name.outgrown(), Holdings{kAlice});
 
-  auto cleared = held("alice@example.test");
+  auto cleared = held({"alice@example.test", "c1"});
   cleared.set("", kStart + 2);
-  EXPECT_EQ(cleared.outgrown(), Values{"alice@example.test"});
+  EXPECT_EQ(cleared.outgrown(), (Holdings{{"alice@example.test", "c1"}}));
 }
 
 TEST(Claimed, IsGivenUpInThreeSteps) {
-  auto name = held("alice");
-  name.set("alicia", kStart + 2);
-  name.confirm(kStart + 3);
-
-  name.leave("alice", kStart + 4);
-  EXPECT_EQ(name.outgrown(), Values{});
-  EXPECT_EQ(name.leaving(), Values{"alice"}) << "remembered until the claim is removed";
+  auto name = renamed();
+  EXPECT_FALSE(name.is_settled());
+  name.leave(kAlice, kStart + 4);
+  EXPECT_EQ(name.outgrown(), Holdings{});
+  EXPECT_EQ(name.leaving(), Holdings{kAlice}) << "remembered until the claim is removed";
   EXPECT_EQ(name.claim(), Claim::confirmed);
+  EXPECT_FALSE(name.is_settled());
 
-  name.left("alice", kStart + 5);
-  EXPECT_EQ(name.leaving(), Values{});
+  name.left(kAlice, kStart + 5);
+  EXPECT_EQ(name.leaving(), Holdings{});
+  EXPECT_EQ(name.outgrown(), Holdings{});
+  EXPECT_TRUE(name.is_settled());
 }
 
 TEST(Claimed, AValueBeingGivenUpIsNotCountedOn) {
-  auto name = held("alice");
-  name.set("alicia", kStart + 2);
-  name.confirm(kStart + 3);
-  const auto before = name;
-  name.leave("alice", kStart + 4);
+  const auto before = renamed();
+  auto name = before;
+  name.leave(kAlice, kStart + 4);
 
   // Set back at that moment, here and by a node that has not seen it given up.
   auto here = name;
@@ -128,31 +137,63 @@ TEST(Claimed, AValueBeingGivenUpIsNotCountedOn) {
   ASSERT_EQ(elsewhere.claim(), Claim::confirmed);
   EXPECT_EQ(merged_in_every_order<Claimed>({elsewhere, name}).claim(), Claim::unconfirmed);
 
-  name.left("alice", kStart + 6);
-  auto after = merged_in_every_order<Claimed>({elsewhere, name});
-  EXPECT_EQ(after.claim(), Claim::unconfirmed) << "the claim is gone: it is asked for again";
-  after.confirm(kStart + 7);
-  EXPECT_EQ(after.claim(), Claim::confirmed);
+  name.left(kAlice, kStart + 6);
+  EXPECT_EQ(merged_in_every_order<Claimed>({elsewhere, name}).claim(), Claim::unconfirmed) << "the claim is gone: it is asked for again";
 }
 
-TEST(Claimed, TwoNodesThatConfirmDifferentValuesLeaveNoClaimForgotten) {
-  auto a = held("alice");
+TEST(Claimed, AClaimGivenUpIsNotTakenForALaterOneToTheSameValue) {
+  auto name = renamed();
+  name.leave(kAlice, kStart + 4);
+  const auto leaving = name;
+  name.left(kAlice, kStart + 5);
+  name.set("alice", kStart + 6);
+  EXPECT_FALSE(name.hold(kAlice, kStart + 7)) << "an answer from before it was given up";
+  EXPECT_EQ(name.claim(), Claim::unconfirmed);
+
+  const Holding again{"alice", "a2"};
+  EXPECT_TRUE(name.hold(again, kStart + 8));
+  EXPECT_EQ(name.claim(), Claim::confirmed);
+  // A node that was giving the first one up as well, and is late to say so.
+  auto late = leaving;
+  late.left(kAlice, kStart + 9);
+  const auto both = merged_in_every_order<Claimed>({name, late});
+  EXPECT_EQ(both.claim(), Claim::confirmed);
+  EXPECT_EQ(both.leaving(), Holdings{});
+}
+
+TEST(Claimed, AClaimToAValueItNoLongerHasIsKeptToBeGivenUp) {
+  auto name = held(kAlicia);
+  EXPECT_TRUE(name.hold(kAlice, kStart + 2));
+  EXPECT_FALSE(name.hold(kAlice, kStart + 3)) << "known already";
+  EXPECT_EQ(name.claim(), Claim::confirmed);
+  EXPECT_EQ(name.outgrown(), Holdings{kAlice});
+}
+
+TEST(Claimed, TwoNodesThatWinDifferentValuesLeaveNoClaimForgotten) {
+  auto a = held(kAlice);
   auto b = a;
   a.set("alicia", kStart + 2);
-  a.confirm(kStart + 3);
+  a.hold(kAlicia, kStart + 3);
   b.set("ally", kStart + 4);
-  b.confirm(kStart + 5);
+  b.hold({"ally", "c1"}, kStart + 5);
   const auto both = merged_in_every_order<Claimed>({a, b});
   EXPECT_EQ(both.value, "ally");
   EXPECT_EQ(both.claim(), Claim::confirmed);
-  EXPECT_EQ(both.outgrown(), (Values{"alice", "alicia"}));
+  EXPECT_EQ(both.outgrown(), (Holdings{kAlice, kAlicia}));
+}
+
+TEST(Claimed, AVersionLeavesOutTheClaimsHeldAndNotALoss) {
+  auto name = renamed();
+  name.leave(kAlice, kStart + 4);
+  EXPECT_EQ(name.as_edited(), Claimed("alicia", kStart + 2));
+  Claimed lost("bob", kStart);
+  lost.lose(kStart + 1);
+  EXPECT_EQ(lost.as_edited().claim(), Claim::lost);
 }
 
 TEST(Claimed, RoundTripsAndRefusesWhatIsCutShort) {
-  auto name = held("alice");
-  name.set("alicia", kStart + 2);
-  name.confirm(kStart + 3);
-  name.leave("alice", kStart + 4);
+  auto name = renamed();
+  name.leave(kAlice, kStart + 4);
   name.set("ally", kStart + 5);
   name.lose(kStart + 6);
   const auto bytes = encode(name);

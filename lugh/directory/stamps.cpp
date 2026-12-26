@@ -32,6 +32,11 @@ bool MarkedSet::contains(const std::string& element) const {
   return found != _withdrawn.end() && !found->second.is_raised();
 }
 
+bool MarkedSet::is_withdrawn(const std::string& element) const {
+  const auto found = _withdrawn.find(element);
+  return found != _withdrawn.end() && found->second.is_raised();
+}
+
 bool MarkedSet::set(const std::vector<std::string>& wanted, Stamp stamp) {
   bool changed = false;
   const std::set<std::string_view> kept(wanted.begin(), wanted.end());
