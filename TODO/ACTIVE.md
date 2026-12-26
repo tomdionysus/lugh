@@ -37,7 +37,9 @@ The whole list:
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-The model's design files stay uncommitted until the coordinator says that the lift covers them, and nothing that describes the model is pushed until then.
+Its design is committed there (4d819da). Feature branches, designs included, may be pushed (the maintainer, 2026-12-26, "Feature branches free"); merges
+to `develop`, tags and releases need the maintainer's yes. This one is **not pushed**: it carries P0's unreleased fixes, which are kept local until their
+release. The coordinator is asked which of the two rules wins.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
 **Decided in that design, 2026-12-26:**
@@ -47,13 +49,15 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 
-**Asked of the coordinator, 2026-12-26, unanswered:**
-- Drop two overtaken jobs, P8.3's joint run on Dagda fb3c4dea3 and the build ahead on Dagda 6c77b6dac, and test on the first conforming commits instead.
-  Lugh does so unless told otherwise.
-- For the maintainer: P0 waited on Dannan 0.16.0, which is now the redesign. Ship P0 and the conforming work as one release (recommended), or have
-  a Dannan and a Dagda without the redesign first.
-- Whether design files may be committed.
-- Of Dannan and Dagda: the signatures of the decided calls and the found act first, even before they work.
+**Answered by the coordinator, 2026-12-26:**
+- P8.3's joint run on Dagda fb3c4dea3 and the build ahead on 6c77b6dac are dropped. Lugh tests on the first conforming commits.
+- The first headers are out, declarations only: Dannan's contract 2 (`feature/contract-2` 875d1233, `dannan/cluster/`) and Dagda's (`feature/cluster-contract`
+  6ed22b571, `dagda/context_v10.h`). Corrections go to the coordinator until Dannan's step 7. `Registers` fits Lugh's `Decided` port as it is, with a
+  compare by value or by place; `reason.h`, `founding.h` and `context_v10.h` are still to be read against Lugh's ports.
+- Not there yet: Dagda's open naming of merge kinds (its step 6), decided spaces (its step 10), and a fixture of several nodes (asked for).
+
+**With the maintainer, through the coordinator:** P0 and the conforming work as one release (Lugh recommends it), and whether Dannan 0.16.0 and Dagda 0.9.0
+still ship.
 
 Still to ask: an export and restore from 0.8.1's sealed store (there is none; no live directory is known), and what P8.5's sign-in costs on a cut-off node.
 
@@ -77,9 +81,7 @@ Still to ask: an export and restore from 0.8.1's sealed store (there is none; no
 - When P0 is repinned, look at every lease answer Lugh reads (Dagda's contract version 9). The order for the services' apis is in the upgrade notes (a01bc8f).
 - When P8.3 is whole, record its renamed and dropped test cases in `COMPLETED.md`, with the reasons in its design's section 7.
 
-**The console trial** goes on beside it (Tir Admin runs it; untagged, nothing live). Lugh's issuer stays up on one build node, on `develop`'s code at b4388b6,
-with ES256 and plain bearer tokens, and does not change during the trial. The test person's link lapses 2026-12-28 21:35Z and the operator's sign-in 21:38Z.
-Owed on request: a new link, and any scope a service still names. When it ends: the node stopped, its directory and the `trial-*` scripts removed.
+The console trial was ended by the maintainer on 2026-12-26. Lugh's issuer is stopped, and its data and scripts are removed from the build node.
 
 On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. Which release carries CORS
 needs the maintainer's yes. Waiting on the maintainer: signing the amd64 packages, and stopping the unused 0.6.0 trial on one build node.
