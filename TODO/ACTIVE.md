@@ -170,7 +170,10 @@ The whole list:
      holds sound fields. Proposed: the unmarked versions are merged first; a marked one's field stamped past all of theirs does not win; a removal, a
      withdrawal and a raised mark stand whatever their stamps, being the safe side; what is dropped is logged. Every node must reach equal bytes.
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
-   The rules are decided (2026-12-26), nothing written yet:
+   The rules are decided (2026-12-26). The two faults below are mended and the design's "Late data" and "The clock" written, on the branch's head after
+   36b5193, never compiled (filter `MarkedSets*:SharedAccess*:SharedApps*`). New: `MarkedSets.AWithdrawalStandsAgainstANodeAwayForAnyTime`,
+   `SharedApps.ASecretMadeApartAfterTheOneForgottenStands`. Red, to be made: `set` dropping old withdrawals again; the merge not reading `forgotten`.
+   Next: the port and its component.
    - The seam is Dagda's `LateDataPort` (version 10 header, 2bd42dd22): a batch, its keys each with a standing (`unseen`, `seen_and_removed`,
      `below_frontier`: removed and forgotten, or never seen), `keep_as_written(token, key, below_frontier_too)`, then `answer(take)` for the whole batch.
    - Every key of `lugh/scope` is kept as written, below the frontier too, but for a membership's value. People, groups and applications are never
@@ -180,17 +183,17 @@ The whole list:
      taken away. A brought removal of one is kept, being the safe side.
    - **Two faults found on the way, in what the records forget after `kRemembered` (30 days); a node away for longer brings them back:** a withdrawn
      element of a `MarkedSet` (a redirect address, a scope granted, a role), and a rotated client secret, which would work again.
-     - `MarkedSet` is to forget nothing (`stamps.cpp:62`): it grows only by the different elements it ever had. Reverses the P8.4 design;
-       `MarkedSets.AWithdrawalIsForgottenOnlyAfterItsTime` becomes its opposite (for COMPLETED.md).
+     - `MarkedSet` forgets nothing: it grows only by the different elements it ever had. Reverses the P8.4 design;
+       `MarkedSets.AWithdrawalIsForgottenOnlyAfterItsTime` became its opposite, `...StandsAgainstANodeAwayForAnyTime` (for COMPLETED.md).
      - `SharedApp::secrets` keeps when each was made, and the record a stamp `forgotten`, the latest `made` of those it dropped. At a merge a secret only
        one side has stands only if it was made after the other side's `forgotten`. Not kept for ever, since a program may rotate daily.
-       `SharedApps.AnExpiredSecretIsRememberedSoThatNoNodeBringsItBack` gains the case after its time.
+       `SharedApps.AnExpiredSecretIsRememberedSoThatNoNodeBringsItBack` has the case after its time.
    - Then: a port with a fake (batches, keys, keep, answer, news), and one component beside `Claimant` that goes through the batches of `lugh/scope`; a
      fault leaves the batch for the next pass. Another `why` that is not a space's keys (`no_entry`, `after_end`) is logged for the operator.
    - Decided registers come by Dannan's `HandOver` (`cluster/handover.h`): the host writes what it keeps by an ordinary change, then answers the item. For
      `lugh/uses`: codes refused while unanswered; the later step, and a slot spent on either side stays spent. `lugh/names`, `lugh/numbers`: to work out.
    - Credentials (passwords, factors, app passwords, links) are in the sealed store until P8.5, and their rules wait for it.
-   - Order: the two faults, tests first; the port and its component; the design's "Late data" and "The clock" sections; the red.
+   - Order now: the port, its fake and its component, tests first; then `lugh/uses`; then the red.
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
