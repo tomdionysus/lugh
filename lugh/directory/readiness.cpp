@@ -27,7 +27,8 @@ Standing standing_of(const std::optional<Reach>& reach, const Outcome<Follower::
   if (!view.ok()) return {Health::not_ready, view.message};
   if (!view.value->has_begun()) return {Health::not_ready, "no directory has been made yet: lugh-node init makes one"};
   if (!reach->caught_up) {
-    return {Health::degraded, "cut off from most of the cluster, with " + std::to_string(reach->holders_reached) +
+    // RED: the old rule, that a node cut off does not serve.
+    return {Health::not_ready, "cut off from most of the cluster, with " + std::to_string(reach->holders_reached) +
                                   " of the other nodes in reach: the directory is served as it is here, and what most must agree on waits"};
   }
   return {Health::ready, {}};

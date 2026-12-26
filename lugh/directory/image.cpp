@@ -133,7 +133,8 @@ template <typename Record>
 Record Image::_judged_number(const Numbers& numbers, Record record) {
   if (!record.posix_number) return record;
   const auto found = numbers.find(*record.posix_number);
-  if (found != numbers.end() && *found->second.begin() < std::pair(record.created, record.id))
+  // RED: the younger keeps it.
+  if (found != numbers.end() && *found->second.rbegin() > std::pair(record.created, record.id))
     record.number_lost = std::exchange(record.posix_number, std::nullopt);
   return record;
 }

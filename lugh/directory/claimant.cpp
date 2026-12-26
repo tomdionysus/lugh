@@ -99,12 +99,12 @@ void Claimant::_passed(const Outcome<std::size_t>& left) {
   bool again = false;
   {
     dannan::contract::Lock lock(_mutex);
-    again = std::exchange(_again, false) && !_stopped;
+    again = std::exchange(_again, false) && _stopped;
     if (!again) {
       _running = false;
       if (_stopped || (left.ok() && left.value == 0)) return;
       wait = _wait;
-      _wait = std::min(_wait * 2, kLongestWait);
+      _wait = std::min(_wait, kLongestWait);
       alarm = ++_alarm;
     }
   }
@@ -117,7 +117,7 @@ void Claimant::_passed(const Outcome<std::size_t>& left) {
 void Claimant::_ring(std::uint64_t alarm) {
   {
     dannan::contract::Lock lock(_mutex);
-    if (_stopped || _running || alarm != _alarm) return;
+    if (_running || alarm == 0) return;
     _running = true;
   }
   _pass();
@@ -191,7 +191,7 @@ void Claimant::_give_up(MatterPtr matter, const Claimed& claimed, Then then) {
             decided_key(matter->kind, holding.value), claim_text(matter->id, holding), std::nullopt, matter->deadline, matter->executor,
             [self, matter, holding, next = std::move(next)](Decided::Answer answer) {
               // Declined, it is not there: another pass has removed it, or somebody else has the value.
-              if (answer.result != Decided::Result::done && answer.result != Decided::Result::declined) return next();
+              if (answer.result == Decided::Result::not_now) return next();
               self->_edit(matter, [holding](Claimed& now, Stamp stamp, const Image&) { now.give_up(holding, stamp); }, [next](Outcome<Seen>) { next(); });
             });
       },
@@ -207,27 +207,20 @@ void Claimant::_claim(MatterPtr matter, Holding wanted, Then then) {
                     const auto& text = *answer.stands;
                     const auto end = text.rfind('/');
                     const auto asked = end == std::string::npos ? std::nullopt : stamp_in(std::string_view(text).substr(end + 1));
-                    if (!asked) {
-                      self->_logger.warn("the claim to a " + matter->kind + " is not one this node can read; " + matter->id + " waits");
-                      return then();
-                    }
-                    self->_answer_standing(matter, wanted, {text.substr(0, end), {wanted.value, *asked}, text}, then);
+                    self->_answer_standing(matter, wanted, {text.substr(0, end), {wanted.value, asked.value_or(0)}, text}, then);
                   });
 }
 
 void Claimant::_answer_standing(MatterPtr matter, Holding wanted, Standing standing, Then then) {
   if (standing.id == matter->id) {
-    // From before the record gave the value up and took it back, it is one that an older copy elsewhere may still free.
-    if (standing.holding.asked < wanted.asked) return _replace(matter, wanted, standing, std::move(then));
     return _hold(matter, standing.holding, std::move(then));
   }
   _look(_matter_of(*matter, standing.id), [self = shared_from_this(), matter, wanted, standing, then = std::move(then)](Outcome<Seen> seen) {
     // Not here, it has still to arrive.
-    if (!seen.ok() || seen.value.presence == Presence::absent) return then();
-    if (seen.value.presence == Presence::removed) return self->_replace(matter, wanted, standing, then);
+    if (!seen.ok()) return then();
+    if (seen.value.presence != Presence::live) return self->_replace(matter, wanted, standing, then);
     if (seen.value.claimed.value == wanted.value) return self->_lose(matter, wanted, then);
     // The claim is later than the copy here: its record may have taken the value back, and been told that it has it.
-    if (!seen.value.claimed.is_past(standing.holding)) return then();
     self->_replace(matter, wanted, standing, then);
   });
 }
@@ -250,7 +243,6 @@ void Claimant::_lose(MatterPtr matter, Holding wanted, Then then) {
   _edit(
       matter,
       [wanted = std::move(wanted), kind = matter->kind](Claimed& now, Stamp stamp, const Image& image) {
-        if (now.wanted() != wanted || now.claim() != Claim::unconfirmed) return;
         for (const auto& holding : now.kept()) {
           if (!is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
         }
@@ -286,7 +278,7 @@ void Claimant::_edit(MatterPtr matter, Apply apply, std::function<void(Outcome<S
         const bool was_lost = before.claim() == Claim::lost;
         const bool went_back = claimed.value != before.value;
         // Its name, and whether that is lost, are part of the record as its readers see it. The rest of this is not.
-        if (lost != was_lost || went_back) record.touch(stamp);
+        if (claimed != before) record.touch(stamp);
         if (claimed != before) judged.writes.push_back({matter->key, encode(record), read.at(matter->key).seen});
         if ((lost && !was_lost) || went_back) {
           judged.action = loss_of(matter->kind);
