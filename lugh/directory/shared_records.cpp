@@ -306,6 +306,7 @@ std::uint64_t version_of(const SharedUser& user) {
   edited.updated = 0;
   edited.name = user.name.as_edited();
   edited.email = user.email.as_edited();
+  edited.posix_number = {};
   return version_of(encode(edited));
 }
 
@@ -313,6 +314,7 @@ std::uint64_t version_of(const SharedGroup& group) {
   auto edited = group;
   edited.updated = 0;
   edited.name = group.name.as_edited();
+  edited.posix_number = {};
   return version_of(encode(edited));
 }
 

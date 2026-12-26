@@ -76,12 +76,6 @@ struct Founders {
   std::vector<std::string> scopes;
 };
 
-// What a backfill numbered.
-struct Numbered {
-  std::size_t users = 0;
-  std::size_t groups = 0;
-};
-
 // Users, groups and who is in which, over the space every node holds, with every change audited. Names and
 // addresses are checked and folded here, so the space holds them one way only.
 //
@@ -98,8 +92,7 @@ struct Numbered {
 //
 // Every change but begin() is made on this node whether or not the others are heard, so someone disabled is disabled at once on
 // every node that can be told. Two changes on this node never both take one name; two nodes apart may, and which of the records
-// has it is decided afterwards (claimed.h). begin() is `unavailable` on a node not caught up with the others, and so, while numbers
-// are set, is making a person or a group.
+// has it is decided afterwards (claimed.h). begin() is `unavailable` on a node not caught up with the others.
 //
 // Every operation takes Dannan's shape: its arguments, a deadline, the caller's executor
 // and `done`, posted there once. Safe from any number of threads; made with std::make_shared.
@@ -119,13 +112,14 @@ class Directory : public std::enable_shared_from_this<Directory> {
   // so a strong hold here would keep both alive for ever (LeakSanitizer, 2026-11-14).
   void dependent_add(const std::shared_ptr<Dependent>& dependent);
 
-  // Where POSIX numbers come from, if they are configured: a person or a group gets one when made.
-  // Set up before anything is served.
+  // Where POSIX numbers come from, if they are configured. A person or a group is made without one, and has it once the cluster has
+  // decided which. Set up before anything is served.
   void numbers_set(std::shared_ptr<PosixNumbers> numbers);
+  // Whether they are, so that a person or a group without one is waiting for it.
+  bool numbers_given() const { return _numbers != nullptr; }
 
-  // Every person and group without a number given one, in creation order, in one audited pass.
-  // refused when none are configured. Past its deadline, those done stay done, and running it again
-  // finishes the rest.
+  // Every person and group without a number given one now, in creation order, in one audited pass. `refused` when none are
+  // configured, or a range is used up. Past its deadline, those done stay done, and running it again finishes the rest.
   void allocate_numbers(audit::Actor actor, Deadline deadline, Executor executor, Done<Outcome<Numbered>> done);
 
   // A person starts not enrolled: they set a password and a second factor through an

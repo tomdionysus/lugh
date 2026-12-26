@@ -173,52 +173,30 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
     const auto free_name = self->_claim_user_name(*claims, name);
     return free_name.ok() ? self->_claim_user_email(*claims, email) : free_name;
   };
-  const auto refuse = [claims, answer](const auto& why) {
-    claims->release();
-    answer->finish(Answer::from(why));
-  };
-
-  const auto put = [=](std::optional<std::uint32_t> number) {
-    const auto id = self->_new_id();
-    auto change = std::make_shared<Change<User>>();
-    change->actor = actor;
-    change->keys = [id](const Image&) { return std::vector<std::string>{user_key(id)}; };
-    change->judge = [=](const Image&, const Read& read) {
-      Judged<User> judged;
-      if (const auto still = free(); !still.ok()) {
-        judged.outcome = Answer::from(still);
-        return judged;
-      }
-      const auto made = SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, number}, self->_wall.unix_us());
-      judged.outcome = Answer::success(user_of(id, made));
-      judged.writes.push_back({user_key(id), encode(made), read.at(user_key(id)).seen});
-      judged.action = "user.create";
-      judged.subject = id;
-      judged.detail = fresh.kind == Kind::service ? "service" : "person";
+  const auto id = _new_id();
+  auto change = std::make_shared<Change<User>>();
+  change->actor = std::move(actor);
+  change->keys = [id](const Image&) { return std::vector<std::string>{user_key(id)}; };
+  change->judge = [=](const Image&, const Read& read) {
+    Judged<User> judged;
+    if (const auto unclaimed = free(); !unclaimed.ok()) {
+      judged.outcome = Answer::from(unclaimed);
       return judged;
-    };
-    change->claims = claims;
-    change->over = answered(answer);
-    change->deadline = deadline;
-    change->executor = executor;
-    change->done = finishing(answer);
-    self->_changes->make(std::move(change));
+    }
+    const auto made = SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, std::nullopt}, self->_wall.unix_us());
+    judged.outcome = Answer::success(user_of(id, made));
+    judged.writes.push_back({user_key(id), encode(made), read.at(user_key(id)).seen});
+    judged.action = "user.create";
+    judged.subject = id;
+    judged.detail = fresh.kind == Kind::service ? "service" : "person";
+    return judged;
   };
-
-  // A service cannot have a posixAccount, so it spends no number.
-  const bool numbered = self->_numbers && fresh.kind == Kind::person;
-  // Looked at before a number is asked for, so that a creation refused for its name, or for want of a majority to count with,
-  // spends none.
-  _changes->covered(numbered, deadline, executor, [=](Outcome<Follower::View> covered) {
-    const auto view = begun(std::move(covered));
-    if (!view.ok()) return refuse(view);
-    if (const auto unclaimed = free(); !unclaimed.ok()) return refuse(unclaimed);
-    if (!numbered) return put(std::nullopt);
-    self->_numbers->next_user(executor, [=](Outcome<std::uint32_t> number) {
-      if (!number.ok()) return refuse(number);
-      put(number.value);
-    });
-  });
+  change->claims = claims;
+  change->over = answered(answer);
+  change->deadline = deadline;
+  change->executor = std::move(executor);
+  change->done = finishing(answer);
+  _changes->make(std::move(change));
 }
 
 void Directory::user(std::string id, Deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const {
@@ -387,50 +365,30 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
 
   auto self = shared_from_this();
   auto claims = _changes->claims();
-  const auto refuse = [claims, answer](const auto& why) {
-    claims->release();
-    answer->finish(Answer::from(why));
-  };
-
-  const auto put = [=](std::optional<std::uint32_t> number) {
-    const auto id = self->_new_id();
-    auto change = std::make_shared<Change<Group>>();
-    change->actor = actor;
-    change->keys = [id](const Image&) { return std::vector<std::string>{group_key(id)}; };
-    change->judge = [=](const Image&, const Read& read) {
-      Judged<Group> judged;
-      if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) {
-        judged.outcome = Answer::from(free);
-        return judged;
-      }
-      const auto made = SharedGroup::make(*normal, description, number, self->_wall.unix_us());
-      judged.outcome = Answer::success(group_of(id, made));
-      judged.writes.push_back({group_key(id), encode(made), read.at(group_key(id)).seen});
-      judged.action = "group.create";
-      judged.subject = id;
-      judged.detail = *normal;
+  const auto id = _new_id();
+  auto change = std::make_shared<Change<Group>>();
+  change->actor = std::move(actor);
+  change->keys = [id](const Image&) { return std::vector<std::string>{group_key(id)}; };
+  change->judge = [=](const Image&, const Read& read) {
+    Judged<Group> judged;
+    if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) {
+      judged.outcome = Answer::from(free);
       return judged;
-    };
-    change->claims = claims;
-    change->over = answered(answer);
-    change->deadline = deadline;
-    change->executor = executor;
-    change->done = finishing(answer);
-    self->_changes->make(std::move(change));
+    }
+    const auto made = SharedGroup::make(*normal, description, std::nullopt, self->_wall.unix_us());
+    judged.outcome = Answer::success(group_of(id, made));
+    judged.writes.push_back({group_key(id), encode(made), read.at(group_key(id)).seen});
+    judged.action = "group.create";
+    judged.subject = id;
+    judged.detail = *normal;
+    return judged;
   };
-
-  // As for a user.
-  const bool numbered = self->_numbers != nullptr;
-  _changes->covered(numbered, deadline, executor, [=](Outcome<Follower::View> covered) {
-    const auto view = begun(std::move(covered));
-    if (!view.ok()) return refuse(view);
-    if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) return refuse(free);
-    if (!numbered) return put(std::nullopt);
-    self->_numbers->next_group(executor, [=](Outcome<std::uint32_t> number) {
-      if (!number.ok()) return refuse(number);
-      put(number.value);
-    });
-  });
+  change->claims = claims;
+  change->over = answered(answer);
+  change->deadline = deadline;
+  change->executor = std::move(executor);
+  change->done = finishing(answer);
+  _changes->make(std::move(change));
 }
 
 void Directory::group(std::string id, Deadline, Executor executor, Done<Outcome<std::optional<Group>>> done) const {
@@ -603,76 +561,12 @@ void Directory::allocate_numbers(audit::Actor actor, Deadline deadline, Executor
   auto answer = answering<Numbered>(deadline, executor, std::move(done), kChangeLate);
   if (!_numbers) return answer->finish(Answer::failure(Fault::refused, "no POSIX number range is configured"));
   auto self = shared_from_this();
-  _follower->covered(kBackfillDeadline, executor, [=](Outcome<Follower::View> covered) {
-    const auto view = begun(std::move(covered));
-    if (!view.ok()) return answer->finish(Answer::from(view));
-    auto people = std::make_shared<std::vector<User>>(view.value->users());
-    std::erase_if(*people, [](const User& one) { return one.kind != Kind::person || one.posix_number; });
-    auto teams = std::make_shared<std::vector<Group>>(view.value->groups());
-    std::erase_if(*teams, [](const Group& one) { return one.posix_number.has_value(); });
-    std::stable_sort(people->begin(), people->end(), [](const User& a, const User& b) { return a.created < b.created; });
-    std::stable_sort(teams->begin(), teams->end(), [](const Group& a, const Group& b) { return a.created < b.created; });
-
-    auto counted = std::make_shared<Numbered>();
-    auto failure = std::make_shared<std::optional<Answer>>();
-    const auto finish = [=] {
-      // One entry for the pass, whatever came of it, as well as each record's own.
-      self->_changes->record(actor, "ldap.posix.allocate", "directory",
-                             std::to_string(counted->users) + " users, " + std::to_string(counted->groups) + " groups", executor,
-                             [=] { answer->finish(failure->value_or(Answer::success(*counted))); });
-    };
-    // One removed or numbered meanwhile is passed over.
-    const auto count = [=](const auto& put, std::uint32_t number, std::size_t& into) {
-      if (put.ok() && put.value.posix_number == number) ++into;
-      if (!put.ok() && put.fault != Fault::not_found) *failure = Answer::from(put);
-    };
-    const auto never = [] { return false; };
-
-    in_turn<User>(
-        people, 0,
-        [=](const User& user, std::function<void()> next) {
-          if (*failure) return next();
-          self->_numbers->next_user(executor, [=, id = user.id](Outcome<std::uint32_t> number) {
-            if (!number.ok()) {
-              *failure = Answer::from(number);
-              return next();
-            }
-            const auto apply = [to = number.value](SharedUser& record, Stamp stamp) {
-              if (record.posix_number.value) return Outcome<Edit>::success();
-              record.posix_number.set(to, stamp);
-              record.touch(stamp);
-              return Outcome<Edit>::success({"user.update", "POSIX number"});
-            };
-            self->_edit_user(actor, id, std::nullopt, apply, nullptr, never, kBackfillDeadline, executor, [=, to = number.value](Outcome<User> put) {
-              count(put, to, counted->users);
-              next();
-            });
-          });
-        },
-        [=] {
-          in_turn<Group>(
-              teams, 0,
-              [=](const Group& group, std::function<void()> next) {
-                if (*failure) return next();
-                self->_numbers->next_group(executor, [=, id = group.id](Outcome<std::uint32_t> number) {
-                  if (!number.ok()) {
-                    *failure = Answer::from(number);
-                    return next();
-                  }
-                  const auto apply = [to = number.value](SharedGroup& record, Stamp stamp) {
-                    if (record.posix_number.value) return Outcome<Edit>::success();
-                    record.posix_number.set(to, stamp);
-                    record.touch(stamp);
-                    return Outcome<Edit>::success({"group.update", record.name.value});
-                  };
-                  self->_edit_group(actor, id, std::nullopt, apply, nullptr, never, kBackfillDeadline, executor, [=, to = number.value](Outcome<Group> put) {
-                    count(put, to, counted->groups);
-                    next();
-                  });
-                });
-              },
-              finish);
-        });
+  _numbers->give(actor, kBackfillDeadline, executor, [self, actor, executor, answer](PosixNumbers::Pass pass) {
+    const auto& numbered = pass.numbered;
+    const auto did = std::to_string(numbered.users) + " users, " + std::to_string(numbered.groups) + " groups";
+    // One entry for the pass, whatever came of it, as well as each record's own.
+    self->_changes->record(actor, "ldap.posix.allocate", "directory", did, executor,
+                           [answer, pass] { answer->finish(pass.outcome.ok() ? Answer::success(pass.numbered) : Answer::from(pass.outcome)); });
   });
 }
 

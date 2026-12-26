@@ -56,14 +56,17 @@ Operational, so only when asked for by name or with `+`: `entryUUID`, `createTim
 case; `member` and `memberOf` match as DNs, `uidNumber` and `gidNumber` as numbers.
 `userPassword` is never there, in either direction.
 
-**POSIX numbers.** A person or a group gets a number when made, once ranges are set, and it is never
-given again, even after its holder is removed. A service gets none. What was made before the ranges
-were set has no number and no `posixAccount` or `posixGroup` class, and a search never allocates one.
-`POST /api/v1/ldap/posix/allocate` (`lugh:directory.write`, there only once the ranges are set)
-numbers them all, in creation order, in one audited pass, answers how many users and groups it
-numbered, and can be run again to finish one that stopped. A person's `gidNumber` is that of
-`primary_group`, so until that group exists and has a number they have no `posixAccount`. A range
-used up refuses the creation; a wider range goes on from where the counter is.
+**POSIX numbers.** Once ranges are set, every person and group is given a number, in creation order,
+and it is never given again, even after its holder is removed. A service gets none. A person or a
+group is made without waiting for its number, on any node; most of the nodes together decide which it
+is, a moment later or when they can next be reached. Until then it has no `posixAccount` or `posixGroup`
+class, and a search never allocates one. `POST /api/v1/ldap/posix/allocate` (`lugh:directory.write`,
+there only once the ranges are set) does the same at once, in one audited pass, answers how many users
+and groups it numbered, and can be run again to finish one that stopped. Should two be found with one
+number, neither shows it. A person's `gidNumber` is that of
+`primary_group`, so until that group exists and has a number they have no `posixAccount`. When a
+range is used up, whoever is made after that has no number, and the log says so; a wider range goes on
+from where the counter is.
 
 ## Binding
 

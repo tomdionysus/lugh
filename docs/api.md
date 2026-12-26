@@ -128,8 +128,7 @@ made all the same, and answered `202`: with the record and `"settled": false` be
 the answer would be `204`. The change stands on that node, and reaches the others when they meet; it is lost only if that node never
 comes back. There is nothing to send again: the same write finds nothing left to change, and its `200` or `204` does not say that the
 others hold it. A name, an address or an `api`'s `scope_prefix` is refused as taken (`409`) where this node knows another has it, and
-otherwise confirmed afterwards. Only a new person or group while POSIX numbers are configured needs most of the nodes first, to be
-given its number, and is `503 unavailable` without them. A user whose name another turned out to have cannot be enabled until they
+otherwise confirmed afterwards. A new person or group is given its POSIX number afterwards too, where ranges are configured. A user whose name another turned out to have cannot be enabled until they
 are given another name: `409 refused`.
 
 ## Unique values
@@ -144,8 +143,9 @@ says what is to be known of these values, and is empty when each is theirs:
 | `name_lost` | Another record had the name first. `name` is then a marked one, `alice~0123456789ab`, which nobody can register. A user in that state shows `disabled: true` and cannot sign in or be enabled; a group grants what it did. Another name, by `PATCH`, clears it |
 | `email_lost` | Another user had the address first. `email` still shows it, so that whoever administers them sees what to replace, but it signs nobody in here, and is left out of LDAP's `mail` and of the `email` claim |
 | `prefix_lost` | Another `api` had the prefix first: this one is not served, and `fault` says so |
+| `number_pending` | A person or a group with no POSIX number yet, where ranges are configured. It comes once most of the nodes can be reached, unless the range is used up |
 
-A value's confirmation does not change the `ETag`, so the edit that follows a creation is not refused. A loss does change it.
+Neither a value's confirmation nor a POSIX number changes the `ETag`, so the edit that follows a creation is not refused. A loss does change it.
 
 ## Routes
 
@@ -174,7 +174,7 @@ the node's memory, so a restart closes it.
 | `DELETE /api/v1/users/{id}/sessions` | sessions.write | Ends them all: `{ended}` |
 | `GET /api/v1/users` | directory.read | Every user; `?name=` or `?email=` for one |
 | `POST /api/v1/users` | directory.write | `{kind?, name, email?, display_name?, given_name?, family_name?}`: `201`, `Location`, `ETag`. `kind` is `person` (the default) or `service`. A person starts not enrolled; a service starts enrolled and never enrols. `given_name` and `family_name` are the OIDC claims and LDAP's `givenName` and `sn` |
-| `GET /api/v1/users/{id}` | directory.read | One user. `posix_number` appears once LDAP has allocated one |
+| `GET /api/v1/users/{id}` | directory.read | One user. `posix_number` appears once it has been given one |
 | `PATCH /api/v1/users/{id}` | directory.write | `{name?, email?, display_name?, given_name?, family_name?, disabled?}`, with `If-Match`. `disabled: true` ends their sessions at once |
 | `DELETE /api/v1/users/{id}` | directory.write | With `If-Match`: `204`, and the user, their memberships, password, factors and app passwords are gone and their sessions ended. Final |
 | `GET /api/v1/users/{id}/groups` | directory.read | Their groups |
@@ -188,7 +188,7 @@ the node's memory, so a restart closes it.
 | `POST /api/v1/users/{id}/enrolment` | credentials.write | A one-time enrolment link: `201 {token, expires_at}`, shown once, valid 72 hours, ending any before it |
 | `GET /api/v1/groups` | directory.read | Every group; `?name=` for one |
 | `POST /api/v1/groups` | directory.write | `{name, description?}`: `201`, `Location`, `ETag` |
-| `GET /api/v1/groups/{id}` | directory.read | One group. `posix_number` appears once LDAP has allocated one |
+| `GET /api/v1/groups/{id}` | directory.read | One group. `posix_number` appears once it has been given one |
 | `PATCH /api/v1/groups/{id}` | directory.write | `{name?, description?}`, with `If-Match` |
 | `DELETE /api/v1/groups/{id}` | directory.write | With `If-Match`: the group and its memberships |
 | `GET /api/v1/groups/{id}/members` | directory.read | Its members, as users |
@@ -208,7 +208,7 @@ the node's memory, so a restart closes it.
 | `PUT`, `DELETE /api/v1/apps/{client_id}/access/{group}` | apps.write | Whether the group's members may sign in to it; answers the application |
 | `PUT /api/v1/apps/{client_id}/roles/{group}` | apps.write | `{roles: [...]}`: the application's role names the group maps to, for its audience only; empty clears. At most 32 roles, each 1 to 64 letters, digits and `. _ : -` |
 | `POST /api/v1/apps/{client_id}/secret` | apps.write | A new client secret: `201` with the application and `client_secret`, shown once. The one before works for 24 hours more (`previous_secret_expires_at`) |
-| `POST /api/v1/ldap/posix/allocate` | directory.write | Numbers every person and group without a POSIX number, in creation order: `{users, groups}`. Served only when `ldap.posix.uid_range` and `gid_range` are set ([ldap.md](ldap.md)) |
+| `POST /api/v1/ldap/posix/allocate` | directory.write | Numbers every person and group without a POSIX number now, in creation order: `{users, groups}`. `409 refused` when a range is used up, `503 unavailable` when most of the nodes cannot be reached; those numbered stay so. Served only when `ldap.posix.uid_range` and `gid_range` are set ([ldap.md](ldap.md)) |
 | `GET /api/v1/keys` | directory.read | `{keys}`, each `kid`, `algorithm`, `created_at`, `signing_from`, `retired_at` (null while live); never their private parts |
 | `POST /api/v1/keys/rotate` | keys.write | `{algorithm}`, `ML-DSA-65`, `ES256` or `EdDSA`: `201` with the new key, published now and signing in an hour. The key it replaces stays published until two hours after that. Keys also rotate by themselves after 90 days |
 | `GET /api/v1/audit` | audit.read | `?from=` (default 1) and `?limit=` (default 100, at most 1000): `{entries, next}`, `next` null at the end |

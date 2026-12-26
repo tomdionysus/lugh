@@ -96,8 +96,8 @@ std::optional<Stamp> read_genesis(const std::vector<SecureBuffer>& values);
 // The version the API shows as an ETag: a digest of the merged record's bytes, 53 bits so that JSON holds it exactly, never
 // zero. The same on every node and unchanged by settling; a counter would give two nodes' different edits one version.
 std::uint64_t version_of(std::span<const unsigned char> encoded);
-// Of a record with claims, without those it holds and when it was last written: settling a claim is nobody's edit, and must not
-// refuse the one that follows a creation. Every edit stamps the field it changes, so each still gives another version.
+// Of a record with claims, without those it holds, its POSIX number and when it was last written: settling a claim and giving a
+// number are nobody's edit, and must not refuse the one that follows a creation. Every edit stamps the field it changes, so each still gives another version.
 std::uint64_t version_of(const SharedUser& user);
 std::uint64_t version_of(const SharedGroup& group);
 

@@ -125,12 +125,14 @@ To number a record:
 
 1. Read `number_of/<kind>/<id>`. A number there is the record's: write it.
 2. Read the counter. If the record it names is this one, the number before `next` is this record's: go to 4. This takes up a number whose
-   outcome nobody heard, and saves a second node from spending another.
+   outcome nobody heard, and saves a second node from spending another. Not so if that number is outside the range, or is not past the
+   highest any live record here has: a counter behind the directory names numbers that may be somebody's. Then 3.
 3. Take the greatest of `next`, the start of the range, and one past the highest number any live record here has within the range. Past the range's
    end, no number: the range is used up. Move the counter on from what was read. Declined, back to the test in 2 with what stands; not
    known, stop: the next pass finds out by 1 and 2.
 4. Set `number_of/<kind>/<id>` from nothing. Declined, what stands is the number, and the one taken is passed over.
-5. Write it into the record, if it is live and has none.
+5. Write it into the record, if it is live and has none. The record's version does not change: whoever just made it may still send their edit.
+   The time it was last changed does, since the entry LDAP shows has.
 
 Taking the highest number here into account every time covers a set re-formed with a loss, without having to hear that one was.
 
