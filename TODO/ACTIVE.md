@@ -20,17 +20,18 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - Written: the port to decided keys and its fake; a unique value's states, with a mark in each claim; users, groups and the image on them (ae0e597, e04053a).
   Being built and run for the first time on mars (claim `model`), with a deliberate break (`model-red`, throwaway) for the red run.
 - Written, not yet built: `Claimant`, its pass and its loop, with tests (bde57d1), and its guards broken on purpose on the throwaway `claimant-red` (0f817ea).
-- Now: when the mars job ends, build and run both once, from `build/model.bundle` (already made). Green at bde57d1:
-  `ClaimantTest.*:Claimed.*:SharedRecords.*:DirectoryImage.*:Directory*`; red at 0f817ea: `ClaimantTest.*`.
+- Now: when the mars job ends, build and run each once, from `build/model.bundle` (already made). Green on `feature/cluster-model`, everything below in one
+  build; red `claimant-red`: `ClaimantTest.*`; red `prefix-red`: `AppsTest.*:DirectoryImage.*:DirectoryTest.*`.
 - The root wires it once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
   `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
 - Written, not yet built: application prefixes on the same claims, tests with them (`feature/cluster-model`, "Claim an api's prefix as a name is").
   `Apps::create` no longer asks the other nodes. To run once green: `SharedApps.*:AppsTest.*:AppRoutesTest.*:DirectoryImage.*:ClaimantTest.*:DirectoryThreeNodes.*`;
-  its red run is still to make. `docs/api.md` and `docs/architecture.md` there say it is decided afterwards, which is true once the root wires `Claimant`.
+  broken on purpose on the throwaway `prefix-red` (c5a1b4e). `docs/api.md` and `docs/architecture.md` there say it is decided afterwards, which is true once the root wires `Claimant`.
   Reversed on purpose, for COMPLETED.md: `APrefixTakenOnANodeNotYetHeardIsTaken` became `AnApiIsMadeWithoutAskingTheOtherNodes`.
 - Written, not yet built: people and groups made and renamed without the gate, tests with them ("Make and rename people and groups without waiting for the
   other nodes"). `caught_up` is asked for genesis alone (item 3) and for a creation that needs a POSIX number (item 2, with `directory_posix_test`). To run
-  once green: `DirectoryTest.*:DirectoryThreeNodes.*:PosixTest.*:UserRoutesTest.*:GroupRoutes.*:AppRoutesTest.*`; the red run is still to make, with the prefixes'.
+  once green: `DirectoryTest.*:DirectoryThreeNodes.*:PosixTest.*:UserRoutesTest.*:GroupRoutes.*:AppRoutesTest.*`; its guards are broken on `prefix-red` too: a removed api's prefix
+  counted as free, every change that names something waiting for most of the nodes, a lost name enabled. `build/model.bundle` holds this branch and both red ones.
   Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `CutOffNothingTakesANameOrAnAddress` became
   `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`; `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`;
   `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
