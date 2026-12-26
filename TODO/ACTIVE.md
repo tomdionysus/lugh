@@ -76,7 +76,9 @@ The whole list:
    - Written, never compiled (the branch's head): random ids for `root` and `administrators`. `GenesisTest.EachGenesisARootOfItsOwn` is
      new; `GenesisTwice.TwoBegunApartAreOneDirectory` became `TwoBegunApartAreTwoRootsInOneDirectory`, since 3.7 gives a thing made by an
      explicit act a random id and merges nothing by name (for COMPLETED.md). Left: a red branch (the old constant ids; those two red).
-   - Next: a retried creation carries the same id (3.7). An optional `Change-Id` header, the web standard's own (16 random bytes, base64url, one per
+   - Being written (uncommitted in the worktree until whole: `SharedRecord::asked`, then `Creation` in `directory/changes.h`, the three creations,
+     the three routes, `docs/api.md`, tests): a retried creation carries the same id (3.7). Decided 2026-12-26: a retry while the first is still being
+     made on that node is `503 unavailable`, not `409 duplicate`, since the name is held by the caller's own first request. An optional `Change-Id` header, the web standard's own (16 random bytes, base64url, one per
      user action, the same on each retry), on `POST` of users, groups and applications; the dashboard sends it. The record's id is a hash of the
      kind, the caller and the `Change-Id`, so a caller cannot pick an id. The same again answers with the record there is; another body is 409;
      one since removed is refused. Without the header the id is random, as today.
