@@ -342,6 +342,23 @@ TEST(SharedApps, AnExpiredSecretIsRememberedSoThatNoNodeBringsItBack) {
   const auto past = kStart + kRemembered + 3 * kSecond;
   app.rotate(hash(4), past, past + kOverlap);
   EXPECT_EQ(secrets(app), (Secrets{{4, 0}, {2, past}, {3, past + kOverlap}})) << "forgotten after its time";
+  EXPECT_EQ(secrets(merged_in_every_order<SharedApp>({app, stale})), secrets(app)) << "and not brought back by a node away for longer";
+  EXPECT_EQ(decode_shared_app(encode(app)), app);
+}
+
+TEST(SharedApps, ASecretMadeApartAfterTheOneForgottenStands) {
+  auto before = SharedApp::make(mail(), kStart);
+  before.rotate(hash(1), kStart, kStart + kOverlap);
+  before.rotate(hash(2), kStart + kSecond, kStart + 2 * kSecond);
+  auto apart = before;
+  apart.rotate(hash(3), kStart + 10 * kSecond, kStart + 10 * kSecond + kOverlap);
+
+  // Forgets the first, and has not heard of the third.
+  auto app = before;
+  const auto past = kStart + kRemembered + 3 * kSecond;
+  app.rotate(hash(4), past, past + kOverlap);
+  EXPECT_EQ(secrets(app), (Secrets{{4, 0}, {2, past + kOverlap}}));
+  EXPECT_EQ(secrets(merged_in_every_order<SharedApp>({app, apart, before})), (Secrets{{3, 0}, {4, 0}, {2, kStart + 10 * kSecond + kOverlap}}));
 }
 
 TEST(SharedApps, LeavingSecretsAndComingBackDoesNotBringAnOldOneBack) {

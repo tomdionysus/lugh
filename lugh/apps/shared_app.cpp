@@ -143,7 +143,7 @@ bool SharedApp::edit(const App& app, Stamp stamp) {
   const auto other_way = method.value.auth != app.auth;
   changed |= put(method, Method{app.auth, app.jwks, app.tls_subject, app.tls_thumbprint}, stamp);
   if (other_way) {
-    for (auto& [hash, expires] : secrets) expires = sooner(expires, stamp);
+    for (auto& [hash, secret] : secrets) secret.expires = sooner(secret.expires, stamp);
   }
 
   if (const auto wanted = app.state == State::disabled; wanted != disabled.is_raised()) {
@@ -156,9 +156,14 @@ bool SharedApp::edit(const App& app, Stamp stamp) {
 
 void SharedApp::rotate(const authn::PasswordHash& hash, Stamp stamp, Stamp overlap_end) {
   if (is_removed()) return;
-  std::erase_if(secrets, [&](const auto& one) { return one.second != 0 && one.second + directory::kRemembered < stamp; });
-  for (auto& [old, expires] : secrets) expires = expires == 0 ? overlap_end : std::min(expires, stamp);
-  secrets.emplace(hash_bytes(hash), 0);
+  std::erase_if(secrets, [&](const auto& one) {
+    const auto& secret = one.second;
+    if (secret.expires == 0 || secret.expires + directory::kRemembered >= stamp) return false;
+    forgotten = std::max(forgotten, secret.made);
+    return true;
+  });
+  for (auto& [old, secret] : secrets) secret.expires = secret.expires == 0 ? overlap_end : std::min(secret.expires, stamp);
+  secrets.emplace(hash_bytes(hash), Secret{stamp, 0});
   touch(stamp);
 }
 
@@ -193,10 +198,17 @@ SharedApp merge(const SharedApp& a, const SharedApp& b) {
   for (const auto& field : kSets) out.*field.shared = merge(a.*field.shared, b.*field.shared);
   out.roles = merge(a.roles, b.roles);
   out.disabled = merge(a.disabled, b.disabled);
-  out.secrets = a.secrets;
-  for (const auto& [hash, expires] : b.secrets) {
-    const auto [at, added] = out.secrets.emplace(hash, expires);
-    if (!added) at->second = sooner(at->second, expires);
+  out.forgotten = std::max(a.forgotten, b.forgotten);
+  for (const auto& [hash, secret] : a.secrets) {
+    const auto other = b.secrets.find(hash);
+    if (other != b.secrets.end()) {
+      out.secrets.emplace(hash, SharedApp::Secret{std::max(secret.made, other->second.made), sooner(secret.expires, other->second.expires)});
+    } else if (secret.made > b.forgotten) {
+      out.secrets.emplace(hash, secret);
+    }
+  }
+  for (const auto& [hash, secret] : b.secrets) {
+    if (!a.secrets.contains(hash) && secret.made > a.forgotten) out.secrets.emplace(hash, secret);
   }
   return out;
 }
@@ -244,10 +256,12 @@ SecureBuffer encode(const SharedApp& app) {
   writer.u64(app.disabled.at);
   writer.u64(app.disabled.over);
   writer.u32(static_cast<std::uint32_t>(app.secrets.size()));
-  for (const auto& [hash, expires] : app.secrets) {
+  for (const auto& [hash, secret] : app.secrets) {
     writer.bytes(hash);
-    writer.u64(expires);
+    writer.u64(secret.made);
+    writer.u64(secret.expires);
   }
+  writer.u64(app.forgotten);
   return writer.take();
 }
 
@@ -323,8 +337,12 @@ std::optional<SharedApp> decode_shared_app(std::span<const unsigned char> value)
       if (!hash_of(hash)) return std::nullopt;
       // In order and each once, so that one record has one form.
       if (!app.secrets.empty() && !(app.secrets.rbegin()->first < hash)) return std::nullopt;
-      app.secrets.emplace_hint(app.secrets.end(), std::move(hash), reader.u64());
+      SharedApp::Secret secret;
+      secret.made = reader.u64();
+      secret.expires = reader.u64();
+      app.secrets.emplace_hint(app.secrets.end(), std::move(hash), secret);
     }
+    app.forgotten = reader.u64();
     return app;
   });
 }
@@ -366,8 +384,8 @@ App app_of(std::string client_id, const SharedApp& app) {
   out.signing = app.signing.value;
   out.sender = app.sender.value;
   out.state = app.disabled.is_raised() ? State::disabled : State::enabled;
-  for (const auto& [bytes, expires] : app.secrets) {
-    if (auto hash = hash_of(bytes)) out.secrets.push_back(ClientSecret{std::move(*hash), expires / kSecond});
+  for (const auto& [bytes, secret] : app.secrets) {
+    if (auto hash = hash_of(bytes)) out.secrets.push_back(ClientSecret{std::move(*hash), secret.expires / kSecond});
   }
   std::ranges::stable_partition(out.secrets, [](const ClientSecret& one) { return one.expires == 0; });
   // The policy on client secrets is for a change, and not for what stands.

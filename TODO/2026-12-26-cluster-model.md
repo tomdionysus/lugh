@@ -220,6 +220,35 @@ should know as much as it can of what signs the person in. Cut off (`no_majority
 and warns twice that a password, factor or session made on another node and not heard of here still stands, and that it is to be run again once the
 others are in reach. It refuses when there is no directory here (`arriving`) or no answer to rest on (`footing_of`, `lugh/session/recovery.h`).
 
+## Late data (3.9, 3.10)
+
+What a node brings from below a space's dropped frontier is not merged; it is handed to Lugh, batch by batch, and Lugh says what it keeps. The test is
+the position, never the time away. Every key of `lugh/scope` is kept as it was written, at its own stamp, so that the records' own merge decides:
+
+| Key | Below the frontier | Because |
+|---|---|---|
+| a person, a group, an application | kept | none is ever removed from the store: its removal is in the record, and wins over any edit |
+| a policy | kept | never removed either, and of two the stricter stands |
+| what a group grants, a consent | kept | removed only with the group or the person, whose id is never used again: one that comes back is read by nobody |
+| a membership | left out, logged and audited | it gives rights, and cannot be told from one that was taken away; an administrator can add it again |
+| the removal of a membership | kept | the safe side |
+
+One the cluster never saw (`unseen`) is kept whatever it is; where the cluster saw it and removed it, the removal stands. A batch is answered once
+all of it is dealt with. A fault leaves it for the next pass, and a restart loses nothing, since keeping a key twice is keeping it once.
+
+This rests on the records forgetting nothing that a node away for long could bring back:
+
+- a `MarkedSet` keeps every withdrawal (a redirect address, a granted scope, a role): it grows only by the different elements it ever had;
+- a rotated client secret is dropped 30 days after it expired, and `forgotten` then keeps it out: the latest `made` of those dropped. A secret
+  that only one of two versions has stands only if it was made after what the other forgot. They are not all kept, since a program may rotate daily.
+
+Passwords, factors, app passwords and links are in the sealed store until P8.5, which settles theirs.
+
+## The clock (3.11)
+
+Lugh has no port of its own for it. Every stamp comes from the injected `WallClock`, and the root gives one whose time is the corrected time of
+Dannan's `cluster::Clock`. No record needs the bound, or whether the node is inside it, and Dannan tells the operator itself.
+
 ## What goes
 
 `Space::caught_up` and its gate, the `unique` of `Changes::covered`, `Turn`, `LeaseTurn`, the counters in `lugh/scope`, and the constant ids of

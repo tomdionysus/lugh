@@ -74,21 +74,16 @@ TEST(MarkedSets, WhatIsWithdrawnCanBeGivenAgain) {
   EXPECT_TRUE(set.contains("a"));
 }
 
-TEST(MarkedSets, AWithdrawalIsForgottenOnlyAfterItsTime) {
-  const auto size = [](const MarkedSet& set) {
-    lugh::SecureWriter writer;
-    set.write(writer);
-    return writer.take().size();
-  };
+TEST(MarkedSets, AWithdrawalStandsAgainstANodeAwayForAnyTime) {
   MarkedSet set;
   set.set({"a", "b"}, kStart);
-  const auto both = size(set);
+  const auto away = set;
   set.set({"b"}, kStart + 1);
-  EXPECT_EQ(size(set), both) << "remembered";
-  set.set({"b", "c"}, kStart + kRemembered);
-  EXPECT_GT(size(set), both) << "still remembered, a moment short";
-  set.set({"b"}, kStart + kRemembered + 1);
-  EXPECT_EQ(size(set), both) << "a gone, c now the one remembered";
+  // Edits long after, each of which could have dropped what was withdrawn before it.
+  for (Stamp years = 1; years <= 3; ++years) set.set({"b", "c" + std::to_string(years)}, kStart + years * 12 * kRemembered);
+  EXPECT_TRUE(set.is_withdrawn("a"));
+  EXPECT_EQ(merge(set, away).values(), (Words{"b", "c3"}));
+  EXPECT_EQ(merge(away, set).values(), (Words{"b", "c3"}));
 }
 
 TEST(SharedAccess, AScopeWithdrawnAndAnotherGivenApartBothStand) {

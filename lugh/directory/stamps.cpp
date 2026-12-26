@@ -59,7 +59,6 @@ bool MarkedSet::set(const std::vector<std::string>& wanted, Stamp stamp) {
   for (const auto& element : wanted) {
     if (_withdrawn.try_emplace(element).second) changed = true;
   }
-  if (changed) std::erase_if(_withdrawn, [&](const auto& one) { return one.second.is_raised() && one.second.at + kRemembered <= stamp; });
   return changed;
 }
 

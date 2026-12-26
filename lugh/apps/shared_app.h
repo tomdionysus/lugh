@@ -71,9 +71,17 @@ struct SharedApp : directory::SharedRecord {
 
   directory::Mark disabled;
 
-  // By the encoded hash, the moment each stops working: zero for a current one. An expired one is kept for kRemembered, or a node
-  // that had not seen it expire would bring it back.
-  std::map<SecureBuffer, directory::Stamp> secrets;
+  struct Secret {
+    directory::Stamp made = 0;
+    // The moment it stops working: zero for a current one.
+    directory::Stamp expires = 0;
+    bool operator==(const Secret&) const = default;
+  };
+  // By the encoded hash. An expired one is kept for kRemembered, or a node that had not seen it expire would bring it back; after
+  // that `forgotten` keeps it out, the latest `made` of those dropped. One that only one of two versions has stands if it was made
+  // after what the other forgot.
+  std::map<SecureBuffer, Secret> secrets;
+  directory::Stamp forgotten = 0;
 
   // `app`, whole but for its secrets, which only rotate() adds.
   static SharedApp make(const App& app, directory::Stamp stamp);

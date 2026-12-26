@@ -26,7 +26,7 @@ namespace lugh::directory {
 // Microseconds since the epoch, always past whatever the writer had read (next_stamp).
 using Stamp = std::uint64_t;
 
-// How long what was withdrawn is remembered: Dagda's own window for a removed key, past which it promises no more either.
+// How long an expired client secret is remembered one by one (apps/shared_app.h): Dagda's own window for a removed key.
 inline constexpr Stamp kRemembered = Stamp{30} * 24 * 3600 * 1'000'000;
 
 // A field with the stamp of its last edit. The later edit stands; between equal stamps the greater value, so that the
@@ -103,10 +103,11 @@ class MarkedSet {
   // The elements that are not withdrawn, in order.
   std::vector<std::string> values() const;
   bool contains(const std::string& element) const;
-  // Whether it was in the set once, as far as is remembered.
+  // Whether it was in the set once and is no longer.
   bool is_withdrawn(const std::string& element) const;
 
-  // Makes the set `wanted`, marking only what differs; false when nothing did. Forgets what was withdrawn over kRemembered ago.
+  // Makes the set `wanted`, marking only what differs; false when nothing did. What is withdrawn is never forgotten, or a node away
+  // for long enough would bring it back; the set grows only by the different elements it ever had.
   bool set(const std::vector<std::string>& wanted, Stamp stamp);
 
   void write(SecureWriter& writer) const;
