@@ -47,7 +47,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   what the log says, and the two tests.
 - POSIX numbers (item 2), written, in the head's build: the design's "Numbers". The numbering pass; creation
   without a number; `allocate_numbers` on the pass; `Claimant` runs it after the names, on the same wait and news, and does not wait for a range used up;
-  `number_repeated` on a record as it is read out, which LDAP goes by; `number_pending` in the API and the dashboard. `Turn`, `LeaseTurn` and the
+  `number_pending` in the API and the dashboard. `Turn`, `LeaseTurn` and the
   counters in the space are gone. Red branch `numbers-red`, expected red: `PosixTest` WhatAnotherNodeDecidedStands,
   ANumberCountedForSomebodyIsTheirs, AnOutcomeNobodyHeardIsFoundOutByTheNextPass, ACounterBehindTheDirectoryIsPassed, ACounterOthersAreMoving,
   ADecidedValueThatCannotBeReadGivesNoNumber, AServiceHasNoNumber, TheBackfill, perhaps NodesNumberingTogetherGiveEachPersonOneNumber (a race);
@@ -70,8 +70,11 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `rename-red`: those five.
 - Draft 4g answered 2026-12-26: no objection, no conditions (sha256 6cbc000e..., confirmed as the text that counts). Headers: Dannan's e34cf0bb,
   Dagda's 2bd42dd22, now committed; the four points Lugh raised on Dagda's are to be checked against it.
-- Being built: the renumbering of the later of two live records with one number, as ruled (Standing decisions). Nothing of it is written yet. In
-  the design first ("Numbers", where it replaces "Open:"), then tests, then `PosixNumbers`; its red branch after.
+- The renumbering of the later of two live records with one number, as ruled (Standing decisions): written after the head being built, and never
+  compiled. The image reads the later one out without its number, which is then in `number_lost`; `number_repeated` is gone. Cases:
+  `PosixTest` TheLaterOfTwoWithOneNumberIsGivenAnother, NodesRenumberingTogetherGiveOneNumber, ARenumberingNobodyHeardOfIsFoundOutByTheNextPass,
+  ANumberThatCannotBeReplacedStaysTheOlderAccounts. For COMPLETED.md, reversed by the ruling: `ANumberTwoRecordsHaveIsShownForNeither` became
+  `...IsShownForTheOlder`, `DirectoryImage.ANumberHeldTwiceIsSaid` became `ANumberTwoHaveIsTheOlderAccounts`. Left: its build, its run and a red.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
