@@ -179,8 +179,10 @@ sudo systemctl start lugh
   none of them may administer the directory, it says so.
 - An access token issued before lives out its few minutes, and applications are not told of the sign-out: end their
   own sessions there if the account was taken over.
-- It starts the node, without its listeners, while it works. In a cluster it first catches up with the other nodes; cut off
-  from most of them it says so and changes nothing.
+- It starts the node, without its listeners, while it works. In a cluster it first catches up with the other nodes. Cut off
+  from most of them it goes on with what it holds, and says so: a password, factor or session that another node made and this
+  one has not heard of still stands, so run it again once the others are in reach. It changes nothing only when the directory
+  has not reached this node at all.
 - It refuses while the service runs, and as any user but the one who owns the state directory. It leaves `user.recover`
   in the audit log, by `host`. If it fails part way the account stays shut: run it again.
 - It works for any person, not administrators alone, and not for a service's account.

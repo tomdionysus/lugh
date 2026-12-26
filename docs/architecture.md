@@ -292,7 +292,7 @@ Two install layouts (`LUGH_INSTALL_LAYOUT`):
 - **local**, `sudo cmake --install build-release` on a node built in place: the binary to `/usr/local/bin/lugh-node`, the config to `/usr/local/etc/lugh`, the dashboard to `/usr/local/share/lugh/dashboard`, the docs to `/usr/local/share/lugh/docs` and the unit to `/etc/systemd/system/lugh.service`. `deploy/host-setup.sh` creates the user and sets permissions, then the install runs `ldconfig` and enables and restarts the service. Built against fetched Dannan and Dagda, it also installs their libraries (and `dagda-migrate`).
 
 Either way state is in `/var/lib/lugh` (0700, owned by `lugh`), the one place the service writes. A node is initialised with `lugh-node init`, which makes its keyring and master key, its store, and a directory with root in it, whose random password is shown once. It is refused where `cluster.bootstrap` is set, since that cluster has a directory of its own. `lugh-node recover <name>`, with the service stopped, takes one person's account
-back from the host. It starts the node for as long as it works, and where there are others it waits until it has caught up with them, or changes nothing: everything that signs them in is forgotten and a new enrolment link is shown once (`lugh/session/recovery.h`;
+back from the host. It starts the node for as long as it works, and where there are others it first tries to catch up with them. Cut off, it goes on with what it holds and warns that what another node made meanwhile still stands; it changes nothing only when it has no directory. Everything that signs them in is forgotten and a new enrolment link is shown once (`lugh/session/recovery.h`;
 `docs/packaging.md`, "Taking an account back").
 
 ## Repository layout

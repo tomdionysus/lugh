@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -20,10 +21,23 @@
 #include "lugh/core/outcome.h"
 #include "lugh/core/secret.h"
 #include "lugh/directory/directory.h"
+#include "lugh/directory/space.h"
 #include "lugh/scopes/grants.h"
 #include "lugh/session/sessions.h"
 
 namespace lugh::session {
+
+// What this node may be recovered on, from how catching up with the others ended. The host's operator is not told to wait for nodes
+// that may never come back (cluster model, rule 1): every change is one that merges, so what this node holds is enough to begin.
+enum class Footing : std::uint8_t {
+  // It has what most of the cluster has.
+  settled,
+  // It goes on, but a password or a factor that another node took and this one has not heard of still stands: the operator is told.
+  held_here,
+  // No answer to rest on.
+  none,
+};
+Footing footing_of(const Outcome<directory::Head>& asked);
 
 // One person's account taken back from the host, as `lugh-node recover` does it with the service
 // stopped: whoever had it is out, and the person enrols anew from a link. It is the way back when no

@@ -16,6 +16,7 @@
 #include "lugh/core/encoding.h"
 #include "lugh/core/secure_bytes.h"
 #include "lugh/core/steps.h"
+#include "lugh/core/waits.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::session {
@@ -25,6 +26,12 @@ namespace {
 constexpr std::size_t kPasswordBytes = 32;
 
 }  // namespace
+
+Footing footing_of(const Outcome<directory::Head>& asked) {
+  if (asked.ok()) return Footing::settled;
+  const auto waits = waits_of(asked);
+  return waits == Waits::no_majority || waits == Waits::not_caught_up ? Footing::held_here : Footing::none;
+}
 
 Recovery::Recovery(dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Passwords> passwords,
                    std::shared_ptr<authn::Factors> factors, std::shared_ptr<authn::AppPasswords> app_passwords, std::shared_ptr<Sessions> sessions,

@@ -213,6 +213,13 @@ A code (TOTP or recovery) whose use is not known was perhaps spent. Nobody is le
 asking for another one: the next from the app, or another recovery code. A code certainly not spent, for want of a majority, may be typed again as it
 is: the page is a 503 that says the servers cannot agree now, and that a passkey, which spends nothing, still signs in here.
 
+## Taking an account back
+
+`lugh-node recover` changes only what merges, so it needs no majority (rules 1 and 2). It tries for the whole of its deadline to catch up, since it
+should know as much as it can of what signs the person in. Cut off (`no_majority`) or behind (`not_caught_up`) by then, it goes on with what it holds,
+and warns twice that a password, factor or session made on another node and not heard of here still stands, and that it is to be run again once the
+others are in reach. It refuses when there is no directory here (`arriving`) or no answer to rest on (`footing_of`, `lugh/session/recovery.h`).
+
 ## What goes
 
 `Space::caught_up` and its gate, the `unique` of `Changes::covered`, `Turn`, `LeaseTurn`, the counters in `lugh/scope`, and the constant ids of

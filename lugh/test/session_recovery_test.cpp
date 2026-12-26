@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lugh/core/waits.h"
 #include "lugh/directory/records.h"
 #include "lugh/scopes/scope.h"
 #include "lugh/session/recovery.h"
@@ -24,6 +25,20 @@ using lugh::authn::Step;
 using lugh::directory::User;
 using lugh::session::Recovery;
 using lugh::session::Sessions;
+
+// A node cut off from the others, or behind them, still takes an account back: only one with no directory to do it in does not.
+TEST(RecoveryFooting, OnlyANodeWithNothingToGoOnRefuses) {
+  using lugh::Waits;
+  using lugh::directory::Head;
+  using lugh::session::Footing;
+  using lugh::session::footing_of;
+  EXPECT_EQ(footing_of(Outcome<Head>::success(Head{2, "h"})), Footing::settled);
+  EXPECT_EQ(footing_of(lugh::waiting_for<Head>(Waits::no_majority)), Footing::held_here);
+  EXPECT_EQ(footing_of(lugh::waiting_for<Head>(Waits::not_caught_up)), Footing::held_here);
+  EXPECT_EQ(footing_of(lugh::waiting_for<Head>(Waits::arriving)), Footing::none);
+  EXPECT_EQ(footing_of(Outcome<Head>::failure(Fault::unavailable, "this node is stopping")), Footing::none);
+  EXPECT_EQ(footing_of(Outcome<Head>::failure(Fault::failed, "no")), Footing::none);
+}
 
 // A person's account taken back from the host: whoever had it is out by every way in, the person
 // enrols anew from a link shown once, and what their groups let them do is as it was.

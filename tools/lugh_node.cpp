@@ -501,20 +501,26 @@ Task<Result<Services>> lugh_start(Ports ports, Config config, keys::Keyring keyr
   co_return Answer::success(std::move(services));
 }
 
-// Whether this node has what most of the cluster has. One just started may not have met the others yet, so it asks until the deadline.
-Task<Outcome<>> caught_up(Ports ports, SharedDirectory& shared) {
+// What a recovery on this node may rest on. One just started may not have met the others yet, so it asks until the deadline.
+Task<Outcome<session::Footing>> caught_up(Ports ports, SharedDirectory& shared) {
+  using Answer = Outcome<session::Footing>;
+  auto footing = session::Footing::none;
   boost::asio::steady_timer pause(co_await boost::asio::this_coro::executor);
   const auto until = ports.time.now() + kTransitionDeadline;
   for (;;) {
     const auto asked = co_await awaited<Outcome<directory::Head>>(
         [&](Executor executor, Done<Outcome<directory::Head>> done) { shared.space().caught_up(kTransitionDeadline, std::move(executor), std::move(done)); });
-    if (asked.ok()) break;
-    if (ports.time.now() >= until) co_return Outcome<>::failure(asked.fault, asked.message);
+    footing = session::footing_of(asked);
+    if (footing == session::Footing::settled) break;
+    if (ports.time.now() >= until) {
+      if (footing == session::Footing::none) co_return Answer::from(asked);
+      break;
+    }
     pause.expires_after(std::chrono::seconds(1));
     co_await pause.async_wait(boost::asio::use_awaitable);
   }
   const auto view = co_await loaded_view(shared);
-  co_return view.ok() ? Outcome<>::success({}) : Outcome<>::failure(view.fault, view.message);
+  co_return view.ok() ? Answer::success(footing) : Answer::from(view);
 }
 
 // `lugh-node recover <name>`, on the host with the service stopped: everything that signs the person in
@@ -527,11 +533,14 @@ Task<int> run_recover(Ports ports, Config config, std::string name, const StartN
     co_return 1;
   }
   auto& shared = start(keyring.value.source, std::nullopt);
-  // Before anything of theirs goes: a person whose record this node has not seen the last of is not to be changed from here.
-  if (const auto asked = co_await caught_up(ports, shared); !asked.ok()) {
-    logger.error("Not recovered, and nothing changed: " + said(asked));
+  // Before anything of theirs goes, so that as much of it as can be known here is.
+  const auto footing = co_await caught_up(ports, shared);
+  if (!footing.ok()) {
+    logger.error("Not recovered, and nothing changed: " + said(footing));
     co_return 1;
   }
+  const bool alone = footing.value == session::Footing::held_here;
+  if (alone) logger.warn("This node has not caught up with most of the others, so " + name + " is recovered from what it holds");
   const auto services = co_await lugh_start(ports, config, std::move(keyring.value.keyring), shared);
   if (!services.ok) {
     logger.error(services.error);
@@ -549,6 +558,9 @@ Task<int> run_recover(Ports ports, Config config, std::string name, const StartN
   }
 
   logger.info("Recovered " + name + ": their password, second factors, app passwords and sessions are gone");
+  if (alone)
+    logger.warn("A password, factor or session of theirs that another node made and this one has not heard of still stands: recover " + name +
+                " again once the others are in reach");
   if (!recovered.value.administers) logger.warn(name + " is in no group that may administer the directory");
   ports.console->show_secret("The enrolment link, shown this once. Whoever opens it first sets the password, once the service is started again:",
                              text_secret(config.issuer + "/signin/enrol/" + std::string(secret_text(recovered.value.token))));
