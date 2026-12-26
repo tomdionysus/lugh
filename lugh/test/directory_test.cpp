@@ -788,8 +788,8 @@ TEST_F(DirectoryTest, ACreationAskedForAgainWhileItIsBeingMadeIsNeverADuplicate)
   io.run();
   ASSERT_EQ(answers.size(), 2u);
   ASSERT_TRUE(answers[0].ok() || answers[1].ok());
-  const auto& made = answers[0].ok() ? answers[0] : answers[1];
-  const auto& other = answers[0].ok() ? answers[1] : answers[0];
+  const auto made = answers[0].ok() ? answers[0] : answers[1];
+  const auto other = answers[0].ok() ? answers[1] : answers[0];
   if (other.ok()) {
     EXPECT_EQ(other.value.id, made.value.id);
   } else {

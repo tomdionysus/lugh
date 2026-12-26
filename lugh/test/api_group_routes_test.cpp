@@ -131,7 +131,7 @@ TEST(GroupRoutes, AGroupMadeAsTheOthersAreLostIsAccepted) {
 TEST(GroupRoutes, ACreationSentAgainIsTheSameGroup) {
   ApiRig rig;
   const std::string one = "AAECAwQFBgcICQoLDA0ODw";
-  ASSERT_EQ(rig.post_once("/api/v1/users", R"({"name":"staff"})", {one}).status, 400u) << "a person needs an address";
+  ASSERT_EQ(rig.post_once("/api/v1/users", R"({"name":"al ice"})", {one}).status, 400u) << "refused, so nothing was made under it";
   ASSERT_EQ(rig.post_once("/api/v1/users", R"({"name":"alice","email":"alice@example.com"})", {one}).status, 201u);
   const auto made = rig.post_once("/api/v1/groups", R"({"name":"staff"})", {one});
   ASSERT_EQ(made.status, 201u) << made.response->body();
