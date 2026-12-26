@@ -139,9 +139,13 @@ The whole list:
    - Decided: `If-Held: <tag>` is optional and checked on this node alone; a tag that is not what it holds, or not one of ours, is `412 lugh.not_held`
      (in place of `changed`); `If-Match` with a tag is `400 invalid`, naming `If-Held`; `If-Match: *` and no header at all ask for no check, and
      `428 if_match_required` goes. Reason: the standard says a merged object never takes a real `If-Match` and no route may force one.
-   - Edited in the branch's worktree, not committed or compiled: the server (`api_support.h`, the user, group, scope and application routes),
-     `lugh::client::ApiClient` (`ApiCall::if_held`), the fuzz harness and the docs. Left: the route tests, moved from `If-Match` to `If-Held` (the
-     fixture's `ApiRig::held`), and new cases (a tag in `If-Match` refused, no guard accepted, two guards refused, accepted cut off, the two races below).
+   - Written and committed on the branch's head, never compiled: the server, `lugh::client::ApiClient` (`ApiCall::if_held`), the fuzz harness, the
+     docs and the route tests (`ApiRig::held`). New: `UserRoutesTest` IfMatchWithATagIsRefused, AHeldGuardIsAcceptedCutOff,
+     AnotherNodesWriteBetweenTheTwoStepsIsNoConflict; `AppRoutesTest.AnUpdateOvertakenIsMadeOverWhatOvertookIt`. For COMPLETED.md, renamed since a guard
+     is no longer required: `UpdatesNeedTheCurrentETag` became `AHeldGuardIsCheckedAndNoneIsNeeded`, `UpdatesNeedTheCurrentETagAndKeepWhatNeverChanges`
+     became `AHeldGuardIsCheckedAndWhatNeverChangesIsKept`; the client's `428` case went with the status. Left: its build and run (filter
+     `*Routes*:Api*:Client*`), the fuzz target's build, and a red: `if_held` passing a tag in `If-Match` and never reading `If-Held`; the application's
+     update answering its first conflict; the disable guarded by the first step's version.
    - Decided with it: a caller who sent no guard is never told that another node wrote in between. An application's update is read and made again, since
      replacing it from a stale read would undo the other node's fields; a user's update that also disables makes its second step without a guard, since
      the first has met it and half the change stands.
