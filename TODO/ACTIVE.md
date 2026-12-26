@@ -24,9 +24,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `ClaimantTest.*:Claimed.*:SharedRecords.*:DirectoryImage.*:Directory*`; red at 0f817ea: `ClaimantTest.*`.
 - After that the root wires it: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
   `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
-- In hand while mars builds: application prefixes on the same claims. The rule is in the design ("An api's prefix"); no code yet. `SharedApp::prefix`
-  becomes a `Claimed`, written for a removed api too; `Image::claiming()` lists apis, removed ones included; `Claimant` learns the kind `prefix`;
-  `Apps::create` loses its `claims()` gate; the tests come first.
+- Written, not yet built: application prefixes on the same claims, tests with them (`feature/cluster-model`, "Claim an api's prefix as a name is").
+  `Apps::create` no longer asks the other nodes. To run once green: `SharedApps.*:AppsTest.*:AppRoutesTest.*:DirectoryImage.*:ClaimantTest.*:DirectoryThreeNodes.*`;
+  its red run is still to make. `docs/api.md` and `docs/architecture.md` there say it is decided afterwards, which is true once the root wires `Claimant`.
+  Reversed on purpose, for COMPLETED.md: `APrefixTakenOnANodeNotYetHeardIsTaken` became `AnApiIsMadeWithoutAskingTheOtherNodes`.
 - Then: creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
 
 The whole list:
@@ -60,6 +61,8 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   hours asks seldom, and a new name is settled at once.
 - A claim that stands and that its record has given up for good is replaced by compare-and-set, whoever wants the value: left alone, it would
   keep the value from everybody.
+- An api whose prefix this node knows another api has, a removed one included, is not served even before its own loss is written: tokens for the
+  prefix would otherwise be made for two apis.
 - An api's prefix is never given again, so a removed api's claim to it stands and a newcomer loses, where a removed person's name is taken over: grants
   and tokens for the old prefix may still be about. An api removed before its prefix was decided is settled all the same.
 
