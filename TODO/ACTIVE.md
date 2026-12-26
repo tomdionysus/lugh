@@ -17,25 +17,26 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 
 **Next, in order, on `feature/cluster-model` (local; off `feature/p8-registers` 278c8b9), behind Lugh's own ports with fakes, tests first from the
 design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree, has its own order of work for items 1 and 2:
-- Written: the port to decided keys and its fake; a unique value's states, with a mark in each claim; users, groups and the image on them (ae0e597, e04053a).
-  Being built and run for the first time on mars (claim `model`), with a deliberate break (`model-red`, throwaway) for the red run.
-- Written, not yet built: `Claimant`, its pass and its loop, with tests (bde57d1), and its guards broken on purpose on the throwaway `claimant-red` (0f817ea).
-- Now: when the mars job ends, build and run each once, from `build/model.bundle` (already made). Green on `feature/cluster-model`, everything below in one
-  build; red `claimant-red`: `ClaimantTest.*`; red `prefix-red`: `AppsTest.*:DirectoryImage.*:DirectoryTest.*`.
-- The root wires it once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
-  `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
-- Written, not yet built: application prefixes on the same claims, tests with them (`feature/cluster-model`, "Claim an api's prefix as a name is").
-  `Apps::create` no longer asks the other nodes. To run once green: `SharedApps.*:AppsTest.*:AppRoutesTest.*:DirectoryImage.*:ClaimantTest.*:DirectoryThreeNodes.*`;
-  broken on purpose on the throwaway `prefix-red` (c5a1b4e). `docs/api.md` and `docs/architecture.md` there say it is decided afterwards, which is true once the root wires `Claimant`.
-  Reversed on purpose, for COMPLETED.md: `APrefixTakenOnANodeNotYetHeardIsTaken` became `AnApiIsMadeWithoutAskingTheOtherNodes`.
-- Written, not yet built: people and groups made and renamed without the gate, tests with them ("Make and rename people and groups without waiting for the
-  other nodes"). `caught_up` is asked for genesis alone (item 3) and for a creation that needs a POSIX number (item 2, with `directory_posix_test`). To run
-  once green: `DirectoryTest.*:DirectoryThreeNodes.*:PosixTest.*:UserRoutesTest.*:GroupRoutes.*:AppRoutesTest.*`; its guards are broken on `prefix-red` too: a removed api's prefix
-  counted as free, every change that names something waiting for most of the nodes, a lost name enabled. `build/model.bundle` holds this branch and both red ones.
-  Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `CutOffNothingTakesANameOrAnAddress` became
-  `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`; `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`;
-  `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
-- In hand: what the API, LDAP, tokens and the dashboard show of a claim (decided below); then numbers.
+- Run once each, 2026-12-26: the port to decided keys, a unique value's states, and users, groups and the image on them. e04053a: 160 of 160
+  (`Claimed`, `SharedRecords`, `DirectoryImage`, `Directory*`, `Apps*`, `Scopes*`, `Grants*`), no warnings; `model-red` (e818e7b): the seven guards it breaks, and no other.
+- Being built and run on mars (claim `model`, `gate/marks-run.sh`, result `gate/p83-at.result`), once each:
+  - c59af10, all that follows: `Claimant` and its loop; application prefixes on the same claims; people and groups made and renamed without the
+    gate; the marks in the API, LDAP and the tokens;
+  - `claimant-red` (0f817ea), twelve of `ClaimantTest`;
+  - `marks-red` (6a24cb5), which holds the prefix, gate and enable breaks of the old `prefix-red` and those of the marks. Expected red:
+    `DirectoryImage.APrefixARemovedApiHadServesNoOther`, `AppsTest.PrefixesAreNeverReused`, `AppsTest.AnApiIsMadeWithoutAskingTheOtherNodes`,
+    `DirectoryTest.CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`, `DirectoryTest.WhoeverLostTheirNameIsNotEnabledUntilTheyHaveOne`, the three `Marks*`
+    route cases, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`, `IssuerTest.ALostAddressIsNotClaimed`.
+- Then, on the same claim: the dashboard's tests and type check at c59af10, green, and at `marks-red`, red (four new cases in `screens.test.tsx`).
+- The root wires `Claimant` once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at
+  the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's. `Follower::on_change` takes one listener
+  and readiness has it, so the root must pass it on. Until it is wired every value stays unconfirmed, and `docs/api.md` there is ahead of the program.
+- `caught_up` is still asked for genesis (item 3) and for a creation that needs a POSIX number (item 2, with `directory_posix_test`).
+- Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `APrefixTakenOnANodeNotYetHeardIsTaken` became
+  `AnApiIsMadeWithoutAskingTheOtherNodes`; `CutOffNothingTakesANameOrAnAddress` became `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`;
+  `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`; `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became
+  `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
+- After that: the sessions and tokens of a lost name end; then POSIX numbers (item 2).
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -52,9 +53,9 @@ The whole list:
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-Its design is committed there (bde57d1). Feature branches, designs included, may be pushed (the maintainer, 2026-12-26, "Feature branches free"); merges
-to `develop`, tags and releases need the maintainer's yes. This one is **not pushed**: it carries P0's unreleased fixes, which are kept local until their
-release. The coordinator is asked which of the two rules wins.
+Its design is committed there. **The branch stays local until the release that carries P0** (the coordinator, 2026-12-26): it holds P0's unreleased
+security fixes, and an unreleased fix is not pushed to a public remote. That wins over "Feature branches free". Merges to `develop`, tags and
+releases need the maintainer's yes.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
 **Decided in that design, 2026-12-26:**
@@ -87,10 +88,16 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   6ed22b571, `dagda/context_v10.h`). Corrections go to the coordinator until Dannan's step 7. `Registers` fits Lugh's `Decided` port as it is, with a
   compare by value or by place; `reason.h` and `founding.h` have nothing to correct. Sent on `context_v10.h`, 2026-12-26, and unanswered: no way to list a
   late batch's keys; `no_entry` is not among the reasons; how a fixed domain is declared and found; whether a domain may have no object class.
-- Not there yet: Dagda's open naming of merge kinds (its step 6), decided spaces (its step 10), and a fixture of several nodes (asked for).
+  The coordinator has passed these to Dagda, with the per-item answer, and `no_entry` to Dannan as well.
+- Not there yet: Dagda's open naming of merge kinds (its step 6) and decided spaces (its step 10).
+- Dagda installs `dagda_test_fixtures`: `dagda::test::SimStore` (a store on each of Dannan's simulated nodes: time stepped, links cut, restarts with or
+  without state) and `dagda::test::Cluster` (real nodes on loopback, one process); its `docs/guide/simulation.md`. Each serves a v10 noun from the
+  step that builds it; Lugh's fake ports until then.
 
-**With the maintainer, through the coordinator:** P0 and the conforming work as one release (Lugh recommends it), and whether Dannan 0.16.0 and Dagda 0.9.0
-still ship.
+**Decided by the maintainer, relayed by the coordinator, 2026-12-26:**
+- The 4f line replaces Dannan 0.16.0 and Dagda 0.9.0 as releases, and P0 ships with the conforming work in one Lugh release. Where this file or a
+  design still waits on those two tags, it waits on the first releases of the 4f line instead.
+- A member that was cut off while a fixed domain was first declared refuses by name in it.
 
 Still to ask: an export and restore from 0.8.1's sealed store (there is none; no live directory is known), and what P8.5's sign-in costs on a cut-off node.
 
