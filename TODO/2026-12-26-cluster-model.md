@@ -10,7 +10,7 @@ this one wins. It replaces the draft on two directories meeting: clusters never 
 |---|---|---|
 | `lugh/scope` | merged, keeping both | people, groups, memberships, grants, applications, policies, consents, genesis |
 | `lugh/names` | decided | `user/<name>`, `email/<address>`, `group/<name>`, `prefix/<prefix>`: the id of the record that holds it |
-| `lugh/numbers` | decided | the next `uidNumber` and `gidNumber` |
+| `lugh/numbers` | decided | the next `uidNumber` and `gidNumber`, and which number each record has |
 | `lugh/uses` | decided | a factor's last one-time step, or its spent recovery slots |
 
 Every decided change is of one key, so Lugh needs nothing of 4.7's rule for several keys.
@@ -110,22 +110,38 @@ again on a timer while any are left.
 
 ## Numbers (3.12)
 
-The counter is one decided key for each range, moved by compare-and-set: no lease, no batch, no second read. An outcome that is not known gives
-nobody the number, so at worst one is passed over. Two nodes that number one record at once spend two numbers, and the later stamp stands.
-After a set is re-formed, the counter is first raised past the highest number in the view.
+Two kinds of decided key, each changed by compare-and-set: no lease, no batch.
+
+| Key | Holds |
+|---|---|
+| `number/user`, `number/group` | `<next>/<id>`: the next number to give, and the record the one before it was given to |
+| `number_of/user/<id>`, `number_of/group/<id>` | the number the record has, for good |
+
+Every node hears of a new record at the same moment and sets out to number it, so two nodes on one record is the usual case and not a rare one.
+A number written by whoever stamps last would change after LDAP had shown it, and files belong to numbers. So the cluster decides which
+number a record has, once, and only then is it written into the record.
+
+To number a record:
+
+1. Read `number_of/<kind>/<id>`. A number there is the record's: write it.
+2. Read the counter. If the record it names is this one, the number before `next` is this record's: go to 4. This takes up a number whose
+   outcome nobody heard, and saves a second node from spending another.
+3. Take the greatest of `next`, the start of the range, and one past the highest number any live record here has within the range. Past the range's
+   end, no number: the range is used up. Move the counter on from what was read. Declined, back to the test in 2 with what stands; not
+   known, stop: the next pass finds out by 1 and 2.
+4. Set `number_of/<kind>/<id>` from nothing. Declined, what stands is the number, and the one taken is passed over.
+5. Write it into the record, if it is live and has none.
+
+Taking the highest number here into account every time covers a set re-formed with a loss, without having to hear that one was.
 
 How it is built:
 
-- A person or a group is made without a number, on any node, and has the mark `number_pending` where a range is configured. LDAP shows it as it shows
-  anyone without one: no `posixAccount` until the number is there. A service never has a number, nor the mark.
-- `PosixNumbers` keeps no turn, batch or second read. To give a number it reads the counter, takes the greatest of the counter, the start of the range
-  and one past the highest number in the view (within the range), and moves the counter on from what it read; declined, it goes again from what
-  stands. Taking the view into account every time covers a re-formed set without having to hear that one was.
-- Numbers are given in the claims pass, on every node, after the names: the records without one, oldest first. `Claimant` is handed
-  `PosixNumbers`, or none where no range is configured, and its wait and its news serve both. A range used up is logged once and is not
-  tried at every pass.
-- `allocate_numbers`, the operator's act, is one such pass that answers with what it did.
-- A number given while the record was being removed or numbered elsewhere is passed over.
+- A person or a group is made without a number, on any node, and the API marks it `number_pending` where a range is configured. LDAP shows it as it
+  shows anyone without one: no `posixAccount` until the number is there. A service never has a number, nor the mark.
+- `PosixNumbers::give` is one pass over the records without a number, oldest first, people and then groups. A range used up stops its own kind only.
+- `Claimant` runs that pass after the names, on every node, and its wait and its news serve both. A range used up is logged once, and does
+  not keep the wait going: only a configuration change helps.
+- `allocate_numbers`, the operator's act, is the same pass, answered with what it did and audited.
 
 Open: one number on two live records, after a set was re-formed with a loss. Recommended: the record made first keeps it (then the lower id), the
 other is given a new one, logged and audited, because two people with one number have each other's files. To be asked of the coordinator.
