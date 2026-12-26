@@ -42,7 +42,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - Meanwhile: POSIX numbers (item 2), written whole and never compiled, on the branch after 92d47a1: the design's "Numbers". The numbering pass; creation
   without a number; `allocate_numbers` on the pass; `Claimant` runs it after the names, on the same wait and news, and does not wait for a range used up;
   `number_repeated` on a record as it is read out, which LDAP goes by; `number_pending` in the API and the dashboard. `Turn`, `LeaseTurn` and the
-  counters in the space are gone. Left: a red branch, then one build and run of both (`DirectoryPosix*`, `ClaimantTest`, `DirectoryImage`, `StoreFaultsTest`,
+  counters in the space are gone. Red branch `numbers-red`, expected red: `PosixTest` WhatAnotherNodeDecidedStands,
+  ANumberCountedForSomebodyIsTheirs, AnOutcomeNobodyHeardIsFoundOutByTheNextPass, ACounterBehindTheDirectoryIsPassed, ACounterOthersAreMoving,
+  ADecidedValueThatCannotBeReadGivesNoNumber, AServiceHasNoNumber, TheBackfill, perhaps NodesNumberingTogetherGiveEachPersonOneNumber (a race);
+  `ClaimantTest` ANumberNotDecidedIsTriedAgainThoughEveryNameIsSettled, ARangeUsedUpIsNotWaitedFor. Left: one build and run of both (`DirectoryPosix*`, `ClaimantTest`, `DirectoryImage`, `StoreFaultsTest`,
   `Ldap*`, the route tests, the dashboard's).
 - The root gives no numbers until contract 2 has a working `cluster::Registers`, as with `Claimant`: with a range set, `POST /api/v1/ldap/posix/allocate`
   answers `409 refused` until then, and `NodeProcessLdapPosix.TheBackfillOnTheRealBinary` is expected red. Neither may be released so.
