@@ -71,14 +71,29 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   AClaimItsLiveRecordNeverHeardOfIsHandedOver (was ...IsHandedBackFirst: it waited passes for what the draft now gives at once). Red branch
   `rename-red`: those five.
 - Draft 4g answered 2026-12-26: no objection, no conditions (sha256 6cbc000e..., confirmed as the text that counts). Its fifth and sixth
-  passes (entries 89-114, bfea9e73...) likewise; Lugh needs no administrators' adapter, its administrators being people in its own merged space. The answer is written but NOT
-  delivered: four sends to the coordinator failed on 2026-12-26 from 17:47Z; send it again. Headers: Dannan's e34cf0bb,
+  passes (entries 89-114, bfea9e73...) likewise; Lugh needs no administrators' adapter, its administrators being people in its own merged space. Delivered to the
+  coordinator 2026-12-26. Headers: Dannan's e34cf0bb,
   Dagda's 2bd42dd22, now committed; the four points Lugh raised on Dagda's are to be checked against it.
 - The renumbering of the later of two live records with one number, as ruled (Standing decisions): written after the head being built, and never
   compiled. The image reads the later one out without its number, which is then in `number_lost`; `number_repeated` is gone. Cases:
   `PosixTest` TheLaterOfTwoWithOneNumberIsGivenAnother, NodesRenumberingTogetherGiveOneNumber, ARenumberingNobodyHeardOfIsFoundOutByTheNextPass,
   ANumberThatCannotBeReplacedStaysTheOlderAccounts. For COMPLETED.md, reversed by the ruling: `ANumberTwoRecordsHaveIsShownForNeither` became
   `...IsShownForTheOlder`, `DirectoryImage.ANumberHeldTwiceIsSaid` became `ANumberTwoHaveIsTheOlderAccounts`. Left: its build, its run and a red.
+
+- **Next to write: old claims by version (4g entry 115).** Found by reading: a claim (`<id>/<mark>`) does not say which writing of the field asked
+  for it. A person renamed alice to bob and back to alice keeps the claim's old mark, so a node whose copy still says bob hands alice to another,
+  though alice was shown as confirmed. The same for a claim an older copy has never heard of. To do, red tests first: the claim carries the stamp
+  of the name's (address's) own field; it confirms only a value whose stamp it covers, so a name taken back is claimed anew and is unconfirmed until
+  then; a node frees or hands over a live record's claim only when its copy of the field is later than the claim's stamp, and the name asked for
+  now is decided, the record is removed, or another asks for the old one; a record that is not here frees nothing; a claim whose stamp no copy has
+  waits for an operator's act (with item 3's acts). `AClaimItsLiveRecordNeverHeardOfIsHandedOver` changes with it. Lugh's own field stamps serve;
+  Dagda's entry versions are not needed. The design's "Settling claims" is to be changed with the code. `reds-a` is then made again.
+- Readiness (item 4, first part) is written on the head, 379bde7, never compiled: the design's "Readiness". A node cut off is `degraded` and `/ready` says 200;
+  `Reach` is Lugh's own form of the node's states. Left: its run, and a red (the old rule: `AloneItServesAndSaysSo`,
+  `WithTooFewOfTheOthersItServesAndSaysHowMany`, `ANodeAloneServesAndIsWholeOnceItHasHeardFromMostOfTheOthers`). For COMPLETED.md, reversed by the
+  model's rule 1: `ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers` became the last of those; `BehindSaysByHowMuchAndWhoIsUnheard` became
+  `NotWhileBehindANodeItReaches`; `NoAnswerIsNotCaughtUp` became part of `WhatTheStoreReportsOfTheOthers`.
+- Draft 4g's seventh pass (entries 115-119, cbe832b1...): no objection, answered 2026-12-26.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -96,7 +111,7 @@ The whole list:
    - With the root's wiring, once Dannan has the found act: `lugh-node init` runs that act, then genesis; it can be run again between the two (it opens the
      keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
    - The administrators' seed and a logged break-glass.
-4. A node cut off or waiting: `/ready`, and a named answer for each refusal; `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
+4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal; `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
    "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
@@ -111,6 +126,9 @@ releases need the maintainer's yes.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
 **Decided in that design, 2026-12-26:**
+- A node behind nobody it reaches is degraded, not "not ready", since a node must not be unworkable because it is alone; one behind a node it reaches
+  is not ready, since that other node answers better. Dagda 0.9 tells only of changes of `caught_up`, so a node behind one that then leaves stays
+  not ready until it is caught up; version 10's states end that.
 - Enabling a person whose name is lost is refused, saying who has what: they could still not sign in, and a success would say they can. Disabling them
   is not refused, and lasts once they have a name again.
 - A record is made without its POSIX number, which a later pass gives; no creation asks for the gate any more.
