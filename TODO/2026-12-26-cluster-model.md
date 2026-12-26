@@ -1,0 +1,108 @@
+# Lugh on the stack's cluster model
+
+**Status: designed 2026-12-26. Being built on `feature/cluster-model`, off `feature/p8-registers`.** It answers to Dannan's
+consolidated design, draft 4f (section numbers below are that document's). Where it differs from the P8 designs of 2026-12-24 and 2026-12-25,
+this one wins. It replaces the draft on two directories meeting: clusters never merge.
+
+## The data
+
+| Space | Kind | Holds |
+|---|---|---|
+| `lugh/scope` | merged, keeping both | people, groups, memberships, grants, applications, policies, consents, genesis |
+| `lugh/names` | decided | `user/<name>`, `email/<address>`, `group/<name>`, `prefix/<prefix>`: the id of the record that holds it |
+| `lugh/numbers` | decided | the next `uidNumber` and `gidNumber` |
+| `lugh/uses` | decided | a factor's last one-time step, or its spent recovery slots |
+
+Every decided change is of one key, so Lugh needs nothing of 4.7's rule for several keys.
+
+## Unique values (3.7)
+
+A claim is a value and a **mark**, made at random each time a value is claimed; the decided key holds `<id>/<mark>`. A record carries, for each
+unique value, the value itself and what settling knows of it (`Claimed`, `lugh/directory/claimed.h`):
+- `held`: a set, the claims known to be this record's.
+- `leaving`: a set, those of them being given up.
+- `lost`: the value whose claim is known to be another record's.
+
+A value is **confirmed** when a claim to it is in `held` and not in `leaving`, **lost** when `lost` equals it, and otherwise **unconfirmed**. They
+are sets because one stamped value is not safe: two nodes that rename one person apart would each win a claim, and the merge would forget one.
+Setting a lost value again asks for it again.
+
+The mark is there because a value may be given up and claimed again by one record. Without it, a node that was slow to give up the first claim
+would remove the second, and the record would say confirmed of a claim that is gone. A claim once given up is never held again.
+
+Nothing is rewritten when a name is lost: the marked name is worked out from the record, `<name>~<the first 12 digits of its id>`. A name may not
+contain `~`, so nobody can register a marked one.
+
+The record's version (its ETag) leaves out `held`, `leaving` and when the record was last written, so that settling never refuses the edit that
+follows a creation. A lost value stays in it.
+
+- **Creating and renaming** refuse a name that a live record on this node has, as today, and wait for no other node. The answer says that the
+  name is unconfirmed.
+- **Looking up** finds the record that holds the value, if one does. Otherwise it finds the only live record that has the value and has not
+  lost it. Two unconfirmed ones are ambiguous and refused, as today.
+- **A person whose name is lost** counts as disabled wherever Lugh asks, so nothing that checks for a disabled person needs a second rule.
+  Only a rename clears it; enabling is refused and says so. Their rights and what they own stay.
+- **A lost address** only stops being a way to sign in: the person still has their name.
+- **A lost group name** changes what the group is called and nothing that it grants.
+- **A lost api prefix** leaves the api not served, as an ambiguous one is today.
+
+## Settling claims
+
+One component on every node, `Claimant`, reads the view, finds the records with something undecided and settles each. It runs after a local
+change, when the view moves, and when this node becomes able to decide. Any node may do any record, and doing it twice does no harm.
+
+1. The value is neither confirmed nor lost: claim `<kind>/<value>` for this id with a new mark, if nobody has it.
+   - Taken, or already this id's: the claim that stands is written in `held`.
+   - Another id's, whose record is removed: taken over by compare-and-set on that claim. A removal is for good, so this is safe.
+   - Another id's, whose record is not here: nothing is done, since it has still to arrive.
+   - Another live record's, which has the value: `lost` is written.
+   - Another live record's, which no longer has the value: that record is given the claim to know of, if it does not, and gives it up by step 2.
+     Until then this one stays unconfirmed. A claim of a live record is never taken over.
+   - No majority, still arriving, a change pending, or the outcome not known: left for the next pass.
+2. `held` has a claim to a value that the record no longer has, and the record's own value is confirmed or empty: the old claim is given up in
+   three steps. It is put in `leaving`; the decided key is removed if it still has that claim, mark and all; it goes from both sets.
+3. A person or a group without a number, where a range is configured: a number is taken from the counter and written.
+
+What was won is always written, even if the record has been renamed meanwhile: it is then a claim to give up, not one that nobody remembers.
+A loss is written only if the record still has the value that was asked about.
+
+The claim is decided before the record says so. A node that dies in between leaves a claim that the next pass finds is this id's, or, if the
+record was renamed first, that the next record to want the value finds and hands back.
+
+## Numbers (3.12)
+
+The counter is one decided key for each range, moved by compare-and-set: no lease, no batch, no second read. An outcome that is not known gives
+nobody the number, so at worst one is passed over. Two nodes that number one record at once spend two numbers, and the later stamp stands.
+After a set is re-formed, the counter is first raised past the highest number in the view.
+
+## What goes
+
+`Space::caught_up` and its gate, the `unique` of `Changes::covered`, `Turn`, `LeaseTurn`, the counters in `lugh/scope`, and the constant ids of
+`root` and `administrators`.
+
+## Ports
+
+- `directory::Decided`: a key's value set if absent, compared and set, removed if it has a value, and read. Its answer is one of: done; declined,
+  with the value that stands; not possible now, with a reason; not known. Until Dagda's calls exist it has only its fake, and the root is not wired.
+- `Space` stays, without `caught_up`.
+
+## Order of work
+
+1. `Decided` and its fake; the three states of a unique value and their merge; the marked name.
+2. The records and the image on them.
+3. `Claimant` over fakes: every row above, each order of two nodes, each refusal.
+4. Creating and renaming without the gate, and what the API, LDAP and the dashboard show.
+5. Numbers. Then items 3 to 8 of the plan's list.
+
+## Cases that change
+
+Tests that a creation is refused while others are not heard will assert the opposite, by the model's rules 2 and 5. Each is listed in
+`COMPLETED.md` with that reason when this lands.
+
+## Open
+
+- A person renamed to a name that turns out to be lost still holds the old one. As ruled, they get the marked name and cannot sign in until an
+  administrator acts. Going back to the old name would be kinder. To be asked.
+- Whether disabling someone ends their sessions or only suspends them. A lost name must end them, so it must not be left to the disabled
+  check alone if that only suspends. To be read in the code.
+- Whether Dagda's compare-and-set compares a value, or a count that the read returns. The port hides which.
