@@ -39,9 +39,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
 - Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
   what the log says, and the two tests.
-- Meanwhile: POSIX numbers (item 2), half written and not committed: the design's "Numbers". Written: `directory_posix_test.cpp`, `posix_numbers.h`, and
-  `put` and `before_change` in `fixtures/memory_decided.h`. Left, in order: `posix_numbers.cpp`; creation without a number in `Directory`, and `allocate_numbers`
-  on the pass; `number_pending` in the API and the dashboard; a repeated number withheld in LDAP; the pass in `Claimant`, with its cases; then `Turn`,
+- Meanwhile: POSIX numbers (item 2), half written and never compiled: the design's "Numbers". Written: `directory_posix_test.cpp`, `posix_numbers.{h,cpp}`,
+  `put` and `before_change` in `fixtures/memory_decided.h`, creation without a number in `Directory`, `allocate_numbers` on the pass, `version_of` without the
+  number, and `docs/api.md` and `docs/ldap.md`. Left, in order: `number_pending` in the API (`user_json` and `group_json` told whether numbers are given,
+  `Directory::numbers_given()`) and the dashboard; a repeated number withheld in LDAP; the pass in `Claimant`, with its cases; then `Turn`,
   `LeaseTurn` and the counters in the space removed with their tests, each named in COMPLETED.md with its reason.
 - Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...). It settles that a rename that loses goes back to the name it had,
   and lets the old one go at once if another asks for it (3.7): to be built in `Claimant` and `Claimed`, with its tests, after the numbers.
@@ -77,7 +78,10 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - A claim of a live record is never taken over. If that record no longer has the value, it is told of the claim and gives it up itself.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
-- Numbering a record does not change its version either, for the same reason: the number comes a moment after the creation, by nobody's edit.
+- Numbering a record does not change its version either, for the same reason: the number comes a moment after the creation, by nobody's edit. It does
+  move `updated_at` and LDAP's `modifyTimestamp`, as before: the entry LDAP shows has changed, and a client that looks for changes must find it.
+- A counter that names this record, but stands behind a number somebody in the directory has, is not believed: after a set re-formed with a loss
+  that number may be another's. The record is counted for again.
 - Only a loss is audited, since it takes something from somebody; a claim written or given up is bookkeeping, and `Changes` skips the entry.
 - `Claimant` waits 1 second after a pass that left something, then twice as long each time up to 30, and news cuts the wait short: a node cut off for
   hours asks seldom, and a new name is settled at once.
