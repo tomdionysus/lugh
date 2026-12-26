@@ -229,8 +229,8 @@ void Directory::user(std::string id, Deadline, Executor executor, Done<Outcome<s
 
 void Directory::user_by_name(std::string name, Deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const {
   answer_from<std::optional<User>>(*_follower, std::move(executor), std::move(done), [&](const Image& image) {
-    const auto normal = normal_name(name);
-    return normal ? only(image, image.user_by_name(*normal), "the name " + *normal) : Outcome<std::optional<User>>::success(std::nullopt);
+    const auto sought = sought_name(name);
+    return sought ? only(image, image.user_by_name(*sought), "the name " + *sought) : Outcome<std::optional<User>>::success(std::nullopt);
   });
 }
 
@@ -433,8 +433,8 @@ void Directory::group(std::string id, Deadline, Executor executor, Done<Outcome<
 
 void Directory::group_by_name(std::string name, Deadline, Executor executor, Done<Outcome<std::optional<Group>>> done) const {
   answer_from<std::optional<Group>>(*_follower, std::move(executor), std::move(done), [&](const Image& image) {
-    const auto normal = normal_name(name);
-    return normal ? only(image, image.group_by_name(*normal), "the name " + *normal) : Outcome<std::optional<Group>>::success(std::nullopt);
+    const auto sought = sought_name(name);
+    return sought ? only(image, image.group_by_name(*sought), "the name " + *sought) : Outcome<std::optional<Group>>::success(std::nullopt);
   });
 }
 

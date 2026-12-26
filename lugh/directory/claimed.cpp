@@ -134,4 +134,13 @@ std::optional<Stamp> stamp_in(std::string_view text) {
 
 std::string marked_name(std::string_view name, std::string_view id) { return std::string(name).append("~").append(id.substr(0, kMarkDigits)); }
 
+std::optional<std::string> sought_name(std::string_view text) {
+  const auto mark = text.find('~');
+  if (mark == std::string_view::npos) return normal_name(text);
+  const auto name = normal_name(text.substr(0, mark));
+  const auto digits = normal_name(text.substr(mark + 1));
+  if (!name || !digits || digits->size() != kMarkDigits) return std::nullopt;
+  return marked_name(*name, *digits);
+}
+
 }  // namespace lugh::directory

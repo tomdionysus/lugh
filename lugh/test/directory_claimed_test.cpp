@@ -255,3 +255,14 @@ TEST(Claimed, AMarkedNameIsOneNobodyCanTake) {
   EXPECT_EQ(marked_name("alice", "0123456789abcdef0123456789abcdef"), "alice~0123456789ab");
   EXPECT_FALSE(normal_name(marked_name("alice", "0123456789abcdef0123456789abcdef")));
 }
+
+TEST(Claimed, ARecordIsLookedUpByItsNameOrItsMarkedOne) {
+  EXPECT_EQ(sought_name("Alice"), "alice");
+  EXPECT_EQ(sought_name("Alice~0123456789AB"), "alice~0123456789ab");
+  EXPECT_FALSE(sought_name("alice~"));
+  EXPECT_FALSE(sought_name("alice~0123456789a"));
+  EXPECT_FALSE(sought_name("alice~0123456789abc"));
+  EXPECT_FALSE(sought_name("alice~0123~456789a"));
+  EXPECT_FALSE(sought_name("~0123456789ab"));
+  EXPECT_FALSE(sought_name("al ice"));
+}

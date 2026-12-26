@@ -90,4 +90,7 @@ std::optional<Stamp> stamp_in(std::string_view text);
 // (normal_name), so nobody can register one.
 std::string marked_name(std::string_view name, std::string_view id);
 
+// A name to look a record up by, as normal_name() or as marked_name() spells it; nothing for text that is neither.
+std::optional<std::string> sought_name(std::string_view text);
+
 }  // namespace lugh::directory
