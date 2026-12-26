@@ -51,7 +51,7 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
 
   // One claimed value of one record, in one pass.
   struct Matter {
-    // The record's key, its id, and which value of it: `user`, `email` or `group`, which is what its claims are kept under too.
+    // The record's key, its id, and which value of it: `user`, `email`, `group` or `prefix`, which its claims are kept under too.
     std::string key;
     std::string id;
     std::string kind;
@@ -69,6 +69,7 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
   };
   // What a record has now in place of a claim that was to be written into it.
   enum class Kept { yes, leaving, given_up, no_record };
+  // A removed api counts as live: its prefix is never given again.
   enum class Presence { absent, removed, live };
   struct Seen {
     Presence presence = Presence::absent;

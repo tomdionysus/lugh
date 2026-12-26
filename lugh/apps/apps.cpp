@@ -48,8 +48,6 @@ std::vector<std::string> added(std::vector<std::string> before, std::vector<std:
   return out;
 }
 
-std::uint64_t version_of(const SharedApp& app) { return directory::version_of(encode(app)); }
-
 }  // namespace
 
 Apps::Apps(std::shared_ptr<directory::Changes> changes, std::shared_ptr<directory::Follower> follower, const dannan::contract::WallClock& wall,
@@ -94,18 +92,15 @@ void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor exe
   const auto put = [=](std::shared_ptr<const std::pair<Secret, ClientSecret>> secret) {
     // Not a secret: public, random so it cannot be guessed or reused.
     const auto id = "app_" + encoding::base64url(random_bytes(self->_crypto.entropy, kIdBytes));
-    // Only a prefix must be unique: without one there is nothing to ask the other nodes first.
-    const auto claims = app->prefix.empty() ? nullptr : self->_changes->claims();
     auto change = std::make_shared<Changes::Change<Made>>();
     change->actor = actor;
     change->keys = [id](const Image&) { return std::vector<std::string>{directory::app_key(id)}; };
     change->judge = [=](const Image& image, const directory::Read& read) {
       Changes::Judged<Made> judged;
-      if (claims) {
-        if (const auto free = self->_claim_prefix(*claims, app->prefix); !free.ok()) {
-          judged.outcome = Answer::from(free);
-          return judged;
-        }
+      // One given on a node not heard from yet is settled afterwards (directory/claimant.h).
+      if (!app->prefix.empty() && image.prefix_given(app->prefix)) {
+        judged.outcome = Answer::failure(Fault::duplicate, "the scope prefix " + app->prefix + " is taken, or was, and is never used again");
+        return judged;
       }
       if (const auto ok = references_ok(image.prefixes(), app->prefix, both(app->scopes, app->client_scopes), app->audiences); !ok.ok()) {
         judged.outcome = Answer::from(ok);
@@ -126,7 +121,6 @@ void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor exe
       judged.detail = app->name;
       return judged;
     };
-    change->claims = claims;
     change->over = directory::answered(answer);
     change->deadline = deadline;
     change->executor = executor;
@@ -308,15 +302,6 @@ void Apps::remove(audit::Actor actor, std::string client_id, std::optional<std::
     out.message = std::move(removed.message);
     answer->finish(std::move(out));
   });
-}
-
-Outcome<> Apps::_claim_prefix(Changes::Claims& claims, const std::string& prefix) const {
-  struct Given {
-    bool record = false;
-    bool ambiguous = false;
-  };
-  return _changes->claim(claims, "scope prefix", prefix, "the scope prefix " + prefix + " is taken, or was, and is never used again",
-                         [&](const Image& image) { return Given{image.prefix_given(prefix)}; });
 }
 
 }  // namespace lugh::apps

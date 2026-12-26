@@ -199,19 +199,18 @@ TEST_F(AppsTest, PrefixesAreNeverReused) {
   EXPECT_EQ(remove(toms.value.app.client_id).fault, Fault::not_found);
 }
 
-// Another node registered the prefix and this one had not heard: it asks the others before it judges, and so is told.
-TEST_F(AppsTest, APrefixTakenOnANodeNotYetHeardIsTaken) {
-  const auto theirs = encode(SharedApp::make(api_draft("toms"), 1));
-  rig.shared.space.before_caught_up = [&] { rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {theirs}}}); };
-  EXPECT_EQ(create(api_draft("toms")).fault, Fault::duplicate);
-  rig.shared.followed();
-  ASSERT_TRUE(read("app_elsewhere"));
-  EXPECT_TRUE(serves(*read("app_elsewhere")));
-  EXPECT_FALSE(rig.audited("app.create")) << "nothing was made here";
+// An api is made on whatever this node knows, and asks nobody: who has the prefix is decided afterwards.
+TEST_F(AppsTest, AnApiIsMadeWithoutAskingTheOtherNodes) {
+  bool asked = false;
+  rig.shared.space.before_caught_up = [&] { asked = true; };
+  const auto made = create(api_draft("toms"));
+  ASSERT_TRUE(made.ok()) << made.message;
+  EXPECT_FALSE(asked);
+  EXPECT_TRUE(serves(*read(made.value.app.client_id)));
 }
 
-// Two nodes register one prefix at the same moment, each having asked before the other wrote. Their keys are random, so no commit
-// conflicts and both stand; neither is honoured until one is removed.
+// Two nodes register one prefix, neither having heard of the other's. Their keys are random, so no commit conflicts and both stand;
+// neither is honoured until it is decided which has the prefix, or one is removed.
 TEST_F(AppsTest, APrefixTakenAtTheSameMomentElsewhereServesNeither) {
   const auto theirs = encode(SharedApp::make(api_draft("toms"), 1));
   rig.shared.space.before_commit = [&] { rig.shared.space.commit({{lugh::directory::app_key("app_elsewhere"), {theirs}}}); };

@@ -15,6 +15,7 @@
 #include "lugh/authn/password_hash.h"
 #include "lugh/client/signing.h"
 #include "lugh/core/outcome.h"
+#include "lugh/directory/records.h"
 
 // An application: an OAuth client an administrator has registered and allowed
 // (docs/architecture.md, "Applications"; TODO/2026-11-04-oauth.md, "Applications"), as every part
@@ -75,6 +76,8 @@ struct App {
   // An api's scope prefix: its scopes are `<prefix>:<name>` and its audience is the prefix.
   // Empty for every other kind. Never changed.
   std::string prefix;
+  // Whether the prefix is this one's. One that lost it has a fault.
+  directory::Claim prefix_claim = directory::Claim::none;
 
   ClientAuth auth = ClientAuth::none;
   // private_key_jwt: the JWK Set, as JSON text.

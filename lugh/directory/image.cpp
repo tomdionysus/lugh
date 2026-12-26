@@ -55,6 +55,9 @@ bool plain_id(std::string_view id) { return !id.empty() && id.find('/') == std::
 
 bool registered(const apps::App& app) { return app.kind == apps::Kind::api && app.state != apps::State::removed; }
 
+// A removed api that never had its prefix keeps nobody else from it here, until it is decided which of them was given it.
+bool counts_for_prefix(const apps::App& app) { return registered(app) || (app.kind == apps::Kind::api && app.prefix_claim == Claim::confirmed); }
+
 }  // namespace
 
 std::string user_key(std::string_view id) { return std::string(kUserKeys).append(id); }
@@ -240,14 +243,16 @@ bool Image::_put_app(const std::string& client_id, const std::vector<SecureBuffe
 
   if (const auto* before = at(_apps, client_id)) {
     unindex(_given_prefixes, before->prefix, client_id);
-    if (registered(*before)) unindex(_api_prefixes, before->prefix, client_id);
+    if (counts_for_prefix(*before)) _api_prefixes.remove(before->prefix, before->prefix_claim, client_id);
     _apps.erase(client_id);
   }
+  _claiming.erase(app_key(client_id));
   if (!now) return true;
 
+  if (!now->prefix.is_settled()) _claiming.insert(app_key(client_id));
   auto app = apps::app_of(client_id, *now);
   index(_given_prefixes, app.prefix, client_id);
-  if (registered(app)) index(_api_prefixes, app.prefix, client_id);
+  if (counts_for_prefix(app)) _api_prefixes.add(app.prefix, app.prefix_claim, client_id);
   _apps.emplace(client_id, std::make_shared<const apps::App>(std::move(app)));
   return true;
 }
@@ -316,8 +321,14 @@ std::optional<authn::Assurance> Image::group_policy(const std::string& group_id)
   return found->second;
 }
 
+bool Image::_has_prefix(const apps::App& app) const {
+  const auto found = _api_prefixes.find(app.prefix);
+  return found.key && *found.key == app.client_id;
+}
+
 apps::App Image::judged(apps::App app) const {
-  if (app.fault.empty() && registered(app) && _api_prefixes.find(app.prefix).ambiguous)
+  if (const auto found = _api_prefixes.find(app.prefix);
+      app.fault.empty() && registered(app) && (found.ambiguous || (found.key && *found.key != app.client_id)))
     app.fault = "another api is registered with the scope prefix " + app.prefix;
   return app;
 }
@@ -336,7 +347,11 @@ std::vector<apps::App> Image::apps() const {
   return out;
 }
 
-Held<apps::App> Image::api_by_prefix(const std::string& prefix) const { return held(_api_prefixes, prefix, _apps); }
+Held<apps::App> Image::api_by_prefix(const std::string& prefix) const {
+  auto found = held(_api_prefixes, prefix, _apps);
+  if (found.record && !registered(*found.record)) found.record = nullptr;
+  return found;
+}
 
 bool Image::prefix_given(const std::string& prefix) const {
   const auto found = _given_prefixes.find(prefix);
@@ -346,7 +361,7 @@ bool Image::prefix_given(const std::string& prefix) const {
 std::vector<std::string> Image::prefixes() const {
   std::vector<std::string> out;
   for (const auto& [client_id, app] : _apps) {
-    if (registered(*app) && !_api_prefixes.find(app->prefix).ambiguous) out.push_back(app->prefix);
+    if (registered(*app) && _has_prefix(*app)) out.push_back(app->prefix);
   }
   std::sort(out.begin(), out.end());
   return out;

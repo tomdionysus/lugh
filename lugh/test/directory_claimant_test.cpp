@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "lugh/apps/shared_app.h"
 #include "lugh/directory/claimant.h"
 #include "lugh/test/fixtures/authn_rig.h"
 #include "lugh/test/fixtures/memory_decided.h"
@@ -23,6 +24,7 @@
 // From TODO/2026-12-26-cluster-model.md, "Settling claims": every row of its table, the outcomes nobody heard, and a node that
 // dies between two steps, which is the state it leaves put there by hand.
 
+using lugh::apps::SharedApp;
 using lugh::directory::Claim;
 using lugh::directory::Claimant;
 using lugh::directory::Claimed;
@@ -63,6 +65,19 @@ class ClaimantTest : public ::testing::Test {
   }
   SharedUser user(const std::string& id) const { return lugh::directory::read_user(space.everything().at(user_key(id))).value(); }
   SharedGroup group(const std::string& id) const { return lugh::directory::read_group(space.everything().at(lugh::directory::group_key(id))).value(); }
+
+  void app_put(const std::string& id, const SharedApp& app) {
+    space.commit({{lugh::directory::app_key(id), {encode(app)}}});
+    rig.shared.followed();
+  }
+  static SharedApp api(const std::string& prefix) {
+    lugh::apps::App made;
+    made.name = prefix;
+    made.kind = lugh::apps::Kind::api;
+    made.prefix = prefix;
+    return SharedApp::make(made, kMade);
+  }
+  SharedApp app(const std::string& id) const { return lugh::apps::read_app(space.everything().at(lugh::directory::app_key(id))).value(); }
 
   lugh::Outcome<std::size_t> settle() {
     return wait_for<lugh::Outcome<std::size_t>>([&](lugh::Executor e, auto d) { claimant->settle(kTestDeadline, e, d); });
@@ -373,6 +388,41 @@ TEST_F(ClaimantTest, AClaimWonWhileTheRecordWasRenamedIsRememberedAndGivenUp) {
   EXPECT_LT(passes, 5u);
   EXPECT_FALSE(decided.at("user/alice"));
   EXPECT_EQ(holder("user/alison"), kA);
+}
+
+TEST_F(ClaimantTest, AnApisPrefixIsClaimedAndTheOtherThatWantedItHasLost) {
+  app_put("app_1", api("toms"));
+  app_put("app_2", api("toms"));
+  decide("prefix/toms", "app_2/m1");
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(app("app_2").prefix.claim(), Claim::confirmed);
+  EXPECT_EQ(app("app_1").prefix.claim(), Claim::lost);
+  EXPECT_EQ(audited("app.prefix_lost"), 1u);
+  EXPECT_EQ(decided.at("prefix/toms"), "app_2/m1");
+}
+
+// Where a removed person's name is taken over, a removed api's prefix is not: grants made for it may still be about.
+TEST_F(ClaimantTest, ThePrefixOfARemovedApiIsNeverGivenAgain) {
+  app_put("app_1", api("toms"));
+  ASSERT_EQ(left(), 0u);
+  auto removed = app("app_1");
+  removed.remove(kMade + 1);
+  app_put("app_1", removed);
+  app_put("app_2", api("toms"));
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("prefix/toms"), "app_1");
+  EXPECT_EQ(app("app_1").prefix.claim(), Claim::confirmed);
+  EXPECT_EQ(app("app_2").prefix.claim(), Claim::lost);
+}
+
+TEST_F(ClaimantTest, AnApiRemovedBeforeItsPrefixWasDecidedIsSettledAllTheSame) {
+  auto removed = api("toms");
+  removed.remove(kMade + 1);
+  app_put("app_1", removed);
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("prefix/toms"), "app_1");
+  EXPECT_TRUE(app("app_1").is_removed());
+  EXPECT_EQ(app("app_1").prefix.claim(), Claim::confirmed);
 }
 
 // The answer was about a name the record no longer wants, so it is no loss.

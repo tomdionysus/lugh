@@ -114,14 +114,15 @@ class Image {
   // The applications not removed, by client_id, each with what is wrong with it, if anything is (App::fault).
   std::optional<apps::App> app(const std::string& client_id) const;
   std::vector<apps::App> apps() const;
-  // The api registered with the prefix. Two nodes apart can each have registered one: it is then neither's.
+  // The api registered with the prefix. Two nodes apart can each have registered one: it is then neither's until it is decided.
+  // Nothing where a removed api has it.
   Held<apps::App> api_by_prefix(const std::string& prefix) const;
   // Whether any application has the prefix or had it: a removed one keeps its own for ever.
   bool prefix_given(const std::string& prefix) const;
-  // The prefixes of the registered apis, in order, without those more than one has. A disabled api is registered: it is
+  // The prefixes of the registered apis, in order, without those that are nobody's yet. A disabled api is registered: it is
   // only not served.
   std::vector<std::string> prefixes() const;
-  // `app` with the fault the other records give it, where it has none of its own: another api has its prefix.
+  // `app` with the fault the other records give it, where it has none of its own: another api has its prefix, or wants it too.
   apps::App judged(apps::App app) const;
 
   // Whether more than one live record has the number: LDAP then serves it for none of them.
@@ -133,7 +134,7 @@ class Image {
 
   // The keys holding more than one value, for a node to write their merge.
   const std::set<std::string>& unsettled() const { return _unsettled; }
-  // The keys of the live users and groups with a claim to ask for or to give up.
+  // The keys of the live users and groups, and of the apis removed or not, with a claim to ask for or to give up.
   const std::set<std::string>& claiming() const { return _claiming; }
 
  private:
@@ -144,6 +145,7 @@ class Image {
   bool _put_group_policy(const std::string& group_id, const std::vector<SecureBuffer>& values);
   bool _put_app(const std::string& client_id, const std::vector<SecureBuffer>& values);
   bool _counts(const Membership& membership) const;
+  bool _has_prefix(const apps::App& app) const;
 
   std::map<std::string, std::shared_ptr<const User>> _users;
   std::map<std::string, std::shared_ptr<const Group>> _groups;
@@ -161,7 +163,8 @@ class Image {
   merge::UniqueIndex _user_numbers;
   ClaimIndex _group_names;
   merge::UniqueIndex _group_numbers;
-  merge::UniqueIndex _api_prefixes;
+  // The registered apis', and those that removed ones have.
+  ClaimIndex _api_prefixes;
   merge::UniqueIndex _given_prefixes;
   std::set<std::string> _unsettled;
   std::set<std::string> _claiming;

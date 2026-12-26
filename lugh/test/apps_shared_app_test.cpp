@@ -135,30 +135,30 @@ TEST(SharedApps, RoundTripsAndWhatIsNotOne) {
 }
 
 // Every closed field refuses a value encoding never writes. The offsets are those of a live record whose name is one byte and whose
-// strings and lists are otherwise empty: three bytes of form, two moments, then each field with its stamp of eight bytes, a string
-// being a u32 length and its bytes.
+// strings and lists are otherwise empty: three bytes of form, two moments, the kind, the prefix with its claims (32 bytes when there
+// are none), then each field with its stamp of eight bytes, a string being a u32 length and its bytes.
 TEST(SharedApps, AFieldOutOfRangeIsRefused) {
   App plain;
   plain.name = "n";
   const auto bytes = encode(SharedApp::make(plain, kStart));
   ASSERT_TRUE(decode_shared_app(bytes));
   ASSERT_EQ(bytes[19], static_cast<unsigned char>(Kind::web));
-  ASSERT_EQ(bytes[163], static_cast<unsigned char>(ClientAuth::none));
-  ASSERT_EQ(bytes[193], static_cast<unsigned char>(SigningAlgorithm::ml_dsa_65));
-  ASSERT_EQ(bytes[202], static_cast<unsigned char>(SenderConstraint::none));
+  ASSERT_EQ(bytes[191], static_cast<unsigned char>(ClientAuth::none));
+  ASSERT_EQ(bytes[221], static_cast<unsigned char>(SigningAlgorithm::ml_dsa_65));
+  ASSERT_EQ(bytes[230], static_cast<unsigned char>(SenderConstraint::none));
   const std::vector<std::pair<std::size_t, unsigned char>> changes = {
       {1, 6},     // another record's type
       {2, 2},     // neither live nor removed
       {19, 0},    // kind below web
       {19, 6},    // kind beyond api
-      {85, 2},    // first_party neither true nor false
-      {94, 2},    // opaque_access_tokens neither true nor false
-      {163, 0},   // client authentication below none
-      {163, 5},   // client authentication beyond client_secret_basic
-      {184, 16},  // a grant beyond the four
-      {193, 3},   // a signature nobody knows
-      {202, 0},   // sender constraint below none
-      {202, 4},   // sender constraint beyond mtls
+      {113, 2},   // first_party neither true nor false
+      {122, 2},   // opaque_access_tokens neither true nor false
+      {191, 0},   // client authentication below none
+      {191, 5},   // client authentication beyond client_secret_basic
+      {212, 16},  // a grant beyond the four
+      {221, 3},   // a signature nobody knows
+      {230, 0},   // sender constraint below none
+      {230, 4},   // sender constraint beyond mtls
   };
   for (const auto& [offset, value] : changes) {
     auto changed = bytes;
@@ -254,6 +254,31 @@ TEST(SharedApps, ARemovalKeepsThePrefixAndNothingElseAndWinsOverAnyEdit) {
   after.rotate(hash(1), kStart + 20, kStart + 30);
   after.remove(kStart + 20);
   EXPECT_EQ(after, merged) << "nothing changes one that is removed";
+}
+
+// A claim won for an api on one node stands though another removed it meanwhile, and neither is an edit of anybody's.
+TEST(SharedApps, ItsClaimToThePrefixOutlivesItAndIsNobodysEdit) {
+  App api;
+  api.kind = Kind::api;
+  api.prefix = "mail";
+  api.name = "Mail";
+  const auto before = SharedApp::make(api, kStart);
+  auto settled = before;
+  ASSERT_TRUE(settled.prefix.hold({"mail", "m1"}, kStart + 1));
+  EXPECT_EQ(version_of(settled), version_of(before));
+  EXPECT_EQ(app_of("client", settled).version, app_of("client", before).version);
+
+  auto removed = before;
+  removed.remove(kStart + 2);
+  EXPECT_NE(version_of(removed), version_of(before));
+  const auto merged = merged_in_every_order<SharedApp>({before, settled, removed});
+  EXPECT_TRUE(merged.is_removed());
+  EXPECT_EQ(merged.prefix.claim(), lugh::directory::Claim::confirmed);
+  EXPECT_EQ(decode_shared_app(encode(merged)), merged);
+
+  auto lost = before;
+  lost.prefix.lose(kStart + 1);
+  EXPECT_NE(version_of(lost), version_of(before)) << "it is not served now, which its readers must see";
 }
 
 TEST(SharedApps, ARotationGivesTheCurrentSecretItsOverlapAndEndsTheOneBefore) {

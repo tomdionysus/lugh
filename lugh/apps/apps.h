@@ -36,8 +36,9 @@ namespace lugh::apps {
 // a tombstone holding both, so a new one can never take an old one's grants. Every change is
 // audited.
 //
-// Read from this node's view. Two nodes apart can each register an api with one prefix: neither then serves, nor is a token
-// made for the prefix, until one of them is removed (App::fault).
+// Read from this node's view, and registering waits for no other node. Two nodes apart can each register an api with one prefix:
+// neither then serves, nor is a token made for the prefix, until it is decided which has it (directory/claimant.h). The other
+// never serves (App::fault).
 //
 // Every operation takes Dannan's shape (core/completion.h). Made with std::make_shared.
 class Apps : public std::enable_shared_from_this<Apps> {
@@ -116,7 +117,6 @@ class Apps : public std::enable_shared_from_this<Apps> {
   };
 
   void _change(Asked asked, std::function<bool()> over, Deadline deadline, Executor executor, Done<Outcome<App>> done);
-  Outcome<> _claim_prefix(directory::Changes::Claims& claims, const std::string& prefix) const;
   // A new secret and its hash, made on the hashing pool.
   void _new_secret(Executor executor, Done<Outcome<std::pair<Secret, ClientSecret>>> done) const;
 

@@ -158,7 +158,8 @@ An application is an OAuth client that an administrator has registered and allow
 - **Who may sign in:** the application's `access`, the groups whose members may use the app. Anyone else is refused after authenticating, and no code or token is issued.
 - **Roles:** groups mapped to the app's own role names, sent as a `roles` claim for that audience only, so each system keeps its own role model.
 - **Assurance:** the minimum `acr` the app requires, and a `max_age` after which the user must sign in again.
-- **Edits made apart:** two nodes that could not hear each other may each register an `api` with one scope prefix, or each make a change that is sound alone and not with the other. Such an application serves nobody, says why (`fault` in the API), and works again once an administrator mends it; no order of the edits is taken to decide between them.
+- **Edits made apart:** two nodes that could not hear each other may each make a change that is sound alone and not with the other. Such an application serves nobody, says why (`fault` in the API), and works again once an administrator mends it; no order of the edits is taken to decide between them.
+- **Scope prefixes:** registering an `api` waits for no other node. Where two want one prefix, neither serves until the cluster has decided which has it; the other then never serves and says why. A prefix once given is never given again, not even after its `api` is removed.
 - **First party** apps skip the consent screen, because the administrator granted consent by registering them.
 - **State:** disabling an app refuses it everywhere.
 - Applications are created only by an administrator. Dynamic client registration (RFC 7591) does not exist.

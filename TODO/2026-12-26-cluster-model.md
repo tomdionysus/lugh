@@ -90,8 +90,8 @@ An api removed before its prefix was decided is still settled, so that the prefi
 from it at the same time, whichever is decided first has it.
 
 Making an api refuses a prefix that this node knows was given, and waits for nobody. Until the prefix is decided the api is served, unless this
-node knows of another live one that wants it and neither has it: then neither is. One that has it is served whoever else wants it. One that lost it
-is not served and says why, and since a prefix cannot be edited the remedy is to remove it and make another. The loss is audited as
+node knows that another has it (a removed one included), or that another live one wants it and neither has it: then neither is. One that has it is
+served whoever else wants it. One that lost it is not served and says why, and since a prefix cannot be edited the remedy is to remove it and make another. The loss is audited as
 `app.prefix_lost`.
 
 Only a loss is audited (`user.name_lost`, `user.email_lost`, `group.name_lost`, by `system`), because it takes something from somebody. A claim

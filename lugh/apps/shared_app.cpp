@@ -123,7 +123,7 @@ SharedApp SharedApp::make(const App& app, Stamp stamp) {
   SharedApp out;
   out.created = out.updated = stamp;
   out.kind = app.kind;
-  out.prefix = app.prefix;
+  out.prefix = directory::Claimed(app.prefix, stamp);
   out.edit(app, stamp);
   return out;
 }
@@ -176,9 +176,9 @@ void SharedApp::remove(Stamp stamp) {
 SharedApp merge(const SharedApp& a, const SharedApp& b) {
   SharedApp out;
   merge_shared(a, b, out);
-  // The two agree, being set when it is made; the greater only so that the answer is one.
+  // The two agree but for the prefix's claims, being set when it is made; the greater only so that the answer is one.
   out.kind = std::max(a.kind, b.kind);
-  out.prefix = std::max(a.prefix, b.prefix);
+  out.prefix = merge(a.prefix, b.prefix);
   if (out.is_removed()) return out;
 
   const auto choose = [&](auto field) { out.*field = later(a.*field, b.*field); };
@@ -208,7 +208,7 @@ SecureBuffer encode(const SharedApp& app) {
   writer.u64(app.created);
   writer.u64(app.updated);
   writer.u8(static_cast<std::uint8_t>(app.kind));
-  writer.string(app.prefix);
+  app.prefix.write(writer);
   if (app.is_removed()) {
     writer.u64(app.removed_at);
     return writer.take();
@@ -260,7 +260,9 @@ std::optional<SharedApp> decode_shared_app(std::span<const unsigned char> value)
     const auto kind = reader.u8();
     if (kind < static_cast<std::uint8_t>(Kind::web) || kind > static_cast<std::uint8_t>(Kind::api)) return std::nullopt;
     app.kind = static_cast<Kind>(kind);
-    app.prefix = reader.string(kMostFieldBytes);
+    auto prefix = directory::Claimed::read(reader);
+    if (!prefix) return std::nullopt;
+    app.prefix = std::move(*prefix);
     if (state == kRemoved) {
       app.removed_at = reader.u64();
       if (app.removed_at == 0) return std::nullopt;
@@ -328,12 +330,20 @@ std::optional<SharedApp> read_app(const std::vector<SecureBuffer>& values) {
   return directory::merged<SharedApp>(values, [](const SecureBuffer& value) { return decode_shared_app(value); });
 }
 
+std::uint64_t version_of(const SharedApp& app) {
+  auto edited = app;
+  edited.updated = 0;
+  edited.prefix = app.prefix.as_edited();
+  return directory::version_of(encode(edited));
+}
+
 App app_of(std::string client_id, const SharedApp& app) {
   App out;
   out.client_id = std::move(client_id);
-  out.version = directory::version_of(encode(app));
+  out.version = version_of(app);
   out.kind = app.kind;
-  out.prefix = app.prefix;
+  out.prefix = app.prefix.value;
+  out.prefix_claim = app.prefix.claim();
   out.created = app.created / kSecond;
   out.updated = app.updated / kSecond;
   if (app.is_removed()) {
@@ -358,7 +368,11 @@ App app_of(std::string client_id, const SharedApp& app) {
   }
   std::ranges::stable_partition(out.secrets, [](const ClientSecret& one) { return one.expires == 0; });
   // The policy on client secrets is for a change, and not for what stands.
-  if (const auto sound = validate(out, true); !sound.ok()) out.fault = sound.message;
+  if (const auto sound = validate(out, true); !sound.ok()) {
+    out.fault = sound.message;
+  } else if (out.prefix_claim == directory::Claim::lost) {
+    out.fault = "another api was given the scope prefix " + out.prefix + "; remove this one and register it with a prefix of its own";
+  }
   return out;
 }
 

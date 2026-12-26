@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "dannan/identity/random_id.h"
+#include "lugh/apps/shared_app.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::directory {
@@ -24,6 +25,7 @@ struct ClaimMarkTag {};
 constexpr const char* kUserKind = "user";
 constexpr const char* kEmailKind = "email";
 constexpr const char* kGroupKind = "group";
+constexpr const char* kPrefixKind = "prefix";
 constexpr Deadline kPassDeadline = std::chrono::seconds(30);
 constexpr std::chrono::milliseconds kFirstWait = std::chrono::seconds(1);
 constexpr std::chrono::milliseconds kLongestWait = std::chrono::seconds(30);
@@ -31,9 +33,16 @@ constexpr const char* kSettleLate = "the names were not all settled within the d
 
 Claimed& claimed_of(SharedUser& user, const std::string& kind) { return kind == kEmailKind ? user.email : user.name; }
 Claimed& claimed_of(SharedGroup& group, const std::string&) { return group.name; }
+Claimed& claimed_of(apps::SharedApp& app, const std::string&) { return app.prefix; }
+
+std::string key_of(const std::string& kind, const std::string& id) {
+  if (kind == kGroupKind) return group_key(id);
+  return kind == kPrefixKind ? app_key(id) : user_key(id);
+}
 
 std::string loss_of(const std::string& kind) {
   if (kind == kEmailKind) return "user.email_lost";
+  if (kind == kPrefixKind) return "app.prefix_lost";
   return kind == kGroupKind ? "group.name_lost" : "user.name_lost";
 }
 
@@ -120,6 +129,8 @@ void Claimant::settle(Deadline deadline, Executor executor, Done<Outcome<std::si
     for (const auto& key : (*view.value)->claiming()) {
       if (key.starts_with(kGroupKeys)) {
         add(key, key.substr(std::string(kGroupKeys).size()), kGroupKind);
+      } else if (key.starts_with(kAppKeys)) {
+        add(key, key.substr(std::string(kAppKeys).size()), kPrefixKind);
       } else {
         const auto id = key.substr(std::string(kUserKeys).size());
         add(key, id, kUserKind);
@@ -262,7 +273,7 @@ void Claimant::_edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> appl
       if (!held.value) return;
       auto& record = *held.value;
       auto& claimed = claimed_of(record, matter->kind);
-      seen.presence = record.is_removed() ? Presence::removed : Presence::live;
+      seen.presence = record.is_removed() && matter->kind != kPrefixKind ? Presence::removed : Presence::live;
       if (seen.presence == Presence::live && apply) {
         const auto before = claimed;
         const auto stamp = record.next_stamp(self->_wall.unix_us());
@@ -282,6 +293,8 @@ void Claimant::_edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> appl
     };
     if (matter->kind == kGroupKind) {
       judge(held_at<SharedGroup>(read, matter->key, read_group));
+    } else if (matter->kind == kPrefixKind) {
+      judge(held_at<apps::SharedApp>(read, matter->key, apps::read_app));
     } else {
       judge(held_at<SharedUser>(read, matter->key, read_user));
     }
@@ -300,7 +313,7 @@ void Claimant::_edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> appl
 Claimant::MatterPtr Claimant::_matter_of(const Matter& like, const std::string& id) {
   auto other = like;
   other.id = id;
-  other.key = like.kind == kGroupKind ? group_key(id) : user_key(id);
+  other.key = key_of(like.kind, id);
   return std::make_shared<const Matter>(std::move(other));
 }
 

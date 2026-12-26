@@ -402,6 +402,65 @@ TEST_F(DirectoryImage, OfTwoApisWithOnePrefixNeitherServes) {
   EXPECT_EQ(image.prefixes(), Scopes{"toms"});
 }
 
+TEST_F(DirectoryImage, APrefixIsServedByTheApiThatHasItWhoeverElseWantsIt) {
+  auto first = SharedApp::make(api("toms"), kStart);
+  put("app_1", first);
+  put("app_2", SharedApp::make(api("toms"), kStart));
+  ASSERT_TRUE(image.api_by_prefix("toms").ambiguous);
+
+  ASSERT_TRUE(first.prefix.hold({"toms", "m1"}, kStart + 1));
+  put("app_1", first);
+  EXPECT_TRUE(serves(*image.app("app_1")));
+  EXPECT_FALSE(serves(*image.app("app_2")));
+  EXPECT_FALSE(image.api_by_prefix("toms").ambiguous);
+  ASSERT_TRUE(image.api_by_prefix("toms").record);
+  EXPECT_EQ(image.api_by_prefix("toms").record->client_id, "app_1");
+  EXPECT_EQ(image.prefixes(), Scopes{"toms"});
+}
+
+// A prefix is never given again, so one that a removed api had leads to nobody and serves nobody.
+TEST_F(DirectoryImage, APrefixARemovedApiHadServesNoOther) {
+  auto first = SharedApp::make(api("toms"), kStart);
+  ASSERT_TRUE(first.prefix.hold({"toms", "m1"}, kStart + 1));
+  first.remove(kStart + 2);
+  put("app_1", first);
+  put("app_2", SharedApp::make(api("toms"), kStart));
+  EXPECT_FALSE(serves(*image.app("app_2")));
+  EXPECT_FALSE(image.api_by_prefix("toms").record);
+  EXPECT_TRUE(image.prefixes().empty());
+}
+
+// It says so by itself, whether or not the api that has the prefix is known here.
+TEST_F(DirectoryImage, AnApiThatLostItsPrefixServesNobodyAndSaysWhy) {
+  auto lost = SharedApp::make(api("toms"), kStart);
+  lost.prefix.lose(kStart + 1);
+  put("app_1", lost);
+  ASSERT_TRUE(image.app("app_1"));
+  EXPECT_FALSE(image.app("app_1")->fault.empty());
+  EXPECT_FALSE(serves(*image.app("app_1")));
+  EXPECT_FALSE(image.api_by_prefix("toms").record);
+  EXPECT_TRUE(image.prefixes().empty());
+}
+
+// One removed before its prefix was decided is still to settle, so that the prefix is given even then.
+TEST_F(DirectoryImage, AnApiIsToSettleUntilItsPrefixIsDecidedRemovedOrNot) {
+  auto app = SharedApp::make(api("toms"), kStart);
+  put("app_1", app);
+  EXPECT_EQ(image.claiming(), std::set<std::string>{app_key("app_1")});
+  app.remove(kStart + 1);
+  put("app_1", app);
+  EXPECT_EQ(image.claiming(), std::set<std::string>{app_key("app_1")});
+  ASSERT_TRUE(app.prefix.hold({"toms", "m1"}, kStart + 2));
+  put("app_1", app);
+  EXPECT_TRUE(image.claiming().empty());
+
+  // Whatever has no prefix has nothing to settle.
+  auto web = api("");
+  web.kind = lugh::apps::Kind::web;
+  put("app_2", SharedApp::make(web, kStart));
+  EXPECT_TRUE(image.claiming().empty());
+}
+
 // Two edits, each sound where it was made, can come to an application that is not.
 TEST_F(DirectoryImage, AnApplicationThatIsNotSoundSaysWhyAndServesNobody) {
   auto unsound = api("toms");

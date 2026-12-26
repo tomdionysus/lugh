@@ -560,10 +560,10 @@ TEST_F(DirectoryThreeNodes, APrefixTwoApplicationsHoldServesNeitherUntilOneIsRem
     const auto now = app(member, id);
     return now && lugh::apps::serves(*now);
   });
-  // Not first waited for: a creation asks the others what they hold.
+  // This node has heard of it by now, so it makes no second.
   EXPECT_EQ(registered(members[1], api).fault, Fault::duplicate);
 
-  // As two nodes that both looked before either had written would leave it.
+  // As a node that had not heard would leave it.
   const auto written = wait<Committed>([&](auto executor, auto done) {
     std::vector<Write> writes;
     writes.push_back({app_key("app_other"), encode(lugh::apps::SharedApp::make(api, wall.unix_us())), {}});

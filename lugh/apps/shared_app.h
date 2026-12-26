@@ -19,6 +19,7 @@
 #include "lugh/authn/password_hash.h"
 #include "lugh/client/signing.h"
 #include "lugh/core/secure_bytes.h"
+#include "lugh/directory/claimed.h"
 #include "lugh/directory/stamps.h"
 
 // An application as every node holds it, and what two edits made apart come to (TODO/2026-12-25-p84-access.md, "The records").
@@ -37,9 +38,10 @@ struct Method {
 };
 
 struct SharedApp : directory::SharedRecord {
-  // Set when it is made, never edited, and all that is left of one removed: a prefix is never given again.
+  // Set when it is made, never edited, and all that is left of one removed: a prefix is never given again, so its claim is never
+  // given up either.
   Kind kind = Kind::web;
-  std::string prefix;
+  directory::Claimed prefix;
 
   directory::Stamped<std::string> name;
   directory::Stamped<std::string> icon_uri;
@@ -92,6 +94,9 @@ SecureBuffer encode(const SharedApp& app);
 std::optional<SharedApp> decode_shared_app(std::span<const unsigned char> value);
 // What an entry's values say together; nothing when any of them cannot be read.
 std::optional<SharedApp> read_app(const std::vector<SecureBuffer>& values);
+
+// As a person's or a group's (directory/shared_records.h): settling its prefix does not change it, and losing it does.
+std::uint64_t version_of(const SharedApp& app);
 
 // As the rest of Lugh sees it: the lists sorted, times in seconds, current secrets before expiring ones. Two edits, each sound
 // where it was made, can come to an application that is not: its `fault` then says why.
