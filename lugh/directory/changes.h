@@ -259,6 +259,8 @@ void Changes::_read(std::shared_ptr<Change<T>> change) {
 
 template <typename T>
 void Changes::_commit(std::shared_ptr<Change<T>> change) {
+  // Nothing is written yet, and whoever asked was told that they may ask again.
+  if (change->over()) return change->end(Outcome<T>::failure(Fault::timed_out, kChangeLate));
   auto judged = std::make_shared<Judged<T>>(change->judge(*change->view, change->read));
   if (!judged->outcome.ok() || judged->writes.empty()) return change->end(std::move(judged->outcome));
   _space.commit(std::move(judged->writes), change->deadline, change->executor, [self = shared_from_this(), change, judged](Outcome<Committed> committed) {
