@@ -106,8 +106,8 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   claim would remove a second one by the same record.
 - A claim of a live record is not taken over while the record has the value. Once it has moved on, the value goes at once to another that asks (draft
   4g), the record told first.
-- A retry while the first attempt is still being made on that node is `503 unavailable`, not `409 duplicate`: the name is held by the caller's own first
-  request. A `Change-Id` given twice is `400`: which was meant cannot be known.
+- A retry while the first attempt is still being made on that node is `503 timed_out`: not `409 duplicate`, the name being held by the caller's own first
+  request, nor `unavailable`, which clients read as not made. A `Change-Id` given twice is `400`: which was meant cannot be known.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 - Numbering a record does not change its version either, for the same reason: the number comes a moment after the creation, by nobody's edit. It does
