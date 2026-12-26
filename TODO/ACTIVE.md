@@ -7,7 +7,7 @@ and test counts.
 
 **The build stop of 2026-12-25 is lifted (2026-12-26). First work: conform to the stack's new cluster model.** The maintainer's order, through the
 coordinator: every project conforms to the new Dannan and Dagda structure, everything else waits behind it, and questions go to the
-coordinator, who puts them to the maintainer. The model is Dannan's consolidated design, draft 4f, which Lugh has read and does not object to.
+coordinator, who puts them to the maintainer. The model is Dannan's consolidated design, draft 4g, which Lugh has read and does not object to.
 Its rule for one change over several keys (4.7) is not built on until its model passes; Lugh plans no such change.
 
 **Lugh on the model.** One domain, no stored objects, so no object classes and no hold.
@@ -40,9 +40,11 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
   what the log says, and the two tests.
 - Meanwhile: POSIX numbers (item 2). Designed, being written: the design's "Numbers", "How it is built". Tests first: `directory_posix_test.cpp`
-  on the fake decided keys, creation in `directory_test.cpp`, the mark in the route tests, the pass in `ClaimantTest`. To ask the coordinator with the
-  next round: whether the later of two records with one number is given a new one (recommended), and whether a failed rename goes back to the
-  old name.
+  on the fake decided keys, creation in `directory_test.cpp`, the mark in the route tests, the pass in `ClaimantTest`. 
+- Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...). It settles that a rename that loses goes back to the name it had,
+  and lets the old one go at once if another asks for it (3.7): to be built in `Claimant` and `Claimed`, with its tests, after the numbers.
+  Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
+  two live records with one number is given a new one (recommended) or an administrator decides. Until then LDAP withholds the number from both.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
