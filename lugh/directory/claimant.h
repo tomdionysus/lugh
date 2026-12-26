@@ -7,14 +7,11 @@
 
 #pragma once
 
-#include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
 
-#include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
 #include "dannan/status/log.h"
 #include "lugh/directory/changes.h"
@@ -29,19 +26,14 @@ namespace lugh::directory {
 // them, and gives up what they no longer want (TODO/2026-12-26-cluster-model.md, "Settling claims"). A record is made and renamed
 // without it, and waits for nobody. The POSIX numbers, decided the same way, are given in the same pass, after the names.
 //
-// Every node has one, any of them may settle any record, and settling one twice does no harm. Made with std::make_shared; safe
-// from any number of threads. `decided`, the clock and the executor outlive it.
+// Every node has one, any of them may settle any record, and settling one twice does no harm. Passes (core/passes.h) runs it: woken
+// at the start, when the directory has changed, and when this node becomes able to decide. Made with std::make_shared; safe from
+// any number of threads. `decided` and the clock outlive it.
 class Claimant : public std::enable_shared_from_this<Claimant> {
  public:
   // Without `numbers`, no POSIX numbers are given.
   Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
-           const dannan::contract::WallClock& wall, Executor executor, dannan::contract::Schedule schedule, std::shared_ptr<PosixNumbers> numbers = nullptr);
-
-  // There may be something to settle: at the start, when the directory has changed, and when this node becomes able to decide.
-  // Passes follow, one at a time, until nothing is left; while something is and no news comes, after longer and longer waits.
-  void wake();
-  // A pass under way ends without another.
-  void stop();
+           const dannan::contract::WallClock& wall, std::shared_ptr<PosixNumbers> numbers = nullptr);
 
   // One pass over the records with something to settle. Answers how many still have, for the next pass: those that wait for a
   // majority or for another record, and those that have a step left. Numbers that could not be decided now count as one more; a
@@ -76,10 +68,6 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
     Claimed claimed;
   };
 
-  void _pass();
-  void _passed(const Outcome<std::size_t>& left);
-  void _ring(std::uint64_t alarm);
-
   // The numbers, and then whether any wait for the next pass.
   void _give_numbers(Deadline deadline, Executor executor, std::function<void(bool wait)> then);
   void _settle(MatterPtr matter, Then then);
@@ -108,17 +96,7 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
   std::shared_ptr<Follower> _follower;
   Decided& _decided;
   const dannan::contract::WallClock& _wall;
-  Executor _executor;
-  dannan::contract::Schedule _schedule;
   std::shared_ptr<PosixNumbers> _numbers;
-
-  dannan::contract::Mutex _mutex;
-  bool _running DANNAN_GUARDED_BY(_mutex) = false;
-  bool _again DANNAN_GUARDED_BY(_mutex) = false;
-  bool _stopped DANNAN_GUARDED_BY(_mutex) = false;
-  std::chrono::milliseconds _wait DANNAN_GUARDED_BY(_mutex){};
-  // The wait that counts: one set before the last news does nothing when it ends.
-  std::uint64_t _alarm DANNAN_GUARDED_BY(_mutex) = 0;
 };
 
 }  // namespace lugh::directory

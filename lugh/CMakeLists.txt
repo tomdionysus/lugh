@@ -132,6 +132,7 @@ add_library(lugh STATIC
     directory/directory.cpp
     directory/follower.cpp
     directory/image.cpp
+    directory/late_keeper.cpp
     directory/records.cpp
     directory/posix_numbers.cpp
     directory/readiness.cpp

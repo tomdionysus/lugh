@@ -63,6 +63,7 @@ add_executable(lugh_tests
     directory_entrance_test.cpp
     directory_follower_test.cpp
     directory_image_test.cpp
+    directory_late_keeper_test.cpp
     directory_marks_test.cpp
     directory_readiness_test.cpp
     directory_records_test.cpp

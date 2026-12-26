@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "lugh/apps/shared_app.h"
+#include "lugh/core/passes.h"
 #include "lugh/directory/claimant.h"
 #include "lugh/test/fixtures/authn_rig.h"
 #include "lugh/test/fixtures/memory_decided.h"
@@ -110,15 +111,17 @@ class ClaimantTest : public ::testing::Test {
 
   // One that gives POSIX numbers too, in place of the one there was.
   void numbers_from(PosixNumbers::Range users, PosixNumbers::Range groups) {
-    claimant = std::make_shared<Claimant>(
-        rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, io.get_executor(),
-        [this](auto after, auto then) { alarms.push_back({after, std::move(then)}); },
-        std::make_shared<PosixNumbers>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, users, groups));
+    claimant = std::make_shared<Claimant>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall,
+                                          std::make_shared<PosixNumbers>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, users, groups));
+    passes = passes_run();
+  }
+  std::shared_ptr<lugh::Passes> passes_run() {
+    return lugh::passes_over(claimant, io.get_executor(), [this](auto after, auto then) { alarms.push_back({after, std::move(then)}); });
   }
 
   // Wakes it, and returns once it rests or waits.
   void wake() {
-    claimant->wake();
+    passes->wake();
     rest();
   }
   // Ends the wait that was set first.
@@ -143,8 +146,8 @@ class ClaimantTest : public ::testing::Test {
   AuthnRig rig;
   MemorySpace& space = rig.shared.space;
   MemoryDecided decided;
-  std::shared_ptr<Claimant> claimant = std::make_shared<Claimant>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, io.get_executor(),
-                                                                  [this](auto after, auto then) { alarms.push_back({after, std::move(then)}); });
+  std::shared_ptr<Claimant> claimant = std::make_shared<Claimant>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall);
+  std::shared_ptr<lugh::Passes> passes = passes_run();
 };
 
 TEST_F(ClaimantTest, WhatNobodyHasIsClaimedAndTheRecordSaysSo) {
@@ -617,7 +620,7 @@ TEST_F(ClaimantTest, NewsDuringAPassIsNotLeftForTheNextWait) {
   user_put(kA, named("alice"));
   space.before_commit = [&] {
     space.commit({{user_key(kB), {encode(named("bob"))}}});
-    claimant->wake();
+    passes->wake();
   };
   wake();
   EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
@@ -688,7 +691,7 @@ TEST_F(ClaimantTest, StoppedItBeginsNothingMore) {
   wake();
   ASSERT_EQ(alarms.size(), 1u);
   const auto asked = decided.changes();
-  claimant->stop();
+  passes->stop();
   ring();
   wake();
   EXPECT_EQ(decided.changes(), asked);
@@ -699,8 +702,8 @@ TEST_F(ClaimantTest, StoppedDuringAPassItBeginsNoOther) {
   user_put(kA, named("alice"));
   space.before_commit = [&] {
     space.commit({{user_key(kB), {encode(named("bob"))}}});
-    claimant->wake();
-    claimant->stop();
+    passes->wake();
+    passes->stop();
   };
   wake();
   EXPECT_EQ(user(kB).name.claim(), Claim::unconfirmed);

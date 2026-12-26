@@ -116,7 +116,7 @@ its readers see it, so its version changes, and it is audited as a loss that nam
 Only a loss is audited (`user.name_lost`, `user.email_lost`, `group.name_lost`, by `system`), because it takes something from somebody. A claim
 written, or given up, is bookkeeping: `Changes` skips the entry of a change that names no action.
 
-`Claimant` is one class: a pass that settles what it can and answers how many are left, and a loop that runs passes when told of a change and
+`Claimant` is one pass, which settles what it can and answers how many are left. `Passes` (`lugh/core/passes.h`) runs it when told of a change, and
 again on a timer while any are left.
 
 ## Numbers (3.12)
@@ -235,6 +235,10 @@ the position, never the time away. Every key of `lugh/scope` is kept as it was w
 
 One the cluster never saw (`unseen`) is kept whatever it is; where the cluster saw it and removed it, the removal stands. A batch is answered once
 all of it is dealt with. A fault leaves it for the next pass, and a restart loses nothing, since keeping a key twice is keeping it once.
+A membership left out is audited (`group.member.left_out`, by `system`) before the batch is answered. A batch there is no rule for (of a space or
+a domain that ended, or that nothing is known of) is logged once and left for the operator.
+
+`LateData` (`lugh/directory/late_data.h`) is the port, and `LateKeeper` the pass over it, run by `Passes` at the start and as batches come.
 
 This rests on the records forgetting nothing that a node away for long could bring back:
 
