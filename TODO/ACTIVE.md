@@ -19,8 +19,10 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree, has its own order of work for items 1 and 2:
 - Written: the port to decided keys and its fake; a unique value's states, with a mark in each claim; users, groups and the image on them (ae0e597, e04053a).
   Being built and run for the first time on mars (claim `model`), with a deliberate break (`model-red`, throwaway) for the red run.
-- Written, not yet built: `Claimant`'s pass, which settles the claims, with its tests (5937fcb). Its red run needs a throwaway break of each of its guards.
-- Now: that build, green and red; then `Claimant`'s loop: started and stopped by the root, told of changes, and run again on a timer while any are left.
+- Written, not yet built: `Claimant`, its pass and its loop, with tests (bde57d1), and its guards broken on purpose on the throwaway `claimant-red` (0f817ea).
+- Now: when the mars job ends, build and run both once, from `build/model.bundle` (already made). Green at bde57d1:
+  `ClaimantTest.*:Claimed.*:SharedRecords.*:DirectoryImage.*:Directory*`; red at 0f817ea: `ClaimantTest.*`.
+- After that the root wires it: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
   `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
 - Then: application prefixes on the same claims; creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
 
@@ -39,7 +41,7 @@ The whole list:
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-Its design is committed there (79e25b1). Feature branches, designs included, may be pushed (the maintainer, 2026-12-26, "Feature branches free"); merges
+Its design is committed there (bde57d1). Feature branches, designs included, may be pushed (the maintainer, 2026-12-26, "Feature branches free"); merges
 to `develop`, tags and releases need the maintainer's yes. This one is **not pushed**: it carries P0's unreleased fixes, which are kept local until their
 release. The coordinator is asked which of the two rules wins.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
@@ -51,6 +53,8 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 - Only a loss is audited, since it takes something from somebody; a claim written or given up is bookkeeping, and `Changes` skips the entry.
+- `Claimant` waits 1 second after a pass that left something, then twice as long each time up to 30, and news cuts the wait short: a node cut off for
+  hours asks seldom, and a new name is settled at once.
 - A claim that stands and that its record has given up for good is replaced by compare-and-set, whoever wants the value: left alone, it would
   keep the value from everybody.
 
@@ -58,7 +62,8 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - P8.3's joint run on Dagda fb3c4dea3 and the build ahead on 6c77b6dac are dropped. Lugh tests on the first conforming commits.
 - The first headers are out, declarations only: Dannan's contract 2 (`feature/contract-2` 875d1233, `dannan/cluster/`) and Dagda's (`feature/cluster-contract`
   6ed22b571, `dagda/context_v10.h`). Corrections go to the coordinator until Dannan's step 7. `Registers` fits Lugh's `Decided` port as it is, with a
-  compare by value or by place; `reason.h`, `founding.h` and `context_v10.h` are still to be read against Lugh's ports.
+  compare by value or by place; `reason.h` and `founding.h` have nothing to correct. Sent on `context_v10.h`, 2026-12-26, and unanswered: no way to list a
+  late batch's keys; `no_entry` is not among the reasons; how a fixed domain is declared and found; whether a domain may have no object class.
 - Not there yet: Dagda's open naming of merge kinds (its step 6), decided spaces (its step 10), and a fixture of several nodes (asked for).
 
 **With the maintainer, through the coordinator:** P0 and the conforming work as one release (Lugh recommends it), and whether Dannan 0.16.0 and Dagda 0.9.0
