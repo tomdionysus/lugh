@@ -22,13 +22,21 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - Written, not yet built: `Claimant`, its pass and its loop, with tests (bde57d1), and its guards broken on purpose on the throwaway `claimant-red` (0f817ea).
 - Now: when the mars job ends, build and run both once, from `build/model.bundle` (already made). Green at bde57d1:
   `ClaimantTest.*:Claimed.*:SharedRecords.*:DirectoryImage.*:Directory*`; red at 0f817ea: `ClaimantTest.*`.
-- After that the root wires it: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
+- The root wires it once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's.
   `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
 - Written, not yet built: application prefixes on the same claims, tests with them (`feature/cluster-model`, "Claim an api's prefix as a name is").
   `Apps::create` no longer asks the other nodes. To run once green: `SharedApps.*:AppsTest.*:AppRoutesTest.*:DirectoryImage.*:ClaimantTest.*:DirectoryThreeNodes.*`;
   its red run is still to make. `docs/api.md` and `docs/architecture.md` there say it is decided afterwards, which is true once the root wires `Claimant`.
   Reversed on purpose, for COMPLETED.md: `APrefixTakenOnANodeNotYetHeardIsTaken` became `AnApiIsMadeWithoutAskingTheOtherNodes`.
-- Then: creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
+- In hand, no edit yet: creating and renaming people and groups without the gate.
+  - Code: `Changes::make` asks `caught_up` for `begins` alone (genesis, item 3); `create_user` and `create_group` stop asking it before a number;
+    `Changes::Claims` stays, as this node's own reservation. The comments in `directory.h` and `changes.h` and `docs/api.md` (about line 130) state the old rule.
+    Enabling a person whose name is lost is refused, with the reason.
+  - Tests that state the old rule, to reverse: `directory_test` (`CutOffNothingTakesANameOrAnAddress`, `ANameTakenOnANodeNotYetHeardIsTaken`),
+    `directory_three_nodes_test` (the creation that asks the others; `OnANodeCutOffNobodyIsMadeAndADisableIsKept`), and the `503` for a new user, group and
+    `api` in `api_user_routes_test`, `api_group_routes_test` and `api_app_routes_test` (`AChangeMostNodesAreNotSeenToHoldIsAccepted`; the `api` one is already
+    wrong for the prefix code as written). With a POSIX range set a creation still needs a number, so `directory_posix_test` changes with item 2.
+- Then: what the API, LDAP and the dashboard show; numbers.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
