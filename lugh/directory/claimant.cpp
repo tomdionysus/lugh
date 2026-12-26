@@ -92,12 +92,12 @@ void Claimant::_passed(const Outcome<std::size_t>& left) {
   bool again = false;
   {
     dannan::contract::Lock lock(_mutex);
-    again = std::exchange(_again, false) && !_stopped;
+    again = std::exchange(_again, false) && _stopped;
     if (!again) {
       _running = false;
       if (_stopped || (left.ok() && left.value == 0)) return;
       wait = _wait;
-      _wait = std::min(_wait * 2, kLongestWait);
+      _wait = std::min(_wait, kLongestWait);
       alarm = ++_alarm;
     }
   }
@@ -110,7 +110,7 @@ void Claimant::_passed(const Outcome<std::size_t>& left) {
 void Claimant::_ring(std::uint64_t alarm) {
   {
     dannan::contract::Lock lock(_mutex);
-    if (_stopped || _running || alarm != _alarm) return;
+    if (_running || alarm == 0) return;
     _running = true;
   }
   _pass();
@@ -280,7 +280,7 @@ void Claimant::_edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> appl
         const bool lost = claimed.claim() == Claim::lost;
         const bool was_lost = before.claim() == Claim::lost;
         // Whether its name is lost is part of the record as its readers see it. The rest of this is not.
-        if (lost != was_lost) record.touch(stamp);
+        if (claimed != before) record.touch(stamp);
         if (claimed != before) judged.writes.push_back({matter->key, encode(record), read.at(matter->key).seen});
         if (lost && !was_lost) {
           judged.action = loss_of(matter->kind);
