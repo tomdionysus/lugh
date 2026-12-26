@@ -17,7 +17,7 @@ console. Until then push nothing.
   branches, `crypto-update`, `stack-0160`, `logout-token` and every red branch. Recommended: local until the release, with a bundle as the second copy.
 
 When work starts again:
-1. Read the result of the last run (below) and mend what is red.
+1. Mend the one red of the last run (below).
 2. Build and run the head of `feature/cluster-model` (6cf35a8: items 4, 5 and 7, never compiled), then the reds `reds-a`, `reds-b`, `reds-c`, which did
    not run. Remake `build/model.bundle` first.
 3. The hand-over of `lugh/uses` (item 7), not begun. The seam is `HandOver` in Dannan's `cluster/handover.h` (`read_handover`, `answer`): a port and a
@@ -47,8 +47,9 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   - one tested the old three-step way of giving up a claim, gone since b172196, whose rewritten case replaces it;
   - two were faults in the code: a creation whose reads came back late was committed after its caller had been answered (d151b1c), and a record
     could not be looked up by its marked name (e4b90a8, with `Claimed.ARecordIsLookedUpByItsNameOrItsMarkedOne`).
-- **The last run**, on mars from 2026-12-26 18:52Z: 41677e3 only, stopped before the two reds by the stand-down; result `gate/p83-at.result` and
-  `gate/p83-at-run-1.log` there. Not read yet.
+- **The last run**, on mars, 2026-12-26 18:52Z to 19:48Z: 41677e3 only, stopped before the two reds by the stand-down. No warnings, 438 of 439; the
+  five red of 28f554e pass. One new red, not looked into: `SharedApps.AFieldOutOfRangeIsRefused` (`apps_shared_app_test.cpp:147`), which looks for
+  the client authentication's byte at 195 of the record and finds another there. To settle: whether the test's offset or the record is wrong.
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
 - Then the head (41677e3: renumbering, readiness, claims by version, the five mended), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 9f09aa4, `reds-b` ed7e8ce), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
