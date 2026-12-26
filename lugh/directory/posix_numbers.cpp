@@ -113,7 +113,7 @@ void PosixNumbers::give(audit::Actor actor, Deadline deadline, Executor executor
         const auto view = begun(std::move(seen));
         if (!view.ok()) return done(Pass{{}, Outcome<>::from(view)});
         auto users = view.value->users();
-        std::erase_if(users, [](const User& user) { return user.kind != directory::Kind::person; });
+        // RED: services are numbered too.
         auto groups = view.value->groups();
         auto run = std::make_shared<Run>(Run{actor, deadline, executor, {}, {}, {}});
         run->users = {"user", true, self->_users, past(users, self->_users), unnumbered(std::move(users))};
@@ -162,12 +162,8 @@ void PosixNumbers::_count(RunPtr run, const Kind& kind, std::string id, std::opt
   std::uint64_t number = kind.least;
   if (stands) {
     const auto counter = read_counter_text(*stands);
-    if (!counter) return then(unread(key));
-    // Counted for them by another node, or by this one, which did not hear so. Not from a counter behind the directory: that number
-    // may be somebody's.
-    if (counter->given_to == id && counter->next > kind.least && counter->next - 1 <= kind.range.last)
-      return _decide(std::move(run), kind, std::move(id), counter->next - 1, std::move(then));
-    number = std::max(number, std::uint64_t{counter->next});
+    // RED: an unreadable counter is nothing, a number counted for them is not taken up, and the directory's own numbers are not looked at.
+    if (counter) number = counter->next;
   }
   if (number > kind.range.last) return then(Outcome<>::failure(Fault::refused, kUsedUp));
   if (tries == 0) return then(Outcome<>::failure(Fault::unavailable, kContended));
@@ -175,7 +171,7 @@ void PosixNumbers::_count(RunPtr run, const Kind& kind, std::string id, std::opt
   _decided.change(key, stands, to, run->deadline, run->executor,
                   [self = shared_from_this(), run, &kind, id, key, number, tries, then = std::move(then)](Decided::Answer answer) {
                     if (answer.result == Decided::Result::done) return self->_decide(run, kind, id, static_cast<std::uint32_t>(number), then);
-                    if (answer.result == Decided::Result::declined) return self->_count(run, kind, id, answer.stands, tries - 1, then);
+                    if (answer.result == Decided::Result::declined) return self->_count(run, kind, id, answer.stands, tries, then);  // RED: for ever
                     then(undecided_yet(key, answer));
                   });
 }
@@ -189,7 +185,7 @@ void PosixNumbers::_decide(RunPtr run, const Kind& kind, std::string id, std::ui
                     // Another node decided first, and the number counted here is passed over.
                     const auto theirs = answer.stands ? read_number(*answer.stands) : std::nullopt;
                     if (!theirs) return then(unread(key));
-                    self->_write(run, kind, id, *theirs, then);
+                    self->_write(run, kind, id, number, then);  // RED: its own, not what was decided
                   });
 }
 

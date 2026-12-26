@@ -159,7 +159,7 @@ void Claimant::settle(Deadline deadline, Executor executor, Done<Outcome<std::si
 void Claimant::_give_numbers(Deadline deadline, Executor executor, std::function<void(bool wait)> then) {
   if (!_numbers) return then(false);
   _numbers->give(audit::Actor{"system", ""}, deadline, executor, [self = shared_from_this(), then = std::move(then)](PosixNumbers::Pass pass) {
-    const bool wait = !pass.outcome.ok() && pass.outcome.fault != Fault::refused;
+    const bool wait = !pass.outcome.ok() && pass.outcome.fault == Fault::refused;  // RED: the wrong way about
     if (wait) self->_logger.debug("POSIX numbers are still to be given: " + pass.outcome.message);
     then(wait);
   });
