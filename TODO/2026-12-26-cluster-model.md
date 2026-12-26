@@ -182,6 +182,32 @@ A node that reaches nobody is behind nobody. `Reach` is Lugh's own form of the s
 Dagda 0.9 reports only when `caught_up` changes. So a node that was behind one that then goes away stays not ready until it is caught up,
 and one cut off that comes back behind stays degraded meanwhile. The states of version 10 are each told, which ends both.
 
+## What a refusal says
+
+The model refuses by name (section 5), and a refusal at once means that nothing was done and nothing may yet land. Two things must reach the caller:
+that the thing was certainly not done, and what it waits for.
+
+- `Fault::unavailable` is "not done, ask again"; `Fault::timed_out` is "not known, it may have been done or yet be". No port of Lugh's answers
+  `unavailable` for an outcome it does not know. `RegisterUses` and `RegisterSpace::commit` did (the latter `failed`), and no longer do.
+- What it waits for is a `Waits` (`core/waits.h`), by the model's own names: `no_majority`, `not_founded`, `no_entry`, `joining`, `arriving`,
+  `not_caught_up`, `change_pending`, `directory_recovering`. It travels as the whole message of an `unavailable`, and `waits_of` reads it back only
+  from exactly one of those names. Outcome is the stack's one type, so it gets no field of Lugh's; every other `unavailable` message stays in the log.
+  When the pin carries Dannan's `cluster/reason.h`, `Waits` becomes those of its `Reason`s that end by themselves.
+
+| Answer | Status and code (web standard 1.3) |
+|---|---|
+| `unavailable`, `no_majority` | 409 `no_majority`: not made |
+| `unavailable`, any other name | 503 `unavailable`, `Retry-After`, with the name as `reason` beside `code`: not made |
+| `unavailable`, no name | 503 `unavailable`, `Retry-After`: not made |
+| `timed_out`, `cancelled` | 503, their own codes: may have been made |
+
+`no_entry` is never 404: the thing may well exist, on the nodes this one has not heard. LDAP has one code for all of them, `unavailable` (52), so its
+diagnostic message says which, and says "may yet be made" only where it may.
+
+A code (TOTP or recovery) whose use is not known was perhaps spent. Nobody is let in by it, it is not counted as a wrong code, and the form comes back
+asking for another one: the next from the app, or another recovery code. A code certainly not spent, for want of a majority, may be typed again as it
+is: the page is a 503 that says the servers cannot agree now, and that a passkey, which spends nothing, still signs in here.
+
 ## What goes
 
 `Space::caught_up` and its gate, the `unique` of `Changes::covered`, `Turn`, `LeaseTurn`, the counters in `lugh/scope`, and the constant ids of
