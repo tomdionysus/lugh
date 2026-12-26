@@ -132,7 +132,9 @@ The whole list:
      `FactorRoutesTest.ACodeNotSettledOpensNothing`. Docs: api, ldap, signin, architecture, and the design.
    - Left: its build and run (the filter also needs `Waits*`, `Authenticator*`, `Factor*`, `Totp*`, `RegisterUses*`, `Api*`, `Client*`, `Readiness`), and a
      red. For the red: `waits_of` always empty; `unsettled` always `failed`; `taking` as `stepping`; the client without `no_majority`.
-   - Not begun: `recover` without a majority where the data is merged.
+   - `recover` without a majority: written, never compiled, committed after a3ac0d4. Cut off or behind, it goes on with what the node holds and warns that
+     what it has not heard of still stands. Test `RecoveryFooting.OnlyANodeWithNothingToGoOnRefuses` (filter `Recovery*`); red: `footing_of` answering
+     `none` for every refusal. Late data (item 7) should close what the warning tells of: a credential made before the recovery, arriving after it.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
 6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
