@@ -15,7 +15,7 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 - Decided: `lugh/uses` (used codes), `lugh/names` (who holds a unique name), `lugh/numbers` (the POSIX counter); the signing key with P8.5.
 - Each decided change is meant to touch one key. A rename claims the new name, then frees the old, as two changes.
 
-**Next, in order, on a new branch off `feature/p8-registers` (278c8b9), behind Lugh's own ports with fakes, tests first from the design's text:**
+**Next, in order, on `feature/cluster-model` (made 2026-12-26 off `feature/p8-registers` 278c8b9; no code yet), behind Lugh's own ports with fakes, tests first from the design's text:**
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
    rights and property, cannot sign in until an administrator acts, and its sessions and tokens end.
 2. POSIX numbers: the account made at once, its number when decided. The lease becomes a decided change; a new block after a founding again; the counter
@@ -30,8 +30,8 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-Before the code: the mapping written as a design in `TODO/`, replacing the uncommitted draft on two directories meeting, which the model overtook
-(clusters never merge). It stays uncommitted until the coordinator says that the lift covers it. Until then nothing that describes the model is pushed.
+The design for items 1 and 2 is written, `TODO/2026-12-26-cluster-model.md` on that branch, uncommitted; its "Order of work" comes first. It replaces the draft on two directories meeting
+(clusters never merge). Both stay uncommitted until the coordinator says that the lift covers it. Until then nothing that describes the model is pushed.
 
 **Asked of the coordinator, 2026-12-26, unanswered:**
 - Drop two overtaken jobs, P8.3's joint run on Dagda fb3c4dea3 and the build ahead on Dagda 6c77b6dac, and test on the first conforming commits instead.
