@@ -39,11 +39,11 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
 - Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
   what the log says, and the two tests.
-- Meanwhile: POSIX numbers (item 2), committed unfinished as 974e089 and never compiled: the design's "Numbers". Written: the numbering pass and its cases,
-  creation without a number, `allocate_numbers` on the pass, `docs/api.md` and `docs/ldap.md`; after that commit, `number_repeated` on a record as it is read
-  out, which LDAP goes by, and `number_pending` in `user_json` and `group_json`. Left, in order: the routes that call those two, with their cases; the
-  dashboard's words for the mark; the LDAP case; the pass in `Claimant`, with its cases; then `Turn`, `LeaseTurn` and the counters in the space removed
-  with their tests, each named in COMPLETED.md with its reason.
+- Meanwhile: POSIX numbers (item 2), the last two commits of the branch, unfinished and never compiled: the design's "Numbers". Written: the numbering
+  pass and its cases, creation without a number, `allocate_numbers` on the pass, `number_repeated` on a record as it is read out, which LDAP goes by,
+  `number_pending` in the API and the dashboard with their cases, `docs/api.md` and `docs/ldap.md`. Left, in order: the pass in `Claimant`, with its cases;
+  then `Turn`, `LeaseTurn` and the counters in the space removed with their tests, each named in COMPLETED.md with its reason; then formatting, a red
+  branch, and one build and run of both.
 - Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...). It settles that a rename that loses goes back to the name it had,
   and lets the old one go at once if another asks for it (3.7): to be built in `Claimant` and `Claimed`, with its tests, after the numbers.
   Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
