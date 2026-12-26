@@ -25,7 +25,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `Claimant`, the prefixes, creating and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the
   retried creation (`Change-Id`; `timed_out`, not `unavailable`, while the first is still being made, since that one may yet land).
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
-- Then the reds, remade on 9d3182a in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
+- Then the renumbering's head (9d3182a), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, both ready), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
   old four (`claimant-red`, `marks-red`, `numbers-red`, `rename-red`) are superseded. Expected red:
   - `reds-a`: twelve of `ClaimantTest` (one, `...IsHandedBackFirst`, is now `...IsHandedOver`), `DirectoryImage.ANumberTwoHaveIsTheOlderAccounts`,
