@@ -15,15 +15,21 @@ namespace lugh::directory {
 
 using dannan::status::Health;
 
-Standing standing_of(const std::optional<dagda::CaughtUp>& report, const Outcome<Follower::View>& view) {
-  if (!report) return {Health::not_ready, "the other nodes have not been heard from yet"};
-  if (!report->finished) return {Health::not_ready, "whether the directory is up to date is not known: " + report->why};
-  if (!report->caught_up) {
-    return {Health::not_ready, "the directory is behind the cluster's: " + std::to_string(report->behind.size()) + " heads elsewhere are not here, and " +
-                                   std::to_string(report->unheard.size()) + " nodes have not answered"};
-  }
+std::optional<Reach> reach_of(const dagda::CaughtUp& report) {
+  if (!report.finished) return std::nullopt;
+  // Caught up is told of only when it changes, so one node ahead for a moment must not count against it.
+  return Reach{.not_behind = report.caught_up || report.behind.empty(), .holders_reached = report.peers_compared, .caught_up = report.caught_up};
+}
+
+Standing standing_of(const std::optional<Reach>& reach, const Outcome<Follower::View>& view) {
+  if (!reach) return {Health::not_ready, "whether the directory is up to date is not known yet"};
+  if (!reach->not_behind) return {Health::not_ready, "another node has changes to the directory that are not here yet"};
   if (!view.ok()) return {Health::not_ready, view.message};
   if (!view.value->has_begun()) return {Health::not_ready, "no directory has been made yet: lugh-node init makes one"};
+  if (!reach->caught_up) {
+    return {Health::degraded, "cut off from most of the cluster, with " + std::to_string(reach->holders_reached) +
+                                  " of the other nodes in reach: the directory is served as it is here, and what most must agree on waits"};
+  }
   return {Health::ready, {}};
 }
 
@@ -35,10 +41,10 @@ void Watchkeeper::start() {
   _follower->on_change([weak = weak_from_this()] {
     if (const auto self = weak.lock()) boost::asio::post(self->_executor, [self] { self->_look(); });
   });
-  const auto watch = _dagda.heads().watch_caught_up(_space, _executor, [weak = weak_from_this()](dagda::CaughtUp report) {
+  const auto watch = _dagda.heads().watch_caught_up(_space, _executor, [weak = weak_from_this()](const dagda::CaughtUp& report) {
     const auto self = weak.lock();
     if (!self) return;
-    self->_report = std::move(report);
+    self->_reach = reach_of(report);
     self->_look();
   });
   if (!watch.watching) throw std::runtime_error("The directory's space cannot be watched: " + watch.why);
@@ -51,7 +57,7 @@ void Watchkeeper::stop() {
 }
 
 void Watchkeeper::_look() {
-  auto standing = standing_of(_report, _follower->current());
+  auto standing = standing_of(_reach, _follower->current());
   if (_said == standing) return;
   _said = standing;
   _say(std::move(standing));

@@ -370,12 +370,12 @@ TEST_F(DirectoryThreeNodes, ANodeThatWasAwayHasWhatItMissed) {
   });
 }
 
-// Restarted while the others are away, it has all it had and cannot know that this is all there is.
-TEST_F(DirectoryThreeNodes, ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers) {
+// Restarted while the others are away, it has all it had, and serves from it: that it is alone is no reason not to.
+TEST_F(DirectoryThreeNodes, ANodeAloneServesAndIsWholeOnceItHasHeardFromMostOfTheOthers) {
   for (std::size_t node = 0; node < members.size(); ++node) stop(node);
   start(0);
   EXPECT_TRUE(dagda::test::wait_until([&] { return user(*members[0].directory, "root-id").has_value(); })) << "it still answers from what it has";
-  EXPECT_EQ(standing(0).health, dannan::status::Health::not_ready);
+  EXPECT_TRUE(dagda::test::wait_until([&] { return standing(0).health == dannan::status::Health::degraded; })) << standing(0).reason;
   start(1);
   EXPECT_TRUE(dagda::test::wait_until([&] { return standing(0).health == dannan::status::Health::ready; })) << standing(0).reason;
 }

@@ -1283,9 +1283,12 @@ int main(int argc, char* argv[]) {
     store->open_store();
     const auto say = [log, &readiness = program.context().readiness()](directory::Standing standing) {
       const dannan::status::ScopedLogger logger(log, "directory");
-      const bool ready = standing.health == dannan::status::Health::ready;
-      if (ready) logger.info("The directory is up to date with the cluster's");
-      if (!ready) logger.warn("Not ready: " + standing.reason);
+      if (standing.health == dannan::status::Health::ready)
+        logger.info("The directory is up to date with the cluster's");
+      else if (standing.health == dannan::status::Health::degraded)
+        logger.warn("Degraded: " + standing.reason);
+      else
+        logger.warn("Not ready: " + standing.reason);
       readiness.set("lugh.directory", standing.health, std::move(standing.reason));
     };
     shared = std::make_unique<SharedDirectory>(log, host.time, program.context(), store->context(), program.io(), say);

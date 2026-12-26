@@ -15,7 +15,7 @@
 #include "lugh/directory/readiness.h"
 #include "lugh/directory/shared_records.h"
 
-// When a node may be sent traffic, from the design (TODO/2026-12-24-p83-directory.md, "Readiness").
+// When a node may be sent traffic, from the design (TODO/2026-12-26-cluster-model.md, "Readiness").
 using namespace lugh::directory;
 using dannan::status::Health;
 using lugh::Fault;
@@ -32,12 +32,7 @@ Outcome<Follower::View> loaded(bool begun = true) {
   return Outcome<Follower::View>::success(std::move(image));
 }
 
-dagda::CaughtUp caught_up() {
-  dagda::CaughtUp report;
-  report.finished = true;
-  report.caught_up = true;
-  return report;
-}
+Reach caught_up() { return {.not_behind = true, .holders_reached = 2, .caught_up = true}; }
 
 }  // namespace
 
@@ -45,23 +40,43 @@ TEST(DirectoryReadiness, ReadyOnceCaughtUpAndLoaded) { EXPECT_EQ(standing_of(cau
 
 TEST(DirectoryReadiness, NotBeforeTheOthersAreHeardFrom) { EXPECT_EQ(standing_of(std::nullopt, loaded()).health, Health::not_ready); }
 
-TEST(DirectoryReadiness, BehindSaysByHowMuchAndWhoIsUnheard) {
-  auto report = caught_up();
-  report.caught_up = false;
-  report.behind.resize(2);
-  report.unheard.resize(1);
-  const auto standing = standing_of(report, loaded());
-  EXPECT_EQ(standing.health, Health::not_ready);
-  EXPECT_NE(standing.reason.find("2 heads"), std::string::npos) << standing.reason;
-  EXPECT_NE(standing.reason.find("1 nodes"), std::string::npos) << standing.reason;
+TEST(DirectoryReadiness, NotWhileBehindANodeItReaches) {
+  // Though it reaches most of them.
+  EXPECT_EQ(standing_of(Reach{.not_behind = false, .holders_reached = 2, .caught_up = false}, loaded()).health, Health::not_ready);
 }
 
-TEST(DirectoryReadiness, NoAnswerIsNotCaughtUp) {
+// "A single node must never be unworkable just because it is alone."
+TEST(DirectoryReadiness, AloneItServesAndSaysSo) {
+  const auto standing = standing_of(Reach{.not_behind = true, .holders_reached = 0, .caught_up = false}, loaded());
+  EXPECT_EQ(standing.health, Health::degraded);
+  EXPECT_FALSE(standing.reason.empty());
+}
+
+TEST(DirectoryReadiness, WithTooFewOfTheOthersItServesAndSaysHowMany) {
+  const auto standing = standing_of(Reach{.not_behind = true, .holders_reached = 1, .caught_up = false}, loaded());
+  EXPECT_EQ(standing.health, Health::degraded);
+  EXPECT_NE(standing.reason.find("1 of the other"), std::string::npos) << standing.reason;
+}
+
+TEST(DirectoryReadiness, AloneWithNothingLoadedItIsNotReady) {
+  const Reach alone{.not_behind = true, .holders_reached = 0, .caught_up = false};
+  EXPECT_EQ(standing_of(alone, Outcome<Follower::View>::failure(Fault::unavailable, "the directory is not loaded yet")).health, Health::not_ready);
+  EXPECT_EQ(standing_of(alone, loaded(false)).health, Health::not_ready);
+}
+
+TEST(DirectoryReadiness, WhatTheStoreReportsOfTheOthers) {
   dagda::CaughtUp report;
-  report.why = "stopping";
-  const auto standing = standing_of(report, loaded());
-  EXPECT_EQ(standing.health, Health::not_ready);
-  EXPECT_NE(standing.reason.find("stopping"), std::string::npos) << standing.reason;
+  EXPECT_EQ(reach_of(report), std::nullopt) << "no answer says nothing";
+  report.finished = true;
+  report.unheard.resize(2);
+  EXPECT_EQ(reach_of(report), (Reach{.not_behind = true, .holders_reached = 0, .caught_up = false}));
+  report.unheard.resize(1);
+  report.peers_compared = 1;
+  report.behind.resize(1);
+  EXPECT_EQ(reach_of(report), (Reach{.not_behind = false, .holders_reached = 1, .caught_up = false}));
+  // Most of them have nothing it lacks: the store calls that caught up, and tells of no later change until it is not.
+  report.caught_up = true;
+  EXPECT_EQ(reach_of(report), (Reach{.not_behind = true, .holders_reached = 1, .caught_up = true}));
 }
 
 TEST(DirectoryReadiness, NotWhileTheViewCannotBeRead) {

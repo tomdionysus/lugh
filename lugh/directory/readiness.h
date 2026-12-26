@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -26,8 +27,22 @@ struct Standing {
   bool operator==(const Standing&) const = default;
 };
 
-// `report` is the last word on whether this node has what the others have: none before the first.
-Standing standing_of(const std::optional<dagda::CaughtUp>& report, const Outcome<Follower::View>& view);
+// How this node stands to the others that hold the directory.
+struct Reach {
+  // Nobody it reaches has something it has not. So too when it reaches nobody.
+  bool not_behind = false;
+  // The others it reaches, itself not counted.
+  std::size_t holders_reached = 0;
+  // Not behind, and with those it reaches it is most of them.
+  bool caught_up = false;
+  bool operator==(const Reach&) const = default;
+};
+
+// Nothing from a report that is no answer.
+std::optional<Reach> reach_of(const dagda::CaughtUp& report);
+
+// `reach` is the last word on it: none before the first.
+Standing standing_of(const std::optional<Reach>& reach, const Outcome<Follower::View>& view);
 
 // Says where the directory stands on this node, at the start and each time it changes. For readiness only: what decides whether a name
 // may be given out is asked afresh each time (Space::caught_up), never read from here.
@@ -53,7 +68,7 @@ class Watchkeeper : public std::enable_shared_from_this<Watchkeeper> {
   // From start() to stop(), which one thread calls.
   std::optional<std::uint64_t> _watch;
   // Only on the executor.
-  std::optional<dagda::CaughtUp> _report;
+  std::optional<Reach> _reach;
   std::optional<Standing> _said;
 };
 

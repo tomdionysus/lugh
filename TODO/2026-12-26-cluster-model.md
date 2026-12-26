@@ -162,6 +162,21 @@ account keeps it (made first, to the second, the lower id breaking a tie), and t
 - Step 5 writes over the number it lost and no other. The record's version does not change; the audit and a warning name both numbers, since the
   files the account made still have the old one, and only an administrator can tell whose each is.
 
+## Readiness
+
+From the model's rule 1 and the node's states (section 5). `/ready` answers 200 for ready and degraded.
+
+| The node | Says |
+|---|---|
+| has no report yet, or has not loaded the directory, or none has begun | not ready |
+| is behind a holder it reaches | not ready: another node can answer better |
+| is not behind, but it and those it reaches are not most of the set | degraded: it serves, and what must be decided waits |
+| is caught up | ready |
+
+A node that reaches nobody is behind nobody. `Reach` is Lugh's own form of the states, so that the rule does not change when Dagda's do.
+Dagda 0.9 reports only when `caught_up` changes. So a node that was behind one that then goes away stays not ready until it is caught up,
+and one cut off that comes back behind stays degraded meanwhile. The states of version 10 are each told, which ends both.
+
 ## What goes
 
 `Space::caught_up` and its gate, the `unique` of `Changes::covered`, `Turn`, `LeaseTurn`, the counters in `lugh/scope`, and the constant ids of
