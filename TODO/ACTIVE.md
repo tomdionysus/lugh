@@ -76,12 +76,10 @@ The whole list:
    - Written, never compiled (the branch's head): random ids for `root` and `administrators`. `GenesisTest.EachGenesisARootOfItsOwn` is
      new; `GenesisTwice.TwoBegunApartAreOneDirectory` became `TwoBegunApartAreTwoRootsInOneDirectory`, since 3.7 gives a thing made by an
      explicit act a random id and merges nothing by name (for COMPLETED.md). Left: a red branch (the old constant ids; those two red).
-   - Being written (uncommitted in the worktree until whole: `SharedRecord::asked`, then `Creation` in `directory/changes.h`, the three creations,
-     the three routes, `docs/api.md`, tests): a retried creation carries the same id (3.7). Decided 2026-12-26: a retry while the first is still being
-     made on that node is `503 unavailable`, not `409 duplicate`, since the name is held by the caller's own first request. An optional `Change-Id` header, the web standard's own (16 random bytes, base64url, one per
-     user action, the same on each retry), on `POST` of users, groups and applications; the dashboard sends it. The record's id is a hash of the
-     kind, the caller and the `Change-Id`, so a caller cannot pick an id. The same again answers with the record there is; another body is 409;
-     one since removed is refused. Without the header the id is random, as today.
+   - Written, never compiled (a9eb329): a retried creation carries the same id (3.7), by an optional `Change-Id` on `POST` of users, groups and
+     applications; the design's "A retried creation" and `docs/api.md`'s "Creating once" say how it answers. Cases: `ACreation*`, `Creations`,
+     `ARegistrationSentAgain*`, `AChangeIdIsOneValueOfSixteenBytes`, `*WhatItWasMadeForIsKeptUntilItIsRemoved`. Left: a red branch, then the one build and
+     run with items 2 and 2b. Asked of the component library's session 2026-12-26: a way for the shared client to send the header.
    - With the root's wiring, once Dannan has the found act: `lugh-node init` runs that act, then genesis; it can be run again between the two (it opens the
      keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
    - The administrators' seed and a logged break-glass.
@@ -106,7 +104,10 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   whose answer could be of another moment.
 - Each claim to a unique value carries a mark made afresh, and the decided key holds the id and the mark. Without it, a node late to give up a first
   claim would remove a second one by the same record.
-- A claim of a live record is never taken over. If that record no longer has the value, it is told of the claim and gives it up itself.
+- A claim of a live record is not taken over while the record has the value. Once it has moved on, the value goes at once to another that asks (draft
+  4g), the record told first.
+- A retry while the first attempt is still being made on that node is `503 unavailable`, not `409 duplicate`: the name is held by the caller's own first
+  request. A `Change-Id` given twice is `400`: which was meant cannot be known.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 - Numbering a record does not change its version either, for the same reason: the number comes a moment after the creation, by nobody's edit. It does
