@@ -119,9 +119,14 @@ The whole list:
      keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
    - The administrators' seed and a logged break-glass: not begun. One record per administrator under a random id; removal is final (Standing decisions).
    - An operator's act that frees a claim whose version no copy has.
-4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal (designed 2026-12-26, "What a refusal says"; no code yet); `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
+4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal (the design's "What a refusal says"; in progress, below); `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
    "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
+   - Written, never compiled, not committed: `core/waits.h`; `RegisterUses`, `RegisterSpace::commit` and the fakes answer by it; the two sign-in steps
+     `no_majority` and `not_known`, and the forms for codes. Cases: `WaitsTest`, `WhereverTheAnswerIsLostACodeSaidNotToBeTakenIsNot`,
+     `TheFormSaysWhetherACodeNotSettledMayBeTypedAgain`.
+   - Left, in order: re-authentication in the API and LDAP; `write_fault`'s table with `reason` and `Retry-After`; the names in `register_space.cpp` and
+     `changes.cpp`; the client's reading of 409 `no_majority`; LDAP's diagnostics; `docs/api.md`, `docs/signin.md`, `docs/ldap.md`; build, run, a red.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
 6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
@@ -155,6 +160,10 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   no field for it; any other message stays in the log. `no_majority` is 409, the rest 503 with `reason`.
 - An outcome that is not known is `timed_out`, never `unavailable` or `failed`: callers read `unavailable` as not made. A code whose use is not known
   lets nobody in, is not counted as wrong, and another is asked for.
+- Only the store's own "not known" makes a use of a code not known, since its contract says any other change not made never landed. `no_majority` is
+  named only when at least half the nodes were silent; another cause goes unnamed.
+- A code not settled has two sign-in steps of its own, `no_majority` and `not_known`, not `failed`: the person has to be told whether the same code may
+  be typed again. Neither counts as a wrong code, and both are 503.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
 - Numbering a record does not change its version either, for the same reason: the number comes a moment after the creation, by nobody's edit. It does
