@@ -29,6 +29,7 @@ using lugh::directory::Claim;
 using lugh::directory::Claimant;
 using lugh::directory::Claimed;
 using lugh::directory::Holding;
+using lugh::directory::PosixNumbers;
 using lugh::directory::SharedGroup;
 using lugh::directory::SharedUser;
 using lugh::directory::Stamp;
@@ -102,6 +103,14 @@ class ClaimantTest : public ::testing::Test {
   std::size_t audited(const std::string& action) const {
     const auto all = rig.actions();
     return static_cast<std::size_t>(std::count(all.begin(), all.end(), action));
+  }
+
+  // One that gives POSIX numbers too, in place of the one there was.
+  void numbers_from(PosixNumbers::Range users, PosixNumbers::Range groups) {
+    claimant = std::make_shared<Claimant>(
+        rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, password_ports().entropy, io.get_executor(),
+        [this](auto after, auto then) { alarms.push_back({after, std::move(then)}); },
+        std::make_shared<PosixNumbers>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, users, groups));
   }
 
   // Wakes it, and returns once it rests or waits.
@@ -515,6 +524,53 @@ TEST_F(ClaimantTest, ADirectoryThatCannotBeReadIsTriedAgain) {
   rig.shared.mend();
   ring();
   EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+}
+
+// "Numbers": the same pass, after the names, on the same wait and the same news.
+
+TEST_F(ClaimantTest, WhoeverIsNewHasTheirNameAndTheirNumberInOnePass) {
+  numbers_from({1000, 1999}, {5000, 5999});
+  user_put(kA, named("alice"));
+  space.commit({{lugh::directory::group_key(kB), {encode(SharedGroup::make("staff", "", std::nullopt, kMade))}}});
+  wake();
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kA).posix_number.value, 1000u);
+  EXPECT_EQ(group(kB).posix_number.value, 5000u);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, ANumberNotDecidedIsTriedAgainThoughEveryNameIsSettled) {
+  user_put(kA, named("alice"));
+  ASSERT_EQ(left(), 0u);
+
+  numbers_from({1000, 1999}, {5000, 5999});
+  decided.unreachable_set(true);
+  EXPECT_EQ(left(), 1u);
+  wake();
+  ASSERT_EQ(alarms.size(), 1u);
+
+  decided.unreachable_set(false);
+  ring();
+  EXPECT_EQ(user(kA).posix_number.value, 1000u);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, ARangeUsedUpIsNotWaitedFor) {
+  numbers_from({1000, 1000}, {5000, 5999});
+  user_put(kA, named("alice"));
+  user_put(kB, named("bob"));
+  wake();
+  EXPECT_TRUE(user(kA).posix_number.value.has_value() != user(kB).posix_number.value.has_value());
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+  EXPECT_TRUE(alarms.empty());
+}
+
+TEST_F(ClaimantTest, WithoutRangesNobodyIsNumbered) {
+  user_put(kA, named("alice"));
+  wake();
+  EXPECT_FALSE(user(kA).posix_number.value.has_value());
+  EXPECT_TRUE(alarms.empty());
 }
 
 TEST_F(ClaimantTest, StoppedItBeginsNothingMore) {

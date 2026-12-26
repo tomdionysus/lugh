@@ -84,11 +84,6 @@ std::optional<SharedGroup> decode_shared_group(std::span<const unsigned char> va
 std::optional<SharedUser> read_user(const std::vector<SecureBuffer>& values);
 std::optional<SharedGroup> read_group(const std::vector<SecureBuffer>& values);
 
-// A counter that only goes up: of values written apart, the greatest. `mark` is each write's own, random: two nodes that count on
-// from the same value write the same next one, and each must be able to tell the other's from its own.
-SecureBuffer encode_counter(std::uint32_t next, std::uint64_t mark);
-std::optional<std::uint32_t> read_counter(const std::vector<SecureBuffer>& values);
-
 // When the directory was begun: of two geneses made apart, the earlier.
 SecureBuffer encode_genesis(Stamp at);
 std::optional<Stamp> read_genesis(const std::vector<SecureBuffer>& values);
@@ -97,7 +92,8 @@ std::optional<Stamp> read_genesis(const std::vector<SecureBuffer>& values);
 // zero. The same on every node and unchanged by settling; a counter would give two nodes' different edits one version.
 std::uint64_t version_of(std::span<const unsigned char> encoded);
 // Of a record with claims, without those it holds, its POSIX number and when it was last written: settling a claim and giving a
-// number are nobody's edit, and must not refuse the one that follows a creation. Every edit stamps the field it changes, so each still gives another version.
+// number are nobody's edit, and must not refuse the one that follows a creation. Every edit stamps the field it changes, so each
+// still gives another version.
 std::uint64_t version_of(const SharedUser& user);
 std::uint64_t version_of(const SharedGroup& group);
 

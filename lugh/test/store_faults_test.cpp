@@ -16,12 +16,10 @@
 #include "lugh/authn/enrolment_links.h"
 #include "lugh/authn/factors.h"
 #include "lugh/authn/passwords.h"
-#include "lugh/directory/posix_numbers.h"
 #include "lugh/directory/records.h"
 #include "lugh/oauth/consents.h"
 #include "lugh/oauth/refresh_tokens.h"
 #include "lugh/session/sessions.h"
-#include "lugh/test/fixtures/shared_turn.h"
 #include "lugh/test/fixtures/signin_rig.h"
 
 using lugh::Fault;
@@ -299,19 +297,6 @@ TEST_F(StoreFaultsTest, AnApplicationThatCannotBeWrittenIsNotChanged) {
               rig.apps->app(app.client_id, kTestDeadline, executor, done);
             })->name,
             "Client");
-}
-
-// A POSIX number that cannot be counted out makes no user: the number is never given twice.
-TEST_F(StoreFaultsTest, APosixNumberThatCannotBeCountedMakesNoUser) {
-  using lugh::directory::PosixNumbers;
-  rig.directory->numbers_set(std::make_shared<PosixNumbers>(rig.shared.space, std::make_shared<SharedTurn>(), password_ports().entropy, test_pool(),
-                                                            PosixNumbers::Range{10000, 19999}, PosixNumbers::Range{20000, 29999}));
-  rig.shared.space.fail_next_commit = Fault::failed;
-  const auto made = wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
-    rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "carol", "carol@example.com", "Carol", "", ""}, kTestDeadline, executor, done);
-  });
-  EXPECT_EQ(made.fault, Fault::failed);
-  EXPECT_EQ(rig.person("carol").posix_number, 10000u);
 }
 
 // A person and their memberships are removed in one commit: a directory that cannot say what

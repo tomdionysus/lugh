@@ -97,8 +97,8 @@ struct PosixNumbers::Run {
   Pass pass;
 };
 
-PosixNumbers::PosixNumbers(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower,
-                           Decided& decided, const dannan::contract::WallClock& wall, Range users, Range groups)
+PosixNumbers::PosixNumbers(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
+                           const dannan::contract::WallClock& wall, Range users, Range groups)
     : _logger(std::move(log), "posix"),
       _changes(std::move(changes)),
       _follower(std::move(follower)),
@@ -108,24 +108,22 @@ PosixNumbers::PosixNumbers(std::shared_ptr<dannan::status::LogSink> log, std::sh
       _groups(groups) {}
 
 void PosixNumbers::give(audit::Actor actor, Deadline deadline, Executor executor, Done<Pass> done) {
-  _follower->covered(deadline, executor,
-                     [self = shared_from_this(), actor = std::move(actor), deadline, executor, done = std::move(done)](Outcome<Follower::View> seen) {
-                       const auto view = begun(std::move(seen));
-                       if (!view.ok()) return done(Pass{{}, Outcome<>::from(view)});
-                       auto users = view.value->users();
-                       std::erase_if(users, [](const User& user) { return user.kind != directory::Kind::person; });
-                       auto groups = view.value->groups();
-                       auto run = std::make_shared<Run>(Run{actor, deadline, executor, {}, {}, {}});
-                       run->users = {"user", true, self->_users, past(users, self->_users), unnumbered(std::move(users))};
-                       run->groups = {"group", false, self->_groups, past(groups, self->_groups), unnumbered(std::move(groups))};
-                       self->_give_kind(run, run->users, [self, run, done](Outcome<> given) {
-                         // Used up, that is the people's range alone.
-                         if (!given.ok() && given.fault != Fault::refused) return done(Pass{run->pass.numbered, std::move(given)});
-                         self->_give_kind(run, run->groups, [run, done, given](Outcome<> after) {
-                           done(Pass{run->pass.numbered, after.ok() ? given : std::move(after)});
-                         });
-                       });
-                     });
+  _follower->covered(
+      deadline, executor, [self = shared_from_this(), actor = std::move(actor), deadline, executor, done = std::move(done)](Outcome<Follower::View> seen) {
+        const auto view = begun(std::move(seen));
+        if (!view.ok()) return done(Pass{{}, Outcome<>::from(view)});
+        auto users = view.value->users();
+        std::erase_if(users, [](const User& user) { return user.kind != directory::Kind::person; });
+        auto groups = view.value->groups();
+        auto run = std::make_shared<Run>(Run{actor, deadline, executor, {}, {}, {}});
+        run->users = {"user", true, self->_users, past(users, self->_users), unnumbered(std::move(users))};
+        run->groups = {"group", false, self->_groups, past(groups, self->_groups), unnumbered(std::move(groups))};
+        self->_give_kind(run, run->users, [self, run, done](Outcome<> given) {
+          // Used up, that is the people's range alone.
+          if (!given.ok() && given.fault != Fault::refused) return done(Pass{run->pass.numbered, std::move(given)});
+          self->_give_kind(run, run->groups, [run, done, given](Outcome<> after) { done(Pass{run->pass.numbered, after.ok() ? given : std::move(after)}); });
+        });
+      });
 }
 
 void PosixNumbers::_give_kind(RunPtr run, const Kind& kind, Then then) {

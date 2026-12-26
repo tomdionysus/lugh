@@ -104,8 +104,6 @@ bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values)
     const auto policy = read_policy(values);
     read = values.empty() || policy;
     if (read) _global_policy = policy ? policy->level() : std::nullopt;
-  } else if (key == kUserNumberKey || key == kGroupNumberKey) {
-    read = values.empty() || read_counter(values);
   } else if (key == kGenesisKey) {
     read = values.empty() || read_genesis(values);
     if (read) _begun = !values.empty();

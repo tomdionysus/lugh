@@ -80,8 +80,6 @@
 #include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/follower.h"
-#include "lugh/directory/lease_turn.h"
-#include "lugh/directory/posix_numbers.h"
 #include "lugh/directory/readiness.h"
 #include "lugh/directory/register_space.h"
 #include "lugh/http/client_address.h"
@@ -291,41 +289,34 @@ dannan::contract::Schedule schedule_of(dannan::Time& time) {
 class SharedDirectory {
  public:
   using Say = std::function<void(directory::Standing)>;
-  // Waits on the devices. `numbers`: whether POSIX numbers are given out here. `say`: told where the directory stands, or null.
+  // Waits on the devices. `say`: told where the directory stands, or null.
   SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, const dannan::contract::TimeSource& time, dannan::Context& node, dagda::Context& dagda,
-                  boost::asio::io_context& io, bool numbers, Say say)
-      : SharedDirectory(std::move(log), time, node, dagda, io, numbers, std::move(say), _opened(dagda)) {}
+                  boost::asio::io_context& io, Say say)
+      : SharedDirectory(std::move(log), time, node, dagda, io, std::move(say), _opened(dagda)) {}
 
   void start() {
     if (_watchkeeper) _watchkeeper->start();
     _follower->start();
-    if (_turn) _turn->start();
   }
   void stop() {
     if (_watchkeeper) _watchkeeper->stop();
     _follower->stop();
-    if (_turn) _turn->stop();
     _space.close();
   }
 
   directory::Space& space() { return _space; }
   const std::shared_ptr<directory::Follower>& follower() const { return _follower; }
-  // Null when no numbers are given out here.
-  const std::shared_ptr<directory::LeaseTurn>& turn() const { return _turn; }
   // What has been used of each factor. Nobody has founded its space yet, so every take is refused as unavailable.
   const std::shared_ptr<authn::RegisterUses>& uses() const { return _uses; }
 
  private:
   SharedDirectory(std::shared_ptr<dannan::status::LogSink> log, const dannan::contract::TimeSource& time, dannan::Context& node, dagda::Context& dagda,
-                  boost::asio::io_context& io, bool numbers, Say say, const dagda::heads::SpaceId& space)
+                  boost::asio::io_context& io, Say say, const dagda::heads::SpaceId& space)
       : _space(dagda, space),
         _follower(std::make_shared<directory::Follower>(log, _space, io.get_executor(), schedule_of(node.time()))),
         _registers(node.agreement(), "lugh/uses", &time),
         _uses(std::make_shared<authn::RegisterUses>(log, _registers)) {
     if (say) _watchkeeper = std::make_shared<directory::Watchkeeper>(dagda, space, _follower, boost::asio::make_strand(io), std::move(say));
-    if (numbers) {
-      _turn = std::make_shared<directory::LeaseTurn>(log, dagda, node.identity().id(), "lugh", "posix-numbers", io.get_executor(), schedule_of(node.time()));
-    }
   }
 
   static dagda::heads::SpaceId _opened(dagda::Context& dagda) {
@@ -340,7 +331,6 @@ class SharedDirectory {
   std::shared_ptr<authn::RegisterUses> _uses;
   // Null when nobody is told.
   std::shared_ptr<directory::Watchkeeper> _watchkeeper;
-  std::shared_ptr<directory::LeaseTurn> _turn;
 };
 
 // Starts the node a command word works on, under the custody its keyring was opened with, and the root of it where only the caller has that.
@@ -865,12 +855,9 @@ void Serving::start() {
     services.sessions->on_end([backchannel = _backchannel](const session::Session& session, const std::string&) { backchannel->session_ended(session); });
   }
 
-  // POSIX numbers, whether or not LDAP is listening here.
+  // POSIX numbers, whether or not LDAP is listening here. None is given yet: directory::PosixNumbers and the Claimant that runs it are
+  // made here once the network layer's decided changes can be asked (directory/decided.h).
   if (_config.ldap_uid_range) {
-    services.directory->numbers_set(
-        std::make_shared<directory::PosixNumbers>(_shared.space(), _shared.turn(), _host.suite.entropy, _io.get_executor(),
-                                                  directory::PosixNumbers::Range{_config.ldap_uid_range->first, _config.ldap_uid_range->second},
-                                                  directory::PosixNumbers::Range{_config.ldap_gid_range->first, _config.ldap_gid_range->second}));
     _ldap_routes = std::make_unique<api::LdapRoutes>(services.directory);
     _ldap_routes->register_routes(router);
   }
@@ -1082,7 +1069,7 @@ class CommandNode {
     _node->start();
     for (const auto& revocation : _revoked) _node->context().identity().revoke(revocation);
     _store->open_store();
-    _shared = std::make_unique<SharedDirectory>(_log, _time, _node->context(), _store->context(), _io, false, nullptr);
+    _shared = std::make_unique<SharedDirectory>(_log, _time, _node->context(), _store->context(), _io, nullptr);
     _shared->start();
     return *_shared;
   }
@@ -1301,7 +1288,7 @@ int main(int argc, char* argv[]) {
       if (!ready) logger.warn("Not ready: " + standing.reason);
       readiness.set("lugh.directory", standing.health, std::move(standing.reason));
     };
-    shared = std::make_unique<SharedDirectory>(log, host.time, program.context(), store->context(), program.io(), config.ldap_uid_range.has_value(), say);
+    shared = std::make_unique<SharedDirectory>(log, host.time, program.context(), store->context(), program.io(), say);
     shared->start();
     serving = std::make_shared<Serving>(host, program, config, log, std::move(keyring), *shared);
     serving->start();

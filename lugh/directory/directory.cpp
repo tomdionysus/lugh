@@ -183,7 +183,8 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
       judged.outcome = Answer::from(unclaimed);
       return judged;
     }
-    const auto made = SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, std::nullopt}, self->_wall.unix_us());
+    const auto made =
+        SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, std::nullopt}, self->_wall.unix_us());
     judged.outcome = Answer::success(user_of(id, made));
     judged.writes.push_back({user_key(id), encode(made), read.at(user_key(id)).seen});
     judged.action = "user.create";

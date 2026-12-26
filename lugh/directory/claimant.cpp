@@ -52,7 +52,8 @@ std::string claim_text(const std::string& id, const std::string& mark) { return 
 }  // namespace
 
 Claimant::Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
-                   const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, Executor executor, dannan::contract::Schedule schedule)
+                   const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, Executor executor, dannan::contract::Schedule schedule,
+                   std::shared_ptr<PosixNumbers> numbers)
     : _logger(std::move(log), "claimant"),
       _changes(std::move(changes)),
       _follower(std::move(follower)),
@@ -60,7 +61,8 @@ Claimant::Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr
       _wall(wall),
       _entropy(entropy),
       _executor(std::move(executor)),
-      _schedule(std::move(schedule)) {}
+      _schedule(std::move(schedule)),
+      _numbers(std::move(numbers)) {}
 
 void Claimant::wake() {
   {
@@ -144,10 +146,22 @@ void Claimant::settle(Deadline deadline, Executor executor, Done<Outcome<std::si
           self->_settle(matter, std::move(next));
         },
         [self, deadline, executor, answer] {
-          self->_follower->covered(deadline, executor, [answer](Outcome<Follower::View> after) {
-            answer->finish(after.ok() ? Answer::success(after.value->claiming().size()) : Answer::from(after));
+          if (answer->answered()) return;
+          self->_give_numbers(deadline, executor, [self, deadline, executor, answer](bool wait) {
+            self->_follower->covered(deadline, executor, [answer, wait](Outcome<Follower::View> after) {
+              answer->finish(after.ok() ? Answer::success(after.value->claiming().size() + (wait ? 1 : 0)) : Answer::from(after));
+            });
           });
         });
+  });
+}
+
+void Claimant::_give_numbers(Deadline deadline, Executor executor, std::function<void(bool wait)> then) {
+  if (!_numbers) return then(false);
+  _numbers->give(audit::Actor{"system", ""}, deadline, executor, [self = shared_from_this(), then = std::move(then)](PosixNumbers::Pass pass) {
+    const bool wait = !pass.outcome.ok() && pass.outcome.fault != Fault::refused;
+    if (wait) self->_logger.debug("POSIX numbers are still to be given: " + pass.outcome.message);
+    then(wait);
   });
 }
 

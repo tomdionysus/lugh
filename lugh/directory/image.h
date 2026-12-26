@@ -37,9 +37,6 @@ inline constexpr std::string_view kAppKeys = "app/";
 // What each person let each application have, by user and then client_id. As many as people times applications, and written by
 // sign-ins, so no image holds them: they are read in the space (oauth/consents.h).
 inline constexpr std::string_view kConsentKeys = "consent/";
-// The next uidNumber and gidNumber to give (posix_numbers.h). Never removed.
-inline constexpr std::string_view kUserNumberKey = "number/uid";
-inline constexpr std::string_view kGroupNumberKey = "number/gid";
 // Written by genesis with root. A space without it holds no directory yet, which is not an empty one.
 inline constexpr std::string_view kGenesisKey = "genesis";
 

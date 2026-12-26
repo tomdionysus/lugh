@@ -15,8 +15,8 @@
 namespace lugh::api {
 
 // POST /api/v1/ldap/posix/allocate (directory.write): gives every person and group without a POSIX
-// number one, in creation order, in one audited pass: the one way to number what was made before a
-// range was configured. Answers {users, groups}, how many of each. Served only when ldap.posix is.
+// number one now, in creation order, in one audited pass, without waiting for the next pass of the
+// node's own. Answers {users, groups}, how many of each. Served only when ldap.posix is.
 class LdapRoutes {
  public:
   explicit LdapRoutes(std::shared_ptr<directory::Directory> directory);
