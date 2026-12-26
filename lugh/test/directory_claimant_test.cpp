@@ -39,6 +39,7 @@ namespace {
 
 const std::string kA = "aaaaaaaaaaaaaaaa";
 const std::string kB = "bbbbbbbbbbbbbbbb";
+const std::string kC = "cccccccccccccccc";
 constexpr Stamp kMade = 1000;
 
 }  // namespace
@@ -297,32 +298,86 @@ TEST_F(ClaimantTest, TheOldNameIsKeptUntilTheNewOneIsWon) {
   EXPECT_EQ(left(), 1u);
   EXPECT_TRUE(user(kA).name.leaving().empty());
 
-  // Lost, too: whoever wanted a name that is taken still has the one they had.
   decided.unreachable_set(false);
-  rename(kA, "bob");
-  EXPECT_EQ(left(), 0u);
-  EXPECT_EQ(user(kA).name.claim(), Claim::lost);
-  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kA).name.leaving().size(), 1u);
 }
 
-// A live record's claim is never taken over: its record is told of it, gives it up, and then it is free.
-TEST_F(ClaimantTest, AClaimItsLiveRecordNeverHeardOfIsHandedBackFirst) {
+// Draft 4g, 3.7: "a rename that loses goes back to the name it had".
+TEST_F(ClaimantTest, ARenameThatLosesGoesBackToTheNameItHad) {
+  user_put(kA, named("alice"));
+  user_put(kB, named("bob"));
+  ASSERT_EQ(left(), 0u);
+  rename(kA, "bob");
+  const auto version = lugh::directory::version_of(user(kA));
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).name.value, "alice");
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(holder("user/bob"), kB);
+  EXPECT_NE(lugh::directory::version_of(user(kA)), version) << "whoever read the other name must read it again before editing";
+  EXPECT_EQ(audited("user.name_lost"), 1u);
+}
+
+TEST_F(ClaimantTest, AnAddressThatIsLostGoesBackToTheOneBefore) {
+  user_put(kA, named("alice", "alice@example.test"));
+  user_put(kB, named("bob", "bob@example.test"));
+  ASSERT_EQ(left(), 0u);
+  user_edit(kA, [](SharedUser& now, Stamp stamp) { now.email.set("bob@example.test", stamp); });
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).email.value, "alice@example.test");
+  EXPECT_EQ(user(kA).email.claim(), Claim::confirmed);
+  EXPECT_EQ(audited("user.email_lost"), 1u);
+}
+
+// "except where another thing asks for the old name, which is then let go at once, and a rename that loses after that is kept under a
+// marked name like any loser".
+TEST_F(ClaimantTest, AnOldNameAnotherAsksForIsLetGoAtOnce) {
+  user_put(kB, named("alice"));
+  user_put(kC, named("bob"));
+  ASSERT_EQ(left(), 0u);
+  rename(kB, "bob");
+  user_put(kA, named("alice"));
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(user(kB).name.value, "bob");
+  EXPECT_EQ(user(kB).name.claim(), Claim::lost);
+  EXPECT_TRUE(user(kB).name.kept().empty());
+}
+
+// The one renamed is met first, and loses, while another already asks for the name it had.
+TEST_F(ClaimantTest, ALoserDoesNotGoBackToANameAnotherAsksFor) {
+  user_put(kA, named("alice"));
+  user_put(kB, named("bob"));
+  ASSERT_EQ(left(), 0u);
+  rename(kA, "bob");
+  user_put(kC, named("alice"));
+  EXPECT_EQ(left(), 1u) << "the name it let go is still to be crossed off";
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).name.value, "bob");
+  EXPECT_EQ(user(kA).name.claim(), Claim::lost);
+  EXPECT_EQ(user(kC).name.claim(), Claim::confirmed);
+  EXPECT_EQ(holder("user/alice"), kC);
+}
+
+// Its record is told of the claim, and that it is leaving, before another has it.
+TEST_F(ClaimantTest, AClaimItsLiveRecordNeverHeardOfIsHandedOver) {
   user_put(kA, named("zoe"));
   user_put(kB, named("alice"));
   decide("user/alice", kA + "/m1");
-  EXPECT_EQ(left(), 2u);
-  EXPECT_EQ(decided.at("user/alice"), kA + "/m1");
-  EXPECT_EQ(user(kB).name.claim(), Claim::unconfirmed);
-
-  std::size_t passes = 0;
-  while (left() != 0 && passes < 5) {
-    // Never lost, since nobody else wants it.
-    EXPECT_NE(user(kB).name.claim(), Claim::lost);
-    ++passes;
-  }
-  EXPECT_LT(passes, 5u);
+  bool told = false;
+  decided.before_change = [&](const std::string& key) {
+    if (key == "user/alice" && !user(kA).name.leaving().empty()) told = decided.at(key) == kA + "/m1";
+  };
+  EXPECT_EQ(left(), 1u);
+  EXPECT_TRUE(told);
   EXPECT_EQ(holder("user/alice"), kB);
   EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+  decided.before_change = nullptr;
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("user/alice"), kB) << "the one it let go is crossed off, and the other's stands";
   EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
 }
 

@@ -49,6 +49,15 @@ std::string loss_of(const std::string& kind) {
 std::string decided_key(const std::string& kind, const std::string& value) { return kind + "/" + value; }
 std::string claim_text(const std::string& id, const std::string& mark) { return id + "/" + mark; }
 
+// Whether a live record has or wants the value.
+bool is_asked_for(const Image& image, const std::string& kind, const std::string& value) {
+  const auto anyones = [](const auto& found) { return found.record != nullptr || found.ambiguous; };
+  if (kind == kEmailKind) return anyones(image.user_by_email(value));
+  if (kind == kGroupKind) return anyones(image.group_by_name(value));
+  // A prefix never changes, so there is none to go back to.
+  return kind == kPrefixKind || anyones(image.user_by_name(value));
+}
+
 }  // namespace
 
 Claimant::Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
@@ -182,12 +191,13 @@ void Claimant::_finish_leaving(MatterPtr matter, const Claimed& claimed, Then th
   in_turn<Holding>(
       std::make_shared<std::vector<Holding>>(claimed.leaving()), 0,
       [self = shared_from_this(), matter](const Holding& holding, std::function<void()> next) {
-        self->_decided.change(decided_key(matter->kind, holding.value), claim_text(matter->id, holding.mark), std::nullopt, matter->deadline, matter->executor,
-                              [self, matter, holding, next = std::move(next)](Decided::Answer answer) {
-                                // Declined, it is not there: another pass has removed it, and somebody else may have the value.
-                                if (answer.result != Decided::Result::done && answer.result != Decided::Result::declined) return next();
-                                self->_edit(matter, [holding](Claimed& now, Stamp stamp) { now.left(holding, stamp); }, [next](Outcome<Seen>) { next(); });
-                              });
+        self->_decided.change(
+            decided_key(matter->kind, holding.value), claim_text(matter->id, holding.mark), std::nullopt, matter->deadline, matter->executor,
+            [self, matter, holding, next = std::move(next)](Decided::Answer answer) {
+              // Declined, it is not there: another pass has removed it, and somebody else may have the value.
+              if (answer.result != Decided::Result::done && answer.result != Decided::Result::declined) return next();
+              self->_edit(matter, [holding](Claimed& now, Stamp stamp, const Image&) { now.left(holding, stamp); }, [next](Outcome<Seen>) { next(); });
+            });
       },
       std::move(then));
 }
@@ -221,12 +231,30 @@ void Claimant::_answer_standing(MatterPtr matter, Standing standing, Then then) 
     if (!seen.ok() || seen.value.presence == Presence::absent) return then();
     if (seen.value.presence == Presence::removed) return self->_replace(matter, standing, then);
     if (seen.value.claimed.value == standing.holding.value) return self->_lose(matter, standing.holding.value, then);
-    // A live record's claim is its own to give up. It is told of this one, which it may never have heard it was given.
-    self->_hold(other, standing.holding, [self, matter, standing, then](Outcome<Kept> kept) {
-      if (kept.ok() && kept.value == Kept::given_up) return self->_replace(matter, standing, then);
-      then();
+    // It is told of this claim first, which it may never have heard it was given.
+    self->_hold(other, standing.holding, [self, matter, other, standing, then](Outcome<Kept> kept) {
+      if (!kept.ok() || kept.value == Kept::no_record) return then();
+      if (kept.value == Kept::given_up) return self->_replace(matter, standing, then);
+      self->_let_go(other, matter, standing, then);
     });
   });
+}
+
+// Its record says that the claim is leaving before the claim goes, so that it never counts on one it has not got.
+void Claimant::_let_go(MatterPtr other, MatterPtr matter, Standing standing, Then then) {
+  _edit(
+      other,
+      [holding = standing.holding](Claimed& now, Stamp stamp, const Image&) {
+        const auto kept = now.kept();
+        if (std::find(kept.begin(), kept.end(), holding) != kept.end()) now.leave(holding, stamp);
+      },
+      [self = shared_from_this(), matter, standing, then = std::move(then)](Outcome<Seen> seen) {
+        if (!seen.ok()) return then();
+        const auto leaving = seen.value.claimed.leaving();
+        // Not there when it has gone back to the value meanwhile: the next pass finds this one lost.
+        if (std::find(leaving.begin(), leaving.end(), standing.holding) == leaving.end()) return then();
+        self->_replace(matter, standing, then);
+      });
 }
 
 void Claimant::_replace(MatterPtr matter, Standing standing, Then then) {
@@ -241,7 +269,7 @@ void Claimant::_replace(MatterPtr matter, Standing standing, Then then) {
 void Claimant::_begin_leaving(MatterPtr matter, Then then) {
   _edit(
       matter,
-      [](Claimed& now, Stamp stamp) {
+      [](Claimed& now, Stamp stamp, const Image&) {
         for (const auto& holding : now.outgrown()) now.leave(holding, stamp);
       },
       [then = std::move(then)](Outcome<Seen>) { then(); });
@@ -249,7 +277,7 @@ void Claimant::_begin_leaving(MatterPtr matter, Then then) {
 
 void Claimant::_hold(MatterPtr matter, Holding holding, std::function<void(Outcome<Kept>)> then) {
   _edit(
-      matter, [holding](Claimed& now, Stamp stamp) { now.hold(holding, stamp); },
+      matter, [holding](Claimed& now, Stamp stamp, const Image&) { now.hold(holding, stamp); },
       [holding, then = std::move(then)](Outcome<Seen> seen) {
         if (!seen.ok()) return then(Outcome<Kept>::from(seen));
         if (seen.value.presence != Presence::live) return then(Outcome<Kept>::success(Kept::no_record));
@@ -263,19 +291,23 @@ void Claimant::_hold(MatterPtr matter, Holding holding, std::function<void(Outco
 void Claimant::_lose(MatterPtr matter, std::string value, Then then) {
   _edit(
       matter,
-      [value = std::move(value)](Claimed& now, Stamp stamp) {
-        if (now.value == value && now.claim() == Claim::unconfirmed) now.lose(stamp);
+      [value = std::move(value), kind = matter->kind](Claimed& now, Stamp stamp, const Image& image) {
+        if (now.value != value || now.claim() != Claim::unconfirmed) return;
+        for (const auto& holding : now.kept()) {
+          if (!is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
+        }
+        now.lose(stamp);
       },
       [then = std::move(then)](Outcome<Seen>) { then(); });
 }
 
 void Claimant::_look(MatterPtr matter, std::function<void(Outcome<Seen>)> then) { _edit(std::move(matter), nullptr, std::move(then)); }
 
-void Claimant::_edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> apply, std::function<void(Outcome<Seen>)> then) {
+void Claimant::_edit(MatterPtr matter, Apply apply, std::function<void(Outcome<Seen>)> then) {
   auto change = std::make_shared<Changes::Change<Seen>>();
   change->actor = audit::Actor{"system", ""};
   change->keys = [key = matter->key](const Image&) { return std::vector<std::string>{key}; };
-  change->judge = [self = shared_from_this(), matter, apply = std::move(apply)](const Image&, const Read& read) {
+  change->judge = [self = shared_from_this(), matter, apply = std::move(apply)](const Image& image, const Read& read) {
     Changes::Judged<Seen> judged;
     const auto judge = [&](auto held) {
       if (!held.ok()) {
@@ -291,16 +323,17 @@ void Claimant::_edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> appl
       if (seen.presence == Presence::live && apply) {
         const auto before = claimed;
         const auto stamp = record.next_stamp(self->_wall.unix_us());
-        apply(claimed, stamp);
+        apply(claimed, stamp, image);
         const bool lost = claimed.claim() == Claim::lost;
         const bool was_lost = before.claim() == Claim::lost;
-        // Whether its name is lost is part of the record as its readers see it. The rest of this is not.
-        if (lost != was_lost) record.touch(stamp);
+        const bool went_back = claimed.value != before.value;
+        // Its name, and whether that is lost, are part of the record as its readers see it. The rest of this is not.
+        if (lost != was_lost || went_back) record.touch(stamp);
         if (claimed != before) judged.writes.push_back({matter->key, encode(record), read.at(matter->key).seen});
-        if (lost && !was_lost) {
+        if ((lost && !was_lost) || went_back) {
           judged.action = loss_of(matter->kind);
           judged.subject = matter->id;
-          judged.detail = claimed.value;
+          judged.detail = went_back ? before.value + ", and is " + claimed.value + " again" : claimed.value;
         }
       }
       seen.claimed = claimed;

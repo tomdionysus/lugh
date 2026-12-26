@@ -72,12 +72,15 @@ void Claimed::lose(Stamp stamp) {
   if (!value.empty()) _lost.set(value, stamp);
 }
 
-std::vector<Holding> Claimed::outgrown() const {
-  const auto now = claim();
-  if (now != Claim::none && now != Claim::confirmed) return {};
+std::vector<Holding> Claimed::kept() const {
   auto claims = holdings(_held);
   std::erase_if(claims, [this](const Holding& holding) { return holding.value == value || _leaving.contains(element_of(holding)); });
   return claims;
+}
+
+std::vector<Holding> Claimed::outgrown() const {
+  const auto now = claim();
+  return now == Claim::none || now == Claim::confirmed ? kept() : std::vector<Holding>{};
 }
 
 std::vector<Holding> Claimed::leaving() const { return holdings(_leaving); }

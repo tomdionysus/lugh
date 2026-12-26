@@ -54,7 +54,9 @@ class Claimed {
   // Another record has the value this one has now.
   void lose(Stamp stamp);
 
-  // The claims this record has and no longer wants. None while the value it changed to is unsettled or lost: until it has the new
+  // The claims this record has to other values than its present one, and is not giving up: what a change that loses can go back to.
+  std::vector<Holding> kept() const;
+  // Those of them it no longer wants. None while the value it changed to is unsettled or lost: until it has the new
   // one it keeps the old. Each is given up in three steps, so that a node which dies between them leaves neither a claim that
   // nobody remembers nor a record that counts on one it has not got: `leave`, then the claim's removal, then `left`.
   std::vector<Holding> outgrown() const;

@@ -96,12 +96,17 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
   void _begin_leaving(MatterPtr matter, Then then);
 
   void _hold(MatterPtr matter, Holding holding, std::function<void(Outcome<Kept>)> then);
+  // Another record has the value. This one goes back to one it kept that no other asks for, and is without one when there is none.
   void _lose(MatterPtr matter, std::string value, Then then);
+  // `other` holds the claim and has another value now, perhaps undecided: it lets go of it for the record of `matter`, which asks.
+  void _let_go(MatterPtr other, MatterPtr matter, Standing standing, Then then);
 
+  // What is done to a claimed value, given the directory as it is read there.
+  using Apply = std::function<void(Claimed&, Stamp, const Image&)>;
   // The record at the newest head here.
   void _look(MatterPtr matter, std::function<void(Outcome<Seen>)> then);
   // What `apply` does to a live record's claimed value, written when it changes it. A loss is audited, and nothing else is.
-  void _edit(MatterPtr matter, std::function<void(Claimed&, Stamp)> apply, std::function<void(Outcome<Seen>)> then);
+  void _edit(MatterPtr matter, Apply apply, std::function<void(Outcome<Seen>)> then);
 
   static MatterPtr _matter_of(const Matter& like, const std::string& id);
   std::string _new_mark() const;

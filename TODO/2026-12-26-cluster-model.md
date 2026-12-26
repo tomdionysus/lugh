@@ -64,10 +64,11 @@ Passes run one at a time. While something is left and no news comes, the next is
    - Taken, or already this id's: the claim that stands is written in `held`.
    - Another id's, whose record is removed: taken over by compare-and-set on that claim. A removal is for good, so this is safe.
    - Another id's, whose record is not here: nothing is done, since it has still to arrive.
-   - Another live record's, which has the value: `lost` is written.
-   - Another live record's, which no longer has the value: that record is given the claim to know of, if it does not, and gives it up by step 2.
-     Until then this one stays unconfirmed. A claim of a live record is never taken over, but for one that it has given up for good and
-     that stands all the same: that is replaced by compare-and-set.
+   - Another live record's, which has the value: this one goes back to a value it still has a claim to, if no other record asks for that one;
+     otherwise `lost` is written.
+   - Another live record's, which no longer has the value, even if its new one is not decided yet: that record is given the claim to know of, if
+     it does not, and puts it in `leaving`. Then the claim is replaced by compare-and-set with one for this id. The other crosses it off at
+     the next pass. One that it has given up for good and that stands all the same is replaced at once.
    - No majority, still arriving, a change pending, or the outcome not known: left for the next pass.
 2. `held` has a claim to a value that the record no longer has, and the record's own value is confirmed or empty: the old claim is given up in
    three steps. It is put in `leaving`; the decided key is removed if it still has that claim, mark and all; it goes from both sets.
@@ -77,7 +78,7 @@ What was won is always written, even if the record has been renamed meanwhile: i
 A loss is written only if the record still has the value that was asked about.
 
 The claim is decided before the record says so. A node that dies in between leaves a claim that the next pass finds is this id's, or, if the
-record was renamed first, that the next record to want the value finds and hands back.
+record was renamed first, that the next record to want the value finds and is handed.
 
 Within a record, what is being given up (`leaving`) is finished first, then its own value is claimed, then an outgrown claim starts to be given
 up: the other order could ask for a value while its old claim was half gone.
@@ -101,6 +102,11 @@ Making an api refuses a prefix that this node knows was given, and waits for nob
 node knows that another has it (a removed one included), or that another live one wants it and neither has it: then neither is. One that has it is
 served whoever else wants it. One that lost it is not served and says why, and since a prefix cannot be edited the remedy is to remove it and make another. The loss is audited as
 `app.prefix_lost`.
+
+A rename that loses goes back to the old name because the model says so (draft 4g, 3.7): "the thing keeps its old name until the new one is decided
+its own, so that a rename that loses goes back to the name it had; except where another thing asks for the old name, which is then let go at
+once, and a rename that loses after that is kept under a marked name like any loser". An address does the same. It is a change of the record as
+its readers see it, so its version changes, and it is audited as a loss that names both.
 
 Only a loss is audited (`user.name_lost`, `user.email_lost`, `group.name_lost`, by `system`), because it takes something from somebody. A claim
 written, or given up, is bookkeeping: `Changes` skips the entry of a change that names no action.
@@ -175,8 +181,7 @@ Tests that a creation is refused while others are not heard will assert the oppo
 
 ## Open
 
-- A person renamed to a name that turns out to be lost still holds the old one. As ruled, they get the marked name and cannot sign in until an
-  administrator acts. Going back to the old name would be kinder. To be asked.
+- Whether a rename not yet decided shows the new name, marked (built so), or the old one. Asked.
 
 ## Sessions and tokens of a lost name
 
