@@ -83,7 +83,8 @@ After a set is re-formed, the counter is first raised past the highest number in
 ## Ports
 
 - `directory::Decided`: a key's value set if absent, compared and set, removed if it has a value, and read. Its answer is one of: done; declined,
-  with the value that stands; not possible now, with a reason; not known. Until Dagda's calls exist it has only its fake, and the root is not wired.
+  with the value that stands; not possible now, with a reason; not known. It maps onto Dannan's `cluster::Registers`
+  (contract 2, a first header), whose `Expect` compares a value or a place: Lugh compares the value. Until that works it has only its fake, and the root is not wired.
 - `Space` stays, without `caught_up`.
 
 ## Order of work
@@ -105,4 +106,3 @@ Tests that a creation is refused while others are not heard will assert the oppo
   administrator acts. Going back to the old name would be kinder. To be asked.
 - Whether disabling someone ends their sessions or only suspends them. A lost name must end them, so it must not be left to the disabled
   check alone if that only suspends. To be read in the code.
-- Whether Dagda's compare-and-set compares a value, or a count that the read returns. The port hides which.
