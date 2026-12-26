@@ -22,12 +22,14 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - 92d47a1 did not compile: one unbraced `if` round an assertion in `directory_claimant_test.cpp`, the only error in the tree; mended in 48ab544. No
   test ran. Nothing after e04053a has a test result yet.
 - 28f554e built and run once on mars, 2026-12-26 (`gate/p83-at-run-1.log`): no warnings, 419 of 424. It holds all of `Claimant`, the prefixes, creating
-  and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the retried creation. **Five red, to be
-  mended first** (failures in `build/scratch/head-28f554e-red.txt`): `GroupRoutes.ACreationSentAgainIsTheSameGroup`,
-  `ClaimantTest.AClaimAnotherRecordGaveUpAndLeftStandingIsTakenOver`, `DirectoryTest.PastItsDeadlineACreationNotYetBegunIsNotMade`,
-  `DirectoryTest.ACreationAskedForAgainWhileItIsBeingMadeIsNeverADuplicate`, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`.
+  and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the retried creation. The five red are
+  mended on the head (41677e3), not yet compiled:
+  - two were the tests' own faults: references kept past their record, and a name the test took for invalid that was not (41677e3);
+  - one tested the old three-step way of giving up a claim, gone since b172196, whose rewritten case replaces it;
+  - two were faults in the code: a creation whose reads came back late was committed after its caller had been answered (d151b1c), and a record
+    could not be looked up by its marked name (e4b90a8, with `Claimed.ARecordIsLookedUpByItsNameOrItsMarkedOne`).
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
-- Then the head (b172196: renumbering, readiness, claims by version), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 5c36436, `reds-b` 0b7baf6), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
+- Then the head (41677e3: renumbering, readiness, claims by version, the five mended), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 9f09aa4, `reds-b` ed7e8ce), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
   old four (`claimant-red`, `marks-red`, `numbers-red`, `rename-red`) are superseded. Expected red:
   - `reds-a`: twelve of `ClaimantTest` (one, `...IsHandedBackFirst`, is now `...IsHandedOver`), `DirectoryImage.ANumberTwoHaveIsTheOlderAccounts`,
@@ -96,9 +98,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   model's rule 1: `ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers` became the last of those; `BehindSaysByHowMuchAndWhoIsUnheard` became
   `NotWhileBehindANodeItReaches`; `NoAnswerIsNotCaughtUp` became part of `WhatTheStoreReportsOfTheOthers`.
 - Draft 4g's seventh pass (entries 115-119, cbe832b1...): no objection, answered 2026-12-26.
-- Its eighth pass (120-125): no objection, answered 2026-12-26. **Hold (Dannan): nothing over several keys or sets is built until the coordinator
-  says so**; Lugh has none. Asked back: whether a rename may stay two one-key changes, and whether "a space of its own" for administrators
-  binds Lugh, whose administrators are memberships in `lugh/scope` under a random instance, their removal final.
+- Its eighth to tenth passes (120-131): no objection to any. The answer to 128-131 (text f3dba9e4...) could not be delivered 2026-12-26 and is to be sent
+  again; its text is `build/scratch/ldc-answer-128-131.txt`. Settled there: 129, a space of its own for administrators binds only a host that uses the
+  store's own marker, so Lugh keeps `lugh/scope`; 131, a rename may be two one-key changes, the new name first, which is Lugh's way.
+- **Hold (the coordinator): nothing over several keys or sets is built until it says so**; Lugh has none.
 
 The whole list:
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
@@ -132,6 +135,9 @@ releases need the maintainer's yes.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
 **Decided in that design, 2026-12-26:**
+- No commit is begun once its caller has been answered: the caller was told to ask again, so a late one would be made twice.
+- A record is found by its marked name as well as its own, since that is its name in LDAP. Whoever lost a name still cannot sign in by either.
+- Genesis is not a seed taken from settings (4g entry 128): it is an operator's act, in one commit, with random ids; "genesis" is its mark, never removed.
 - A claim is `<id>/<stamp of the change that asked>`, with no random mark: the draft says so, and a claim that has been passed can then never be counted on,
   which removes the `leaving` set and a round of writes to the other record.
 - A node behind nobody it reaches is degraded, not "not ready", since a node must not be unworkable because it is alone; one behind a node it reaches
