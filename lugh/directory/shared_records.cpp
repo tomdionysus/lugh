@@ -323,7 +323,7 @@ User user_of(std::string id, const SharedUser& user) {
   out.kind = user.kind;
   out.enrolled = user.is_enrolled();
   out.name_claim = user.name.claim();
-  out.disabled = user.is_disabled() || out.name_claim == Claim::lost;
+  out.disabled = user.is_disabled();
   out.name = called(user.name, out.id);
   out.email = user.email.value;
   out.email_claim = user.email.claim();

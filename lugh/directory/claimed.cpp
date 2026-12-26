@@ -46,7 +46,7 @@ void withdraw(MarkedSet& set, const Holding& holding, Stamp stamp) {
 Claim Claimed::claim() const {
   if (value.empty()) return Claim::none;
   for (const auto& holding : holdings(_held)) {
-    if (holding.value == value && !_leaving.contains(element_of(holding))) return Claim::confirmed;
+    if (holding.value == value) return Claim::confirmed;
   }
   return _lost.value == value ? Claim::lost : Claim::unconfirmed;
 }
@@ -62,7 +62,7 @@ void Claimed::set(std::string to, Stamp stamp) {
 
 bool Claimed::hold(const Holding& holding, Stamp stamp) {
   const auto element = element_of(holding);
-  if (_held.contains(element) || _held.is_withdrawn(element)) return false;
+  if (_held.contains(element)) return false;
   add(_held, holding, stamp);
   if (holding.value == value) _lost.set({}, stamp);
   return true;
@@ -90,9 +90,7 @@ void Claimed::left(const Holding& holding, Stamp stamp) {
 }
 
 Claimed Claimed::as_edited() const {
-  Claimed out(value, at);
-  if (claim() == Claim::lost) out._lost = _lost;
-  return out;
+  return *this;
 }
 
 void Claimed::write(SecureWriter& writer) const {

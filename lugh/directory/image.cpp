@@ -76,13 +76,11 @@ std::string consent_key(std::string_view user_id, std::string_view client_id) {
 }
 
 void ClaimIndex::add(const std::string& value, Claim claim, const std::string& id) {
-  if (claim == Claim::confirmed) _held.add(value, id);
-  if (claim == Claim::unconfirmed) _wanted.add(value, id);
+  if (claim != Claim::none) _wanted.add(value, id);
 }
 
 void ClaimIndex::remove(const std::string& value, Claim claim, const std::string& id) {
-  if (claim == Claim::confirmed) _held.remove(value, id);
-  if (claim == Claim::unconfirmed) _wanted.remove(value, id);
+  if (claim != Claim::none) _wanted.remove(value, id);
 }
 
 merge::UniqueIndex::Found ClaimIndex::find(const std::string& value) const {
