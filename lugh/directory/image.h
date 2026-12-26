@@ -66,6 +66,19 @@ struct Granted {
   std::uint64_t version = 0;
 };
 
+// Who has each value of one kind. A record known to hold a value has it, whoever else wants it; of those that only want it, none
+// does while there are two.
+class ClaimIndex {
+ public:
+  void add(const std::string& value, Claim claim, const std::string& id);
+  void remove(const std::string& value, Claim claim, const std::string& id);
+  merge::UniqueIndex::Found find(const std::string& value) const;
+
+ private:
+  merge::UniqueIndex _held;
+  merge::UniqueIndex _wanted;
+};
+
 // The live users, groups and memberships of one head of the space, with their indexes: pure, fed one key at a time, and
 // copied to make the next one, so that readers keep the one they hold. A copy shares its records. Pointers it gives live as
 // long as it does, unchanged. Not locked: a published image is const.
@@ -120,6 +133,8 @@ class Image {
 
   // The keys holding more than one value, for a node to write their merge.
   const std::set<std::string>& unsettled() const { return _unsettled; }
+  // The keys of the live users and groups with a claim to ask for or to give up.
+  const std::set<std::string>& claiming() const { return _claiming; }
 
  private:
   bool _put_user(const std::string& id, const std::vector<SecureBuffer>& values);
@@ -141,14 +156,15 @@ class Image {
   std::optional<authn::Assurance> _global_policy;
   // Removed ones too, for their prefixes.
   std::map<std::string, std::shared_ptr<const apps::App>> _apps;
-  merge::UniqueIndex _user_names;
-  merge::UniqueIndex _user_emails;
+  ClaimIndex _user_names;
+  ClaimIndex _user_emails;
   merge::UniqueIndex _user_numbers;
-  merge::UniqueIndex _group_names;
+  ClaimIndex _group_names;
   merge::UniqueIndex _group_numbers;
   merge::UniqueIndex _api_prefixes;
   merge::UniqueIndex _given_prefixes;
   std::set<std::string> _unsettled;
+  std::set<std::string> _claiming;
   bool _begun = false;
 };
 

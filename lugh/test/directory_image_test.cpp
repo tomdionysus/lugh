@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -136,6 +137,74 @@ TEST_F(DirectoryImage, ANameHeldTwiceIsAmbiguousUntilOneIsRenamed) {
   put("u2", other);
   EXPECT_EQ(image.user_by_name("alice").record->id, "u1");
   EXPECT_FALSE(image.user_by_name("alice").ambiguous);
+}
+
+// The rest of the unique values: TODO/2026-12-26-cluster-model.md, "Unique values".
+TEST_F(DirectoryImage, AConfirmedNameIsItsHoldersWhoeverElseWantsIt) {
+  auto alice = person("alice", "alice@example.test");
+  auto other = person("alice", "alice@example.test");
+  put("u1", alice);
+  put("u2", other);
+  ASSERT_TRUE(image.user_by_name("alice").ambiguous);
+  EXPECT_EQ(image.claiming(), (std::set<std::string>{user_key("u1"), user_key("u2")}));
+
+  alice.name.confirm(kStart + 1);
+  alice.email.confirm(kStart + 1);
+  put("u1", alice);
+  ASSERT_NE(image.user_by_name("alice").record, nullptr);
+  EXPECT_EQ(image.user_by_name("alice").record->id, "u1");
+  EXPECT_EQ(image.user_by_email("alice@example.test").record->id, "u1");
+  EXPECT_EQ(image.claiming(), std::set<std::string>{user_key("u2")});
+}
+
+TEST_F(DirectoryImage, WhoeverLostANameIsFoundByTheMarkedOneAndCannotSignIn) {
+  const std::string id = "0123456789abcdef0123456789abcdef";
+  auto other = person("alice", "al@example.test");
+  other.name.lose(kStart + 1);
+  other.email.confirm(kStart + 1);
+  put(id, other);
+  EXPECT_EQ(image.user_by_name("alice").record, nullptr);
+  const auto* found = image.user_by_name("alice~0123456789ab").record;
+  ASSERT_NE(found, nullptr);
+  EXPECT_TRUE(found->disabled);
+  EXPECT_EQ(found->name_claim, Claim::lost);
+  EXPECT_EQ(image.user_by_email("al@example.test").record, found) << "found, and refused as disabled";
+  EXPECT_TRUE(image.claiming().empty());
+
+  other.name.set("alba", kStart + 2);
+  put(id, other);
+  EXPECT_EQ(image.user_by_name("alice~0123456789ab").record, nullptr);
+  ASSERT_NE(image.user_by_name("alba").record, nullptr);
+  EXPECT_FALSE(image.user_by_name("alba").record->disabled);
+}
+
+TEST_F(DirectoryImage, ALostAddressLeadsNobodyAndDisablesNobody) {
+  auto alice = person("alice", "alice@example.test");
+  alice.email.lose(kStart + 1);
+  put("u1", alice);
+  EXPECT_EQ(image.user_by_email("alice@example.test").record, nullptr);
+  EXPECT_FALSE(image.user_by_email("alice@example.test").ambiguous);
+  EXPECT_FALSE(image.user_by_name("alice").record->disabled);
+}
+
+TEST_F(DirectoryImage, AGroupThatLostItsNameStillGrants) {
+  auto staff = SharedGroup::make("staff", "", std::nullopt, kStart);
+  staff.name.lose(kStart + 1);
+  put("0123456789abcdef0123456789abcdef", staff);
+  put("u1", person("alice"));
+  join("0123456789abcdef0123456789abcdef", "u1", "0a");
+  ASSERT_TRUE(image.put(grant_key("0123456789abcdef0123456789abcdef"), {encode(scopes({"users.read"}))}));
+  EXPECT_EQ(image.group_by_name("staff").record, nullptr);
+  ASSERT_NE(image.group_by_name("staff~0123456789ab").record, nullptr);
+  EXPECT_EQ(image.scopes_of("u1"), Scopes{"users.read"});
+}
+
+TEST_F(DirectoryImage, ARemovedRecordClaimsNothing) {
+  auto alice = person("alice");
+  put("u1", alice);
+  alice.remove(kStart + 1);
+  put("u1", alice);
+  EXPECT_TRUE(image.claiming().empty());
 }
 
 TEST_F(DirectoryImage, ANumberHeldTwiceIsSaid) {

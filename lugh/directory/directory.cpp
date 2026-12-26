@@ -39,8 +39,7 @@ std::string join_change(const std::vector<std::string>& fields) {
 
 Outcome<SharedUser> live_user(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected = std::nullopt) {
   return live<SharedUser>(
-      read, user_key(id), expected, read_user, [](const SharedUser& user) { return version_of(encode(user)); }, kNoUser,
-      "the user has changed since it was read");
+      read, user_key(id), expected, read_user, [](const SharedUser& user) { return version_of(user); }, kNoUser, "the user has changed since it was read");
 }
 
 // `key` and the memberships that match, each to be removed with it.
@@ -274,10 +273,10 @@ void Directory::update_user(audit::Actor actor, std::string id, UserChange chang
     if ((change.given_name && !printable(*change.given_name, kMostDisplayBytes)) || (change.family_name && !printable(*change.family_name, kMostDisplayBytes)))
       return Answer::failure(Fault::invalid, kNamePartRule);
 
-    if (name && *name != user.name.value) {
+    if (name && user.name.is_changed_by(*name)) {
       if (const auto free = self->_claim_user_name(*claims, *name); !free.ok()) return Answer::from(free);
     }
-    if (email && *email != user.email.value) {
+    if (email && user.email.is_changed_by(*email)) {
       if (const auto free = self->_claim_user_email(*claims, *email); !free.ok()) return Answer::from(free);
     }
 
@@ -287,8 +286,13 @@ void Directory::update_user(audit::Actor actor, std::string id, UserChange chang
       field.set(*to, stamp);
       changed.push_back(what);
     };
-    set(user.name, name, "name " + user.name.value + " to " + name.value_or(""));
-    set(user.email, email, "email");
+    const auto claim = [&](Claimed& field, const std::optional<std::string>& to, const std::string& what) {
+      if (!to || !field.is_changed_by(*to)) return;
+      field.set(*to, stamp);
+      changed.push_back(what);
+    };
+    claim(user.name, name, "name " + user.name.value + " to " + name.value_or(""));
+    claim(user.email, email, "email");
     set(user.display_name, change.display_name, "display name");
     set(user.given_name, change.given_name, "given name");
     set(user.family_name, change.family_name, "family name");
@@ -453,7 +457,7 @@ void Directory::update_group(audit::Actor actor, std::string id, GroupChange cha
     }
     if (change.description && !printable(*change.description, kMostDescriptionBytes)) return Answer::failure(Fault::invalid, kDescriptionRule);
 
-    const bool renamed = name && *name != group.name.value;
+    const bool renamed = name && group.name.is_changed_by(*name);
     const bool described = change.description && *change.description != group.description.value;
     if (renamed) {
       if (const auto free = self->_claim_group_name(*claims, *name); !free.ok()) return Answer::from(free);

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "lugh/core/secure_bytes.h"
+#include "lugh/directory/claimed.h"
 #include "lugh/directory/records.h"
 #include "lugh/directory/stamps.h"
 
@@ -33,8 +34,8 @@ struct NewSharedUser {
 
 struct SharedUser : SharedRecord {
   Kind kind = Kind::person;
-  Stamped<std::string> name;
-  Stamped<std::string> email;
+  Claimed name;
+  Claimed email;
   Stamped<std::string> display_name;
   Stamped<std::string> given_name;
   Stamped<std::string> family_name;
@@ -60,7 +61,7 @@ struct SharedUser : SharedRecord {
 };
 
 struct SharedGroup : SharedRecord {
-  Stamped<std::string> name;
+  Claimed name;
   Stamped<std::string> description;
   Stamped<std::optional<std::uint32_t>> posix_number;
 
@@ -95,6 +96,10 @@ std::optional<Stamp> read_genesis(const std::vector<SecureBuffer>& values);
 // The version the API shows as an ETag: a digest of the merged record's bytes, 53 bits so that JSON holds it exactly, never
 // zero. The same on every node and unchanged by settling; a counter would give two nodes' different edits one version.
 std::uint64_t version_of(std::span<const unsigned char> encoded);
+// Of a record with claims, without those it holds and when it was last written: settling a claim is nobody's edit, and must not
+// refuse the one that follows a creation. Every edit stamps the field it changes, so each still gives another version.
+std::uint64_t version_of(const SharedUser& user);
+std::uint64_t version_of(const SharedGroup& group);
 
 // The record as the rest of Lugh sees it. Not for a removed one.
 User user_of(std::string id, const SharedUser& user);

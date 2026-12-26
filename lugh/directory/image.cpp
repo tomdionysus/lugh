@@ -26,6 +26,9 @@ void unindex(merge::UniqueIndex& in, const std::string& value, const std::string
   if (!value.empty()) in.remove(value, id);
 }
 
+// A lost name is given as its marked name, which is this record's alone.
+Claim claim_of_name(Claim claim) { return claim == Claim::lost ? Claim::confirmed : claim; }
+
 std::string text(const std::optional<std::uint32_t>& number) { return number ? std::to_string(*number) : std::string(); }
 
 template <typename Record>
@@ -34,8 +37,8 @@ const Record* at(const std::map<std::string, std::shared_ptr<const Record>>& rec
   return found == records.end() ? nullptr : found->second.get();
 }
 
-template <typename Record>
-Held<Record> held(const merge::UniqueIndex& by, const std::string& value, const std::map<std::string, std::shared_ptr<const Record>>& records) {
+template <typename Record, typename Index>
+Held<Record> held(const Index& by, const std::string& value, const std::map<std::string, std::shared_ptr<const Record>>& records) {
   const auto found = by.find(value);
   return {found.key ? at(records, *found.key) : nullptr, found.ambiguous};
 }
@@ -70,6 +73,21 @@ std::string app_key(std::string_view client_id) { return std::string(kAppKeys).a
 
 std::string consent_key(std::string_view user_id, std::string_view client_id) {
   return std::string(kConsentKeys).append(user_id).append("/").append(client_id);
+}
+
+void ClaimIndex::add(const std::string& value, Claim claim, const std::string& id) {
+  if (claim == Claim::confirmed) _held.add(value, id);
+  if (claim == Claim::unconfirmed) _wanted.add(value, id);
+}
+
+void ClaimIndex::remove(const std::string& value, Claim claim, const std::string& id) {
+  if (claim == Claim::confirmed) _held.remove(value, id);
+  if (claim == Claim::unconfirmed) _wanted.remove(value, id);
+}
+
+merge::UniqueIndex::Found ClaimIndex::find(const std::string& value) const {
+  const auto holder = _held.find(value);
+  return holder.key || holder.ambiguous ? holder : _wanted.find(value);
 }
 
 bool Image::put(const std::string& key, const std::vector<SecureBuffer>& values) {
@@ -115,16 +133,18 @@ bool Image::_put_user(const std::string& id, const std::vector<SecureBuffer>& va
   }
 
   if (const auto* before = user(id)) {
-    unindex(_user_names, before->name, id);
-    unindex(_user_emails, before->email, id);
+    _user_names.remove(before->name, claim_of_name(before->name_claim), id);
+    _user_emails.remove(before->email, before->email_claim, id);
     unindex(_user_numbers, text(before->posix_number), id);
     _users.erase(id);
   }
+  _claiming.erase(user_key(id));
   if (!now || now->is_removed()) return true;
 
+  if (!now->name.is_settled() || !now->email.is_settled()) _claiming.insert(user_key(id));
   auto record = std::make_shared<const User>(user_of(id, *now));
-  index(_user_names, record->name, id);
-  index(_user_emails, record->email, id);
+  _user_names.add(record->name, claim_of_name(record->name_claim), id);
+  _user_emails.add(record->email, record->email_claim, id);
   index(_user_numbers, text(record->posix_number), id);
   _users.emplace(id, std::move(record));
   return true;
@@ -139,14 +159,16 @@ bool Image::_put_group(const std::string& id, const std::vector<SecureBuffer>& v
   }
 
   if (const auto* before = group(id)) {
-    unindex(_group_names, before->name, id);
+    _group_names.remove(before->name, claim_of_name(before->name_claim), id);
     unindex(_group_numbers, text(before->posix_number), id);
     _groups.erase(id);
   }
+  _claiming.erase(group_key(id));
   if (!now || now->is_removed()) return true;
 
+  if (!now->name.is_settled()) _claiming.insert(group_key(id));
   auto record = std::make_shared<const Group>(group_of(id, *now));
-  index(_group_names, record->name, id);
+  _group_names.add(record->name, claim_of_name(record->name_claim), id);
   index(_group_numbers, text(record->posix_number), id);
   _groups.emplace(id, std::move(record));
   return true;

@@ -196,7 +196,7 @@ TEST(SharedRecords, TheUserTheRestOfLughSees) {
   shared.disable(kStart + 2'000'000);
   const auto seen = user_of("the-id", shared);
   EXPECT_EQ(seen.id, "the-id");
-  EXPECT_EQ(seen.version, version_of(encode(shared)));
+  EXPECT_EQ(seen.version, version_of(shared));
   EXPECT_EQ(seen.name, "alice");
   EXPECT_EQ(seen.email, "alice@example.test");
   EXPECT_TRUE(seen.disabled);
@@ -207,5 +207,37 @@ TEST(SharedRecords, TheUserTheRestOfLughSees) {
   const auto group = group_of("g", staff());
   EXPECT_EQ(group.name, "staff");
   EXPECT_EQ(group.posix_number, 100u);
-  EXPECT_EQ(group.version, version_of(encode(staff())));
+  EXPECT_EQ(group.version, version_of(staff()));
+}
+
+// TODO/2026-12-26-cluster-model.md, "Unique values": an edit made on what a creation answered is not refused.
+TEST(SharedRecords, SettlingAClaimIsNobodysEdit) {
+  const auto made = alice();
+  auto settled = made;
+  settled.name.confirm(kStart + 1);
+  settled.email.confirm(kStart + 1);
+  settled.touch(kStart + 1);
+  EXPECT_EQ(version_of(settled), version_of(made));
+
+  auto renamed = settled;
+  renamed.name.set("alicia", kStart + 2);
+  renamed.touch(kStart + 2);
+  EXPECT_NE(version_of(renamed), version_of(settled));
+  auto given_up = renamed;
+  given_up.name.confirm(kStart + 3);
+  given_up.name.leave("alice", kStart + 4);
+  EXPECT_EQ(version_of(given_up), version_of(renamed));
+
+  auto lost = made;
+  lost.name.lose(kStart + 1);
+  EXPECT_NE(version_of(lost), version_of(made)) << "they are called something else now";
+
+  auto disabled = made;
+  disabled.disable(kStart + 1);
+  EXPECT_NE(version_of(disabled), version_of(made));
+
+  auto group = staff();
+  group.name.confirm(kStart + 1);
+  group.touch(kStart + 1);
+  EXPECT_EQ(version_of(group), version_of(staff()));
 }

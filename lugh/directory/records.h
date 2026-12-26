@@ -23,6 +23,17 @@ namespace lugh::directory {
 // has no password or second factor of its own.
 enum class Kind : std::uint8_t { person = 1, service = 2 };
 
+// Whether a value that only one record may have is this one's (claimed.h).
+enum class Claim : std::uint8_t {
+  // There is no value to hold.
+  none,
+  // Not known yet to be this record's, nor another's.
+  unconfirmed,
+  confirmed,
+  // Another record holds it. This one keeps everything but the use of the value, until an administrator sets it again.
+  lost,
+};
+
 struct User {
   // From the record's key, and a digest of the merged record (user_of); neither is in the value.
   std::string id;
@@ -32,11 +43,14 @@ struct User {
   // Has set a password and a second factor. Until then a sign-in reaches enrolment and
   // nothing else.
   bool enrolled = false;
+  // By an administrator, or because the name was lost.
   bool disabled = false;
-  // Lower case, as normal_name() makes it. Unique.
+  // Lower case, as normal_name() makes it. Unique: a lost one is given as its marked_name() (claimed.h).
   std::string name;
-  // Lower case. Unique when present; root has none, nor need a service.
+  Claim name_claim = Claim::unconfirmed;
+  // Lower case. Unique when present; root has none, nor need a service. A lost one leads nobody here.
   std::string email;
+  Claim email_claim = Claim::none;
   std::string display_name;
   // Optional, for OIDC's given_name and family_name claims and LDAP's givenName and sn
   // (TODO/2026-11-04-oauth.md, O1). Not every name has two parts, so neither is required.
@@ -54,7 +68,9 @@ struct Group {
   std::string id;
   std::uint64_t version = 0;
 
+  // As User::name.
   std::string name;
+  Claim name_claim = Claim::unconfirmed;
   std::string description;
   // The gidNumber, as User::posix_number.
   std::optional<std::uint32_t> posix_number;

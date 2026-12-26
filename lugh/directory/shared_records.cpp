@@ -48,6 +48,15 @@ void write(SecureWriter& writer, const Number& field) {
   writer.u64(field.at);
 }
 
+// What the record goes by.
+std::string called(const Claimed& name, const std::string& id) { return name.claim() == Claim::lost ? marked_name(name.value, id) : name.value; }
+
+bool read_claimed(dannan::net::Reader& reader, Claimed& field) {
+  auto read = Claimed::read(reader);
+  if (read) field = std::move(*read);
+  return read.has_value();
+}
+
 Text read_text(dannan::net::Reader& reader) {
   Text field;
   field.value = reader.string(kMostFieldBytes);
@@ -131,8 +140,8 @@ SharedUser SharedUser::make(NewSharedUser user, Stamp stamp) {
   SharedUser out;
   out.created = out.updated = stamp;
   out.kind = user.kind;
-  out.name = {std::move(user.name), stamp};
-  out.email = {std::move(user.email), stamp};
+  out.name = Claimed(std::move(user.name), stamp);
+  out.email = Claimed(std::move(user.email), stamp);
   out.display_name = {std::move(user.display_name), stamp};
   out.given_name = {std::move(user.given_name), stamp};
   out.family_name = {std::move(user.family_name), stamp};
@@ -175,7 +184,7 @@ void SharedUser::remove(Stamp stamp) {
 SharedGroup SharedGroup::make(std::string name, std::string description, std::optional<std::uint32_t> posix_number, Stamp stamp) {
   SharedGroup out;
   out.created = out.updated = stamp;
-  out.name = {std::move(name), stamp};
+  out.name = Claimed(std::move(name), stamp);
   out.description = {std::move(description), stamp};
   out.posix_number = {posix_number, stamp};
   return out;
@@ -194,8 +203,8 @@ SharedUser merge(const SharedUser& a, const SharedUser& b) {
   if (out.is_removed()) return out;
   // Set when the user is made and never edited, so the two agree; the greater only so that the answer is one.
   out.kind = std::max(a.kind, b.kind);
-  out.name = later(a.name, b.name);
-  out.email = later(a.email, b.email);
+  out.name = merge(a.name, b.name);
+  out.email = merge(a.email, b.email);
   out.display_name = later(a.display_name, b.display_name);
   out.given_name = later(a.given_name, b.given_name);
   out.family_name = later(a.family_name, b.family_name);
@@ -211,7 +220,7 @@ SharedGroup merge(const SharedGroup& a, const SharedGroup& b) {
   SharedGroup out;
   merge_shared(a, b, out);
   if (out.is_removed()) return out;
-  out.name = later(a.name, b.name);
+  out.name = merge(a.name, b.name);
   out.description = later(a.description, b.description);
   out.posix_number = later(a.posix_number, b.posix_number);
   return out;
@@ -220,7 +229,9 @@ SharedGroup merge(const SharedGroup& a, const SharedGroup& b) {
 SecureBuffer encode(const SharedUser& user) {
   return encoded(kUserRecord, user, [&](SecureWriter& writer) {
     writer.u8(static_cast<std::uint8_t>(user.kind));
-    for (const auto* field : {&user.name, &user.email, &user.display_name, &user.given_name, &user.family_name}) write(writer, *field);
+    user.name.write(writer);
+    user.email.write(writer);
+    for (const auto* field : {&user.display_name, &user.given_name, &user.family_name}) write(writer, *field);
     write(writer, user.posix_number);
     for (const auto stamp : {user.disabled_at, user.enabled_over, user.reset_at, user.enrolled_over}) writer.u64(stamp);
   });
@@ -228,7 +239,7 @@ SecureBuffer encode(const SharedUser& user) {
 
 SecureBuffer encode(const SharedGroup& group) {
   return encoded(kGroupRecord, group, [&](SecureWriter& writer) {
-    write(writer, group.name);
+    group.name.write(writer);
     write(writer, group.description);
     write(writer, group.posix_number);
   });
@@ -239,7 +250,8 @@ std::optional<SharedUser> decode_shared_user(std::span<const unsigned char> valu
     const auto kind = reader.u8();
     if (kind != static_cast<std::uint8_t>(Kind::person) && kind != static_cast<std::uint8_t>(Kind::service)) return false;
     user.kind = static_cast<Kind>(kind);
-    for (auto* field : {&user.name, &user.email, &user.display_name, &user.given_name, &user.family_name}) *field = read_text(reader);
+    if (!read_claimed(reader, user.name) || !read_claimed(reader, user.email)) return false;
+    for (auto* field : {&user.display_name, &user.given_name, &user.family_name}) *field = read_text(reader);
     const auto number = read_number(reader);
     if (!number) return false;
     user.posix_number = *number;
@@ -250,7 +262,7 @@ std::optional<SharedUser> decode_shared_user(std::span<const unsigned char> valu
 
 std::optional<SharedGroup> decode_shared_group(std::span<const unsigned char> value) {
   return decoded<SharedGroup>(kGroupRecord, value, [](dannan::net::Reader& reader, SharedGroup& group) {
-    group.name = read_text(reader);
+    if (!read_claimed(reader, group.name)) return false;
     group.description = read_text(reader);
     const auto number = read_number(reader);
     if (!number) return false;
@@ -289,15 +301,32 @@ std::uint64_t version_of(std::span<const unsigned char> encoded) {
   return out == 0 ? 1 : out;
 }
 
+std::uint64_t version_of(const SharedUser& user) {
+  auto edited = user;
+  edited.updated = 0;
+  edited.name = user.name.as_edited();
+  edited.email = user.email.as_edited();
+  return version_of(encode(edited));
+}
+
+std::uint64_t version_of(const SharedGroup& group) {
+  auto edited = group;
+  edited.updated = 0;
+  edited.name = group.name.as_edited();
+  return version_of(encode(edited));
+}
+
 User user_of(std::string id, const SharedUser& user) {
   User out;
   out.id = std::move(id);
-  out.version = version_of(encode(user));
+  out.version = version_of(user);
   out.kind = user.kind;
   out.enrolled = user.is_enrolled();
-  out.disabled = user.is_disabled();
-  out.name = user.name.value;
+  out.name_claim = user.name.claim();
+  out.disabled = user.is_disabled() || out.name_claim == Claim::lost;
+  out.name = called(user.name, out.id);
   out.email = user.email.value;
+  out.email_claim = user.email.claim();
   out.display_name = user.display_name.value;
   out.given_name = user.given_name.value;
   out.family_name = user.family_name.value;
@@ -310,8 +339,9 @@ User user_of(std::string id, const SharedUser& user) {
 Group group_of(std::string id, const SharedGroup& group) {
   Group out;
   out.id = std::move(id);
-  out.version = version_of(encode(group));
-  out.name = group.name.value;
+  out.version = version_of(group);
+  out.name = called(group.name, out.id);
+  out.name_claim = group.name.claim();
   out.description = group.description.value;
   out.posix_number = group.posix_number.value;
   out.created = group.created / kSecond;

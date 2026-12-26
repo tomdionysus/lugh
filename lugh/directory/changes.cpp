@@ -22,7 +22,7 @@ Outcome<Follower::View> begun(Outcome<Follower::View> view) {
 
 Outcome<SharedGroup> live_group(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected) {
   return live<SharedGroup>(
-      read, group_key(id), expected, read_group, [](const SharedGroup& group) { return version_of(encode(group)); }, kNoGroup,
+      read, group_key(id), expected, read_group, [](const SharedGroup& group) { return version_of(group); }, kNoGroup,
       "the group has changed since it was read");
 }
 
