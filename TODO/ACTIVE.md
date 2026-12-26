@@ -15,7 +15,7 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 - Decided: `lugh/uses` (used codes), `lugh/names` (who holds a unique name), `lugh/numbers` (the POSIX counter); the signing key with P8.5.
 - Each decided change is meant to touch one key. A rename claims the new name, then frees the old, as two changes.
 
-**Next, in order, on `feature/cluster-model` (made 2026-12-26 off `feature/p8-registers` 278c8b9; no code yet), behind Lugh's own ports with fakes, tests first from the design's text:**
+**Next, in order, on `feature/cluster-model` (made 2026-12-26 off `feature/p8-registers` 278c8b9; step 1 of the design's order is written, uncommitted, and not yet built or run: `claimed.h`, `decided.h`, their test and fake), behind Lugh's own ports with fakes, tests first from the design's text:**
 1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
    rights and property, cannot sign in until an administrator acts, and its sessions and tokens end.
 2. POSIX numbers: the account made at once, its number when decided. The lease becomes a decided change; a new block after a founding again; the counter
