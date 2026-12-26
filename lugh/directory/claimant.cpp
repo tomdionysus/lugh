@@ -235,7 +235,7 @@ void Claimant::_answer_standing(MatterPtr matter, Standing standing, Then then) 
     self->_hold(other, standing.holding, [self, matter, other, standing, then](Outcome<Kept> kept) {
       if (!kept.ok() || kept.value == Kept::no_record) return then();
       if (kept.value == Kept::given_up) return self->_replace(matter, standing, then);
-      self->_let_go(other, matter, standing, then);
+      self->_replace(matter, standing, then);  // RED: the other is not told that it is leaving
     });
   });
 }
@@ -294,7 +294,8 @@ void Claimant::_lose(MatterPtr matter, std::string value, Then then) {
       [value = std::move(value), kind = matter->kind](Claimed& now, Stamp stamp, const Image& image) {
         if (now.value != value || now.claim() != Claim::unconfirmed) return;
         for (const auto& holding : now.kept()) {
-          if (!is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
+          // RED: only to one that another asks for.
+          if (is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
         }
         now.lose(stamp);
       },
