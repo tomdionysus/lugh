@@ -18,8 +18,10 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 **Next, in order, on `feature/cluster-model` (local; off `feature/p8-registers` 278c8b9), behind Lugh's own ports with fakes, tests first from the
 design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree, has its own order of work for items 1 and 2:
 - Written: the port to decided keys and its fake; a unique value's states, with a mark in each claim; users, groups and the image on them (ae0e597, e04053a).
-  Being built and run for the first time, with a deliberate break (`model-red`, throwaway) for the red run.
-- Now: `Claimant`, which settles the claims, over fakes. `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
+  Being built and run for the first time on mars (claim `model`), with a deliberate break (`model-red`, throwaway) for the red run.
+- Written, not yet built: `Claimant`'s pass, which settles the claims, with its tests (5937fcb). Its red run needs a throwaway break of each of its guards.
+- Now: that build, green and red; then `Claimant`'s loop: started and stopped by the root, told of changes, and run again on a timer while any are left.
+  `Follower::on_change` takes one listener and readiness has it, so the root must pass it on.
 - Then: application prefixes on the same claims; creating and renaming without the gate; what the API, LDAP and the dashboard show; numbers.
 
 The whole list:
@@ -37,7 +39,7 @@ The whole list:
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-Its design is committed there (4d819da). Feature branches, designs included, may be pushed (the maintainer, 2026-12-26, "Feature branches free"); merges
+Its design is committed there (79e25b1). Feature branches, designs included, may be pushed (the maintainer, 2026-12-26, "Feature branches free"); merges
 to `develop`, tags and releases need the maintainer's yes. This one is **not pushed**: it carries P0's unreleased fixes, which are kept local until their
 release. The coordinator is asked which of the two rules wins.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
@@ -48,6 +50,9 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - A claim of a live record is never taken over. If that record no longer has the value, it is told of the claim and gives it up itself.
 - The marked name is worked out from the record and never written, so losing a name rewrites nothing.
 - Settling a claim does not change the record's version, so it never refuses the edit that follows a creation. Losing a name does.
+- Only a loss is audited, since it takes something from somebody; a claim written or given up is bookkeeping, and `Changes` skips the entry.
+- A claim that stands and that its record has given up for good is replaced by compare-and-set, whoever wants the value: left alone, it would
+  keep the value from everybody.
 
 **Answered by the coordinator, 2026-12-26:**
 - P8.3's joint run on Dagda fb3c4dea3 and the build ahead on 6c77b6dac are dropped. Lugh tests on the first conforming commits.
