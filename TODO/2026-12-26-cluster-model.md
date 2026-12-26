@@ -114,6 +114,22 @@ The counter is one decided key for each range, moved by compare-and-set: no leas
 nobody the number, so at worst one is passed over. Two nodes that number one record at once spend two numbers, and the later stamp stands.
 After a set is re-formed, the counter is first raised past the highest number in the view.
 
+How it is built:
+
+- A person or a group is made without a number, on any node, and has the mark `number_pending` where a range is configured. LDAP shows it as it shows
+  anyone without one: no `posixAccount` until the number is there. A service never has a number, nor the mark.
+- `PosixNumbers` keeps no turn, batch or second read. To give a number it reads the counter, takes the greatest of the counter, the start of the range
+  and one past the highest number in the view (within the range), and moves the counter on from what it read; declined, it goes again from what
+  stands. Taking the view into account every time covers a re-formed set without having to hear that one was.
+- Numbers are given in the claims pass, on every node, after the names: the records without one, oldest first. `Claimant` is handed
+  `PosixNumbers`, or none where no range is configured, and its wait and its news serve both. A range used up is logged once and is not
+  tried at every pass.
+- `allocate_numbers`, the operator's act, is one such pass that answers with what it did.
+- A number given while the record was being removed or numbered elsewhere is passed over.
+
+Open: one number on two live records, after a set was re-formed with a loss. Recommended: the record made first keeps it (then the lower id), the
+other is given a new one, logged and audited, because two people with one number have each other's files. To be asked of the coordinator.
+
 ## What goes
 
 `Space::caught_up` and its gate, the `unique` of `Changes::covered`, `Turn`, `LeaseTurn`, the counters in `lugh/scope`, and the constant ids of
