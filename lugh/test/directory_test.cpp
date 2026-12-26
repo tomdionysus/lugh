@@ -882,6 +882,7 @@ TEST_F(DirectoryTest, ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided) {
   const auto made = wait_for<lugh::Outcome<User>>(
       [&](lugh::Executor e, auto d) { directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, e, d); });
   ASSERT_TRUE(made.ok()) << made.message;
+  rig.shared.followed();
   for (const auto& id : {made.value.id, other}) {
     const auto kept = read(id);
     ASSERT_TRUE(kept) << id;
