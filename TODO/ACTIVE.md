@@ -5,7 +5,17 @@ and test counts.
 
 ## Resume here (2026-12-26)
 
-**The build stop of 2026-12-25 is lifted (2026-12-26). First work: conform to the stack's new cluster model.** The maintainer's order, through the
+**STOOD DOWN 2026-12-26 19:40Z, by the maintainer's order through the coordinator: start nothing new, no runs, no branches, no design questions,
+until the coordinator says work starts again.** Everything is committed; nothing is pushed, since `develop` and `feature/cluster-model` carry
+unreleased security fixes. When it starts again:
+1. Read the result of the last run (below) and mend what is red.
+2. Build and run the head of `feature/cluster-model` (6cf35a8: items 4, 5 and 7, never compiled), then the reds `reds-a`, `reds-b`, `reds-c`, which did
+   not run. Remake `build/model.bundle` first.
+3. The hand-over of `lugh/uses` (item 7), not begun. The seam is `HandOver` in Dannan's `cluster/handover.h` (`read_handover`, `answer`): a port and a
+   fake, a pass run by `Passes`; the greater step, every slot spent on any side; codes refused while an item is unanswered.
+4. `lugh/names` and `lugh/numbers`, then item 7's red.
+
+**The build stop of 2026-12-25 was lifted on 2026-12-26. First work, when it starts again: conform to the stack's new cluster model.** The maintainer's order, through the
 coordinator: every project conforms to the new Dannan and Dagda structure, everything else waits behind it, and questions go to the
 coordinator, who puts them to the maintainer. The model is Dannan's consolidated design, draft 4g, which Lugh has read and does not object to.
 Its rule for one change over several keys (4.7) is not built on until its model passes; Lugh plans no such change.
@@ -28,7 +38,8 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   - one tested the old three-step way of giving up a claim, gone since b172196, whose rewritten case replaces it;
   - two were faults in the code: a creation whose reads came back late was committed after its caller had been answered (d151b1c), and a record
     could not be looked up by its marked name (e4b90a8, with `Claimed.ARecordIsLookedUpByItsNameOrItsMarkedOne`).
-- **Running on mars since 2026-12-26 18:52Z** under the claim `model` (to 20:18Z): the head and the two reds, the job below; result `gate/p83-at.result`.
+- **The last run**, on mars from 2026-12-26 18:52Z: 41677e3 only, stopped before the two reds by the stand-down; result `gate/p83-at.result` and
+  `gate/p83-at-run-1.log` there. Not read yet.
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
 - Then the head (41677e3: renumbering, readiness, claims by version, the five mended), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 9f09aa4, `reds-b` ed7e8ce), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
