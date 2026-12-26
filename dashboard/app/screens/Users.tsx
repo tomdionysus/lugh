@@ -22,13 +22,24 @@ const COLUMNS: Column<User>[] = [
 			</>
 		),
 	},
-	{ key: "email", label: "Address", sortBy: user => user.email.toLowerCase() },
+	{
+		key: "email",
+		label: "Address",
+		sortBy: user => user.email.toLowerCase(),
+		render: user => (
+			<>
+				{user.email} {user.marks.includes("email_lost") && <span className="pill warn">Address taken</span>}
+			</>
+		),
+	},
 	{ key: "kind", label: "Kind", sortBy: user => user.kind },
 	{
 		key: "state",
 		label: "State",
 		render: user =>
-			user.disabled ? (
+			user.marks.includes("name_lost") ? (
+				<span className="pill bad">Name taken</span>
+			) : user.disabled ? (
 				<span className="pill bad">Disabled</span>
 			) : user.kind === "service" || user.enrolled ? (
 				<span className="pill good">Active</span>

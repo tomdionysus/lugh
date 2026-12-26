@@ -49,6 +49,22 @@ TEST(GroupRoutes, CreateUpdateRemove) {
   EXPECT_EQ(rig.get("/api/v1/groups/" + id).status, 404u);
 }
 
+TEST_F(GroupRoutesTest, MarksSayWhetherTheNameIsTheirs) {
+  const auto made = rig.post("/api/v1/groups", R"({"name":"staff"})");
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  EXPECT_EQ(made.body.at("marks"), (boost::json::array{"name_unconfirmed"}));
+  const auto id = std::string(made.body.at("id").as_string());
+
+  rig.shared.edit_group(id, [](auto& group, auto stamp) { group.name.hold({"staff", "a1"}, stamp); });
+  EXPECT_EQ(rig.get("/api/v1/groups/" + id).body.at("marks"), boost::json::array{});
+
+  const auto wheel = std::string(rig.post("/api/v1/groups", R"({"name":"wheel"})").body.at("id").as_string());
+  rig.shared.edit_group(wheel, [](auto& group, auto stamp) { group.name.lose(stamp); });
+  const auto lost = rig.get("/api/v1/groups/" + wheel);
+  EXPECT_EQ(lost.body.at("marks"), (boost::json::array{"name_lost"}));
+  EXPECT_EQ(lost.body.at("name"), "wheel~" + wheel.substr(0, 12));
+}
+
 TEST(GroupRoutes, Members) {
   ApiRig rig;
   const auto alice = rig.made_user("alice");

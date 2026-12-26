@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { DataTable, Messages, SecretOnce, useAct, useConfirm, useLoad, when, type Column } from "tir-admin-ui";
 
+import Marks from "../components/Marks";
 import useAPI from "../hooks/useAPI";
 import type { App } from "../lib/API";
 import { assurance } from "../lib/format";
@@ -22,7 +23,18 @@ const COLUMNS: Column<App>[] = [
 	},
 	{ key: "kind", label: "Kind", sortBy: app => app.kind },
 	{ key: "acr", label: "Needs", render: app => (app.acr ? assurance(app.acr) : <span className="muted">Policy</span>) },
-	{ key: "enabled", label: "State", render: app => (app.enabled ? <span className="pill good">Enabled</span> : <span className="pill bad">Disabled</span>) },
+	{
+		key: "enabled",
+		label: "State",
+		render: app =>
+			!app.enabled ? (
+				<span className="pill bad">Disabled</span>
+			) : app.fault ? (
+				<span className="pill bad">Not served</span>
+			) : (
+				<span className="pill good">Enabled</span>
+			),
+	},
 ];
 
 // The applications that sign people in through Lugh, or call it themselves: each one's settings,
@@ -144,6 +156,7 @@ function AppSettings({
 			<p className="muted">
 				Registered {when(app.created_at)}. Redirects to: {app.redirect_uris.join(", ") || "none"}. Its tokens are signed with {app.token_signing_alg}.
 			</p>
+			{app.fault ? <p className="form-error">{app.fault}</p> : <Marks marks={app.marks} />}
 			<h3>Who may use it</h3>
 			<div className="chips">
 				{groups.map(group => (

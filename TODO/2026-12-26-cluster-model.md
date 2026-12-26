@@ -42,9 +42,17 @@ follows a creation. A lost value stays in it.
   lost it. Two unconfirmed ones are ambiguous and refused, as today.
 - **A person whose name is lost** counts as disabled wherever Lugh asks, so nothing that checks for a disabled person needs a second rule.
   Only a rename clears it; enabling is refused and says so. Their rights and what they own stay.
-- **A lost address** only stops being a way to sign in: the person still has their name.
+- **A lost address** only stops being a way to sign in: the person still has their name. It is left out of LDAP's `mail` and of the `email`
+  claim, which would reach or match the person who has it; the API still shows it, so that an administrator sees what to replace.
 - **A lost group name** changes what the group is called and nothing that it grants.
 - **A lost api prefix** leaves the api not served, as an ambiguous one is today.
+
+## What is shown
+
+The API gives a user, a group and an application `marks`, always present: `name_unconfirmed`, `name_lost`, `email_unconfirmed`, `email_lost`,
+`prefix_unconfirmed`, `prefix_lost`. They are named values, as the model asks, and `number_pending` joins them with the POSIX numbers. The
+dashboard says each in a sentence, does not offer a lost value back for editing, and offers no Enable to a person without a name. LDAP shows
+the marked name.
 
 ## Settling claims
 

@@ -141,6 +141,71 @@ describe.each([standalone, mounted])("The screens $name", form => {
 		await waitFor(() => expect(heading(root)).toBe(row));
 	});
 
+	const field = (root: ParentNode, label: string) =>
+		Array.from(root.querySelectorAll("label.field"))
+			.find(one => one.querySelector("span")!.textContent === label)!
+			.querySelector("input")!;
+
+	it("say whose name and address another had first, and ask for new ones", async () => {
+		Object.assign(lugh.users[1], { name: "alice~u2", disabled: true, marks: ["name_lost", "email_lost"] });
+		const list = at("/users");
+		const row = await focusedRow(list, "alice~u2");
+		expect(row.textContent).toContain("Name taken");
+		expect(row.textContent).toContain("Address taken");
+		fireEvent.keyDown(row, { key: "Enter" });
+
+		await waitFor(() => expect(heading(list)).toBe("alice~u2"));
+		const page = list.querySelector(".page")!;
+		expect(page.textContent).toContain("Another had this name first");
+		expect(page.textContent).toContain("alice@example.test");
+		expect(button(page, "Enable")).toBeUndefined();
+		expect(field(page, "Name").value).toBe("");
+		expect(field(page, "Address").value).toBe("");
+
+		// Neither goes with a change to something else; a new one does.
+		fireEvent.change(field(page, "Display name"), { target: { value: "Alice" } });
+		fireEvent.click(button(page, "Save"));
+		await waitFor(() => expect(lugh.sent).toEqual({ display_name: "Alice" }));
+		await waitFor(() => expect(heading(list)).toBe("Alice"));
+		fireEvent.change(field(page, "Name"), { target: { value: "alice2" } });
+		fireEvent.click(button(page, "Save"));
+		await waitFor(() => expect(lugh.sent).toEqual({ name: "alice2", display_name: "Alice" }));
+	});
+
+	it("say whose group name another had first", async () => {
+		Object.assign(lugh.groups[0], { name: "operators~g3", marks: ["name_lost"] });
+		const root = at("/groups");
+		const row = await focusedRow(root, "operators~g3");
+		expect(row.textContent).toContain("Name taken");
+		fireEvent.keyDown(row, { key: "Enter" });
+		await waitFor(() => expect(heading(root)).toBe("operators~g3"));
+		const page = root.querySelector(".page")!;
+		expect(page.textContent).toContain("Another had this name first");
+		expect(field(page, "Name").value).toBe("");
+		fireEvent.change(field(page, "Description"), { target: { value: "On call" } });
+		fireEvent.click(button(page, "Save"));
+		await waitFor(() => expect(lugh.sent).toEqual({ description: "On call" }));
+	});
+
+	it("say that a value is not confirmed yet, and offer it for editing all the same", async () => {
+		Object.assign(lugh.users[1], { marks: ["name_unconfirmed"] });
+		const root = at("/users/u2");
+		await waitFor(() => expect(heading(root)).toBe("alice"));
+		const page = root.querySelector(".page")!;
+		expect(page.textContent).toContain("The name is not confirmed yet");
+		expect(field(page, "Name").value).toBe("alice");
+		expect(button(page, "Disable")).toBeTruthy();
+	});
+
+	it("say why an application that is enabled is not served", async () => {
+		lugh.apps = [{ ...lugh.apps[0], fault: "Another api has its scope prefix.", marks: ["prefix_lost"] }];
+		const root = at("/apps");
+		const row = await focusedRow(root, "Wiki");
+		expect(row.textContent).toContain("Not served");
+		fireEvent.keyDown(row, { key: "Enter" });
+		await waitFor(() => expect(root.querySelector("tr.expanded")?.textContent).toContain("Another api has its scope prefix."));
+	});
+
 	it("open and close an application's settings from the keyboard", async () => {
 		const root = at("/apps");
 		const row = await focusedRow(root, "Wiki");

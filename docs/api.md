@@ -132,6 +132,21 @@ otherwise confirmed afterwards. Only a new person or group while POSIX numbers a
 given its number, and is `503 unavailable` without them. A user whose name another turned out to have cannot be enabled until they
 are given another name: `409 refused`.
 
+## Unique values
+
+A user's name and address, a group's name and an `api`'s `scope_prefix` belong to one record each. They are taken on the node that was
+asked, and which record has each is decided afterwards. A user, a group and an application therefore always carry `marks`, an array that
+says what is to be known of these values, and is empty when each is theirs:
+
+| Mark | Meaning |
+|---|---|
+| `name_unconfirmed`, `email_unconfirmed`, `prefix_unconfirmed` | In use, and not yet known to be theirs: another node may have given it to another record first |
+| `name_lost` | Another record had the name first. `name` is then a marked one, `alice~0123456789ab`, which nobody can register. A user in that state shows `disabled: true` and cannot sign in or be enabled; a group grants what it did. Another name, by `PATCH`, clears it |
+| `email_lost` | Another user had the address first. `email` still shows it, so that whoever administers them sees what to replace, but it signs nobody in here, and is left out of LDAP's `mail` and of the `email` claim |
+| `prefix_lost` | Another `api` had the prefix first: this one is not served, and `fault` says so |
+
+A value's confirmation does not change the `ETag`, so the edit that follows a creation is not refused. A loss does change it.
+
 ## Routes
 
 "A session, window" is the person's own signed-in session (never a token) with its

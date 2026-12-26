@@ -103,7 +103,8 @@ void TokenIssuer::person_claims(std::string user_id, std::vector<std::string> sc
       claims["preferred_username"] = user.value->name;
       claims["updated_at"] = user.value->updated;
     }
-    if (has(scopes, "email") && !user.value->email.empty()) {
+    // Never an address that is another's: an application may match an account by it.
+    if (has(scopes, "email") && !user.value->email.empty() && user.value->email_claim != directory::Claim::lost) {
       claims["email"] = user.value->email;
       // Lugh records an address an administrator gave; it has not proved the person reads it.
       claims["email_verified"] = false;

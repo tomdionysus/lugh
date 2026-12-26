@@ -103,7 +103,8 @@ answers the same claims; it is good at userinfo, and it is bound, revoked and ex
 `amr`, `sid`, `at_hash`, the claims `profile`, `email` and `groups` allow, and the application's
 roles for the person's groups. `at_hash` is over SHA-256 whichever key signs: no document names a hash
 for ML-DSA-65 there. Role mappings appear in the ID token and userinfo, not in access
-tokens. `email_verified` is always false: Lugh has not proved the person reads the address.
+tokens. `email_verified` is always false: Lugh has not proved the person reads the address. `email` and
+`email_verified` are absent where the address turned out to be another person's (`docs/api.md`, "Unique values").
 
 **Refresh tokens** go to an application registered with the `refresh_token` grant, from the code
 and device grants, and only when the request asked for `offline_access` (OpenID Connect Core

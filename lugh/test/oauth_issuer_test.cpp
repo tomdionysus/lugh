@@ -108,6 +108,17 @@ TEST_F(IssuerTest, TheClaimsForWhatWasAsked) {
   EXPECT_FALSE(roleless.value.contains("groups")) << "not asked for";
 }
 
+// An application may match an account by address, so one that turned out to be another's is never told.
+TEST_F(IssuerTest, ALostAddressIsNotClaimed) {
+  const auto alice = rig.enrolled("alice");
+  rig.shared.edit_user(alice.id, [](auto& user, auto stamp) { user.email.lose(stamp); });
+  const auto told = claims(alice.id, {"openid", "profile", "email"});
+  ASSERT_TRUE(told.ok()) << told.message;
+  EXPECT_FALSE(told.value.contains("email"));
+  EXPECT_FALSE(told.value.contains("email_verified"));
+  EXPECT_EQ(told.value.at("preferred_username"), "alice") << "the name is still theirs";
+}
+
 // Tokens for a person who cannot have them are refused; scopes that cannot be read fail.
 TEST_F(IssuerTest, TokensForAPerson) {
   const auto alice = rig.enrolled("alice");

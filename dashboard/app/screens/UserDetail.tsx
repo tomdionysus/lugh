@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { Messages, useAct, useConfirm, useLoad, when } from "tir-admin-ui";
 
+import Marks from "../components/Marks";
 import useAPI from "../hooks/useAPI";
 import { useSigned } from "../layouts/AdminLayout";
 import { recoveryLabel, type User, type UserChange } from "../lib/API";
@@ -27,18 +28,24 @@ export default function UserDetail() {
 	const [link, setLink] = useState<{ token: string; expires_at: string } | undefined>(undefined);
 
 	useEffect(() => {
-		if (read) setEdit({ name: read.value.name, email: read.value.email, display_name: read.value.display_name });
+		if (!read) return;
+		const { name, email, display_name, marks } = read.value;
+		// A value that is another's is not offered back, nor sent unless a new one is given.
+		setEdit({ name: marks.includes("name_lost") ? undefined : name, email: marks.includes("email_lost") ? undefined : email, display_name });
 	}, [read]);
 
 	if (!read) return <div className="page">{loadError ? <p className="form-error">{loadError}</p> : <p className="muted">Loading</p>}</div>;
 	const user: User = read.value;
+	const nameless = user.marks.includes("name_lost");
 
 	return (
 		<div className="page">
 			<div className="page-header">
 				<h2>{user.display_name || user.name}</h2>
 				<div className="actions">
-					{user.disabled ? (
+					{nameless ? (
+						<span className="pill bad">Name taken</span>
+					) : user.disabled ? (
 						<span className="pill bad">Disabled</span>
 					) : user.kind === "person" && !user.enrolled ? (
 						<span className="pill warn">Not enrolled</span>
@@ -51,6 +58,12 @@ export default function UserDetail() {
 
 			<section className="panel">
 				<h3>Details</h3>
+				<Marks marks={user.marks} />
+				{user.marks.includes("email_lost") && (
+					<p>
+						The address was <code>{user.email}</code>.
+					</p>
+				)}
 				<div className="form-grid">
 					<label className="field">
 						<span>Name</span>
@@ -73,19 +86,22 @@ export default function UserDetail() {
 					<button type="button" className="btn primary" onClick={() => act(() => api.updateUser(id, edit, read.etag), "Saved")}>
 						Save
 					</button>
-					<button
-						type="button"
-						className="btn"
-						onClick={() =>
-							user.disabled
-								? act(() => api.updateUser(id, { disabled: false }, read.etag), "Enabled")
-								: ask("Disable this user?", <p>{user.name} is signed out everywhere and cannot sign in until enabled again.</p>, "Disable", () =>
-										act(() => api.updateUser(id, { disabled: true }, read.etag), "Disabled"),
-									)
-						}
-					>
-						{user.disabled ? "Enable" : "Disable"}
-					</button>
+					{/* Whoever has no name cannot sign in, and Lugh refuses to enable them until they have one. */}
+					{!nameless && (
+						<button
+							type="button"
+							className="btn"
+							onClick={() =>
+								user.disabled
+									? act(() => api.updateUser(id, { disabled: false }, read.etag), "Enabled")
+									: ask("Disable this user?", <p>{user.name} is signed out everywhere and cannot sign in until enabled again.</p>, "Disable", () =>
+											act(() => api.updateUser(id, { disabled: true }, read.etag), "Disabled"),
+										)
+							}
+						>
+							{user.disabled ? "Enable" : "Disable"}
+						</button>
+					)}
 					<button
 						type="button"
 						className="btn danger"

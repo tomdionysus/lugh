@@ -7,7 +7,16 @@ import useAPI from "../hooks/useAPI";
 import type { Group } from "../lib/API";
 
 const COLUMNS: Column<Group>[] = [
-	{ key: "name", label: "Group", sortBy: group => group.name.toLowerCase() },
+	{
+		key: "name",
+		label: "Group",
+		sortBy: group => group.name.toLowerCase(),
+		render: group => (
+			<>
+				{group.name} {group.marks.includes("name_lost") && <span className="pill bad">Name taken</span>}
+			</>
+		),
+	},
 	{ key: "description", label: "Description", render: group => <span className="muted">{group.description}</span> },
 ];
 

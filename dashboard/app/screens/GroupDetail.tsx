@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { Messages, useAct, useConfirm, useLoad } from "tir-admin-ui";
 
+import Marks from "../components/Marks";
 import useAPI from "../hooks/useAPI";
 
 // One group: its name, its members, and the scopes it grants them. The scopes are written whole,
@@ -20,7 +21,8 @@ export default function GroupDetail() {
 		await Promise.all([reload(), reloadMembers(), reloadScopes()]);
 	});
 	const { ask, dialog } = useConfirm();
-	const [name, setName] = useState("");
+	// Undefined, so not sent, while its name is another's and no new one is given.
+	const [name, setName] = useState<string | undefined>(undefined);
 	const [description, setDescription] = useState("");
 	const [adding, setAdding] = useState("");
 	const [scopes, setScopes] = useState<string[]>([]);
@@ -28,7 +30,7 @@ export default function GroupDetail() {
 
 	useEffect(() => {
 		if (read) {
-			setName(read.value.name);
+			setName(read.value.marks.includes("name_lost") ? undefined : read.value.name);
 			setDescription(read.value.description);
 		}
 	}, [read]);
@@ -55,10 +57,11 @@ export default function GroupDetail() {
 
 			<section className="panel">
 				<h3>Details</h3>
+				<Marks marks={read.value.marks} />
 				<div className="form-grid">
 					<label className="field">
 						<span>Name</span>
-						<input value={name} onChange={e => setName(e.target.value)} />
+						<input value={name ?? ""}onChange={e => setName(e.target.value)} />
 					</label>
 					<label className="field">
 						<span>Description</span>

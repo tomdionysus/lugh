@@ -301,6 +301,37 @@ TEST_F(AppRoutesTest, AnApplicationInDisputeSaysSo) {
   EXPECT_FALSE(rig.get(path).body.as_object().contains("fault"));
 }
 
+TEST_F(AppRoutesTest, MarksSayWhetherThePrefixIsTheirs) {
+  const auto service = rig.post("/api/v1/apps", R"({"name":"job","kind":"service","client_authentication":"tls_client_auth",
+                                                    "tls_client_auth_subject_dn":"CN=job","grant_types":["client_credentials"]})");
+  ASSERT_EQ(service.status, 201u) << service.response->body();
+  EXPECT_EQ(service.body.at("marks"), boost::json::array{}) << "it has no prefix";
+
+  const auto made = rig.post("/api/v1/apps", R"({"name":"toms","kind":"api","scope_prefix":"toms"})");
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  EXPECT_EQ(made.body.at("marks"), (boost::json::array{"prefix_unconfirmed"}));
+  EXPECT_FALSE(made.body.as_object().contains("fault"));
+
+  // The api as this node shows it after another node's change to it.
+  const auto changed = [&](const boost::json::value& api, auto change) {
+    const auto id = std::string(api.at("client_id").as_string());
+    const auto key = lugh::directory::app_key(id);
+    auto app = lugh::apps::read_app(rig.shared.space.everything().at(key)).value();
+    change(app, app.next_stamp(0));
+    rig.shared.space.commit({{key, {encode(app)}}});
+    rig.shared.followed();
+    return rig.get("/api/v1/apps/" + id).body;
+  };
+  const auto confirmed = changed(made.body, [](auto& app, auto stamp) { app.prefix.hold({"toms", "a1"}, stamp); });
+  EXPECT_EQ(confirmed.at("marks"), boost::json::array{});
+
+  const auto other = rig.post("/api/v1/apps", R"({"name":"hub","kind":"api","scope_prefix":"hub"})");
+  ASSERT_EQ(other.status, 201u) << other.response->body();
+  const auto lost = changed(other.body, [](auto& app, auto stamp) { app.prefix.lose(stamp); });
+  EXPECT_EQ(lost.at("marks"), (boost::json::array{"prefix_lost"}));
+  EXPECT_TRUE(lost.as_object().contains("fault")) << "and why it is not served";
+}
+
 // A directory that cannot answer is a server's failure (5xx) at each application route.
 TEST_F(AppRoutesTest, WhenTheDirectoryCannotAnswer) {
   const auto made = rig.post("/api/v1/apps", kWeb);

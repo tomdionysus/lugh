@@ -24,6 +24,7 @@ const WIKI: App = {
 	token_signing_alg: "ES256",
 	enabled: true,
 	first_party: false,
+	marks: [],
 	created_at: NOW,
 	updated_at: NOW,
 };
@@ -40,6 +41,8 @@ export class FakeLugh {
 	asked: string[] = [];
 	// Every Authorization header sent, in order.
 	bearers: string[] = [];
+	// The last change sent to a user or a group.
+	sent: unknown;
 	// Refuse every change for want of a passkey sign-in, as Lugh does below phr.
 	wantsPhr = false;
 	private _next = 1;
@@ -97,6 +100,12 @@ export class FakeLugh {
 				const user = this.users.find(one => one.id === id);
 				return user ? { status: 200, body: user, etag: '"1"' } : missing();
 			}
+			case "PATCH users/:id": {
+				const user = this.users.find(one => one.id === id);
+				if (!user) return missing();
+				this.sent = body;
+				return { status: 200, body: Object.assign(user, body), etag: '"2"' };
+			}
 			case "GET users/:id/groups":
 				return ok({ groups: this.groups.filter(group => (this.members.get(group.id) ?? []).includes(id)) });
 			case "GET users/:id/factors":
@@ -109,7 +118,7 @@ export class FakeLugh {
 			case "GET groups":
 				return ok({ groups: this.groups });
 			case "POST groups": {
-				const group: Group = { id: `g${this._next++}`, name: body.name, description: body.description ?? "", created_at: NOW, updated_at: NOW };
+				const group: Group = { id: `g${this._next++}`, name: body.name, description: body.description ?? "", marks: [], created_at: NOW, updated_at: NOW };
 				this.groups.push(group);
 				this._record("group.create", group.id);
 				return { status: 201, body: group, etag: '"1"' };
@@ -117,6 +126,12 @@ export class FakeLugh {
 			case "GET groups/:id": {
 				const group = this.groups.find(one => one.id === id);
 				return group ? { status: 200, body: group, etag: '"1"' } : missing();
+			}
+			case "PATCH groups/:id": {
+				const group = this.groups.find(one => one.id === id);
+				if (!group) return missing();
+				this.sent = body;
+				return { status: 200, body: Object.assign(group, body), etag: '"2"' };
 			}
 			case "GET groups/:id/members":
 				return ok({ members: this.users.filter(user => (this.members.get(id) ?? []).includes(user.id)) });
@@ -175,6 +190,7 @@ export class FakeLugh {
 			family_name: "",
 			enrolled: false,
 			disabled: false,
+			marks: [],
 			created_at: NOW,
 			updated_at: NOW,
 			...fields,

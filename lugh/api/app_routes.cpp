@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "lugh/api/api_support.h"
+#include "lugh/api/representations.h"
 #include "lugh/api/scopes.h"
 #include "lugh/api/within_reach.h"
 
@@ -169,6 +170,9 @@ boost::json::object app_json(const App& app) {
   out["enabled"] = app.state == apps::State::enabled;
   // Why it serves nobody, enabled or not, until it is mended.
   if (!app.fault.empty()) out["fault"] = app.fault;
+  boost::json::array marks;
+  mark_claim(marks, "prefix", app.prefix_claim);
+  out["marks"] = std::move(marks);
   out["created_at"] = timestamp(app.created);
   out["updated_at"] = timestamp(app.updated);
   return out;

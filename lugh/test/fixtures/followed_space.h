@@ -50,6 +50,18 @@ class FollowedSpace {
     return answer.get();
   }
 
+  // Another node's change to a record already here, met by the follower: `edit` is given the record and a stamp later than all in it.
+  template <typename Edit>
+  void edit_user(const std::string& id, Edit edit) {
+    const auto key = lugh::directory::user_key(id);
+    _edit(key, lugh::directory::read_user(space.everything().at(key)).value(), edit);
+  }
+  template <typename Edit>
+  void edit_group(const std::string& id, Edit edit) {
+    const auto key = lugh::directory::group_key(id);
+    _edit(key, lugh::directory::read_group(space.everything().at(key)).value(), edit);
+  }
+
   // A record no node can read, at `key`, so that every read of the directory fails until mend() takes it away.
   void spoil(const std::string& key = kSpoiled) {
     space.commit({{key, {lugh::SecureBuffer{'?'}}}});
@@ -72,6 +84,13 @@ class FollowedSpace {
   MemorySpace space;
 
  private:
+  template <typename Record, typename Edit>
+  void _edit(const std::string& key, Record record, Edit edit) {
+    edit(record, record.next_stamp(0));
+    space.commit({{key, {encode(record)}}});
+    followed();
+  }
+
   boost::asio::thread_pool _pool{1};
 
  public:

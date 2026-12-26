@@ -44,6 +44,10 @@ under the Relaxation `ldap.groups`, and an ECDSA or Ed25519 certificate is serve
 | Container | `top`, `organizationalUnit` | `ou` |
 | rootDSE | `top` | `namingContexts`, `supportedLDAPVersion`, `supportedControl`, `supportedExtension`, `vendorName`, `vendorVersion` |
 
+A name that another turned out to have had first (`docs/api.md`, "Unique values") is shown as the marked name, `alice~0123456789ab`, in the DN
+and in `uid` or `cn`, until an administrator gives another; that person cannot bind. An address lost the same way is left out of `mail`,
+so nobody's mail is sent to another.
+
 The rootDSE lists two controls, Paged Results and Assertion, and three extensions: StartTLS, Who
 am I? and Password Modify.
 

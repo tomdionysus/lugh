@@ -14,6 +14,9 @@ export const PHR = "urn:lugh:acr:phr";
 
 export type KeyAlgorithm = "ML-DSA-65" | "ES256" | "EdDSA";
 
+// What is to be known of a value only one record may have (docs/api.md, "Unique values").
+export type Mark = `${"name" | "email" | "prefix"}_${"unconfirmed" | "lost"}`;
+
 export type User = {
 	id: string;
 	kind: "person" | "service";
@@ -25,6 +28,7 @@ export type User = {
 	posix_number?: number;
 	enrolled: boolean;
 	disabled: boolean;
+	marks: Mark[];
 	created_at: string;
 	updated_at: string;
 };
@@ -45,6 +49,7 @@ export type Group = {
 	name: string;
 	description: string;
 	posix_number?: number;
+	marks: Mark[];
 	created_at: string;
 	updated_at: string;
 };
@@ -121,6 +126,9 @@ export type App = {
 	token_signing_alg: "ML-DSA-65" | "ES256";
 	enabled: boolean;
 	first_party: boolean;
+	// Why it serves nobody though it is enabled, in a sentence; absent when it serves.
+	fault?: string;
+	marks: Mark[];
 	created_at: string;
 	updated_at: string;
 	client_secret?: string;

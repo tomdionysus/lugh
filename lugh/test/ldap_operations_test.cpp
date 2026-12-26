@@ -232,6 +232,28 @@ TEST_F(LdapTest, UntilAFamilyNameIsSetSnIsTheDisplayName) {
   EXPECT_FALSE(has_attribute(found.entries[0], "givenName"));
 }
 
+// TODO/2026-12-26-cluster-model.md, "Unique values": mail for a lost address is another person's.
+TEST_F(LdapTest, WhoeverLostANameOrAnAddressIsShownWithoutThem) {
+  rig.shared.edit_user(alice.id, [](auto& user, auto stamp) { user.email.lose(stamp); });
+  const auto kept = search(reader(), request(dn("uid=alice,ou=people"), Scope::base));
+  ASSERT_EQ(kept.entries.size(), 1u) << kept.result.message;
+  EXPECT_FALSE(has_attribute(kept.entries[0], "mail"));
+  EXPECT_TRUE(search(reader(), request(kBase, Scope::subtree, equal("mail", "alice@example.com"))).entries.empty());
+
+  const auto bob = rig.enrolled("bob");
+  const auto wheel = group("wheel");
+  add(wheel, bob);
+  rig.shared.edit_user(bob.id, [](auto& user, auto stamp) { user.name.lose(stamp); });
+  rig.shared.edit_group(wheel.id, [](auto& of, auto stamp) { of.name.lose(stamp); });
+  const auto bobs = dn("uid=bob~" + bob.id.substr(0, 12) + ",ou=people");
+  const auto wheels = dn("cn=wheel~" + wheel.id.substr(0, 12) + ",ou=groups");
+  EXPECT_NE(search(reader(), request(dn("uid=bob,ou=people"), Scope::base)).result.code, ResultCode::success) << "the name leads to its holder alone";
+  const auto lost = search(reader(), request(bobs, Scope::base));
+  ASSERT_EQ(lost.entries.size(), 1u) << lost.result.message;
+  EXPECT_EQ(values_of(lost.entries[0], "mail"), (std::vector<std::string>{"bob@example.com"})) << "the address is still theirs";
+  EXPECT_EQ(values_of(lost.entries[0], "memberOf"), (std::vector<std::string>{wheels})) << "and what they belong to";
+}
+
 TEST_F(LdapTest, AGroupsEntryAgreesWithItsMembers) {
   const auto bot = service("bot");
   add(staff, bot);

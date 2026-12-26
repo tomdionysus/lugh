@@ -23,6 +23,12 @@ namespace lugh::api {
 // The JSON for each kind of thing, the same wherever it appears. Never a secret, a hash,
 // or a store key that is not the resource's own ID.
 
+// What is to be known of a value only one record may have: nothing once it is this one's, or while there is none.
+inline void mark_claim(boost::json::array& marks, std::string_view value, directory::Claim claim) {
+  if (claim == directory::Claim::unconfirmed) marks.push_back(boost::json::string(std::string(value) + "_unconfirmed"));
+  if (claim == directory::Claim::lost) marks.push_back(boost::json::string(std::string(value) + "_lost"));
+}
+
 inline boost::json::object user_json(const directory::User& user) {
   boost::json::object out;
   out["id"] = user.id;
@@ -35,6 +41,10 @@ inline boost::json::object user_json(const directory::User& user) {
   if (user.posix_number) out["posix_number"] = *user.posix_number;
   out["enrolled"] = user.enrolled;
   out["disabled"] = user.disabled;
+  boost::json::array marks;
+  mark_claim(marks, "name", user.name_claim);
+  mark_claim(marks, "email", user.email_claim);
+  out["marks"] = std::move(marks);
   out["created_at"] = timestamp(user.created);
   out["updated_at"] = timestamp(user.updated);
   return out;
@@ -46,6 +56,9 @@ inline boost::json::object group_json(const directory::Group& group) {
   out["name"] = group.name;
   out["description"] = group.description;
   if (group.posix_number) out["posix_number"] = *group.posix_number;
+  boost::json::array marks;
+  mark_claim(marks, "name", group.name_claim);
+  out["marks"] = std::move(marks);
   out["created_at"] = timestamp(group.created);
   out["updated_at"] = timestamp(group.updated);
   return out;

@@ -40,6 +40,39 @@ TEST_F(UserRoutesTest, AReaderCannotWrite) {
       read_value<std::vector<lugh::directory::User>>([&](lugh::Executor executor, auto done) { rig.directory->users(kTestDeadline, executor, done); }).empty());
 }
 
+// What is not yet known to be theirs, and what turned out to be another's, by name (TODO/2026-12-26-cluster-model.md, "Unique values").
+TEST_F(UserRoutesTest, MarksSayWhichValuesAreNotTheirs) {
+  const auto made = rig.post("/api/v1/users", R"({"name":"alice","email":"alice@example.com"})");
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  EXPECT_EQ(made.body.at("marks"), (boost::json::array{"name_unconfirmed", "email_unconfirmed"}));
+  const auto id = std::string(made.body.at("id").as_string());
+  const auto path = "/api/v1/users/" + id;
+
+  rig.shared.edit_user(id, [](auto& user, auto stamp) {
+    user.name.hold({"alice", "a1"}, stamp);
+    user.email.hold({"alice@example.com", "a2"}, stamp);
+  });
+  const auto settled = rig.get(path);
+  EXPECT_EQ(settled.body.at("marks"), boost::json::array{});
+  EXPECT_EQ(settled.header(field::etag), made.header(field::etag)) << "a client may still send the edit it was making";
+
+  // A service needs no address, and says nothing of one.
+  const auto service = rig.post("/api/v1/users", R"({"kind":"service","name":"backup"})");
+  EXPECT_EQ(service.body.at("marks"), (boost::json::array{"name_unconfirmed"}));
+
+  const auto bob = rig.post("/api/v1/users", R"({"name":"bob","email":"bob@example.com"})");
+  const auto bobs = std::string(bob.body.at("id").as_string());
+  rig.shared.edit_user(bobs, [](auto& user, auto stamp) {
+    user.name.lose(stamp);
+    user.email.lose(stamp);
+  });
+  const auto lost = rig.get("/api/v1/users/" + bobs);
+  EXPECT_EQ(lost.body.at("marks"), (boost::json::array{"name_lost", "email_lost"}));
+  EXPECT_EQ(lost.body.at("name"), "bob~" + bobs.substr(0, 12));
+  EXPECT_EQ(lost.body.at("email"), "bob@example.com") << "an administrator sees which address to replace";
+  EXPECT_EQ(lost.body.at("disabled"), true);
+}
+
 TEST_F(UserRoutesTest, CreateThenRead) {
   const auto made =
       rig.post("/api/v1/users", R"({"name":"Alice","email":"Alice@Example.com","display_name":"Alice Smith","given_name":"Alice","family_name":"Smith"})");
