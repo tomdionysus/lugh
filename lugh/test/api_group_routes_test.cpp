@@ -62,7 +62,7 @@ TEST_F(GroupRoutesTest, MarksSayWhetherTheNameIsTheirs) {
   rig.shared.edit_group(wheel, [](auto& group, auto stamp) { group.name.lose(stamp); });
   const auto lost = rig.get("/api/v1/groups/" + wheel);
   EXPECT_EQ(lost.body.at("marks"), (boost::json::array{"name_lost"}));
-  EXPECT_EQ(lost.body.at("name"), "wheel~" + wheel.substr(0, 12));
+  EXPECT_EQ(std::string(lost.body.at("name").as_string()), "wheel~" + wheel.substr(0, 12));
 }
 
 TEST(GroupRoutes, Members) {

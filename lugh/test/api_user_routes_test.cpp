@@ -68,7 +68,7 @@ TEST_F(UserRoutesTest, MarksSayWhichValuesAreNotTheirs) {
   });
   const auto lost = rig.get("/api/v1/users/" + bobs);
   EXPECT_EQ(lost.body.at("marks"), (boost::json::array{"name_lost", "email_lost"}));
-  EXPECT_EQ(lost.body.at("name"), "bob~" + bobs.substr(0, 12));
+  EXPECT_EQ(std::string(lost.body.at("name").as_string()), "bob~" + bobs.substr(0, 12));
   EXPECT_EQ(lost.body.at("email"), "bob@example.com") << "an administrator sees which address to replace";
   EXPECT_EQ(lost.body.at("disabled"), true);
 }
