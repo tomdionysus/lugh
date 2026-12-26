@@ -39,11 +39,19 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
 - Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
   what the log says, and the two tests.
-- Meanwhile: POSIX numbers (item 2), the last two commits of the branch, unfinished and never compiled: the design's "Numbers". Written: the numbering
-  pass and its cases, creation without a number, `allocate_numbers` on the pass, `number_repeated` on a record as it is read out, which LDAP goes by,
-  `number_pending` in the API and the dashboard with their cases, `docs/api.md` and `docs/ldap.md`. Left, in order: the pass in `Claimant`, with its cases;
-  then `Turn`, `LeaseTurn` and the counters in the space removed with their tests, each named in COMPLETED.md with its reason; then formatting, a red
-  branch, and one build and run of both.
+- Meanwhile: POSIX numbers (item 2), written whole and never compiled, on the branch after 92d47a1: the design's "Numbers". The numbering pass; creation
+  without a number; `allocate_numbers` on the pass; `Claimant` runs it after the names, on the same wait and news, and does not wait for a range used up;
+  `number_repeated` on a record as it is read out, which LDAP goes by; `number_pending` in the API and the dashboard. `Turn`, `LeaseTurn` and the
+  counters in the space are gone. Left: a red branch, then one build and run of both (`DirectoryPosix*`, `ClaimantTest`, `DirectoryImage`, `StoreFaultsTest`,
+  `Ldap*`, the route tests, the dashboard's).
+- The root gives no numbers until contract 2 has a working `cluster::Registers`, as with `Claimant`: with a range set, `POST /api/v1/ldap/posix/allocate`
+  answers `409 refused` until then, and `NodeProcessLdapPosix.TheBackfillOnTheRealBinary` is expected red. Neither may be released so.
+- For COMPLETED.md when item 2 has run, the cases that went or reversed:
+  - reversed, since a record no longer waits for its number: `NumberedWhenMade`; `CutOffNoNumberIsGiven` (the person is now made);
+  - gone with the lease and the counter in the space, which nothing takes or writes now: `WithoutTheTurnNobodyIsMade`, `ACountTooFewNodesHoldGivesNoNumber`,
+    `ASpaceThatCannotBeReadGivesNoNumber`, `TheSameCountMadeByAnotherNode...`, `ACountAnotherNodeWroteOver...`, `CutOffAfterTheCount...`, the turn counts of
+    `ManyAtOnceNeverShare`, `TheCounterIsInTheSpace`, `GoesOnFromTheGreatestCounterThereIs`, all six of `DirectoryLeaseTurn`;
+  - gone since a creation spends no number: `ARefusedCreationSpendsNothing`, `StoreFaultsTest.APosixNumberThatCannotBeCountedMakesNoUser`.
 - Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...). It settles that a rename that loses goes back to the name it had,
   and lets the old one go at once if another asks for it (3.7): to be built in `Claimant` and `Claimed`, with its tests, after the numbers.
   Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
