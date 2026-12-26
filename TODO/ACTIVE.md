@@ -20,14 +20,15 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - Run once each, 2026-12-26: the port to decided keys, a unique value's states, and users, groups and the image on them. e04053a: 160 of 160
   (`Claimed`, `SharedRecords`, `DirectoryImage`, `Directory*`, `Apps*`, `Scopes*`, `Grants*`), no warnings; `model-red` (e818e7b): the seven guards it breaks, and no other.
 - Being built and run on mars (claim `model`, `gate/marks-run.sh`, result `gate/p83-at.result`), once each:
-  - c59af10, all that follows: `Claimant` and its loop; application prefixes on the same claims; people and groups made and renamed without the
+  - 92d47a1, all that follows: `Claimant` and its loop; application prefixes on the same claims; people and groups made and renamed without the
     gate; the marks in the API, LDAP and the tokens;
-  - `claimant-red` (0f817ea), twelve of `ClaimantTest`;
-  - `marks-red` (6a24cb5), which holds the prefix, gate and enable breaks of the old `prefix-red` and those of the marks. Expected red:
+  - `claimant-red` (d4ea2c6), twelve of `ClaimantTest`;
+  - `marks-red` (366ea1a), which holds the prefix, gate and enable breaks of the old `prefix-red` and those of the marks. Expected red:
     `DirectoryImage.APrefixARemovedApiHadServesNoOther`, `AppsTest.PrefixesAreNeverReused`, `AppsTest.AnApiIsMadeWithoutAskingTheOtherNodes`,
     `DirectoryTest.CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`, `DirectoryTest.WhoeverLostTheirNameIsNotEnabledUntilTheyHaveOne`, the three `Marks*`
-    route cases, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`, `IssuerTest.ALostAddressIsNotClaimed`.
-- Then, on the same claim: the dashboard's tests and type check at c59af10, green, and at `marks-red`, red (four new cases in `screens.test.tsx`).
+    route cases, `LdapTest.WhoeverLostANameOrAnAddressIsShownWithoutThem`, `IssuerTest.ALostAddressIsNotClaimed`, and, with both checks taken out of
+    `Sessions::_refresh_one`, `SessionsTest.WhoeverLostTheirNameIsSignedOut`, `SessionsTest.RefreshFollowsTheDirectory`, `OAuthRefreshTest.ItEndsWithTheName`.
+- Then, on the same claim: the dashboard's tests and type check at 92d47a1, green, and at `marks-red`, red (four new cases in `screens.test.tsx`).
 - The root wires `Claimant` once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at
   the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's. `Follower::on_change` takes one listener
   and readiness has it, so the root must pass it on. Until it is wired every value stays unconfirmed, and `docs/api.md` there is ahead of the program.
@@ -36,12 +37,9 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `AnApiIsMadeWithoutAskingTheOtherNodes`; `CutOffNothingTakesANameOrAnAddress` became `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`;
   `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`; `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
-- That first build found one compile error in `claimant.cpp`, mended in 23e4204; `claimant-red` and `marks-red` are to be made again on the branch's
-  head before the next run (cherry-pick their own commits), and the whole list of errors is in `gate/p83-at-compile-1.log`.
-- The sessions and tokens of a lost name: they already ended, by the minute's refresh of the sessions and because every refresh token needs its
-  session. Written: what the log says, and two tests, `SessionsTest.WhoeverLostTheirNameIsSignedOut` and `OAuthRefreshTest.ItEndsWithTheName`, to be
-  run with the next build and seen red with the two checks in `Sessions::_refresh_one` taken out.
-- After that: POSIX numbers (item 2). Designed, nothing written: the design's "Numbers", "How it is built". Tests first: `directory_posix_test.cpp`
+- Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
+  what the log says, and the two tests.
+- Meanwhile: POSIX numbers (item 2). Designed, being written: the design's "Numbers", "How it is built". Tests first: `directory_posix_test.cpp`
   on the fake decided keys, creation in `directory_test.cpp`, the mark in the route tests, the pass in `ClaimantTest`. To ask the coordinator with the
   next round: whether the later of two records with one number is given a new one (recommended), and whether a failed rename goes back to the
   old name.
