@@ -59,7 +59,8 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   one, which is handed over at once, the record told first. An address the same; a prefix never changes. Audited as the loss, naming both; the
   record's version changes, since its readers see another name. `ClaimantTest`: ARenameThatLosesGoesBackToTheNameItHad,
   AnAddressThatIsLostGoesBackToTheOneBefore, AnOldNameAnotherAsksForIsLetGoAtOnce, ALoserDoesNotGoBackToANameAnotherAsksFor,
-  AClaimItsLiveRecordNeverHeardOfIsHandedOver (was ...IsHandedBackFirst: it waited passes for what the draft now gives at once). Left: a red branch.
+  AClaimItsLiveRecordNeverHeardOfIsHandedOver (was ...IsHandedBackFirst: it waited passes for what the draft now gives at once). Red branch
+  `rename-red`: those five. Left: one build and run of both, with the numbers'.
 - Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...).
   Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
   two live records with one number is given a new one (recommended) or an administrator decides. Until then LDAP withholds the number from both.
