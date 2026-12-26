@@ -28,14 +28,12 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `Apps::create` no longer asks the other nodes. To run once green: `SharedApps.*:AppsTest.*:AppRoutesTest.*:DirectoryImage.*:ClaimantTest.*:DirectoryThreeNodes.*`;
   its red run is still to make. `docs/api.md` and `docs/architecture.md` there say it is decided afterwards, which is true once the root wires `Claimant`.
   Reversed on purpose, for COMPLETED.md: `APrefixTakenOnANodeNotYetHeardIsTaken` became `AnApiIsMadeWithoutAskingTheOtherNodes`.
-- In hand, no edit yet: creating and renaming people and groups without the gate.
-  - Code: `Changes::make` asks `caught_up` for `begins` alone (genesis, item 3); `create_user` and `create_group` stop asking it before a number;
-    `Changes::Claims` stays, as this node's own reservation. The comments in `directory.h` and `changes.h` and `docs/api.md` (about line 130) state the old rule.
-    Enabling a person whose name is lost is refused, with the reason.
-  - Tests that state the old rule, to reverse: `directory_test` (`CutOffNothingTakesANameOrAnAddress`, `ANameTakenOnANodeNotYetHeardIsTaken`),
-    `directory_three_nodes_test` (the creation that asks the others; `OnANodeCutOffNobodyIsMadeAndADisableIsKept`), and the `503` for a new user, group and
-    `api` in `api_user_routes_test`, `api_group_routes_test` and `api_app_routes_test` (`AChangeMostNodesAreNotSeenToHoldIsAccepted`; the `api` one is already
-    wrong for the prefix code as written). With a POSIX range set a creation still needs a number, so `directory_posix_test` changes with item 2.
+- Written, not yet built: people and groups made and renamed without the gate, tests with them ("Make and rename people and groups without waiting for the
+  other nodes"). `caught_up` is asked for genesis alone (item 3) and for a creation that needs a POSIX number (item 2, with `directory_posix_test`). To run
+  once green: `DirectoryTest.*:DirectoryThreeNodes.*:PosixTest.*:UserRoutesTest.*:GroupRoutes.*:AppRoutesTest.*`; the red run is still to make, with the prefixes'.
+  Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `CutOffNothingTakesANameOrAnAddress` became
+  `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`; `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`;
+  `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
 - Then: what the API, LDAP and the dashboard show; numbers.
 
 The whole list:
@@ -59,6 +57,9 @@ release. The coordinator is asked which of the two rules wins.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
 **Decided in that design, 2026-12-26:**
+- Enabling a person whose name is lost is refused, saying who has what: they could still not sign in, and a success would say they can. Disabling them
+  is not refused, and lasts once they have a name again.
+- A creation that needs a POSIX number keeps the gate until numbers are given later, so that the two changes are separate and each is tested alone.
 - Each claim to a unique value carries a mark made afresh, and the decided key holds the id and the mark. Without it, a node late to give up a first
   claim would remove a second one by the same record.
 - A claim of a live record is never taken over. If that record no longer has the value, it is told of the claim and gives it up itself.
