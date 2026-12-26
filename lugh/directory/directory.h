@@ -129,7 +129,7 @@ class Directory : public std::enable_shared_from_this<Directory> {
   // enrolment link before anything else. A service is enrolled at once, having neither.
   //
   // With a `creation`, here and for a group, asking again makes nothing more: the user as they now are, `refused` once they are
-  // removed or for another body, and `unavailable` while the first is still being made. Without one the id is random.
+  // removed or for another body, and `timed_out` while the first is still being made. Without one the id is random.
   void create_user(audit::Actor actor, NewUser user, Deadline deadline, Executor executor, Done<Outcome<User>> done,
                    std::optional<Creation> creation = std::nullopt);
 

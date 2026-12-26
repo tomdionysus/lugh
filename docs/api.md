@@ -105,7 +105,7 @@ secret.
 | 429 | `rate_limited` | Too many requests; see `Retry-After` |
 | 503 | `busy` | 256 requests are already in flight; `Retry-After: 1` |
 | 503 | `unavailable` | A part of the directory could not be reached; nothing was changed |
-| 503 | `timed_out` | No answer within the deadline; a change may yet land, so read before writing again |
+| 503 | `timed_out` | No answer within the deadline, or a creation sent again (`Change-Id`) while the first is still being made; a change may yet land, so read before writing again |
 | 503 | `cancelled` | The request was cancelled before it was answered; as `timed_out`, a change may yet land |
 | 500 | `failed` | The store, the keys or the randomness failed, or the node met an error it did not expect |
 
@@ -137,7 +137,8 @@ are given another name: `409 refused`.
 person and sent again, with the same body, on every retry of it, to any node. The same again makes nothing more: it is answered `201`
 (or `202`) with the record as it now is. An application's `client_secret` is not in that answer, being shown once; where the first
 answer was lost, ask for a new one with `POST /api/v1/apps/{id}/secret`. The same `Change-Id` with another body, or for something
-since removed, is `409 refused`; while the first request is still being made, `503 unavailable`, to be sent again; a `Change-Id` of
+since removed, is `409 refused`; while the first request is still being made, `503 timed_out`, to be
+sent again under the same `Change-Id`; a `Change-Id` of
 another form, or two of them, `400 invalid`. It is the caller's own: another caller's is another act. Without one, every request is an act
 of its own, and a retry of a creation that was made is `409 duplicate`.
 

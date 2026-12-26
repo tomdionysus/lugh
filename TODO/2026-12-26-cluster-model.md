@@ -211,8 +211,9 @@ bytes in base64url, made once per user action and sent again on every retry). Wi
   kept because a record changes after it is made: compared with its fields, an honest retry would be refused after somebody's edit.
 - The same again: the record as it stands, `201`. It is written again as it is, unaudited, so that the answer says truthfully whether most of the
   nodes hold it (`settled`). Another body: `409 refused`. Since removed: `409 refused`, for an id is never used again.
-- The same again while the first is still being made on this node: `503 unavailable`, to be asked again. The first holds the name, and `409 duplicate`
-  would tell a client that somebody else has what it is itself being given.
+- The same again while the first is still being made on this node: `503 timed_out`, to be asked again under the same `Change-Id`. The first holds the
+  name, and `409 duplicate` would tell a client that somebody else has what it is itself being given. Not `unavailable`, which the web standard counts
+  as not made: a person told so may edit and send another act, and have two records.
 - An application's client secret is shown once and kept as a hash, so the answer to a retry has none; a new one is asked for if the first answer
   was lost.
 - A `Change-Id` that is not 16 bytes in base64url, or is given twice, is `400 invalid`: which of two was meant cannot be known. The API's CORS allows

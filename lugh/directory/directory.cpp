@@ -155,7 +155,7 @@ std::string Directory::_new_id(const std::optional<Creation>& creation) const {
 
 Outcome<> Directory::_claim_creation(Claims& claims, const std::optional<Creation>& creation, const std::string& id) const {
   if (!creation) return Outcome<>::success();
-  const auto busy = [] { return Outcome<>::failure(Fault::unavailable, "the same creation is still being made here; ask again"); };
+  const auto busy = [] { return Outcome<>::failure(Fault::timed_out, "the same creation is still being made here; ask again"); };
   if (!claims.take("creation/" + id)) return busy();
   const auto view = _follower->current();
   if (!view.ok()) return Outcome<>::from(view);

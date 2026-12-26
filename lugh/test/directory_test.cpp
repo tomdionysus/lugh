@@ -793,7 +793,7 @@ TEST_F(DirectoryTest, ACreationAskedForAgainWhileItIsBeingMadeIsNeverADuplicate)
   if (other.ok()) {
     EXPECT_EQ(other.value.id, made.value.id);
   } else {
-    EXPECT_EQ(other.fault, Fault::unavailable) << other.message;
+    EXPECT_EQ(other.fault, Fault::timed_out) << other.message;
   }
 
   io.restart();
