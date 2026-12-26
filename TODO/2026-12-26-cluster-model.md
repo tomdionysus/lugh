@@ -74,10 +74,25 @@ record was renamed first, that the next record to want the value finds and hands
 Within a record, what is being given up (`leaving`) is finished first, then its own value is claimed, then an outgrown claim starts to be given
 up: the other order could ask for a value while its old claim was half gone.
 
-The decided key is `<kind>/<value>`, with kinds `user`, `email` and `group`, and its value is `<id>/<mark>`, split at the last `/`.
+The decided key is `<kind>/<value>`, with kinds `user`, `email`, `group` and `prefix`, and its value is `<id>/<mark>`, split at the last `/`.
 
 A claim found standing for this id that the record has already given up, or is giving up, cannot be written in `held` again, since what is
 withdrawn stays withdrawn. It is compared and set to a fresh mark, and that one is written.
+
+### An api's prefix
+
+It is claimed as a name is, with two differences, because a prefix is never given again: whoever had it may have grants and tokens still about.
+
+- It never changes, so it is never outgrown and never given up. A removed api keeps its prefix and its claim.
+- The claim of a removed api stands. A newcomer that finds it has lost, where a person's name would be taken over.
+
+An api removed before its prefix was decided is still settled, so that the prefix is given even then. If another was made with that prefix apart
+from it at the same time, whichever is decided first has it.
+
+Making an api refuses a prefix that this node knows was given, and waits for nobody. Until the prefix is decided the api is served, unless this
+node knows of another live one that wants it and neither has it: then neither is. One that has it is served whoever else wants it. One that lost it
+is not served and says why, and since a prefix cannot be edited the remedy is to remove it and make another. The loss is audited as
+`app.prefix_lost`.
 
 Only a loss is audited (`user.name_lost`, `user.email_lost`, `group.name_lost`, by `system`), because it takes something from somebody. A claim
 written, or given up, is bookkeeping: `Changes` skips the entry of a change that names no action.
