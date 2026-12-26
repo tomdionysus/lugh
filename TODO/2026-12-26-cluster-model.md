@@ -69,6 +69,20 @@ A loss is written only if the record still has the value that was asked about.
 The claim is decided before the record says so. A node that dies in between leaves a claim that the next pass finds is this id's, or, if the
 record was renamed first, that the next record to want the value finds and hands back.
 
+Within a record, what is being given up (`leaving`) is finished first, then its own value is claimed, then an outgrown claim starts to be given
+up: the other order could ask for a value while its old claim was half gone.
+
+The decided key is `<kind>/<value>`, with kinds `user`, `email` and `group`, and its value is `<id>/<mark>`, split at the last `/`.
+
+A claim found standing for this id that the record has already given up, or is giving up, cannot be written in `held` again, since what is
+withdrawn stays withdrawn. It is compared and set to a fresh mark, and that one is written.
+
+Only a loss is audited (`user.name_lost`, `user.email_lost`, `group.name_lost`, by `system`), because it takes something from somebody. A claim
+written, or given up, is bookkeeping: `Changes` skips the entry of a change that names no action.
+
+`Claimant` is one class: a pass that settles what it can and answers how many are left, and a loop that runs passes when told of a change and
+again on a timer while any are left.
+
 ## Numbers (3.12)
 
 The counter is one decided key for each range, moved by compare-and-set: no lease, no batch, no second read. An outcome that is not known gives
