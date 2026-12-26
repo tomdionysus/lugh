@@ -321,8 +321,6 @@ void Sessions::_refresh_one(std::string key, Executor executor, std::function<vo
     // A read that failed leaves the session as it was: it is tried again next time.
     if (!user.ok()) return then();
     if (!user.value) return self->_remove(key, "the user was removed", executor, then);
-    if (user.value->name_claim == directory::Claim::lost) return self->_remove(key, "another record has the user's name", executor, then);
-    if (user.value->disabled) return self->_remove(key, "the user was disabled", executor, then);
     self->_grants->effective(session->user_id, kStepDeadline, executor, [=](Outcome<std::vector<std::string>> scopes) {
       if (!scopes.ok()) return then();
       std::optional<Session> changed;
