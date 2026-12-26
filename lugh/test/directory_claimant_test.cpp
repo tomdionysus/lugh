@@ -232,7 +232,9 @@ TEST_F(ClaimantTest, AnOutcomeNobodyHeardIsSettledByTheNextPass) {
     EXPECT_EQ(left(), 0u);
     EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
     EXPECT_EQ(holder("user/" + name), kA);
-    if (carried_out) EXPECT_EQ(decided.at("user/" + name), there);
+    if (carried_out) {
+      EXPECT_EQ(decided.at("user/" + name), there);
+    }
   }
 }
 
