@@ -55,6 +55,7 @@ add_executable(lugh_tests
     core_encoding_test.cpp
     core_completion_test.cpp
     core_secret_test.cpp
+    core_waits_test.cpp
     crypto_aead_test.cpp
     crypto_argon2_test.cpp
     directory_claimant_test.cpp

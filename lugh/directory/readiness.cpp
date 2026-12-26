@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "lugh/core/waits.h"
+
 namespace lugh::directory {
 
 using dannan::status::Health;
@@ -24,7 +26,7 @@ std::optional<Reach> reach_of(const dagda::CaughtUp& report) {
 Standing standing_of(const std::optional<Reach>& reach, const Outcome<Follower::View>& view) {
   if (!reach) return {Health::not_ready, "whether the directory is up to date is not known yet"};
   if (!reach->not_behind) return {Health::not_ready, "another node has changes to the directory that are not here yet"};
-  if (!view.ok()) return {Health::not_ready, view.message};
+  if (!view.ok()) return {Health::not_ready, said(view)};
   if (!view.value->has_begun()) return {Health::not_ready, "no directory has been made yet: lugh-node init makes one"};
   if (!reach->caught_up) {
     return {Health::degraded, "cut off from most of the cluster, with " + std::to_string(reach->holders_reached) +

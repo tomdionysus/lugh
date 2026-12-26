@@ -14,6 +14,7 @@
 #include <variant>
 
 #include "lugh/core/steps.h"
+#include "lugh/core/waits.h"
 #include "lugh/scopes/scope.h"
 
 namespace lugh::ldap {
@@ -40,8 +41,12 @@ Result result_of(const Outcome<T>& outcome) {
     case Fault::invalid:
     case Fault::refused:
       return refused(ResultCode::constraint_violation, outcome.message);
+    case Fault::unavailable: {
+      const auto waits = waits_of(outcome);
+      return refused(ResultCode::unavailable,
+                     std::string(waits ? waits_said(*waits) : "a part of the directory could not be reached") + "; this was not done, and may be sent again");
+    }
     case Fault::failed:
-    case Fault::unavailable:
     case Fault::timed_out:
     case Fault::cancelled:
       break;

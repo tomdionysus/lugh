@@ -15,6 +15,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "lugh/authn/uses.h"
+#include "lugh/core/waits.h"
 
 // What the cluster agrees was used, in memory. fail_next() and lose_next() stand for a quorum out of reach before an
 // operation, and after it was carried out; race_next() for another node that takes the same use first.
@@ -30,7 +31,8 @@ class MemoryUses final : public lugh::authn::Uses {
     if (last != _steps.end() && step <= last->second)
       return lugh::answer_now(executor, std::move(done), Answer::failure(lugh::Fault::refused, "that step was taken"));
     _steps[std::move(factor_id)] = step;
-    if (std::exchange(_lose, false)) return lugh::answer_now(executor, std::move(done), _unavailable<lugh::Nothing>());
+    if (std::exchange(_drop, false)) return;
+    if (std::exchange(_lose, false)) return lugh::answer_now(executor, std::move(done), _unanswered<lugh::Nothing>());
     lugh::answer_now(executor, std::move(done), Answer::success());
   }
 
@@ -45,7 +47,7 @@ class MemoryUses final : public lugh::authn::Uses {
     if (std::exchange(_race, false)) used = static_cast<Slots>(used | bit);
     if ((used & bit) != 0) return lugh::answer_now(executor, std::move(done), Answer::failure(lugh::Fault::refused, "that slot was taken"));
     used = static_cast<Slots>(used | bit);
-    if (std::exchange(_lose, false)) return lugh::answer_now(executor, std::move(done), _unavailable<Slots>());
+    if (std::exchange(_lose, false)) return lugh::answer_now(executor, std::move(done), _unanswered<Slots>());
     lugh::answer_now(executor, std::move(done), Answer::success(used));
   }
 
@@ -66,15 +68,20 @@ class MemoryUses final : public lugh::authn::Uses {
     lugh::answer_now(executor, std::move(done), lugh::Outcome<>::success());
   }
 
-  // The next operation answers `unavailable`, and does nothing.
+  // The next operation answers that it waits for a majority, and does nothing.
   void fail_next() {
     dannan::contract::Lock lock(_mutex);
     _fail = true;
   }
-  // The next take answers `unavailable`, and is made.
+  // The next take is made, and answers `timed_out`.
   void lose_next() {
     dannan::contract::Lock lock(_mutex);
     _lose = true;
+  }
+  // The next step taken is taken, and nothing ever answers.
+  void drop_next() {
+    dannan::contract::Lock lock(_mutex);
+    _drop = true;
   }
   // The next take finds the same one made elsewhere a moment before.
   void race_next() {
@@ -94,7 +101,11 @@ class MemoryUses final : public lugh::authn::Uses {
  private:
   template <typename T>
   static lugh::Outcome<T> _unavailable() {
-    return lugh::Outcome<T>::failure(lugh::Fault::unavailable, "too few nodes answered");
+    return lugh::waiting_for<T>(lugh::Waits::no_majority);
+  }
+  template <typename T>
+  static lugh::Outcome<T> _unanswered() {
+    return lugh::Outcome<T>::failure(lugh::Fault::timed_out, "no answer came");
   }
 
   mutable dannan::contract::Mutex _mutex;
@@ -103,5 +114,6 @@ class MemoryUses final : public lugh::authn::Uses {
   std::size_t _asked DANNAN_GUARDED_BY(_mutex) = 0;
   bool _fail DANNAN_GUARDED_BY(_mutex) = false;
   bool _lose DANNAN_GUARDED_BY(_mutex) = false;
+  bool _drop DANNAN_GUARDED_BY(_mutex) = false;
   bool _race DANNAN_GUARDED_BY(_mutex) = false;
 };

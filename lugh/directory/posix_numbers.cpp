@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "lugh/core/steps.h"
+#include "lugh/core/waits.h"
 
 namespace lugh::directory {
 
@@ -49,7 +50,9 @@ std::optional<Counter> read_counter_text(const std::string& text) {
 
 Outcome<> unread(const std::string& key) { return Outcome<>::failure(Fault::failed, "this node cannot read what was decided at " + key); }
 Outcome<> undecided_yet(const std::string& key, const Decided::Answer& answer) {
-  return Outcome<>::failure(Fault::unavailable, key + " is not decided: " + (answer.why.empty() ? "the outcome is not known" : answer.why));
+  if (answer.result == Decided::Result::unknown) return Outcome<>::failure(Fault::timed_out, "whether " + key + " was decided is not known");
+  if (const auto waits = waits_of(Fault::unavailable, answer.why)) return waiting_for(*waits);
+  return Outcome<>::failure(Fault::unavailable, key + " is not decided: " + answer.why);
 }
 
 // One past the highest number within the range that any of them has; the start of the range when none has one.

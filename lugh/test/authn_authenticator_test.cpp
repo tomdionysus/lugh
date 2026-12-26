@@ -455,6 +455,60 @@ TEST_F(AuthenticatorFaultTest, ACodeStepWaitsFailsOrEnds) {
   EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::ended);
 }
 
+// A code the cluster could not settle: whether the same one may be typed again is what the step says, and it is never a wrong one.
+TEST_F(AuthenticatorFaultTest, ACodeNotSettledSaysWhetherItMayBeTypedAgain) {
+  const auto alice = rig.enrolled("alice");
+  ASSERT_EQ(password("alice", kPassword).kind, Kind::next);
+
+  rig.uses->fail_next();
+  EXPECT_EQ(totp(rig.code_for(rig.secret)).kind, Kind::no_majority);
+  rig.uses->lose_next();
+  EXPECT_EQ(totp(rig.code_for(rig.secret)).kind, Kind::not_known) << "the same code, which was not taken";
+  rig.uses->fail_next();
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::no_majority);
+  rig.uses->lose_next();
+  EXPECT_EQ(recovery(rig.recovery[0]).kind, Kind::not_known);
+  EXPECT_EQ(sign_in.stage, Stage::second_factor);
+  EXPECT_EQ(sign_in.wrong_codes, 0u);
+
+  rig.advance(std::chrono::seconds(30));
+  rig.uses->fail_next();
+  EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::no_majority);
+  rig.uses->lose_next();
+  EXPECT_EQ(reauthenticate(alice.id, rig.code_for(rig.secret)).kind, Kind::not_known);
+
+  rig.advance(std::chrono::seconds(30));
+  EXPECT_EQ(totp(rig.code_for(rig.secret)).kind, Kind::next) << "the sign-in goes on with the next code";
+}
+
+TEST_F(AuthenticatorFaultTest, AnEnrolmentCodeNotSettledEnrolsNobody) {
+  const auto erin = rig.person("erin");
+  ASSERT_EQ(redeem(link_for(erin), kPassword).kind, Kind::next);
+  const auto setup = enrol_begin();
+  ASSERT_TRUE(setup.ok()) << setup.message;
+
+  rig.uses->fail_next();
+  EXPECT_EQ(enrol_confirm(setup.value.factor_id, rig.code_for(setup.value.secret)).kind, Kind::no_majority);
+  rig.uses->lose_next();
+  EXPECT_EQ(enrol_confirm(setup.value.factor_id, rig.code_for(setup.value.secret)).kind, Kind::not_known);
+  EXPECT_EQ(sign_in.stage, Stage::enrolment);
+  EXPECT_EQ(sign_in.wrong_codes, 0u);
+  EXPECT_FALSE(enrolled(erin.id));
+}
+
+// The deadline passing says no more than a lost answer does, and the sign-in is handed back to go on with.
+TEST_F(AuthenticatorFaultTest, ACodeStepThatRunsOutOfTimeIsNotKnown) {
+  rig.enrolled("alice");
+  ASSERT_EQ(password("alice", kPassword).kind, Kind::next);
+  rig.uses->drop_next();
+  const auto late = wait_for<Step>([&](lugh::Executor executor, auto done) {
+    auth->totp(sign_in, std::string(rig.code_for(rig.secret)), kSource, std::chrono::milliseconds(1), executor, done);
+  });
+  EXPECT_EQ(late.kind, Kind::not_known);
+  EXPECT_EQ(late.sign_in.stage, Stage::second_factor);
+  EXPECT_EQ(late.sign_in.user_id, sign_in.user_id);
+}
+
 // Where phr is required, a recovery code does not finish the sign-in, as a TOTP code does not.
 TEST_F(AuthenticatorFaultTest, ARecoveryCodeWherePhrIsRequired) {
   rig.enrolled("alice");

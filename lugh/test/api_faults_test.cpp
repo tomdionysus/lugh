@@ -52,6 +52,38 @@ TEST(ApiFaults, EachFaultHasItsStatusAndCode) {
   }
 }
 
+// The cluster model's refusals: each says that nothing was done, and what it waits for by the model's own name.
+TEST(ApiFaults, ANamedRefusalSaysWhatItWaitsForAndThatNothingWasDone) {
+  for (const auto& [waits, name] : lugh::kWaits) {
+    auto response = std::make_shared<lugh::http::HttpResponse>();
+    lugh::api::write_fault(response, lugh::waiting_for(waits));
+    const auto error = boost::json::parse(response->body()).at("error").as_object();
+    EXPECT_NE(error.at("message").as_string().find("was not done"), boost::json::string::npos) << name;
+    EXPECT_EQ((*response)["Cache-Control"], "no-store") << name;
+    if (waits == lugh::Waits::no_majority) {
+      EXPECT_EQ(response->result_int(), 409u);
+      EXPECT_EQ(error.at("code").as_string(), "no_majority");
+      EXPECT_FALSE(error.contains("reason"));
+      EXPECT_EQ(response->count("Retry-After"), 0u) << "a majority does not come back by the clock";
+      continue;
+    }
+    EXPECT_EQ(response->result_int(), 503u) << name;
+    EXPECT_EQ(error.at("code").as_string(), "unavailable") << name;
+    EXPECT_EQ(error.at("reason").as_string(), name);
+    EXPECT_EQ(response->count("Retry-After"), 1u) << name;
+  }
+}
+
+TEST(ApiFaults, ARefusalWithNoNameHasNoReason) {
+  auto response = std::make_shared<lugh::http::HttpResponse>();
+  lugh::api::write_fault(response, lugh::Fault::unavailable, "no_majority, or so it seems");
+  const auto error = boost::json::parse(response->body()).at("error").as_object();
+  EXPECT_EQ(response->result_int(), 503u);
+  EXPECT_EQ(error.at("code").as_string(), "unavailable");
+  EXPECT_FALSE(error.contains("reason"));
+  EXPECT_EQ(response->count("Retry-After"), 1u);
+}
+
 // The caller's refusal is said as the operation said it; a failure inside is not.
 TEST(ApiFaults, WhatFailedInsideIsNotSaid) {
   using lugh::Fault;

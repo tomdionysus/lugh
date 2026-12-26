@@ -176,6 +176,10 @@ void reauthenticate(const std::shared_ptr<Shared>& shared, const RouteContext& c
         return context.done();
       case Step::Kind::failed:
         return answer_fault(context, Outcome<>::failure(Fault::failed, "not now"));
+      case Step::Kind::no_majority:
+        return answer_fault(context, waiting_for(Waits::no_majority));
+      case Step::Kind::not_known:
+        return answer_error(context, http::status::service_unavailable, "timed_out", "no answer in time; that code may have been used, so send another");
       case Step::Kind::refused:
       case Step::Kind::ended:
         break;

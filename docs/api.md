@@ -100,19 +100,24 @@ secret.
 | 405 | `method_not_allowed` | The path does not take that method |
 | 409 | `duplicate` | A name or address another record has |
 | 409 | `refused` | Understood and not allowed: the last administrator, the last factor, a link for someone enrolled, disabled or a service, a wrong TOTP confirmation code |
+| 409 | `no_majority` | Too few of the cluster's nodes are in reach to decide this; it was not done, and may be sent again |
 | 412 | `changed` | `If-Match` is not the current version, or not a version at all |
 | 428 | `if_match_required` | A write to something that exists, without `If-Match` |
 | 429 | `rate_limited` | Too many requests; see `Retry-After` |
 | 503 | `busy` | 256 requests are already in flight; `Retry-After: 1` |
-| 503 | `unavailable` | A part of the directory could not be reached; nothing was changed |
+| 503 | `unavailable` | This node cannot do it now; it was not done, and may be sent again: `Retry-After: 1`. `reason`, beside `code`, names what the node waits for, where it knows |
 | 503 | `timed_out` | No answer within the deadline, or a creation sent again (`Change-Id`) while the first is still being made; a change may yet land, so read before writing again |
 | 503 | `cancelled` | The request was cancelled before it was answered; as `timed_out`, a change may yet land |
 | 500 | `failed` | The store, the keys or the randomness failed, or the node met an error it did not expect |
 
+A `reason` is one of `not_founded` (there is no directory here yet), `no_entry` (what this is about
+has not reached this node yet, so it is not a 404), `joining`, `arriving`, `not_caught_up`,
+`change_pending` and `directory_recovering`. `message` says the same in words.
+
 `lugh_client`'s `ApiClient` turns each code into the stack's Fault (Dannan's
 `contract/completion.h`): `changed` is `conflict`, `if_match_required` is `invalid`, every 401 and
-403 is `refused`, every 503 (`busy` included) is `unavailable`, and `rate_limited` and
-`method_not_allowed` are `failed`.
+403 is `refused`, `timed_out` and `cancelled` are their own, `no_majority` and every other 503
+(`busy` included) are `unavailable`, and `rate_limited` and `method_not_allowed` are `failed`.
 
 ## Versions
 
@@ -219,7 +224,7 @@ the node's memory, so a restart closes it.
 | `PUT`, `DELETE /api/v1/apps/{client_id}/access/{group}` | apps.write | Whether the group's members may sign in to it; answers the application |
 | `PUT /api/v1/apps/{client_id}/roles/{group}` | apps.write | `{roles: [...]}`: the application's role names the group maps to, for its audience only; empty clears. At most 32 roles, each 1 to 64 letters, digits and `. _ : -` |
 | `POST /api/v1/apps/{client_id}/secret` | apps.write | A new client secret: `201` with the application and `client_secret`, shown once. The one before works for 24 hours more (`previous_secret_expires_at`) |
-| `POST /api/v1/ldap/posix/allocate` | directory.write | Numbers every person and group without a POSIX number now, in creation order: `{users, groups}`. `409 refused` when a range is used up, `503 unavailable` when most of the nodes cannot be reached; those numbered stay so. Served only when `ldap.posix.uid_range` and `gid_range` are set ([ldap.md](ldap.md)) |
+| `POST /api/v1/ldap/posix/allocate` | directory.write | Numbers every person and group without a POSIX number now, in creation order: `{users, groups}`. `409 refused` when a range is used up, `409 no_majority` when most of the nodes cannot be reached, `503 timed_out` when whether a number was given is not known; those numbered stay so, and it may be asked again. Served only when `ldap.posix.uid_range` and `gid_range` are set ([ldap.md](ldap.md)) |
 | `GET /api/v1/keys` | directory.read | `{keys}`, each `kid`, `algorithm`, `created_at`, `signing_from`, `retired_at` (null while live); never their private parts |
 | `POST /api/v1/keys/rotate` | keys.write | `{algorithm}`, `ML-DSA-65`, `ES256` or `EdDSA`: `201` with the new key, published now and signing in an hour. The key it replaces stays published until two hours after that. Keys also rotate by themselves after 90 days |
 | `GET /api/v1/audit` | audit.read | `?from=` (default 1) and `?limit=` (default 100, at most 1000): `{entries, next}`, `next` null at the end |

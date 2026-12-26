@@ -10,13 +10,14 @@
 #include <chrono>
 #include <utility>
 
+#include "lugh/core/waits.h"
+
 namespace lugh::directory {
 
 namespace {
 
 constexpr Deadline kStepDeadline = std::chrono::seconds(5);
 constexpr std::chrono::milliseconds kTryLater = std::chrono::seconds(1);
-constexpr const char* kNotLoaded = "the directory is not loaded yet";
 constexpr const char* kStopped = "the directory is stopping";
 constexpr const char* kLate = "the directory was not brought up to date within the deadline";
 
@@ -62,7 +63,7 @@ void Follower::stop() {
 Outcome<Follower::View> Follower::current() const {
   dannan::contract::Lock lock(_mutex);
   if (!_unreadable.empty()) return Outcome<View>::failure(Fault::failed, _unreadable);
-  if (!_view) return Outcome<View>::failure(Fault::unavailable, kNotLoaded);
+  if (!_view) return waiting_for<View>(Waits::arriving);
   return Outcome<View>::success(_view);
 }
 

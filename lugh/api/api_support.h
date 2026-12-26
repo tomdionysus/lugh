@@ -19,6 +19,7 @@
 #include "lugh/audit/audit_log.h"
 #include "lugh/core/encoding.h"
 #include "lugh/core/outcome.h"
+#include "lugh/core/waits.h"
 #include "lugh/directory/changes.h"
 #include "lugh/http/api_json.h"
 #include "lugh/http/router.h"
@@ -29,6 +30,16 @@ namespace lugh::api {
 // ETags, and checking a body before anything reads it.
 
 inline audit::Actor actor_of(const http::RouteContext& context) { return audit::Actor{context.caller.id, context.remote}; }
+
+// A change certainly not made, which may be sent again. What it waits for is said when it is known; any other cause is in the
+// log, not the response.
+inline void write_not_made(const std::shared_ptr<http::HttpResponse>& response, std::optional<Waits> waits) {
+  const std::string message =
+      std::string(waits ? waits_said(*waits) : "a part of the directory could not be reached") + "; this was not done, and may be sent again";
+  if (waits == Waits::no_majority) return http::write_error(response, http::status::conflict, "no_majority", message);
+  response->set(http::field::retry_after, "1");
+  http::write_error(response, http::status::service_unavailable, "unavailable", message, waits ? waits_name(*waits) : std::string_view());
+}
 
 // One status per fault, and the error code a client branches on.
 inline void write_fault(const std::shared_ptr<http::HttpResponse>& response, Fault fault, const std::string& message) {
@@ -43,9 +54,8 @@ inline void write_fault(const std::shared_ptr<http::HttpResponse>& response, Fau
       return http::write_error(response, http::status::bad_request, "invalid", message);
     case Fault::refused:
       return http::write_error(response, http::status::conflict, "refused", message);
-    // What failed is in the log, not the response.
     case Fault::unavailable:
-      return http::write_error(response, http::status::service_unavailable, "unavailable", "a part of the directory could not be reached");
+      return write_not_made(response, waits_of(fault, message));
     case Fault::timed_out:
       // Past a deadline a change may yet land, so this does not say nothing changed.
       return http::write_error(response, http::status::service_unavailable, "timed_out", "no answer in time; a change may yet land");

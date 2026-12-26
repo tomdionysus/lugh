@@ -52,6 +52,7 @@ an application may answer with a page that goes on by itself ([oauth.md](oauth.m
 | `403` | The form's CSRF token is not this visitor's |
 | `429` | Too many tries; `Retry-After` says how long to wait |
 | `500` | The step could not be completed |
+| `503` | A code from the app, or a recovery code, could not be settled among the nodes; the form comes back and says which it was. Either the code was not used and may be typed again, too few nodes being in reach, or no answer came and another code is needed. Neither counts as a wrong code. A passkey or security key needs no agreement and still signs in |
 
 A refusal at the password is the same for an unknown name, a wrong password, a disabled account and
 a person not enrolled. The audit log has the reason.

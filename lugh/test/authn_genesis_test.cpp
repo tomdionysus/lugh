@@ -10,6 +10,7 @@
 #include <set>
 
 #include "lugh/authn/genesis.h"
+#include "lugh/core/waits.h"
 #include "lugh/directory/image.h"
 #include "lugh/directory/records.h"
 #include "lugh/directory/shared_records.h"
@@ -102,7 +103,7 @@ TEST_F(GenesisTest, BeforeItThereIsNoDirectory) {
   const auto read = wait_for<lugh::Outcome<std::vector<lugh::directory::User>>>(
       [&](lugh::Executor executor, auto done) { rig.directory->users(kTestDeadline, executor, done); });
   EXPECT_EQ(read.fault, Fault::unavailable);
-  EXPECT_NE(read.message.find("genesis"), std::string::npos) << read.message;
+  EXPECT_EQ(lugh::waits_of(read), lugh::Waits::not_founded) << read.message;
   EXPECT_EQ(wait_for<lugh::Outcome<lugh::directory::User>>([&](lugh::Executor executor, auto done) {
               rig.directory->create_user(rig.admin, {lugh::directory::Kind::person, "alice", "", "Alice", "", ""}, kTestDeadline, executor, done);
             }).fault,
@@ -122,7 +123,7 @@ TEST_F(GenesisTest, BeforeItThereIsNoDirectory) {
 TEST_F(GenesisTest, OnANodeCutOffFromMostOfTheOthersNothingIsBegun) {
   rig.shared.space.majority = false;
   const auto refused = genesis();
-  EXPECT_EQ(refused.fault, Fault::unavailable);
+  EXPECT_EQ(lugh::waits_of(refused), lugh::Waits::no_majority) << refused.message;
   EXPECT_EQ(refused.value.size(), 0u) << "no password is shown for a root that is not there";
   rig.shared.space.majority = true;
   const auto password = genesis();

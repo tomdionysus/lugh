@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "dannan/contract/thread_safety.h"
+#include "lugh/core/waits.h"
 #include "lugh/directory/space.h"
 
 // The directory's space in memory: every head it was ever at, with what was asked of it. Answers can be held back, so that a
@@ -51,17 +52,14 @@ class MemorySpace final : public lugh::directory::Space {
   void newest(lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Head>> done) override {
     dannan::contract::Lock lock(_mutex);
     ++asked_newest;
-    auto answer = _heads.empty() ? Outcome<Head>::failure(lugh::Fault::unavailable, "no head yet") : Outcome<Head>::success(head_of(_generation));
-    _answer(executor, std::move(done), std::move(answer));
+    _answer(executor, std::move(done), _head());
   }
   void caught_up(lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Head>> done) override {
     // Not under the lock: it writes to this space.
     if (const auto first = std::exchange(before_caught_up, nullptr)) first();
     dannan::contract::Lock lock(_mutex);
     ++asked_caught_up;
-    if (!majority) return _answer(executor, std::move(done), Outcome<Head>::failure(lugh::Fault::unavailable, "too few nodes heard"));
-    _answer(executor, std::move(done),
-            _heads.empty() ? Outcome<Head>::failure(lugh::Fault::unavailable, "no head yet") : Outcome<Head>::success(head_of(_generation)));
+    _answer(executor, std::move(done), majority ? _head() : lugh::waiting_for<Head>(lugh::Waits::no_majority));
   }
   void list(Head at, std::optional<std::string> after, lugh::Deadline, lugh::Executor executor, lugh::Done<Outcome<Page>> done) override {
     dannan::contract::Lock lock(_mutex);
@@ -166,6 +164,9 @@ class MemorySpace final : public lugh::directory::Space {
 
  private:
   static Head head_of(std::uint64_t generation) { return Head{generation, "head-" + std::to_string(generation)}; }
+  Outcome<Head> _head() const DANNAN_REQUIRES(_mutex) {
+    return _heads.empty() ? lugh::waiting_for<Head>(lugh::Waits::arriving) : Outcome<Head>::success(head_of(_generation));
+  }
 
   void _commit(const std::map<std::string, Values>& changes) DANNAN_REQUIRES(_mutex) {
     auto next = _newest();

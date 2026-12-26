@@ -201,6 +201,11 @@ that the thing was certainly not done, and what it waits for.
 | `unavailable`, no name | 503 `unavailable`, `Retry-After`: not made |
 | `timed_out`, `cancelled` | 503, their own codes: may have been made |
 
+`no_majority` has no `Retry-After`, since a majority does not come back by the clock. A program reads the name; `message`, LDAP's diagnostic,
+`/ready` and the console carry words (`waits_said`, `said`). A node with no head, or no view loaded, is `arriving`: it cannot tell a directory
+nobody made from one it has not found yet. One not caught up is `no_majority` when at least half the nodes, itself counted, were unheard, else
+`not_caught_up`.
+
 `no_entry` is never 404: the thing may well exist, on the nodes this one has not heard. LDAP has one code for all of them, `unavailable` (52), so its
 diagnostic message says which, and says "may yet be made" only where it may.
 

@@ -9,17 +9,12 @@
 
 #include "dannan/identity/crypto.h"
 #include "lugh/core/codec.h"
+#include "lugh/core/waits.h"
 
 namespace lugh::directory {
 
-namespace {
-
-constexpr const char* kNotBegun = "there is no directory here yet: genesis makes it, or it comes from the other nodes";
-
-}  // namespace
-
 Outcome<Follower::View> begun(Outcome<Follower::View> view) {
-  if (view.ok() && !view.value->has_begun()) return Outcome<Follower::View>::failure(Fault::unavailable, kNotBegun);
+  if (view.ok() && !view.value->has_begun()) return waiting_for<Follower::View>(Waits::not_founded);
   return view;
 }
 

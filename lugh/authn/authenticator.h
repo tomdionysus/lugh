@@ -77,6 +77,10 @@ struct Step {
     next,
     // The store or the randomness failed.
     failed,
+    // A code was not taken, too few nodes having answered to agree on it: the same one may be typed again.
+    no_majority,
+    // No answer came to whether a code was taken. Not counted as a wrong one, and another is needed.
+    not_known,
   };
 
   Kind kind = Kind::refused;

@@ -8,6 +8,7 @@
 #include "lugh/authn/authenticator.h"
 
 #include "lugh/core/steps.h"
+#include "lugh/core/waits.h"
 
 namespace lugh::authn {
 
@@ -50,8 +51,21 @@ std::shared_ptr<Completion<Step>> stepping(Deadline deadline, Executor executor,
   return Completion<Step>::start(deadline, std::move(executor), std::move(done), [] { return Step::of(Step::Kind::failed); });
 }
 
+// The same for a step that takes a code: past the deadline it may have been taken.
+std::shared_ptr<Completion<Step>> taking(Deadline deadline, Executor executor, Done<Step> done, SignIn sign_in = {}) {
+  return Completion<Step>::start(deadline, std::move(executor), std::move(done), [sign_in] { return Step::of(Step::Kind::not_known, sign_in); });
+}
+
 Done<Step> to(std::shared_ptr<Completion<Step>> answer) {
   return [answer](Step step) { answer->finish(std::move(step)); };
+}
+
+// What a step says of a code that was neither taken nor refused.
+template <typename T>
+Step::Kind unsettled(const Outcome<T>& taken) {
+  if (waits_of(taken) == Waits::no_majority) return Step::Kind::no_majority;
+  if (taken.fault == Fault::timed_out || taken.fault == Fault::cancelled) return Step::Kind::not_known;
+  return Step::Kind::failed;
 }
 
 }  // namespace
@@ -141,7 +155,7 @@ void Authenticator::password(std::string login, Secret password, std::string sou
 }
 
 void Authenticator::totp(SignIn sign_in, std::string code, std::string source, Deadline deadline, Executor executor, Done<Step> done) {
-  auto answer = stepping(deadline, executor, std::move(done));
+  auto answer = taking(deadline, executor, std::move(done), sign_in);
   if (!_live(sign_in, SignIn::Stage::second_factor)) return answer->finish(Step::of(Step::Kind::ended, std::move(sign_in)));
   // A code is not phishing-resistant: where phr is required, only a WebAuthn credential will do.
   if (sign_in.required == Assurance::phr) return _code_refused(std::move(sign_in), source, "signin.totp.refused", executor, to(answer));
@@ -151,7 +165,7 @@ void Authenticator::totp(SignIn sign_in, std::string code, std::string source, D
 
   auto self = shared_from_this();
   _factors->totp_check(sign_in.user_id, std::move(code), kStepDeadline, executor, [=](Outcome<> checked) mutable {
-    if (undecided(checked.fault)) return answer->finish(Step::of(Step::Kind::failed, std::move(sign_in)));
+    if (undecided(checked.fault)) return answer->finish(Step::of(unsettled(checked), std::move(sign_in)));
     if (!checked.ok()) {
       self->_failed(account, address);
       return self->_code_refused(std::move(sign_in), source, "signin.totp.refused", executor, to(answer));
@@ -163,7 +177,7 @@ void Authenticator::totp(SignIn sign_in, std::string code, std::string source, D
 }
 
 void Authenticator::recovery(SignIn sign_in, Secret code, std::string source, Deadline deadline, Executor executor, Done<Step> done) {
-  auto answer = stepping(deadline, executor, std::move(done));
+  auto answer = taking(deadline, executor, std::move(done), sign_in);
   if (!_live(sign_in, SignIn::Stage::second_factor)) return answer->finish(Step::of(Step::Kind::ended, std::move(sign_in)));
   if (sign_in.required == Assurance::phr) return _code_refused(std::move(sign_in), source, "signin.recovery.refused", executor, to(answer));
   const auto account = account_key(sign_in.user_id);
@@ -172,7 +186,7 @@ void Authenticator::recovery(SignIn sign_in, Secret code, std::string source, De
 
   auto self = shared_from_this();
   _factors->recovery_use(sign_in.user_id, std::move(code), kStepDeadline, executor, [=](Outcome<std::size_t> used) mutable {
-    if (undecided(used.fault)) return answer->finish(Step::of(Step::Kind::failed, std::move(sign_in)));
+    if (undecided(used.fault)) return answer->finish(Step::of(unsettled(used), std::move(sign_in)));
     if (!used.ok()) {
       self->_failed(account, address);
       return self->_code_refused(std::move(sign_in), source, "signin.recovery.refused", executor, to(answer));
@@ -256,12 +270,12 @@ void Authenticator::enrol_begin(SignIn sign_in, std::string source, Deadline dea
 
 void Authenticator::enrol_confirm(SignIn sign_in, std::string factor_id, std::string code, std::string source, Deadline deadline, Executor executor,
                                   Done<Step> done) {
-  auto answer = stepping(deadline, executor, std::move(done));
+  auto answer = taking(deadline, executor, std::move(done), sign_in);
   if (!_live(sign_in, SignIn::Stage::enrolment)) return answer->finish(Step::of(Step::Kind::ended, std::move(sign_in)));
   const audit::Actor actor{sign_in.user_id, source};
   auto self = shared_from_this();
   _factors->totp_confirm(actor, sign_in.user_id, std::move(factor_id), std::move(code), kStepDeadline, executor, [=](Outcome<> confirmed) mutable {
-    if (undecided(confirmed.fault)) return answer->finish(Step::of(Step::Kind::failed, std::move(sign_in)));
+    if (undecided(confirmed.fault)) return answer->finish(Step::of(unsettled(confirmed), std::move(sign_in)));
     if (!confirmed.ok()) return self->_code_refused(std::move(sign_in), source, "enrolment.totp.refused", executor, to(answer));
     sign_in.amr.push_back("otp");
     self->_enrolled(std::move(sign_in), source, executor, to(answer));
@@ -379,7 +393,7 @@ void Authenticator::_enrolled(SignIn sign_in, std::string source, Executor execu
 }
 
 void Authenticator::reauthenticate_totp(std::string user_id, std::string code, std::string source, Deadline deadline, Executor executor, Done<Step> done) {
-  auto answer = stepping(deadline, executor, std::move(done));
+  auto answer = taking(deadline, executor, std::move(done));
   const auto account = account_key(user_id);
   const auto address = address_key(source);
   if (const auto wait = _waiting(account, address)) return answer->finish(waiting(*wait));
@@ -391,7 +405,7 @@ void Authenticator::reauthenticate_totp(std::string user_id, std::string code, s
       return self->_record("reauth.totp.refused", user_id, user_id, source, "a code where phr is required", executor,
                            [answer] { answer->finish(Step::of(Step::Kind::refused)); });
     self->_factors->totp_check(user_id, std::move(code), kStepDeadline, executor, [=](Outcome<> checked) {
-      if (undecided(checked.fault)) return answer->finish(Step::of(Step::Kind::failed));
+      if (undecided(checked.fault)) return answer->finish(Step::of(unsettled(checked)));
       if (!checked.ok()) {
         self->_failed(account, address);
         return self->_record("reauth.totp.refused", user_id, user_id, source, "wrong code", executor,

@@ -243,7 +243,7 @@ TEST_F(PosixTest, AnOutcomeNobodyHeardIsFoundOutByTheNextPass) {
       decided.before_change = [&, lost](const std::string& key) {
         if (key == lost) decided.lose_next(made);
       };
-      EXPECT_EQ(allocate().fault, Fault::unavailable);
+      EXPECT_EQ(allocate().fault, Fault::timed_out) << "it may have been made, so it is not said that it was not";
       EXPECT_FALSE(read_user(one.id).posix_number);
       decided.before_change = nullptr;
       allocated();
@@ -507,7 +507,7 @@ TEST_F(PosixTest, ARenumberingNobodyHeardOfIsFoundOutByTheNextPass) {
     decided.before_change = [&](const std::string& key) {
       if (key == decided_for(later.id)) decided.lose_next(made);
     };
-    EXPECT_EQ(allocate().fault, Fault::unavailable);
+    EXPECT_EQ(allocate().fault, Fault::timed_out);
     EXPECT_FALSE(read_user(later.id).posix_number);
     decided.before_change = nullptr;
     allocated();

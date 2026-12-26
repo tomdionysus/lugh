@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 
+#include "lugh/core/waits.h"
 #include "lugh/directory/image.h"
 #include "lugh/directory/readiness.h"
 #include "lugh/directory/shared_records.h"
@@ -80,8 +81,11 @@ TEST(DirectoryReadiness, WhatTheStoreReportsOfTheOthers) {
 }
 
 TEST(DirectoryReadiness, NotWhileTheViewCannotBeRead) {
-  const auto standing = standing_of(caught_up(), Outcome<Follower::View>::failure(Fault::unavailable, "the directory is not loaded yet"));
-  EXPECT_EQ(standing, (Standing{Health::not_ready, "the directory is not loaded yet"}));
+  EXPECT_EQ(standing_of(caught_up(), Outcome<Follower::View>::failure(Fault::failed, "a record cannot be read")),
+            (Standing{Health::not_ready, "a record cannot be read"}));
+  // Whoever reads /ready is told in words, not by the model's name.
+  EXPECT_EQ(standing_of(caught_up(), lugh::waiting_for<Follower::View>(lugh::Waits::arriving)),
+            (Standing{Health::not_ready, std::string(lugh::waits_said(lugh::Waits::arriving))}));
 }
 
 TEST(DirectoryReadiness, NotWhereNoDirectoryHasBegun) { EXPECT_EQ(standing_of(caught_up(), loaded(false)).health, Health::not_ready); }

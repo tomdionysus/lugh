@@ -269,11 +269,28 @@ void complete(const std::shared_ptr<Pages::Shared>& shared, const RouteContext& 
       });
 }
 
+// What the form for a code says when it comes back.
+struct Again {
+  http::status status = http::status::unauthorized;
+  std::string warning = "That code is not right.";
+};
+
+Again code_again(Step::Kind kind, bool webauthn) {
+  if (kind == Step::Kind::not_known)
+    return {http::status::service_unavailable, "No answer came, so that code may have been used up. Wait for the next one, or use another recovery code."};
+  if (kind == Step::Kind::no_majority)
+    return {http::status::service_unavailable, std::string("The servers cannot agree on codes at the moment. That code was not used: try it again soon") +
+                                                   (webauthn ? ", or use a passkey or security key, which works now." : ".")};
+  return {};
+}
+
 // Where a step leads: the next page, the session, or the same form again with why.
 void advance(const std::shared_ptr<Pages::Shared>& shared, const RouteContext& context, const std::string& handle, Step step, const std::string& resume,
              std::function<void(const std::string& warning)> again) {
   switch (step.kind) {
     case Step::Kind::refused:
+    case Step::Kind::no_majority:
+    case Step::Kind::not_known:
       return again("");
     case Step::Kind::wait:
       return waiting(context, step);
@@ -561,12 +578,12 @@ void Pages::register_routes(http::Router& router) {
     const auto respond = [shared, context, handle, resume = pre->resume](Step step) {
       // The step carries the sign-in's count of wrong codes, kept for the next try.
       const auto sign_in = step.sign_in;
+      const bool webauthn = shared->webauthn.has_value();
+      const auto why = code_again(step.kind, webauthn);
       advance(shared, context, handle, std::move(step), resume, [&](const std::string&) {
         shared->pre->put(handle, PreSession{sign_in, {}, {}, {}, resume});
-        const bool webauthn = shared->webauthn.has_value();
-        answer_page(context, http::status::unauthorized,
-                    page("Your second factor",
-                         factor_form(shared->pre->csrf_token(handle), "That code is not right.", webauthn, sign_in.required == authn::Assurance::phr),
+        answer_page(context, why.status,
+                    page("Your second factor", factor_form(shared->pre->csrf_token(handle), why.warning, webauthn, sign_in.required == authn::Assurance::phr),
                          script_head(webauthn)));
       });
     };
@@ -605,12 +622,12 @@ void Pages::register_routes(http::Router& router) {
           // The step carries the count of wrong codes, kept for the next try.
           auto next = held;
           next.sign_in = step.sign_in;
+          const bool webauthn = shared->webauthn.has_value();
+          const auto why = code_again(step.kind, webauthn);
           advance(shared, context, handle, std::move(step), held.resume, [&](const std::string&) {
             shared->pre->put(handle, next);
-            const bool webauthn = shared->webauthn.has_value();
-            answer_page(
-                context, http::status::unauthorized,
-                page("Add your authenticator", totp_form(shared->pre->csrf_token(handle), next, "That code is not right.", webauthn), script_head(webauthn)));
+            answer_page(context, why.status,
+                        page("Add your authenticator", totp_form(shared->pre->csrf_token(handle), next, why.warning, webauthn), script_head(webauthn)));
           });
         });
   });

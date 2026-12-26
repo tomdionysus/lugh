@@ -18,8 +18,9 @@ namespace lugh::authn {
 
 // What has been used of a factor, agreed across the cluster, so that a code works once whichever nodes it is offered to.
 //
-// A take answers success to one caller only, and `refused` when there is nothing left to take. Any other fault leaves it
-// unknown whether the thing was taken: the caller lets nobody in, and does not ask again for the same one.
+// A take answers success to one caller only, and `refused` when there is nothing left to take. `unavailable` is not taken: the
+// same one may be offered again. Any other fault leaves it unknown whether it was, `timed_out` for want of an answer: the caller
+// lets nobody in, and asks for another code.
 //
 // Every operation takes Dannan's shape (core/completion.h). Safe from any number of threads.
 class Uses {

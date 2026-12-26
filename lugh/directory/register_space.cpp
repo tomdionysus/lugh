@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "lugh/core/waits.h"
+
 namespace lugh::directory {
 
 namespace {
@@ -74,7 +76,7 @@ void RegisterSpace::newest(Deadline deadline, Executor executor, Done<Outcome<He
     _dagda.heads().read(_space, dagda::HeadRead::local, deadline, executor, [done](dagda::HeadReadEvidence read) {
       if (!read.finished) return done(Outcome<Head>::failure(Fault::unavailable, read.why));
       // Every replica begins at generation one, before it has found the space or founded it: not a head, and never an empty space.
-      if (!read.view || read.view->generation <= 1) return done(Outcome<Head>::failure(Fault::unavailable, "this node holds no directory yet"));
+      if (!read.view || read.view->generation <= 1) return done(waiting_for<Head>(Waits::arriving));
       done(Outcome<Head>::success(Head{read.view->generation, text_of(read.view->hash)}));
     });
   });
@@ -90,8 +92,9 @@ void RegisterSpace::caught_up(Deadline deadline, Executor executor, Done<Outcome
     _dagda.heads().caught_up(_space, dagda::heads::Freshness::fresh, within, executor, [this, rest, executor, done](dagda::CaughtUp answer) {
       if (!answer.finished) return done(Outcome<Head>::failure(Fault::unavailable, answer.why));
       if (!answer.caught_up) {
-        const auto nodes = std::to_string(answer.unheard.size()) + " nodes not heard and " + std::to_string(answer.behind.size()) + " heads not held here";
-        return done(Outcome<Head>::failure(Fault::unavailable, "this node is not caught up with the others: " + nodes));
+        // This node is one of those that make a majority, and the count of peers leaves it out.
+        const bool silent = answer.unheard.size() >= answer.peers_compared + 1;
+        return done(waiting_for<Head>(silent ? Waits::no_majority : Waits::not_caught_up));
       }
       // The nodes agree that nobody has founded the space. That answer founds nothing; a read does.
       if (answer.at.generation <= 1) return newest(rest, executor, done);
@@ -174,7 +177,7 @@ void RegisterSpace::commit(std::vector<Write> writes, Deadline deadline, Executo
         case MutationSettled::stopped:
           break;
       }
-      done(Outcome<Committed>::failure(Fault::failed, "the change may yet be made: " + made.mutation.why));
+      done(Outcome<Committed>::failure(Fault::timed_out, "the change may yet be made: " + made.mutation.why));
     });
   });
   if (!asked) refuse(executor, std::move(done));

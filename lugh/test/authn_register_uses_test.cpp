@@ -16,6 +16,7 @@
 #include "dannan/test/fixtures/recording_sink.h"
 #include "dannan/test/fixtures/sim/agreement.h"
 #include "lugh/authn/register_uses.h"
+#include "lugh/core/waits.h"
 
 // Three nodes that agree by Dannan's own protocol, over the network and the time of its simulation.
 namespace {
@@ -151,16 +152,46 @@ TEST_F(RegisterUsesTest, SlotsTakenAtOnceOnTwoNodesAreBothGone) {
 
 TEST_F(RegisterUsesTest, ANodeCutOffFromTheOthersTakesNothing) {
   cut_off(0);
-  EXPECT_EQ(step(0, 100).fault, Fault::unavailable);
-  EXPECT_EQ(slot(0, 1).fault, Fault::unavailable);
-  EXPECT_EQ(used(0).fault, Fault::unavailable);
-  EXPECT_EQ(forget(0, kCodes).fault, Fault::unavailable);
+  EXPECT_EQ(lugh::waits_of(step(0, 100)), lugh::Waits::no_majority);
+  EXPECT_EQ(lugh::waits_of(slot(0, 1)), lugh::Waits::no_majority);
+  EXPECT_EQ(lugh::waits_of(used(0)), lugh::Waits::no_majority);
+  EXPECT_EQ(lugh::waits_of(forget(0, kCodes)), lugh::Waits::no_majority);
   // The two that still have each other go on.
   EXPECT_TRUE(step(1, 100).ok());
   EXPECT_TRUE(slot(2, 1).ok());
   cluster.unblock_all();
   EXPECT_EQ(step(0, 100).fault, Fault::refused);
   EXPECT_EQ(slot(0, 1).fault, Fault::refused);
+}
+
+// The node stops hearing the others after each number of the world's events in turn, until the take is answered before that. Told
+// `unavailable`, the person may type the same code again, so it must not have been taken.
+TEST_F(RegisterUsesTest, WhereverTheAnswerIsLostACodeSaidNotToBeTakenIsNot) {
+  constexpr std::uint64_t kMost = 2'000;
+  std::size_t not_known = 0;
+  bool answered_first = false;
+  for (std::uint64_t heard = 0; heard < kMost && !answered_first; ++heard) {
+    const auto factor = "u1/totp/" + std::to_string(heard);
+    const auto answer = begin_step(0, 100, factor);
+    std::uint64_t events = 0;
+    world.run_until([&] { return answer->has_value() || events++ >= heard; }, kSteps);
+    answered_first = answer->has_value();
+    cluster.block(1, 0);
+    cluster.block(2, 0);
+    const auto told = finished(*answer);
+    cluster.unblock_all();
+    const auto next = step(1, 100, factor);
+    if (told.ok()) {
+      EXPECT_EQ(next.fault, Fault::refused) << heard;
+    } else if (told.fault == Fault::unavailable) {
+      EXPECT_TRUE(next.ok()) << heard << ": " << next.message;
+    } else {
+      EXPECT_EQ(told.fault, Fault::timed_out) << heard << ": " << told.message;
+      ++not_known;
+    }
+  }
+  EXPECT_TRUE(answered_first);
+  EXPECT_GT(not_known, 0u) << "no answer was lost after the others had the change";
 }
 
 TEST_F(RegisterUsesTest, NothingIsLeftOfAFactorForgotten) {

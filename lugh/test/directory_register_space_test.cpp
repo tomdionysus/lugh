@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "dagda/test/fixtures/cluster.h"
+#include "lugh/core/waits.h"
 #include "lugh/directory/follower.h"
 #include "lugh/directory/register_space.h"
 #include "lugh/test/fixtures/recording_sink.h"
@@ -151,7 +152,7 @@ TEST_F(DirectoryRegisterSpace, ANodeStillWaitingForItsPeersHoldsNoHead) {
   add("a", true);
   cluster.start_all();
   RegisterSpace space(cluster[0].api(), open(0));
-  EXPECT_EQ(newest(space).fault, Fault::unavailable);
+  EXPECT_EQ(lugh::waits_of(newest(space)), lugh::Waits::arriving);
   EXPECT_EQ(caught_up(space, 2s).fault, Fault::unavailable) << "it compared nothing, and holds nothing";
 }
 
@@ -188,7 +189,7 @@ TEST_F(DirectoryRegisterSpace, ANodeCutOffFromMostOfTheOthersIsNotCaughtUpAndIts
   ASSERT_TRUE(caught_up(space).ok());
   cluster[1].stop();
   cluster[2].stop();
-  EXPECT_EQ(caught_up(space, 2s).fault, Fault::unavailable);
+  EXPECT_EQ(lugh::waits_of(caught_up(space, 2s)), lugh::Waits::no_majority);
   const auto made = written(space, {{"k", sealed("v"), {}}});
   ASSERT_TRUE(made.ok()) << made.message;
   EXPECT_FALSE(made.value.safe);

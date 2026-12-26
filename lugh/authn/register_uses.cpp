@@ -10,6 +10,8 @@
 #include <optional>
 #include <utility>
 
+#include "lugh/core/waits.h"
+
 namespace lugh::authn {
 
 namespace {
@@ -45,8 +47,17 @@ bool readable(const Held& held) {
 
 Held first_of(const Agreed& agreed) { return agreed.values.empty() ? std::nullopt : agreed.values.front(); }
 
-constexpr auto kTooFew = "too few nodes answered to say whether the code was used";
 constexpr auto kUnreadable = "what was used of the factor cannot be read";
+
+// Not carried out, or not known to be: only `unknown` says that it may have been. Half the nodes silent leave no majority; any
+// other reason is in the log.
+template <typename T>
+Outcome<T> not_settled(const Agreed& agreed) {
+  if (agreed.unknown) return Outcome<T>::failure(Fault::timed_out, "no answer came, and it may have been carried out");
+  const auto silent = agreed.silent.size();
+  if (silent != 0 && silent >= agreed.accepted.size() + agreed.refused.size()) return waiting_for<T>(Waits::no_majority);
+  return Outcome<T>::failure(Fault::unavailable, "the nodes did not settle it");
+}
 
 }  // namespace
 
@@ -72,7 +83,7 @@ void RegisterUses::step_take(std::string factor_id, std::uint64_t step, Deadline
                         return done(Outcome<>::failure(Fault::failed, kUnreadable));
                       }
                       logger.warn("no step was taken of factor " + factor_id + (agreed.unknown ? ", or one was and no answer came: " : ": ") + agreed.why);
-                      done(Outcome<>::failure(Fault::unavailable, kTooFew));
+                      done(not_settled<Nothing>(agreed));
                     });
 }
 
@@ -97,7 +108,7 @@ void RegisterUses::slot_take(std::string factor_id, std::size_t slot, Deadline d
                       if (agreed.committed) return done(Outcome<Slots>::success(*decoded<Slots>(*held)));
                       if (agreed.declined) return done(Outcome<Slots>::failure(Fault::refused, "that slot was taken"));
                       logger.warn("no slot was taken of factor " + factor_id + (agreed.unknown ? ", or one was and no answer came: " : ": ") + agreed.why);
-                      done(Outcome<Slots>::failure(Fault::unavailable, kTooFew));
+                      done(not_settled<Slots>(agreed));
                     });
 }
 
@@ -105,7 +116,7 @@ void RegisterUses::slots_used(std::string factor_id, Deadline deadline, Executor
   _registers.read(name_of(factor_id), deadline, std::move(executor), [logger = _logger, factor_id, done = std::move(done)](const Agreed& agreed) {
     if (!agreed.committed) {
       logger.debug("the slots used of factor " + factor_id + " were not read: " + agreed.why);
-      return done(Outcome<Slots>::failure(Fault::unavailable, "too few nodes answered to say what was used"));
+      return done(not_settled<Slots>(agreed));
     }
     const auto held = first_of(agreed);
     if (!held) return done(Outcome<Slots>::success(Slots{0}));
@@ -117,9 +128,10 @@ void RegisterUses::slots_used(std::string factor_id, Deadline deadline, Executor
 }
 
 void RegisterUses::forget(std::string factor_id, Deadline deadline, Executor executor, Done<Outcome<>> done) {
-  _registers.forget(name_of(factor_id), deadline, std::move(executor), [done = std::move(done)](const Agreed& agreed) {
+  _registers.forget(name_of(factor_id), deadline, std::move(executor), [logger = _logger, factor_id, done = std::move(done)](const Agreed& agreed) {
     if (agreed.committed) return done(Outcome<>::success());
-    done(Outcome<>::failure(Fault::unavailable, "too few nodes answered: " + agreed.why));
+    logger.debug("what was used of factor " + factor_id + " was not forgotten" + (agreed.unknown ? ", or was and no answer came: " : ": ") + agreed.why);
+    done(not_settled<Nothing>(agreed));
   });
 }
 

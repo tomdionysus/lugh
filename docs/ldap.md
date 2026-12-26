@@ -181,6 +181,10 @@ Requests are limited as HTTP's are, by address until bound and by caller after (
 control Lugh does not do is `unavailableCriticalExtension`, and a non-critical one is ignored. An
 extended operation other than StartTLS, Who am I? and Password Modify is `protocolError`.
 
+A change this node cannot make now is `unavailable`: it was not made and may be sent again, and the
+diagnostic message says in words what the node waits for, where it knows, such as too few of the
+cluster's nodes being in reach.
+
 ## Clients
 
 Tested with OpenLDAP's tools 2.6. macOS's (OpenLDAP 2.4.28) cannot do TLS 1.3 and needs a TLS

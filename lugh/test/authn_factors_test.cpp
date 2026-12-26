@@ -666,7 +666,7 @@ TEST_F(FactorFaultsTest, ACodeThatCannotBeTakenLetsNobodyIn) {
 TEST_F(FactorFaultsTest, ACodeTakenWithoutAnAnswerIsSpent) {
   const auto setup = confirmed_totp();
   rig.uses->lose_next();
-  EXPECT_EQ(check(setup.secret).fault, Fault::unavailable);
+  EXPECT_EQ(check(setup.secret).fault, Fault::timed_out);
   EXPECT_EQ(check(setup.secret).fault, Fault::refused);
   rig.advance(std::chrono::seconds(30));
   EXPECT_TRUE(check(setup.secret).ok());
@@ -674,7 +674,7 @@ TEST_F(FactorFaultsTest, ACodeTakenWithoutAnAnswerIsSpent) {
   const auto codes = generate();
   ASSERT_TRUE(codes.ok());
   rig.uses->lose_next();
-  EXPECT_EQ(use(codes.value[0]).fault, Fault::unavailable);
+  EXPECT_EQ(use(codes.value[0]).fault, Fault::timed_out);
   EXPECT_EQ(use(codes.value[0]).fault, Fault::refused);
   EXPECT_EQ(use(codes.value[1]).value, Factors::kRecoveryCodes - 2);
 }

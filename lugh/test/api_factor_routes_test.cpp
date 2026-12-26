@@ -113,6 +113,19 @@ TEST_F(FactorRoutesTest, YourFactorsAreListedWithoutSecrets) {
   EXPECT_EQ(body.find(alice.id), std::string::npos);
 }
 
+// A code nobody could settle opens nothing, and the answer says whether the same one may be sent again.
+TEST_F(FactorRoutesTest, ACodeNotSettledOpensNothing) {
+  rig.uses->fail_next();
+  const auto refused = reauthenticate_with_code(rig.code_for(rig.secret));
+  EXPECT_EQ(refused.status, 409u) << refused.body;
+  EXPECT_EQ(error_of(refused), "no_majority");
+  rig.uses->lose_next();
+  const auto lost = reauthenticate_with_code(rig.code_for(rig.secret));
+  EXPECT_EQ(lost.status, 503u) << lost.body;
+  EXPECT_EQ(error_of(lost), "timed_out");
+  EXPECT_EQ(error_of(call(verb::post, "/api/v1/me/factors/totp")), "reauthentication_required");
+}
+
 // Nothing changes until a factor is proved; the window then lasts ten minutes.
 TEST_F(FactorRoutesTest, AChangeNeedsTheWindowOpen) {
   const auto closed = call(verb::post, "/api/v1/me/factors/totp");

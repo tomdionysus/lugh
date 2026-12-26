@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "lugh/http/http_types.h"
@@ -22,11 +23,13 @@ namespace lugh::http {
 //   { "error": { "code": "not_found", "message": "no such endpoint" } }
 //
 // Clients branch on the code, which never changes; the message is for a person, and never
-// carries a secret or anything a caller typed.
-inline void write_error(const std::shared_ptr<HttpResponse>& response, status result, std::string code, std::string message) {
+// carries a secret or anything a caller typed. A reason, one of a fixed set of names, says more
+// than the code where a program can use it.
+inline void write_error(const std::shared_ptr<HttpResponse>& response, status result, std::string code, std::string message, std::string_view reason = {}) {
   boost::json::object detail;
   detail["code"] = std::move(code);
   detail["message"] = std::move(message);
+  if (!reason.empty()) detail["reason"] = reason;
 
   boost::json::object body;
   body["error"] = std::move(detail);

@@ -264,6 +264,33 @@ TEST_F(StoreFaultsTest, ACodeSpentAtTheSameMomentElsewhereIsRefused) {
             Fault::refused);
 }
 
+// The form comes back for both, and neither counts as a wrong code: the same code is good after the first, and spent after the
+// second.
+TEST_F(StoreFaultsTest, TheFormSaysWhetherACodeNotSettledMayBeTypedAgain) {
+  ASSERT_EQ(rig.sign_in("alice", kPassword).location(), "/signin/factor");
+  rig.advance(std::chrono::seconds(30));
+  const auto offer = [&] { return rig.post("/signin/factor", {{"csrf", rig.get("/signin/factor").csrf()}, {"code", rig.code_for(rig.secret)}}); };
+
+  rig.uses->fail_next();
+  const auto unspent = offer();
+  EXPECT_EQ(unspent.status, 503u);
+  EXPECT_TRUE(unspent.says("That code was not used")) << unspent.body;
+  EXPECT_FALSE(unspent.csrf().empty());
+
+  rig.uses->lose_next();
+  const auto lost = offer();
+  EXPECT_EQ(lost.status, 503u);
+  EXPECT_TRUE(lost.says("may have been used up")) << lost.body;
+  EXPECT_FALSE(rig.jar.count("__Host-lugh_session"));
+
+  const auto spent = offer();
+  EXPECT_EQ(spent.status, 401u);
+  EXPECT_TRUE(spent.says("That code is not right")) << spent.body;
+
+  rig.advance(std::chrono::seconds(30));
+  EXPECT_EQ(offer().location(), "/signin/done");
+}
+
 // A recovery code's slot is spent the same way.
 TEST_F(StoreFaultsTest, ARecoveryCodeSpentAtTheSameMomentElsewhereIsRefused) {
   ASSERT_GE(rig.recovery.size(), 2u);

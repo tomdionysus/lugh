@@ -77,6 +77,7 @@
 #include "lugh/client/https.h"
 #include "lugh/client/signing.h"
 #include "lugh/core/awaited.h"
+#include "lugh/core/waits.h"
 #include "lugh/crypto/ports.h"
 #include "lugh/directory/directory.h"
 #include "lugh/directory/follower.h"
@@ -360,7 +361,7 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   });
   if (!audit.ok) co_return failed(audit.error);
 
-  if (const auto view = co_await loaded_view(shared); !view.ok()) co_return failed(view.message);
+  if (const auto view = co_await loaded_view(shared); !view.ok()) co_return failed(said(view));
   const auto changes = std::make_shared<directory::Changes>(ports.log, shared.space(), shared.follower(), audit.value);
   auto directory = std::make_shared<directory::Directory>(ports.log, changes, shared.follower(), ports.wall, ports.entropy);
   auto passwords = std::make_shared<authn::Passwords>(ports.log, opened.value, ports.wall, audit.value, ports.hashing, ports.passwords, crypto::Argon2Costs{},
@@ -369,7 +370,7 @@ Task<int> genesis(Ports ports, keys::Keyring keyring, std::string state_director
   const auto password = co_await awaited<Outcome<Secret>>([&](Executor executor, Done<Outcome<Secret>> done) {
     authn::Genesis(ports.entropy, directory, passwords, links, audit.value).run(kTransitionDeadline, std::move(executor), std::move(done));
   });
-  if (!password.ok()) co_return failed(password.message);
+  if (!password.ok()) co_return failed(said(password));
 
   logger.info("Genesis: root, in administrators");
   ports.console->show_secret("The root password, shown this once and kept nowhere. Sign in as root with it, and enrol a second factor:", password.value);
@@ -528,7 +529,7 @@ Task<int> run_recover(Ports ports, Config config, std::string name, const StartN
   auto& shared = start(keyring.value.source, std::nullopt);
   // Before anything of theirs goes: a person whose record this node has not seen the last of is not to be changed from here.
   if (const auto asked = co_await caught_up(ports, shared); !asked.ok()) {
-    logger.error("Not recovered, and nothing changed: " + asked.message);
+    logger.error("Not recovered, and nothing changed: " + said(asked));
     co_return 1;
   }
   const auto services = co_await lugh_start(ports, config, std::move(keyring.value.keyring), shared);
@@ -543,7 +544,7 @@ Task<int> run_recover(Ports ports, Config config, std::string name, const StartN
         .run(name, kTransitionDeadline, std::move(executor), std::move(done));
   });
   if (!recovered.ok()) {
-    logger.error("Not recovered: " + recovered.message);
+    logger.error("Not recovered: " + said(recovered));
     co_return 1;
   }
 
