@@ -139,8 +139,8 @@ says what is to be known of these values, and is empty when each is theirs:
 
 | Mark | Meaning |
 |---|---|
-| `name_unconfirmed`, `email_unconfirmed`, `prefix_unconfirmed` | In use, and not yet known to be theirs: another node may have given it to another record first |
-| `name_lost` | Another record had the name first. `name` is then a marked one, `alice~0123456789ab`, which nobody can register. A user in that state shows `disabled: true` and cannot sign in or be enabled; a group grants what it did. Another name, by `PATCH`, clears it |
+| `name_unconfirmed`, `email_unconfirmed`, `prefix_unconfirmed` | In use, and not yet known to be theirs: another node may have given it to another record first. A changed one that turns out to be another's goes back to the one before, and the audit log says so |
+| `name_lost` | Another record had the name first, and there was none to go back to: it is new, or another has asked for its old name since. `name` is then a marked one, `alice~0123456789ab`, which nobody can register. A user in that state shows `disabled: true` and cannot sign in or be enabled; a group grants what it did. Another name, by `PATCH`, clears it |
 | `email_lost` | Another user had the address first. `email` still shows it, so that whoever administers them sees what to replace, but it signs nobody in here, and is left out of LDAP's `mail` and of the `email` claim |
 | `prefix_lost` | Another `api` had the prefix first: this one is not served, and `fault` says so |
 | `number_pending` | A person or a group with no POSIX number yet, where ranges are configured. It comes once most of the nodes can be reached, unless the range is used up |
