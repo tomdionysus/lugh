@@ -108,6 +108,28 @@ TEST(Claimed, KeepsTheOldClaimUntilTheNewValueIsItsOwn) {
   EXPECT_EQ(cleared.outgrown(), (Holdings{{"alice@example.test", "c1"}}));
 }
 
+// "A rename that loses goes back to the old name" (the cluster design, 3.7): what there is to go back to.
+TEST(Claimed, ALostValueKeepsTheClaimsItCanGoBackTo) {
+  auto name = held(kAlice);
+  EXPECT_EQ(name.kept(), Holdings{}) << "the claim to the value it has is not one to go back to";
+  name.set("alicia", kStart + 2);
+  EXPECT_EQ(name.kept(), Holdings{kAlice});
+  name.lose(kStart + 3);
+  EXPECT_EQ(name.kept(), Holdings{kAlice});
+
+  auto back = name;
+  back.set("alice", kStart + 4);
+  EXPECT_EQ(back.claim(), Claim::confirmed) << "its own all along";
+  EXPECT_EQ(back.kept(), Holdings{});
+
+  name.leave(kAlice, kStart + 4);
+  EXPECT_EQ(name.kept(), Holdings{}) << "one being given up is not counted on";
+
+  Claimed never("bob", kStart);
+  never.lose(kStart + 1);
+  EXPECT_EQ(never.kept(), Holdings{});
+}
+
 TEST(Claimed, IsGivenUpInThreeSteps) {
   auto name = renamed();
   EXPECT_FALSE(name.is_settled());
