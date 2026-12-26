@@ -126,7 +126,7 @@ void Claimant::settle(Deadline deadline, Executor executor, Done<Outcome<std::si
     const auto add = [&](const std::string& key, const std::string& id, const char* kind) {
       matters->push_back(std::make_shared<const Matter>(Matter{key, id, kind, answered(answer), deadline, executor}));
     };
-    for (const auto& key : (*view.value)->claiming()) {
+    for (const auto& key : view.value->claiming()) {
       if (key.starts_with(kGroupKeys)) {
         add(key, key.substr(std::string(kGroupKeys).size()), kGroupKind);
       } else if (key.starts_with(kAppKeys)) {
@@ -145,7 +145,7 @@ void Claimant::settle(Deadline deadline, Executor executor, Done<Outcome<std::si
         },
         [self, deadline, executor, answer] {
           self->_follower->covered(deadline, executor, [answer](Outcome<Follower::View> after) {
-            answer->finish(after.ok() ? Answer::success((*after.value)->claiming().size()) : Answer::from(after));
+            answer->finish(after.ok() ? Answer::success(after.value->claiming().size()) : Answer::from(after));
           });
         });
   });
