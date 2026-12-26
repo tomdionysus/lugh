@@ -286,7 +286,7 @@ TEST(SharedApps, ItsClaimToThePrefixOutlivesItAndIsNobodysEdit) {
   api.name = "Mail";
   const auto before = SharedApp::make(api, kStart);
   auto settled = before;
-  ASSERT_TRUE(settled.prefix.hold({"mail", "m1"}, kStart + 1));
+  ASSERT_TRUE(settled.prefix.hold(settled.prefix.wanted(), kStart + 1));
   EXPECT_EQ(version_of(settled), version_of(before));
   EXPECT_EQ(app_of("client", settled).version, app_of("client", before).version);
 

@@ -49,8 +49,8 @@ TEST_F(UserRoutesTest, MarksSayWhichValuesAreNotTheirs) {
   const auto path = "/api/v1/users/" + id;
 
   rig.shared.edit_user(id, [](auto& user, auto stamp) {
-    user.name.hold({"alice", "a1"}, stamp);
-    user.email.hold({"alice@example.com", "a2"}, stamp);
+    user.name.hold(user.name.wanted(), stamp);
+    user.email.hold(user.email.wanted(), stamp);
   });
   const auto settled = rig.get(path);
   EXPECT_EQ(settled.body.at("marks"), boost::json::array{});

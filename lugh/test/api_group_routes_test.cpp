@@ -55,7 +55,7 @@ TEST_F(GroupRoutesTest, MarksSayWhetherTheNameIsTheirs) {
   EXPECT_EQ(made.body.at("marks"), (boost::json::array{"name_unconfirmed"}));
   const auto id = std::string(made.body.at("id").as_string());
 
-  rig.shared.edit_group(id, [](auto& group, auto stamp) { group.name.hold({"staff", "a1"}, stamp); });
+  rig.shared.edit_group(id, [](auto& group, auto stamp) { group.name.hold(group.name.wanted(), stamp); });
   EXPECT_EQ(rig.get("/api/v1/groups/" + id).body.at("marks"), boost::json::array{});
 
   const auto wheel = std::string(rig.post("/api/v1/groups", R"({"name":"wheel"})").body.at("id").as_string());

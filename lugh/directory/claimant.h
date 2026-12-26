@@ -16,7 +16,6 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
-#include "dannan/crypto/ports.h"
 #include "dannan/status/log.h"
 #include "lugh/directory/changes.h"
 #include "lugh/directory/claimed.h"
@@ -31,13 +30,12 @@ namespace lugh::directory {
 // without it, and waits for nobody. The POSIX numbers, decided the same way, are given in the same pass, after the names.
 //
 // Every node has one, any of them may settle any record, and settling one twice does no harm. Made with std::make_shared; safe
-// from any number of threads. `decided`, the clock, the entropy and the executor outlive it.
+// from any number of threads. `decided`, the clock and the executor outlive it.
 class Claimant : public std::enable_shared_from_this<Claimant> {
  public:
   // Without `numbers`, no POSIX numbers are given.
   Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
-           const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, Executor executor, dannan::contract::Schedule schedule,
-           std::shared_ptr<PosixNumbers> numbers = nullptr);
+           const dannan::contract::WallClock& wall, Executor executor, dannan::contract::Schedule schedule, std::shared_ptr<PosixNumbers> numbers = nullptr);
 
   // There may be something to settle: at the start, when the directory has changed, and when this node becomes able to decide.
   // Passes follow, one at a time, until nothing is left; while something is and no news comes, after longer and longer waits.
@@ -65,14 +63,12 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
   };
   using MatterPtr = std::shared_ptr<const Matter>;
 
-  // A claim as the cluster has it.
+  // A claim as the cluster has it, and as it is written there.
   struct Standing {
     std::string id;
     Holding holding;
     std::string text;
   };
-  // What a record has now in place of a claim that was to be written into it.
-  enum class Kept { yes, leaving, given_up, no_record };
   // A removed api counts as live: its prefix is never given again.
   enum class Presence { absent, removed, live };
   struct Seen {
@@ -87,19 +83,16 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
   // The numbers, and then whether any wait for the next pass.
   void _give_numbers(Deadline deadline, Executor executor, std::function<void(bool wait)> then);
   void _settle(MatterPtr matter, Then then);
-  // Each claim in `claimed.leaving()` out of the cluster's hands, then out of the record's.
-  void _finish_leaving(MatterPtr matter, const Claimed& claimed, Then then);
-  void _claim(MatterPtr matter, std::string value, Then then);
+  // Each claim the record has outgrown, out of the cluster's hands and then out of the record's.
+  void _give_up(MatterPtr matter, const Claimed& claimed, Then then);
+  void _claim(MatterPtr matter, Holding wanted, Then then);
   // `standing` is there already, for this record or another.
-  void _answer_standing(MatterPtr matter, Standing standing, Then then);
-  void _replace(MatterPtr matter, Standing standing, Then then);
-  void _begin_leaving(MatterPtr matter, Then then);
+  void _answer_standing(MatterPtr matter, Holding wanted, Standing standing, Then then);
+  void _replace(MatterPtr matter, Holding wanted, Standing standing, Then then);
 
-  void _hold(MatterPtr matter, Holding holding, std::function<void(Outcome<Kept>)> then);
+  void _hold(MatterPtr matter, Holding holding, Then then);
   // Another record has the value. This one goes back to one it kept that no other asks for, and is without one when there is none.
-  void _lose(MatterPtr matter, std::string value, Then then);
-  // `other` holds the claim and has another value now, perhaps undecided: it lets go of it for the record of `matter`, which asks.
-  void _let_go(MatterPtr other, MatterPtr matter, Standing standing, Then then);
+  void _lose(MatterPtr matter, Holding wanted, Then then);
 
   // What is done to a claimed value, given the directory as it is read there.
   using Apply = std::function<void(Claimed&, Stamp, const Image&)>;
@@ -109,14 +102,12 @@ class Claimant : public std::enable_shared_from_this<Claimant> {
   void _edit(MatterPtr matter, Apply apply, std::function<void(Outcome<Seen>)> then);
 
   static MatterPtr _matter_of(const Matter& like, const std::string& id);
-  std::string _new_mark() const;
 
   dannan::status::ScopedLogger _logger;
   std::shared_ptr<Changes> _changes;
   std::shared_ptr<Follower> _follower;
   Decided& _decided;
   const dannan::contract::WallClock& _wall;
-  dannan::crypto::Entropy& _entropy;
   Executor _executor;
   dannan::contract::Schedule _schedule;
   std::shared_ptr<PosixNumbers> _numbers;

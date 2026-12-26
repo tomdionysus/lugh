@@ -9,18 +9,16 @@
 
 #include <algorithm>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
-#include "dannan/identity/random_id.h"
 #include "lugh/apps/shared_app.h"
 #include "lugh/core/steps.h"
 
 namespace lugh::directory {
 
 namespace {
-
-struct ClaimMarkTag {};
 
 constexpr const char* kUserKind = "user";
 constexpr const char* kEmailKind = "email";
@@ -47,7 +45,7 @@ std::string loss_of(const std::string& kind) {
 }
 
 std::string decided_key(const std::string& kind, const std::string& value) { return kind + "/" + value; }
-std::string claim_text(const std::string& id, const std::string& mark) { return id + "/" + mark; }
+std::string claim_text(const std::string& id, const Holding& holding) { return id + "/" + std::to_string(holding.asked); }
 
 // Whether a live record has or wants the value.
 bool is_asked_for(const Image& image, const std::string& kind, const std::string& value) {
@@ -61,14 +59,12 @@ bool is_asked_for(const Image& image, const std::string& kind, const std::string
 }  // namespace
 
 Claimant::Claimant(std::shared_ptr<dannan::status::LogSink> log, std::shared_ptr<Changes> changes, std::shared_ptr<Follower> follower, Decided& decided,
-                   const dannan::contract::WallClock& wall, dannan::crypto::Entropy& entropy, Executor executor, dannan::contract::Schedule schedule,
-                   std::shared_ptr<PosixNumbers> numbers)
+                   const dannan::contract::WallClock& wall, Executor executor, dannan::contract::Schedule schedule, std::shared_ptr<PosixNumbers> numbers)
     : _logger(std::move(log), "claimant"),
       _changes(std::move(changes)),
       _follower(std::move(follower)),
       _decided(decided),
       _wall(wall),
-      _entropy(entropy),
       _executor(std::move(executor)),
       _schedule(std::move(schedule)),
       _numbers(std::move(numbers)) {}
@@ -174,125 +170,87 @@ void Claimant::_give_numbers(Deadline deadline, Executor executor, std::function
   });
 }
 
-// What is being given up goes first: a value wanted again must not be asked for while its old claim is half gone.
 void Claimant::_settle(MatterPtr matter, Then then) {
   _look(matter, [self = shared_from_this(), matter, then = std::move(then)](Outcome<Seen> seen) {
     if (!seen.ok() || seen.value.presence != Presence::live) return then();
-    const auto claimed = seen.value.claimed;
-    self->_finish_leaving(matter, claimed, [self, matter, claimed, then] {
-      if (claimed.claim() == Claim::unconfirmed) return self->_claim(matter, claimed.value, [self, matter, then] { self->_begin_leaving(matter, then); });
-      if (!claimed.outgrown().empty()) return self->_begin_leaving(matter, then);
-      then();
+    if (seen.value.claimed.claim() != Claim::unconfirmed) return self->_give_up(matter, seen.value.claimed, then);
+    self->_claim(matter, seen.value.claimed.wanted(), [self, matter, then] {
+      self->_look(matter, [self, matter, then](Outcome<Seen> after) {
+        if (!after.ok() || after.value.presence != Presence::live) return then();
+        self->_give_up(matter, after.value.claimed, then);
+      });
     });
   });
 }
 
-void Claimant::_finish_leaving(MatterPtr matter, const Claimed& claimed, Then then) {
+void Claimant::_give_up(MatterPtr matter, const Claimed& claimed, Then then) {
   in_turn<Holding>(
-      std::make_shared<std::vector<Holding>>(claimed.leaving()), 0,
+      std::make_shared<std::vector<Holding>>(claimed.outgrown()), 0,
       [self = shared_from_this(), matter](const Holding& holding, std::function<void()> next) {
         self->_decided.change(
-            decided_key(matter->kind, holding.value), claim_text(matter->id, holding.mark), std::nullopt, matter->deadline, matter->executor,
+            decided_key(matter->kind, holding.value), claim_text(matter->id, holding), std::nullopt, matter->deadline, matter->executor,
             [self, matter, holding, next = std::move(next)](Decided::Answer answer) {
-              // Declined, it is not there: another pass has removed it, and somebody else may have the value.
+              // Declined, it is not there: another pass has removed it, or somebody else has the value.
               if (answer.result != Decided::Result::done && answer.result != Decided::Result::declined) return next();
-              self->_edit(matter, [holding](Claimed& now, Stamp stamp, const Image&) { now.left(holding, stamp); }, [next](Outcome<Seen>) { next(); });
+              self->_edit(matter, [holding](Claimed& now, Stamp stamp, const Image&) { now.give_up(holding, stamp); }, [next](Outcome<Seen>) { next(); });
             });
       },
       std::move(then));
 }
 
-void Claimant::_claim(MatterPtr matter, std::string value, Then then) {
-  const Holding wanted{value, _new_mark()};
-  _decided.change(decided_key(matter->kind, value), std::nullopt, claim_text(matter->id, wanted.mark), matter->deadline, matter->executor,
+void Claimant::_claim(MatterPtr matter, Holding wanted, Then then) {
+  _decided.change(decided_key(matter->kind, wanted.value), std::nullopt, claim_text(matter->id, wanted), matter->deadline, matter->executor,
                   [self = shared_from_this(), matter, wanted, then = std::move(then)](Decided::Answer answer) {
                     // Written even if the record was renamed meanwhile: a claim to give up, not one that nobody remembers.
-                    if (answer.result == Decided::Result::done) return self->_hold(matter, wanted, [then](Outcome<Kept>) { then(); });
+                    if (answer.result == Decided::Result::done) return self->_hold(matter, wanted, then);
                     if (answer.result != Decided::Result::declined || !answer.stands) return then();
-                    const auto end = answer.stands->rfind('/');
-                    if (end == std::string::npos) {
+                    const auto& text = *answer.stands;
+                    const auto end = text.rfind('/');
+                    const auto asked = end == std::string::npos ? std::nullopt : stamp_in(std::string_view(text).substr(end + 1));
+                    if (!asked) {
                       self->_logger.warn("the claim to a " + matter->kind + " is not one this node can read; " + matter->id + " waits");
                       return then();
                     }
-                    self->_answer_standing(matter, {answer.stands->substr(0, end), {wanted.value, answer.stands->substr(end + 1)}, *answer.stands}, then);
+                    self->_answer_standing(matter, wanted, {text.substr(0, end), {wanted.value, *asked}, text}, then);
                   });
 }
 
-void Claimant::_answer_standing(MatterPtr matter, Standing standing, Then then) {
+void Claimant::_answer_standing(MatterPtr matter, Holding wanted, Standing standing, Then then) {
   if (standing.id == matter->id) {
-    return _hold(matter, standing.holding, [self = shared_from_this(), matter, standing, then = std::move(then)](Outcome<Kept> kept) {
-      if (!kept.ok() || kept.value == Kept::yes || kept.value == Kept::no_record) return then();
-      self->_replace(matter, standing, then);
-    });
+    // From before the record gave the value up and took it back, it is one that an older copy elsewhere may still free.
+    if (standing.holding.asked < wanted.asked) return _replace(matter, wanted, standing, std::move(then));
+    return _hold(matter, standing.holding, std::move(then));
   }
-  const auto other = _matter_of(*matter, standing.id);
-  _look(other, [self = shared_from_this(), matter, other, standing, then = std::move(then)](Outcome<Seen> seen) {
+  _look(_matter_of(*matter, standing.id), [self = shared_from_this(), matter, wanted, standing, then = std::move(then)](Outcome<Seen> seen) {
     // Not here, it has still to arrive.
     if (!seen.ok() || seen.value.presence == Presence::absent) return then();
-    if (seen.value.presence == Presence::removed) return self->_replace(matter, standing, then);
-    if (seen.value.claimed.value == standing.holding.value) return self->_lose(matter, standing.holding.value, then);
-    // It is told of this claim first, which it may never have heard it was given.
-    self->_hold(other, standing.holding, [self, matter, other, standing, then](Outcome<Kept> kept) {
-      if (!kept.ok() || kept.value == Kept::no_record) return then();
-      if (kept.value == Kept::given_up) return self->_replace(matter, standing, then);
-      self->_let_go(other, matter, standing, then);
-    });
+    if (seen.value.presence == Presence::removed) return self->_replace(matter, wanted, standing, then);
+    if (seen.value.claimed.value == wanted.value) return self->_lose(matter, wanted, then);
+    // The claim is later than the copy here: its record may have taken the value back, and been told that it has it.
+    if (!seen.value.claimed.is_past(standing.holding)) return then();
+    self->_replace(matter, wanted, standing, then);
   });
 }
 
-// Its record says that the claim is leaving before the claim goes, so that it never counts on one it has not got.
-void Claimant::_let_go(MatterPtr other, MatterPtr matter, Standing standing, Then then) {
-  _edit(
-      other,
-      [holding = standing.holding](Claimed& now, Stamp stamp, const Image&) {
-        const auto kept = now.kept();
-        if (std::find(kept.begin(), kept.end(), holding) != kept.end()) now.leave(holding, stamp);
-      },
-      [self = shared_from_this(), matter, standing, then = std::move(then)](Outcome<Seen> seen) {
-        if (!seen.ok()) return then();
-        const auto leaving = seen.value.claimed.leaving();
-        // Not there when it has gone back to the value meanwhile: the next pass finds this one lost.
-        if (std::find(leaving.begin(), leaving.end(), standing.holding) == leaving.end()) return then();
-        self->_replace(matter, standing, then);
-      });
-}
-
-void Claimant::_replace(MatterPtr matter, Standing standing, Then then) {
-  const Holding wanted{standing.holding.value, _new_mark()};
-  _decided.change(decided_key(matter->kind, wanted.value), standing.text, claim_text(matter->id, wanted.mark), matter->deadline, matter->executor,
+void Claimant::_replace(MatterPtr matter, Holding wanted, Standing standing, Then then) {
+  _decided.change(decided_key(matter->kind, wanted.value), standing.text, claim_text(matter->id, wanted), matter->deadline, matter->executor,
                   [self = shared_from_this(), matter, wanted, then = std::move(then)](Decided::Answer answer) {
                     if (answer.result != Decided::Result::done) return then();
-                    self->_hold(matter, wanted, [then](Outcome<Kept>) { then(); });
+                    self->_hold(matter, wanted, then);
                   });
 }
 
-void Claimant::_begin_leaving(MatterPtr matter, Then then) {
+void Claimant::_hold(MatterPtr matter, Holding holding, Then then) {
   _edit(
-      matter,
-      [](Claimed& now, Stamp stamp, const Image&) {
-        for (const auto& holding : now.outgrown()) now.leave(holding, stamp);
-      },
+      std::move(matter), [holding = std::move(holding)](Claimed& now, Stamp stamp, const Image&) { now.hold(holding, stamp); },
       [then = std::move(then)](Outcome<Seen>) { then(); });
 }
 
-void Claimant::_hold(MatterPtr matter, Holding holding, std::function<void(Outcome<Kept>)> then) {
-  _edit(
-      matter, [holding](Claimed& now, Stamp stamp, const Image&) { now.hold(holding, stamp); },
-      [holding, then = std::move(then)](Outcome<Seen> seen) {
-        if (!seen.ok()) return then(Outcome<Kept>::from(seen));
-        if (seen.value.presence != Presence::live) return then(Outcome<Kept>::success(Kept::no_record));
-        if (seen.value.claimed.is_given_up(holding)) return then(Outcome<Kept>::success(Kept::given_up));
-        for (const auto& leaving : seen.value.claimed.leaving())
-          if (leaving == holding) return then(Outcome<Kept>::success(Kept::leaving));
-        then(Outcome<Kept>::success(Kept::yes));
-      });
-}
-
-void Claimant::_lose(MatterPtr matter, std::string value, Then then) {
+void Claimant::_lose(MatterPtr matter, Holding wanted, Then then) {
   _edit(
       matter,
-      [value = std::move(value), kind = matter->kind](Claimed& now, Stamp stamp, const Image& image) {
-        if (now.value != value || now.claim() != Claim::unconfirmed) return;
+      [wanted = std::move(wanted), kind = matter->kind](Claimed& now, Stamp stamp, const Image& image) {
+        if (now.wanted() != wanted || now.claim() != Claim::unconfirmed) return;
         for (const auto& holding : now.kept()) {
           if (!is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
         }
@@ -363,7 +321,4 @@ Claimant::MatterPtr Claimant::_matter_of(const Matter& like, const std::string& 
   other.key = key_of(like.kind, id);
   return std::make_shared<const Matter>(std::move(other));
 }
-
-std::string Claimant::_new_mark() const { return dannan::identity::to_string(dannan::identity::RandomId<ClaimMarkTag>::random(_entropy)); }
-
 }  // namespace lugh::directory

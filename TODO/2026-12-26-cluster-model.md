@@ -1,7 +1,7 @@
 # Lugh on the stack's cluster model
 
 **Status: designed 2026-12-26. Being built on `feature/cluster-model`, off `feature/p8-registers`.** It answers to Dannan's
-consolidated design, draft 4f (section numbers below are that document's). Where it differs from the P8 designs of 2026-12-24 and 2026-12-25,
+consolidated design, draft 4g (section numbers below are that document's). Where it differs from the P8 designs of 2026-12-24 and 2026-12-25,
 this one wins. It replaces the draft on two directories meeting: clusters never merge.
 
 ## The data
@@ -17,23 +17,27 @@ Every decided change is of one key, so Lugh needs nothing of 4.7's rule for seve
 
 ## Unique values (3.7)
 
-A claim is a value and a **mark**, made at random each time a value is claimed; the decided key holds `<id>/<mark>`. A record carries, for each
-unique value, the value itself and what settling knows of it (`Claimed`, `lugh/directory/claimed.h`):
+A claim is a value and the **stamp of the change that asked for it**; the decided key holds `<id>/<stamp>`. A record carries, for each unique
+value, the value itself with its stamp and what settling knows of it (`Claimed`, `lugh/directory/claimed.h`):
 - `held`: a set, the claims known to be this record's.
-- `leaving`: a set, those of them being given up.
 - `lost`: the value whose claim is known to be another record's.
 
-A value is **confirmed** when a claim to it is in `held` and not in `leaving`, **lost** when `lost` equals it, and otherwise **unconfirmed**. They
-are sets because one stamped value is not safe: two nodes that rename one person apart would each win a claim, and the merge would forget one.
-Setting a lost value again asks for it again.
+A value is **confirmed** when `held` has a claim to it asked for no earlier than the value was set, **lost** when `lost` equals it, and otherwise
+**unconfirmed**. `held` is a set because one stamped value is not safe: two nodes that rename one person apart would each win a claim, and
+the merge would forget one. Setting a lost value again asks for it again.
 
-The mark is there because a value may be given up and claimed again by one record. Without it, a node that was slow to give up the first claim
-would remove the second, and the record would say confirmed of a claim that is gone. A claim once given up is never held again.
+The stamp is there because a value may be given up and taken back by one record (draft 4g, 3.7). With it, a node can tell whether its copy of
+the record is later than the claim or the claim later than its copy. A claim is **past** when the record's value was set later than the claim
+was asked for: nothing in any copy counts on it from then on, since even the same value taken back is unconfirmed until it is claimed with its new
+stamp. So only a past claim is ever removed or handed to another, and a node with an older copy frees nothing that anybody was shown as confirmed.
+
+There is no random part. Two nodes that ask for one record's value ask with the same text, so the second finds the claim it wanted; and a past
+claim that a slow node makes again counts for nobody.
 
 Nothing is rewritten when a name is lost: the marked name is worked out from the record, `<name>~<the first 12 digits of its id>`. A name may not
 contain `~`, so nobody can register a marked one.
 
-The record's version (its ETag) leaves out `held`, `leaving` and when the record was last written, so that settling never refuses the edit that
+The record's version (its ETag) leaves out `held` and when the record was last written, so that settling never refuses the edit that
 follows a creation. A lost value stays in it.
 
 - **Creating and renaming** refuse a name that a live record on this node has, as today, and wait for no other node. The answer says that the
@@ -60,18 +64,19 @@ One component on every node, `Claimant`, reads the view, finds the records with 
 change, when the view moves, and when this node becomes able to decide. Any node may do any record, and doing it twice does no harm.
 Passes run one at a time. While something is left and no news comes, the next is after 1 second, then twice as long each time, up to 30.
 
-1. The value is neither confirmed nor lost: claim `<kind>/<value>` for this id with a new mark, if nobody has it.
-   - Taken, or already this id's: the claim that stands is written in `held`.
+1. The value is neither confirmed nor lost: claim `<kind>/<value>` for this id with the value's stamp, if nobody has it.
+   - Taken: the claim is written in `held`.
+   - This id's already: written in `held` if it was asked for no earlier than the value was set; otherwise replaced by compare-and-set with the
+     later one.
    - Another id's, whose record is removed: taken over by compare-and-set on that claim. A removal is for good, so this is safe.
-   - Another id's, whose record is not here: nothing is done, since it has still to arrive.
+   - Another id's, whose record is not here: nothing is done. It has still to arrive, and only a removal's marker says that a record is gone.
    - Another live record's, which has the value: this one goes back to a value it still has a claim to, if no other record asks for that one;
-     otherwise `lost` is written.
-   - Another live record's, which no longer has the value, even if its new one is not decided yet: that record is given the claim to know of, if
-     it does not, and puts it in `leaving`. Then the claim is replaced by compare-and-set with one for this id. The other crosses it off at
-     the next pass. One that it has given up for good and that stands all the same is replaced at once.
-   - No majority, still arriving, a change pending, or the outcome not known: left for the next pass.
-2. `held` has a claim to a value that the record no longer has, and the record's own value is confirmed or empty: the old claim is given up in
-   three steps. It is put in `leaving`; the decided key is removed if it still has that claim, mark and all; it goes from both sets.
+     otherwise `lost` is written. The value it goes back to is taken back like any other, and confirmed by the next pass.
+   - Another live record's, which no longer has the value, even if its new one is not decided yet: taken over by compare-and-set if the claim is
+     past in this node's copy. If it is not, the claim is later than the copy, and nothing is done.
+   - No majority, still arriving, a change pending, the outcome not known, or a claim this node cannot read: left for the next pass.
+2. `held` has a past claim, and the record's own value is confirmed or empty: the decided key is removed if it still has that very claim, and
+   then the claim goes from `held`, for good. It is done in the pass that confirms the new value.
 3. A person or a group without a number, where a range is configured: a number is taken from the counter and written.
 
 What was won is always written, even if the record has been renamed meanwhile: it is then a claim to give up, not one that nobody remembers.
@@ -80,13 +85,13 @@ A loss is written only if the record still has the value that was asked about.
 The claim is decided before the record says so. A node that dies in between leaves a claim that the next pass finds is this id's, or, if the
 record was renamed first, that the next record to want the value finds and is handed.
 
-Within a record, what is being given up (`leaving`) is finished first, then its own value is claimed, then an outgrown claim starts to be given
-up: the other order could ask for a value while its old claim was half gone.
+The claim is removed before `held` forgets it: a node that dies in between leaves a claim that the next pass finds already gone.
 
-The decided key is `<kind>/<value>`, with kinds `user`, `email`, `group` and `prefix`, and its value is `<id>/<mark>`, split at the last `/`.
+The decided key is `<kind>/<value>`, with kinds `user`, `email`, `group` and `prefix`, and its value is `<id>/<stamp>`, the stamp in decimal, split at
+the last `/`.
 
-A claim found standing for this id that the record has already given up, or is giving up, cannot be written in `held` again, since what is
-withdrawn stays withdrawn. It is compared and set to a fresh mark, and that one is written.
+A removed record's claims are not given up by its removal: they are taken over when somebody wants the value, while its marker lives. A claim
+later than every copy that is left (its write was lost with its node) waits, and is freed by an operator's act.
 
 ### An api's prefix
 

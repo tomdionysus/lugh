@@ -348,7 +348,7 @@ TEST_F(AppRoutesTest, MarksSayWhetherThePrefixIsTheirs) {
     rig.shared.followed();
     return rig.get("/api/v1/apps/" + id).body;
   };
-  const auto confirmed = changed(made.body, [](auto& app, auto stamp) { app.prefix.hold({"toms", "a1"}, stamp); });
+  const auto confirmed = changed(made.body, [](auto& app, auto stamp) { app.prefix.hold(app.prefix.wanted(), stamp); });
   EXPECT_EQ(confirmed.at("marks"), boost::json::array{});
 
   const auto other = rig.post("/api/v1/apps", R"({"name":"hub","kind":"api","scope_prefix":"hub"})");

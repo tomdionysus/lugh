@@ -149,8 +149,8 @@ TEST_F(DirectoryImage, AConfirmedNameIsItsHoldersWhoeverElseWantsIt) {
   ASSERT_TRUE(image.user_by_name("alice").ambiguous);
   EXPECT_EQ(image.claiming(), (std::set<std::string>{user_key("u1"), user_key("u2")}));
 
-  alice.name.hold({"alice", "a1"}, kStart + 1);
-  alice.email.hold({"alice@example.test", "a2"}, kStart + 1);
+  alice.name.hold(alice.name.wanted(), kStart + 1);
+  alice.email.hold(alice.email.wanted(), kStart + 1);
   put("u1", alice);
   ASSERT_NE(image.user_by_name("alice").record, nullptr);
   EXPECT_EQ(image.user_by_name("alice").record->id, "u1");
@@ -162,7 +162,7 @@ TEST_F(DirectoryImage, WhoeverLostANameIsFoundByTheMarkedOneAndCannotSignIn) {
   const std::string id = "0123456789abcdef0123456789abcdef";
   auto other = person("alice", "al@example.test");
   other.name.lose(kStart + 1);
-  other.email.hold({"al@example.test", "b1"}, kStart + 1);
+  other.email.hold(other.email.wanted(), kStart + 1);
   put(id, other);
   EXPECT_EQ(image.user_by_name("alice").record, nullptr);
   const auto* found = image.user_by_name("alice~0123456789ab").record;
@@ -443,7 +443,7 @@ TEST_F(DirectoryImage, APrefixIsServedByTheApiThatHasItWhoeverElseWantsIt) {
   put("app_2", SharedApp::make(api("toms"), kStart));
   ASSERT_TRUE(image.api_by_prefix("toms").ambiguous);
 
-  ASSERT_TRUE(first.prefix.hold({"toms", "m1"}, kStart + 1));
+  ASSERT_TRUE(first.prefix.hold(first.prefix.wanted(), kStart + 1));
   put("app_1", first);
   EXPECT_TRUE(serves(*image.app("app_1")));
   EXPECT_FALSE(serves(*image.app("app_2")));
@@ -456,7 +456,7 @@ TEST_F(DirectoryImage, APrefixIsServedByTheApiThatHasItWhoeverElseWantsIt) {
 // A prefix is never given again, so one that a removed api had leads to nobody and serves nobody.
 TEST_F(DirectoryImage, APrefixARemovedApiHadServesNoOther) {
   auto first = SharedApp::make(api("toms"), kStart);
-  ASSERT_TRUE(first.prefix.hold({"toms", "m1"}, kStart + 1));
+  ASSERT_TRUE(first.prefix.hold(first.prefix.wanted(), kStart + 1));
   first.remove(kStart + 2);
   put("app_1", first);
   put("app_2", SharedApp::make(api("toms"), kStart));
@@ -485,7 +485,7 @@ TEST_F(DirectoryImage, AnApiIsToSettleUntilItsPrefixIsDecidedRemovedOrNot) {
   app.remove(kStart + 1);
   put("app_1", app);
   EXPECT_EQ(image.claiming(), std::set<std::string>{app_key("app_1")});
-  ASSERT_TRUE(app.prefix.hold({"toms", "m1"}, kStart + 2));
+  ASSERT_TRUE(app.prefix.hold(app.prefix.wanted(), kStart + 2));
   put("app_1", app);
   EXPECT_TRUE(image.claiming().empty());
 
