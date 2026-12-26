@@ -302,7 +302,7 @@ void change_app(std::shared_ptr<apps::Apps> apps, std::shared_ptr<scopes::Reach>
     const auto read = expected.value_or(found.value->version);
     within_reach(reach, context, to_client({changed.client_id}, changed), [=](scopes::Reach::Turn turn) {
       apps->replace(actor_of(context), changed, read, kRouteDeadline, context.executor, [apps, reach, context, body, expected, turn](Outcome<App> made) {
-        if (made.fault == Fault::conflict && !expected) return change_app(apps, reach, context, body, expected);
+        // RED: the first conflict is the answer.
         if (!made.ok()) return answer_fault(context, made);
         write_app(context, http::status::ok, made.value, directory::owed(made));
         context.done();

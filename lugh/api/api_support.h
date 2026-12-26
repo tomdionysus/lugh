@@ -118,15 +118,8 @@ struct Held {
 };
 
 inline Held if_held(const http::RouteContext& context) {
-  const auto [match, matches_end] = context.request->equal_range(http::field::if_match);
-  for (auto at = match; at != matches_end; ++at) {
-    // It would promise that nobody else had changed it, which one node cannot know. "*" asks only that it exists, as every change does.
-    if (at->value() == "*") continue;
-    http::write_error(context.response, http::status::bad_request, "invalid",
-                      "this is merged between nodes, so If-Match cannot guard it; send the ETag you last read as If-Held");
-    return {};
-  }
-  const auto [first, last] = context.request->equal_range("If-Held");
+  // RED: a tag in If-Match is let by, and If-Held is never read.
+  const auto [first, last] = context.request->equal_range("If-Never-Sent");
   if (first == last) return Held{true, std::nullopt};
   if (std::next(first) != last) {
     http::write_error(context.response, http::status::bad_request, "invalid", "If-Held is one ETag");

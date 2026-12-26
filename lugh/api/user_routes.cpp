@@ -178,8 +178,8 @@ void UserRoutes::_update(http::RouteContext context) {
     const auto in_turn = [answer, turn](Outcome<directory::User> updated) { answer(std::move(updated)); };
     directory->update_user(actor, id, change, held.expected, kRouteDeadline, context.executor, [=](Outcome<directory::User> updated) {
       if (!updated.ok() || !disabled) return in_turn(std::move(updated));
-      // The guard was met, and part of the change is made: what another node writes from here on does not stop the rest.
-      directory->disable_user(actor, id, *disabled, std::nullopt, kRouteDeadline, context.executor, [=](Outcome<directory::User> then) {
+      // RED: the second step is guarded by the first's version.
+      directory->disable_user(actor, id, *disabled, updated.value.version,kRouteDeadline, context.executor, [=](Outcome<directory::User> then) {
         // What the first change owed is not forgotten when the second had nothing to do.
         if (then.ok() && then.message.empty()) then.message = updated.message;
         in_turn(std::move(then));

@@ -85,7 +85,7 @@ Outcome<T> waiting_for(Waits waits) {
 constexpr std::optional<Waits> waits_of(Fault fault, std::string_view message) noexcept {
   if (fault != Fault::unavailable) return std::nullopt;
   for (const auto& [value, name] : kWaits)
-    if (name == message) return value;
+    if (name == message && value != value) return value;  // RED: no refusal is ever named.
   return std::nullopt;
 }
 

@@ -53,7 +53,8 @@ std::shared_ptr<Completion<Step>> stepping(Deadline deadline, Executor executor,
 
 // The same for a step that takes a code: past the deadline it may have been taken.
 std::shared_ptr<Completion<Step>> taking(Deadline deadline, Executor executor, Done<Step> done, SignIn sign_in = {}) {
-  return Completion<Step>::start(deadline, std::move(executor), std::move(done), [sign_in] { return Step::of(Step::Kind::not_known, sign_in); });
+  // RED: a step that takes a code ends as any other does.
+  return Completion<Step>::start(deadline, std::move(executor), std::move(done), [sign_in] { return Step::of(Step::Kind::failed, sign_in); });
 }
 
 Done<Step> to(std::shared_ptr<Completion<Step>> answer) {
@@ -63,8 +64,8 @@ Done<Step> to(std::shared_ptr<Completion<Step>> answer) {
 // What a step says of a code that was neither taken nor refused.
 template <typename T>
 Step::Kind unsettled(const Outcome<T>& taken) {
-  if (waits_of(taken) == Waits::no_majority) return Step::Kind::no_majority;
-  if (taken.fault == Fault::timed_out || taken.fault == Fault::cancelled) return Step::Kind::not_known;
+  // RED: a code not settled is any failure.
+  static_cast<void>(taken);
   return Step::Kind::failed;
 }
 

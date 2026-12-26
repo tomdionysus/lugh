@@ -29,8 +29,7 @@ constexpr std::size_t kPasswordBytes = 32;
 
 Footing footing_of(const Outcome<directory::Head>& asked) {
   if (asked.ok()) return Footing::settled;
-  const auto waits = waits_of(asked);
-  return waits == Waits::no_majority || waits == Waits::not_caught_up ? Footing::held_here : Footing::none;
+  return Footing::none;  // RED: only a settled directory is gone on with.
 }
 
 Recovery::Recovery(dannan::crypto::Entropy& entropy, std::shared_ptr<directory::Directory> directory, std::shared_ptr<authn::Passwords> passwords,
