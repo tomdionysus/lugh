@@ -7,7 +7,16 @@ and test counts.
 
 **STOOD DOWN 2026-12-26 19:40Z, by the maintainer's order through the coordinator: start nothing new, no runs, no branches, no design questions,
 until the coordinator says work starts again.** Everything is committed; nothing is pushed, since `develop` and `feature/cluster-model` carry
-unreleased security fixes. When it starts again:
+unreleased security fixes.
+
+Ordered since (2026-12-26): when the coordinator says "FORGE MENDED", push everything to both remotes, check with `ls-remote`, then write CLEAR in the
+console. Until then push nothing.
+- To both: `feature/0.8.1`, `admin-scopes`, `admin-verifier`, `client-key-log`, `cors`, `hosted-ci`, `logout-gate`, `plugin-ui`, whose commits are all on
+  a public remote already. `main` and the tags match on both. `deps-update` has three commits of its own to read first.
+- Held for the maintainer's answer, asked through the coordinator, since the forge's repository is as public as GitHub's: `develop`, `cluster-model`, the P8
+  branches, `crypto-update`, `stack-0160`, `logout-token` and every red branch. Recommended: local until the release, with a bundle as the second copy.
+
+When work starts again:
 1. Read the result of the last run (below) and mend what is red.
 2. Build and run the head of `feature/cluster-model` (6cf35a8: items 4, 5 and 7, never compiled), then the reds `reds-a`, `reds-b`, `reds-c`, which did
    not run. Remake `build/model.bundle` first.
