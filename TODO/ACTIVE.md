@@ -3,97 +3,72 @@
 What is open, who waits on what, and the decisions that govern it. Finished work goes to `COMPLETED.md` with its date
 and test counts.
 
-## Resume here (2026-12-25)
+## Resume here (2026-12-26)
 
-**First, a trial of the admin console on the build nodes** (the maintainer's choice, through the coordinator; Tir Admin runs it, untagged and
-nothing live). Lugh does the sign-on, on one node: `develop` keeps its directory on one node's disk, so three would be three
-issuers. The binary is the one gated at b4388b6 (1164 of 1164), `develop`'s code but for formatting. The services wire the admin
-verifier (d71d9ad, the same code as 2c3dfcc; 902ce5f at their next build after it), whose questions come first; Louhi's was the first to take a token from a running `lugh-node`.
-The issuer is up (2026-12-25, `COMPLETED.md`), behind Tir Admin's proxy, made by scripts kept in `build/` and on the node. The checks'
-user has an enrolment link (made 2026-12-25 21:35Z, good for 72 hours, once). The operator's
-was made at the maintainer's request the same evening, and the account put in `administrators` too, so it holds all of Lugh's scopes
-beside the services'. Owed on request: a new link if either is spent, and any scopes the services still name (twenty-three now, Lir's two and Mimir's five
-added 2026-12-25). It signs with ES256 throughout and issues plain bearer tokens (the console's `sender_constraint` is none). Louhi's token was made, used and
-removed (`COMPLETED.md`). Through the proxy a service's own token was read: its `iss` is the discovery document's. The test person,
-`louhi-check`, stays enrolled until the trial ends. Seen by Tir Admin in Chromium (2026-12-25): enrolment by link, password and passkey, and the
-console's sign-on; what is behind it is being checked. The proxy's address is trusted, so each client address has its own limit. Decided with Tir Admin: the console is first-party, so it shows no consent page; all
-seven apis are registered on the first day, since a scope is accepted only once its api is; one node, for the reason above. When the
-trial ends: the node stopped, its directory, `trial-*` scripts (`trial-person.cjs` among them) removed, `louhi-check` with the directory.
+**The build stop of 2026-12-25 is lifted (2026-12-26). First work: conform to the stack's new cluster model.** The maintainer's order, through the
+coordinator: every project conforms to the new Dannan and Dagda structure, everything else waits behind it, and questions go to the
+coordinator, who puts them to the maintainer. The model is Dannan's consolidated design, draft 4f, which Lugh has read and does not object to.
+Its rule for one change over several keys (4.7) is not built on until its model passes; Lugh plans no such change.
 
-**Beside it, the client library's log and lifetime** passed (2026-12-25, `COMPLETED.md`) and is in `feature/admin-verifier` (902ce5f, and dc643b6 with a line for
-its document, on the forge). The services have been told; it goes into `develop` with that branch, after Dannan 0.16.0's tag.
+**Lugh on the model.** One domain, no stored objects, so no object classes and no hold.
+- Merged, keeping both: `lugh/scope` (people, groups, memberships, grants, applications, policies, consents).
+- Decided: `lugh/uses` (used codes), `lugh/names` (who holds a unique name), `lugh/numbers` (the POSIX counter); the signing key with P8.5.
+- Each decided change is meant to touch one key. A rename claims the new name, then frees the old, as two changes.
 
-**Where it stands, in the order of work:**
-1. P0, the post-quantum update (`feature/crypto-update`, 6ac592b): all four steps are written on the branch, and the whole suite
-   passed there once on Dannan 0.15.0 (`COMPLETED.md`). It waits on the tags of Dannan 0.16.0, Dagda 0.9.0 (now on Dannan 0.16.0,
-   see Versions below) and a Lir on the same Dannan. Then: move the branch from 0.15.0 to 0.16.0 and repin onto them, build, the suite once, merge, and the release's own gate and version. At that repin look at every
-   lease answer Lugh reads (Dagda's contract version 9 adds `settled` and `proposed`).
-   Added to P0 from the trial's findings (2026-12-25), and passed (`COMPLETED.md`): the request header limit
-   (`https.most_header_bytes`, `431 headers_too_large`) and the guards that the outgoing client reads the system's roots.
-   `lugh-node` built at eb3b128 with no warnings; 6ac592b after it changes one test's comment. Left, one case once:
-   `SystemRootsTest.KeysAreReadWhenTheyHoldTheIssuersRoot` has been red only by a throw in its set-up, never at its own assertion
-   (the coordinator's finding), so it runs at `trust-red-bundle` (b0e14a6, throwaway: the distribution's bundle read whatever the
-   environment names), after the joint run below; its failure lines go to the coordinator.
-   - The order for the services' apis is in the upgrade notes (a01bc8f): the service rebuilt first, then its api moved; ES256 named
-     for each unready service in a directory founded new. The coordinator aims to rebuild every service first.
-   - **On Dagda's repin to Dannan 0.16.0, ahead of the tags** (the coordinator, 2026-12-25): Dagda 6c77b6dac on Dannan 2cede831, both
-     green and unreleased, in a private prefix. Branch `feature/stack-0160` (3b63abd, off eb3b128): the pins in the build, the packages, CI and the documents, and
-     `-Werror=return-type` on every target in every build, since a schedule now returns a cancel and a lambda that returns on one
-     path only compiles and crashes. By reading, Lugh's node calls nothing of what 0.16.0 changed. Running since 2026-12-25
-     (`build/p0160/`): the prefix, every target, the dashboard's checks and the suite, once each. That Dagda lacks two mends for unfounded register spaces (88cefefc3, 5f0d17deb), so P8.3 does not run on it: it
-     runs on fb3c4dea3, which has both, and again on the 0.9.0 stack.
-2. P8.3, while P0 waits (`2026-12-24-p83-directory.md` is its design). Four branches, each merged into the next, so that what one
-   step's run finds is mended on its own branch:
-   - `feature/p8-directory` (e2d8835, off `feature/crypto-update`): steps 1 to 3, the shared records, the view, the adapter on
-     Dagda's registers, and `Directory` over the space. Steps 1 and 2 passed (`COMPLETED.md`); step 3 ran in the
-     joint run below. To record when that is whole, with the reasons in the design's section 7: the cases that fell together, the removal that no longer goes on past
-     unread memberships, and the LDAP lost race, which fails an assertion only where the request made one.
-   - `feature/p8-numbers` (1c5f2ae): step 4, in the joint run: `turn.h` and `posix_numbers` over it, the adapter `lease_turn` with its cluster
-     test, the counter and genesis records, `Directory::has_begun` and `begin`, genesis in its new order.
-   - `feature/p8-three-nodes` (a82e96b): step 5, in the joint run, but for its last commit, the founding cases: the port's `caught_up` and its bound, the counter's mark,
-     `RegisterSpace::options()`, the unit and cluster cases, and `directory_three_nodes_test.cpp`, the design's cases on three nodes.
-   - `feature/p8-root` (a18c304, off the last, whose founding cases it now has): step 6. At 4900299 `lugh-node` compiled at the first
-     attempt with no warnings, and `lugh_tests` had one fault, a brace in a test, mended at e0a94c1, where every test
-     but the process tests and the three suites that found a cluster passed, 1194 of 1194 (`COMPLETED.md`). Done: the guard that lets no late request reach Dagda once
-     its node stops (`Entrance`, `RegisterSpace::close`); `HeldCredential`, the disk adapter that lets `init`'s node open the custody
-     it has just made; the root itself, with `init` and `recover` each on a node of their own; readiness (`directory/readiness.h`, the
-     check `lugh.directory`, and `/ready` answering 503), with a three-node case for it; the 202 answer, its text in `docs/api.md`
-     and its tests (954497d); the sealed store without the directory's tables (a3c16d2);
-     the process tests' new cases (`/ready` on a lone node, a restart that keeps the directory, `init` refused where
-     `cluster.bootstrap` is set) and the log's "users, groups" line (a500b04); the documents (d132aa2). Left: the process
-     tests, on Dagda's mend. How it is wired is in the design, section 7, step 6.
-     Checked by reading (2026-12-25): a node that cannot start under `init` or `recover` is reported and exits 1, by `genesis_on` for
-     the first and by Dannan's command runner for the second.
-   Run once on a build node (2026-12-25): four compile faults in the tests of steps 4 and 5 mended, and at 00c33d5 every test but the
-   process tests: 1187 passed, 9 failed. The cut-off case alone at 22e56b7 (branch `p83-red`: the commit before the bound, with those
-   mends) failed in its set-up, so it has still to be seen red for its own reason. The nine, from three causes:
-   - **Dagda's, confirmed by its session and to be mended in 0.9.0** (seven or eight of them): on a space nobody has founded, the
-     collector's inventory or a caught-up answer makes the genesis record, generation one, the view for 250 ms, and a read in that
-     time is answered from it and founds nothing. Lugh sees "this node holds no directory yet".
-   - **Ours, mended at b36cc04 (`feature/p8-three-nodes`; on `p83-red` at 34febed), not yet run**: `RegisterSpace::caught_up` took a
-     cluster agreed at generation one for "no directory"; it now reads, which founds the space. `SigninPages.RootsFirstSignIn` ran
-     genesis on a directory already begun; it now has one nobody has. The three nodes' set-up raced with whoever founds the space;
-     it now waits until all three hold one head.
-   Under way since 2026-12-25, one line of steps: Dagda's commit with its mend is fb3c4dea3 (on Dannan 0.15.0; checked to hold keep-both and the mend of
-   the view). Its library in the private prefix, then once each the cut-off case at `p83-red`
-   (red for its own reason) and the nine with `ToAskWhetherItIsCaughtUpFoundsASpaceNobodyHas` and `DirectoryFounding.*` at `feature/p8-three-nodes`.
-   Then the process tests at `feature/p8-root`.
-   Genesis against the founding, asked for by the coordinator, is written at a82e96b, compiled and not run yet: `DirectoryFounding.*`,
-   three cases with the order forced and not timed (the design, step 5). They run with the nine, before P8.3 merges, and may be red
-   until Dagda's mend is in.
-   Once more, the same, on Dagda's repin to Dannan 0.16.0 when the coordinator names it. Merging to `develop` waits on Dagda 0.9.0's tag.
-   - `feature/p8-access` (2a4a955, off `feature/p8-root`): P8.4 (`2026-12-25-p84-access.md`), all six steps, whole and passed but for
-     its three-node cases and process tests, which wait on Dagda's mend as P8.3's do.
-   - `feature/p8-registers` (278c8b9, off the last): P8.6 part A (`2026-12-25-p86-registers.md`), whole and its unit tests passed
-     (`COMPLETED.md`). It stays on its branch until part B, the founding and placement, on Dagda 0.10.0 with Dannan 0.16.0: until
-     then a real node refuses every TOTP and recovery code. P8.5 is on Dagda 0.10.0. The live directory waits on all four.
-3. P8.2 after the answer on codes ("Any number of nodes", point 2, below), not before P8.3 as the steps are numbered.
+**Next, in order, on a new branch off `feature/p8-registers` (278c8b9), behind Lugh's own ports with fakes, tests first from the design's text:**
+1. Creating and renaming wait for nobody: accepted here, the name confirmed when decided. The loser is kept under a marked name, keeps
+   rights and property, cannot sign in until an administrator acts, and its sessions and tokens end.
+2. POSIX numbers: the account made at once, its number when decided. The lease becomes a decided change; a new block after a founding again; the counter
+   raised from the directory after a set is re-formed; a check for one number given to two people when nodes rejoin.
+3. Genesis: random ids for `root` and `administrators`; a retried create keeps its id. `lugh-node init` runs the found act, then writes genesis, can be run
+   again between the two, and is no longer refused where `cluster.bootstrap` is set. The administrators' seed and a logged break-glass.
+4. A node cut off or waiting: `/ready`, and a named answer for each refusal; `change_pending` is "try again"; a code whose outcome is not known
+   refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
+5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
+6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
+7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
+8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
+   cannot read a store after the new one's first write.
 
-On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. The shared test
-issuer runs on the released 0.8.1 (`COMPLETED.md`). Done and waiting on another's tag: the admin verifier (Dannan 0.16.0).
-Waiting on others: the signing of the amd64 packages. Which release carries CORS will be
-asked when one is proposed. With the maintainer through the coordinator: the two questions under "Any number of nodes" below, and
-stopping the unused 0.6.0 trial on one build node (state kept; both recommend yes).
+Before the code: the mapping written as a design in `TODO/`, replacing the uncommitted draft on two directories meeting, which the model overtook
+(clusters never merge). It stays uncommitted until the coordinator says that the lift covers it. Until then nothing that describes the model is pushed.
+
+**Asked of the coordinator, 2026-12-26, unanswered:**
+- Drop two overtaken jobs, P8.3's joint run on Dagda fb3c4dea3 and the build ahead on Dagda 6c77b6dac, and test on the first conforming commits instead.
+  Lugh does so unless told otherwise.
+- For the maintainer: P0 waited on Dannan 0.16.0, which is now the redesign. Ship P0 and the conforming work as one release (recommended), or have
+  a Dannan and a Dagda without the redesign first.
+- Whether design files may be committed.
+- Of Dannan and Dagda: the signatures of the decided calls and the found act first, even before they work.
+
+Still to ask: an export and restore from 0.8.1's sealed store (there is none; no live directory is known), and what P8.5's sign-in costs on a cut-off node.
+
+**Where the branches stand** (each clean; nothing runs, no claim is held):
+
+| Branch | At | State |
+|---|---|---|
+| `feature/crypto-update` (P0) | 6ac592b | Whole; its suite passed on Dannan 0.15.0. Private until released |
+| `feature/stack-0160` | 3b63abd | The build ahead. **No result**: its run was cut off by the stop |
+| `feature/p8-directory`, `-numbers`, `-three-nodes`, `-root` | e2d8835, 1c5f2ae, a82e96b, a18c304 | P8.3, each merged into the next. 1187 passed and 9 failed at 00c33d5; causes below |
+| `feature/p8-access` | 2a4a955 | P8.4: unit tests passed; three-node cases and process tests not run |
+| `feature/p8-registers` | 278c8b9 | P8.6 part A: unit tests passed. The base of the conforming work |
+| `feature/admin-verifier` | 902ce5f, dc643b6 | Passed; into `develop` after Dannan's tag |
+
+- **The joint run has no result.** Its result file, like the build ahead's, ends "done" only because the stop killed it.
+- The nine: seven or eight were Dagda's (a read just after a founding answered from the genesis view; mended in its fb3c4dea3). Ours were mended at
+  b36cc04 and never run. `DirectoryFounding.*` (a82e96b) is compiled and never run. The cut-off case has not been seen red for its own reason.
+  The founding cases and the `caught_up` gate they test change with the model, so each is judged again in the new design.
+- One case is still owed once: `SystemRootsTest.KeysAreReadWhenTheyHoldTheIssuersRoot` at `trust-red-bundle` (b0e14a6, throwaway), so that it is red at its own
+  assertion; its failure lines go to the coordinator.
+- When P0 is repinned, look at every lease answer Lugh reads (Dagda's contract version 9). The order for the services' apis is in the upgrade notes (a01bc8f).
+- When P8.3 is whole, record its renamed and dropped test cases in `COMPLETED.md`, with the reasons in its design's section 7.
+
+**The console trial** goes on beside it (Tir Admin runs it; untagged, nothing live). Lugh's issuer stays up on one build node, on `develop`'s code at b4388b6,
+with ES256 and plain bearer tokens, and does not change during the trial. The test person's link lapses 2026-12-28 21:35Z and the operator's sign-in 21:38Z.
+Owed on request: a new link, and any scope a service still names. When it ends: the node stopped, its directory and the `trial-*` scripts removed.
+
+On `develop` and in no release: CORS, the plugin's new shape, the logout token's check, the services' admin scopes. Which release carries CORS
+needs the maintainer's yes. Waiting on the maintainer: signing the amd64 packages, and stopping the unused 0.6.0 trial on one build node.
 
 **Decided by the maintainer, 2026-12-24 (two interactive rounds); this replaces what is said below about starting one node:**
 - **No single live directory. The directory waits for the cluster.** Asked to start one temporary node by the written
@@ -697,7 +672,9 @@ not covered. Kvasir and Lir have still to report.
 Audited against the installed debs and the owners' trees (2026-12-07, the maintainer's order; the table went to the
 coordinator).
 
-- **Dannan 0.15.0** (P0, above).
+- **The coordinator**: the questions of 2026-12-26 under "Resume here".
+- **Dannan and Dagda on the cluster model**: the calls and behaviour the conforming work needs, and which releases carry them. The versions below were
+  given before the redesign and are to be asked again.
 - **Dagda** (its answer of 2026-12-24, which replaces the versions it confirmed on 2026-12-07):
   - 0.8.1: the register-space collector (Dagda always collects; Lugh never does). Lugh 0.8.0 links it.
   - The durable acceptor store (P8.6), `DurableStore`: 0.9.0, on Dannan 0.16.0. What was once called 0.11.0 is 0.9.0. Guarded,
@@ -753,6 +730,17 @@ coordinator).
 fix Lugh needs, never for a patch alone (the maintainer, 2026-12-01).
 
 ## Standing decisions
+
+- **The stack's cluster model governs Lugh's directory** (the maintainer's rulings, 2026-12-25 and 2026-12-26, relayed by the coordinator; this wins over anything
+  older below or in the P8 designs). What it changes for Lugh:
+  - A node founds only by an explicit act, never by itself; clusters never merge, and there are no forks.
+  - A node's own guard on what it holds is part of a merged write, `If-Match: *` included; a real `If-Match` tag, or an outside protocol's
+    condition, is decided. Merged objects take `If-Held`.
+  - A unique name is accepted at once and confirmed when decided, the loser kept under a marked name. This replaces the decision of 2026-11-13 that both are
+    refused until renamed. A POSIX number is given when a majority is in reach.
+  - People, groups and applications get random ids, genesis's own included, because constant ids made two foundings' `root` one person.
+  - Joining two accounts needs proof from both people; an administrator may only rename or remove.
+  - A code whose outcome is not known is spent: the sign-in is refused and a new code asked for.
 
 - **The admin is the plugin** (2026-12-25, the coordinator on the maintainer's ruling; the maintainer may overrule): the account page leaves the
   dashboard, since a user's app is never a Tir Admin plugin; the standalone admin is the library's shared host and no project writes its
