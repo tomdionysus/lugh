@@ -25,7 +25,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   `Claimant`, the prefixes, creating and renaming without the gate, the marks, the numbers, the lost rename, genesis with random ids, and the
   retried creation (`Change-Id`; `timed_out`, not `unavailable`, while the first is still being made, since that one may yet land).
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
-- Then the head (b172196: renumbering, readiness, claims by version), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, both to be made again), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
+- Then the head (b172196: renumbering, readiness, claims by version), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 5c36436, `reds-b` 0b7baf6), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
   old four (`claimant-red`, `marks-red`, `numbers-red`, `rename-red`) are superseded. Expected red:
   - `reds-a`: twelve of `ClaimantTest` (one, `...IsHandedBackFirst`, is now `...IsHandedOver`), `DirectoryImage.ANumberTwoHaveIsTheOlderAccounts`,
@@ -86,10 +86,10 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   - For COMPLETED.md: `IsGivenUpInThreeSteps`, `AValueBeingGivenUpIsNotCountedOn` and `AClaimGivenUpIsNotTakenForALaterOneToTheSameValue` became
     `AClaimGivenUpIsNotHeldAgain` and `AClaimGivenUpElsewhereIsNotCountedOn`, since the steps they were about are gone;
     `AClaimGivenUpAndStillStandingIsReplacedByAFreshOne` became `...ByALaterOne`.
-  - Left: its build and run, and `reds-a` made again on it (the claimant's guards, the version guard, the old readiness rule). `build/model.bundle` and
-    the commits in `build/scratch/reds-run.sh` are overtaken and are made again with it. A claim whose version no copy has waits for the operator's act (item 3).
+  - Left: its build and run. `reds-a` breaks its guards too, so its three new cases are expected red there with the claimant's others, and so are the
+    readiness cases below, by the old rule. A claim whose version no copy has waits for the operator's act (item 3).
 - Readiness (item 4, first part) is written on the head, 379bde7, never compiled: the design's "Readiness". A node cut off is `degraded` and `/ready` says 200;
-  `Reach` is Lugh's own form of the node's states. Left: its run, and a red (the old rule: `AloneItServesAndSaysSo`,
+  `Reach` is Lugh's own form of the node's states. Left: its run, and its red in `reds-a` (the old rule: `AloneItServesAndSaysSo`,
   `WithTooFewOfTheOthersItServesAndSaysHowMany`, `ANodeAloneServesAndIsWholeOnceItHasHeardFromMostOfTheOthers`). For COMPLETED.md, reversed by the
   model's rule 1: `ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers` became the last of those; `BehindSaysByHowMuchAndWhoIsUnheard` became
   `NotWhileBehindANodeItReaches`; `NoAnswerIsNotCaughtUp` became part of `WhatTheStoreReportsOfTheOthers`.
