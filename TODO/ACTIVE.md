@@ -28,6 +28,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   - one tested the old three-step way of giving up a claim, gone since b172196, whose rewritten case replaces it;
   - two were faults in the code: a creation whose reads came back late was committed after its caller had been answered (d151b1c), and a record
     could not be looked up by its marked name (e4b90a8, with `Claimed.ARecordIsLookedUpByItsNameOrItsMarkedOne`).
+- **Running on mars since 2026-12-26 18:52Z** under the claim `model` (to 20:18Z): the head and the two reds, the job below; result `gate/p83-at.result`.
 - Then the dashboard's tests and type check, once at the head, green, and once with `marks-red`'s breaks, red (four new cases in `screens.test.tsx`).
 - Then the head (41677e3: renumbering, readiness, claims by version, the five mended), green, and the reds on it, in one job (`build/scratch/reds-run.sh`, `build/model.bundle`, made again on it: `reds-a` 9f09aa4, `reds-b` ed7e8ce), in two builds, whose breaks do not mask one another: `reds-a`, the claimant's guards and the younger account keeping a
   repeated number; `reds-b`, marks, prefixes, numbers, a lost rename, genesis with constant ids, a retried creation made anew. Never merged; the
@@ -122,11 +123,13 @@ The whole list:
 4. A node cut off or waiting: `/ready` (written), and a named answer for each refusal (the design's "What a refusal says"; in progress, below); `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
    "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
-   - Written, never compiled, not committed: `core/waits.h`; `RegisterUses`, `RegisterSpace::commit` and the fakes answer by it; the two sign-in steps
-     `no_majority` and `not_known`, and the forms for codes. Cases: `WaitsTest`, `WhereverTheAnswerIsLostACodeSaidNotToBeTakenIsNot`,
-     `TheFormSaysWhetherACodeNotSettledMayBeTypedAgain`.
-   - Left, in order: re-authentication in the API and LDAP; `write_fault`'s table with `reason` and `Retry-After`; the names in `register_space.cpp` and
-     `changes.cpp`; the client's reading of 409 `no_majority`; LDAP's diagnostics; `docs/api.md`, `docs/signin.md`, `docs/ldap.md`; build, run, a red.
+   - Written, never compiled, not committed: `core/waits.h` with a name for programs and words for people; `RegisterUses`, `RegisterSpace` and the fakes
+     answer by it; the two sign-in steps `no_majority` and `not_known`, the forms for codes, re-authentication in the API; `write_not_made` with `reason` and
+     `Retry-After`; LDAP's diagnostics; `begun()`; a number whose outcome is not known is `timed_out`; the client reads 409 `no_majority` as `unavailable`.
+     Cases: `WaitsTest`, `WhereverTheAnswerIsLostACodeSaidNotToBeTakenIsNot`, `TheFormSaysWhetherACodeNotSettledMayBeTypedAgain`,
+     `ApiFaults.ANamedRefusalSaysWhatItWaitsForAndThatNothingWasDone`, `ApiFaults.ARefusalWithNoNameHasNoReason`.
+   - Left, in order: the words where `tools/lugh_node.cpp` prints an outcome's message; `follower.cpp`'s and `memory_space.h`'s names; the includes; cases for
+     the new steps in `authn_authenticator_test.cpp` and `api_factor_routes_test.cpp`; `docs/api.md`, `docs/ldap.md`, `docs/architecture.md`; build, run, a red.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
 6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
@@ -158,6 +161,11 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   request, nor `unavailable`, which clients read as not made. A `Change-Id` given twice is `400`: which was meant cannot be known.
 - A named refusal travels as an `unavailable` whose whole message is one of the model's names (`core/waits.h`), since `Outcome` is the stack's type and has
   no field for it; any other message stays in the log. `no_majority` is 409, the rest 503 with `reason`.
+- A node with no head, or no view loaded, is `arriving`, not `not_founded`: it cannot tell a directory nobody made from one it has not found yet.
+  `not_founded` is for a view that was read and has no beginning.
+- A node not caught up says `no_majority` when at least half the nodes, itself counted, were unheard, else `not_caught_up`: only the first is about reach.
+- A person (the console, LDAP's diagnostic, `message`) reads words, a program the name in `reason`.
+- `no_majority` carries no `Retry-After`, since a majority does not come back by the clock; the other refusals say 1 second, as `busy` does.
 - An outcome that is not known is `timed_out`, never `unavailable` or `failed`: callers read `unavailable` as not made. A code whose use is not known
   lets nobody in, is not counted as wrong, and another is asked for.
 - Only the store's own "not known" makes a use of a code not known, since its contract says any other change not made never landed. `no_majority` is
@@ -206,6 +214,12 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 - The 4f line replaces Dannan 0.16.0 and Dagda 0.9.0 as releases, and P0 ships with the conforming work in one Lugh release. Where this file or a
   design still waits on those two tags, it waits on the first releases of the 4f line instead.
 - A member that was cut off while a fixed domain was first declared refuses by name in it.
+- Break-glass, "Removal stops it": a node's settings never let in a token, credential or administrator that its copy of the directory shows as
+  removed; an operator who needs one puts a new one in the file. A node cut off honours its setting until the removal reaches it. Lugh seeds no
+  administrator from settings; its break-glass is `lugh-node recover`, and the rule binds whatever item 3 adds.
+- Dagda, same day: a register space founded by a released Dagda (to 0.8.6) is later-write-wins. Always name the rule when opening one: on 0.9.0 a space
+  founded on the defaults is keep-both, an old one opened on them later-write-wins. Lugh is to name keep-both when it opens `lugh/scope`; nothing in
+  its code names a rule yet. No released Lugh founded such a space.
 
 Still to ask: an export and restore from 0.8.1's sealed store (there is none; no live directory is known), and what P8.5's sign-in costs on a cut-off node.
 
