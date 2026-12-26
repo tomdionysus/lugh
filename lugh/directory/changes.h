@@ -247,17 +247,22 @@ void Changes::_commit(std::shared_ptr<Change<T>> change) {
 
 template <typename T>
 void Changes::_made(std::shared_ptr<Change<T>> change, std::shared_ptr<Judged<T>> judged, bool safe) {
+  // A change that names no action is bookkeeping, and is not audited.
+  const bool audited = !judged->action.empty();
+  const auto what = audited ? judged->action + " of " + judged->subject : "a change to " + change->wanted.front();
   if (!safe) {
-    _logger.warn(judged->action + " of " + judged->subject + " stands on this node, and no majority was seen to hold it yet");
+    _logger.warn(what + " stands on this node, and no majority was seen to hold it yet");
     judged->outcome.message = kOwed;
   }
-  record(change->actor, judged->action, judged->subject, judged->detail, change->executor, [self = shared_from_this(), change, judged] {
-    self->_follower->covered(change->deadline, change->executor, [self, change, judged](Outcome<Follower::View> view) {
+  auto then = [self = shared_from_this(), change, judged, what] {
+    self->_follower->covered(change->deadline, change->executor, [self, change, judged, what](Outcome<Follower::View> view) {
       // Made all the same, and said so: this node only reads it later.
-      if (!view.ok()) self->_logger.warn(judged->action + " of " + judged->subject + " was made, and this node does not read it yet: " + view.message);
+      if (!view.ok()) self->_logger.warn(what + " was made, and this node does not read it yet: " + view.message);
       change->end(std::move(judged->outcome));
     });
-  });
+  };
+  if (!audited) return then();
+  record(change->actor, judged->action, judged->subject, judged->detail, change->executor, std::move(then));
 }
 
 template <typename Find>

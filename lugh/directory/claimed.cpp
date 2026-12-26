@@ -89,6 +89,8 @@ void Claimed::left(const Holding& holding, Stamp stamp) {
   withdraw(_leaving, holding, stamp);
 }
 
+bool Claimed::is_given_up(const Holding& holding) const { return _held.is_withdrawn(element_of(holding)); }
+
 Claimed Claimed::as_edited() const {
   Claimed out(value, at);
   if (claim() == Claim::lost) out._lost = _lost;

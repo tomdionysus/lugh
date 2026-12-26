@@ -62,6 +62,8 @@ class Claimed {
   std::vector<Holding> leaving() const;
   void leave(const Holding& holding, Stamp stamp);
   void left(const Holding& holding, Stamp stamp);
+  // Whether the last step has been taken, so that hold() refuses this one for good.
+  bool is_given_up(const Holding& holding) const;
 
   // The same without the claims it holds, for a version that settling them does not change. A lost value stays lost in it.
   Claimed as_edited() const;

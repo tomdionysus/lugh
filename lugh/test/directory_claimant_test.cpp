@@ -1,0 +1,369 @@
+//
+// Lugh - The Directory
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <optional>
+#include <string>
+
+#include "lugh/directory/claimant.h"
+#include "lugh/test/fixtures/authn_rig.h"
+#include "lugh/test/fixtures/memory_decided.h"
+
+// From TODO/2026-12-26-cluster-model.md, "Settling claims": every row of its table, the outcomes nobody heard, and a node that
+// dies between two steps, which is the state it leaves put there by hand.
+
+using lugh::directory::Claim;
+using lugh::directory::Claimant;
+using lugh::directory::Claimed;
+using lugh::directory::Holding;
+using lugh::directory::SharedGroup;
+using lugh::directory::SharedUser;
+using lugh::directory::Stamp;
+using lugh::directory::user_key;
+
+namespace {
+
+const std::string kA = "aaaaaaaaaaaaaaaa";
+const std::string kB = "bbbbbbbbbbbbbbbb";
+constexpr Stamp kMade = 1000;
+
+}  // namespace
+
+class ClaimantTest : public ::testing::Test {
+ protected:
+  void user_put(const std::string& id, const SharedUser& user) {
+    space.commit({{user_key(id), {encode(user)}}});
+    rig.shared.followed();
+  }
+  static SharedUser named(const std::string& name, const std::string& email = "") {
+    return SharedUser::make({lugh::directory::Kind::person, name, email, "", "", "", std::nullopt}, kMade);
+  }
+  // Renamed, or with a claim written, as another node would have done it.
+  template <typename Edit>
+  void user_edit(const std::string& id, Edit edit) {
+    auto now = user(id);
+    const auto stamp = now.next_stamp(rig.wall.unix_us());
+    edit(now, stamp);
+    now.touch(stamp);
+    user_put(id, now);
+  }
+  void rename(const std::string& id, const std::string& to) {
+    user_edit(id, [&](SharedUser& now, Stamp stamp) { now.name.set(to, stamp); });
+  }
+  SharedUser user(const std::string& id) const { return lugh::directory::read_user(space.everything().at(user_key(id))).value(); }
+  SharedGroup group(const std::string& id) const { return lugh::directory::read_group(space.everything().at(lugh::directory::group_key(id))).value(); }
+
+  lugh::Outcome<std::size_t> settle() {
+    return wait_for<lugh::Outcome<std::size_t>>([&](lugh::Executor e, auto d) { claimant->settle(kTestDeadline, e, d); });
+  }
+  // One pass, and how many records it left.
+  std::size_t left() {
+    const auto pass = settle();
+    EXPECT_TRUE(pass.ok()) << pass.message;
+    return pass.value;
+  }
+  // The cluster's answer, given to some node before this one asked.
+  void decide(const std::string& key, const std::string& to) {
+    using Answer = lugh::directory::Decided::Answer;
+    const auto answer = wait_for<Answer>([&](lugh::Executor e, auto d) { decided.change(key, std::nullopt, to, kTestDeadline, e, d); });
+    ASSERT_EQ(answer.result, lugh::directory::Decided::Result::done);
+  }
+  // Whose the cluster says `key` is, or nothing.
+  std::string holder(const std::string& key) const {
+    const auto at = decided.at(key);
+    return at ? at->substr(0, at->rfind('/')) : "";
+  }
+  std::size_t audited(const std::string& action) const {
+    const auto all = rig.actions();
+    return static_cast<std::size_t>(std::count(all.begin(), all.end(), action));
+  }
+
+  AuthnRig rig;
+  MemorySpace& space = rig.shared.space;
+  MemoryDecided decided;
+  std::shared_ptr<Claimant> claimant = std::make_shared<Claimant>(rig.logger, rig.changes, rig.shared.follower, decided, rig.wall, password_ports().entropy);
+};
+
+TEST_F(ClaimantTest, WhatNobodyHasIsClaimedAndTheRecordSaysSo) {
+  user_put(kA, named("alice", "alice@example.com"));
+  space.commit({{lugh::directory::group_key(kB), {encode(SharedGroup::make("staff", "", std::nullopt, kMade))}}});
+
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(holder("email/alice@example.com"), kA);
+  EXPECT_EQ(holder("group/staff"), kB);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kA).email.claim(), Claim::confirmed);
+  EXPECT_EQ(group(kB).name.claim(), Claim::confirmed);
+
+  // Nothing is asked again of what is settled.
+  const auto asked = decided.changes();
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(decided.changes(), asked);
+}
+
+TEST_F(ClaimantTest, ConfirmingANameIsNobodysEdit) {
+  user_put(kA, named("alice"));
+  const auto before = version_of(user(kA));
+  const auto entries = rig.actions();
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(version_of(user(kA)), before);
+  EXPECT_EQ(rig.actions(), entries);
+}
+
+// Whichever the cluster heard first has the name, whatever order the records are read in.
+TEST_F(ClaimantTest, TheFirstDecidedHasTheNameAndTheOtherIsKeptWithoutIt) {
+  for (const auto& [first, second] : {std::pair(kA, kB), std::pair(kB, kA)}) {
+    const auto name = "alice-" + first.substr(0, 1);
+    user_put(kA, named(name));
+    user_put(kB, named(name));
+    decide("user/" + name, first + "/m1");
+    const auto before = version_of(user(second));
+    const auto lost = audited("user.name_lost");
+
+    EXPECT_EQ(left(), 0u);
+    EXPECT_EQ(user(first).name.claim(), Claim::confirmed);
+    EXPECT_EQ(user(second).name.claim(), Claim::lost);
+    EXPECT_EQ(user(second).name.value, name);
+    EXPECT_EQ(decided.at("user/" + name), first + "/m1");
+    // A loss is something its readers must see, and is audited once.
+    EXPECT_NE(version_of(user(second)), before);
+    EXPECT_EQ(left(), 0u);
+    EXPECT_EQ(audited("user.name_lost"), lost + 1);
+  }
+}
+
+TEST_F(ClaimantTest, ALostAddressAndALostGroupNameAreAuditedAsWhatTheyAre) {
+  user_put(kA, named("alice", "one@example.com"));
+  user_put(kB, named("bob", "one@example.com"));
+  space.commit({{lugh::directory::group_key(kA), {encode(SharedGroup::make("staff", "", std::nullopt, kMade))}},
+                {lugh::directory::group_key(kB), {encode(SharedGroup::make("staff", "", std::nullopt, kMade))}}});
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(audited("user.email_lost"), 1u);
+  EXPECT_EQ(audited("group.name_lost"), 1u);
+  EXPECT_EQ(audited("user.name_lost"), 0u);
+}
+
+TEST_F(ClaimantTest, WithoutAMajorityTheRecordWaitsUnchangedAndIsSettledAfter) {
+  user_put(kA, named("alice"));
+  const auto before = user(kA);
+  decided.unreachable_set(true);
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(user(kA), before);
+
+  decided.unreachable_set(false);
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+}
+
+// The next pass finds the claim there, this record's own, or finds nothing and claims it.
+TEST_F(ClaimantTest, AnOutcomeNobodyHeardIsSettledByTheNextPass) {
+  for (const bool carried_out : {true, false}) {
+    const std::string name = carried_out ? "made" : "unmade";
+    user_put(kA, named(name));
+    decided.lose_next(carried_out);
+    EXPECT_EQ(left(), 1u);
+    EXPECT_EQ(user(kA).name.claim(), Claim::unconfirmed);
+    const auto there = decided.at("user/" + name);
+    EXPECT_EQ(there.has_value(), carried_out);
+
+    EXPECT_EQ(left(), 0u);
+    EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+    EXPECT_EQ(holder("user/" + name), kA);
+    if (carried_out) EXPECT_EQ(decided.at("user/" + name), there);
+  }
+}
+
+TEST_F(ClaimantTest, AClaimWonByANodeThatDiedBeforeWritingItIsWritten) {
+  user_put(kA, named("alice"));
+  rig.shared.fail_commit_after(0);
+  EXPECT_EQ(left(), 1u);
+  const auto won = decided.at("user/alice");
+  ASSERT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(user(kA).name.claim(), Claim::unconfirmed);
+
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(decided.at("user/alice"), won);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, TheNameOfARemovedRecordIsTakenOver) {
+  user_put(kA, named("alice"));
+  ASSERT_EQ(left(), 0u);
+  user_edit(kA, [](SharedUser& now, Stamp stamp) { now.remove(stamp); });
+  user_put(kB, named("alice"));
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("user/alice"), kB);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, ARecordThatHasNotArrivedKeepsItsClaimAndTheOtherWaits) {
+  user_put(kB, named("alice"));
+  decide("user/alice", kA + "/m1");
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(user(kB).name.claim(), Claim::unconfirmed);
+  EXPECT_EQ(decided.at("user/alice"), kA + "/m1");
+
+  user_put(kA, named("alice"));
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kB).name.claim(), Claim::lost);
+}
+
+TEST_F(ClaimantTest, ARenamedRecordTakesItsNewNameAndGivesUpTheOld) {
+  user_put(kA, named("alice"));
+  ASSERT_EQ(left(), 0u);
+  rename(kA, "alison");
+  // The new one is claimed and the old one marked; the next pass gives it up.
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(holder("user/alison"), kA);
+  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(user(kA).name.leaving().size(), 1u);
+  EXPECT_EQ(left(), 0u);
+  EXPECT_FALSE(decided.at("user/alice"));
+
+  user_put(kB, named("alice"));
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, TheOldNameIsKeptUntilTheNewOneIsWon) {
+  user_put(kA, named("alice"));
+  user_put(kB, named("bob"));
+  ASSERT_EQ(left(), 0u);
+  rename(kA, "alison");
+  decided.unreachable_set(true);
+  EXPECT_EQ(left(), 1u);
+  EXPECT_TRUE(user(kA).name.leaving().empty());
+
+  // Lost, too: whoever wanted a name that is taken still has the one they had.
+  decided.unreachable_set(false);
+  rename(kA, "bob");
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kA).name.claim(), Claim::lost);
+  EXPECT_EQ(holder("user/alice"), kA);
+}
+
+// A live record's claim is never taken over: its record is told of it, gives it up, and then it is free.
+TEST_F(ClaimantTest, AClaimItsLiveRecordNeverHeardOfIsHandedBackFirst) {
+  user_put(kA, named("zoe"));
+  user_put(kB, named("alice"));
+  decide("user/alice", kA + "/m1");
+  EXPECT_EQ(left(), 2u);
+  EXPECT_EQ(decided.at("user/alice"), kA + "/m1");
+  EXPECT_EQ(user(kB).name.claim(), Claim::unconfirmed);
+
+  std::size_t passes = 0;
+  while (left() != 0 && passes < 5) {
+    // Never lost, since nobody else wants it.
+    EXPECT_NE(user(kB).name.claim(), Claim::lost);
+    ++passes;
+  }
+  EXPECT_LT(passes, 5u);
+  EXPECT_EQ(holder("user/alice"), kB);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+}
+
+// Another node removed the claim and died before its record said so, and somebody else has the name since.
+TEST_F(ClaimantTest, AClaimAlreadyRemovedIsOnlyCrossedOff) {
+  user_put(kA, named("alison"));
+  ASSERT_EQ(left(), 0u);
+  user_edit(kA, [](SharedUser& now, Stamp stamp) {
+    now.name.hold({"alice", "m1"}, stamp);
+    now.name.leave({"alice", "m1"}, stamp);
+  });
+  user_put(kB, named("alice"));
+  decide("user/alice", kB + "/m2");
+  EXPECT_EQ(left(), 0u);
+  EXPECT_TRUE(user(kA).name.is_settled());
+  EXPECT_EQ(decided.at("user/alice"), kB + "/m2");
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, AnOldClaimWhoseRemovalNobodyHeardOfIsNotCrossedOff) {
+  user_put(kA, named("alice"));
+  ASSERT_EQ(left(), 0u);
+  rename(kA, "alison");
+  ASSERT_EQ(left(), 1u);
+  decided.lose_next(false);
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(user(kA).name.leaving().size(), 1u);
+  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_EQ(left(), 0u);
+  EXPECT_FALSE(decided.at("user/alice"));
+}
+
+// What was given up stays given up in the record, so the claim that stands is replaced by one it has never had.
+TEST_F(ClaimantTest, AClaimGivenUpAndStillStandingIsReplacedByAFreshOne) {
+  auto alice = named("alice");
+  alice.name.hold({"alice", "m1"}, kMade);
+  alice.name.leave({"alice", "m1"}, kMade);
+  alice.name.left({"alice", "m1"}, kMade);
+  user_put(kA, alice);
+  decide("user/alice", kA + "/m1");
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("user/alice"), kA);
+  EXPECT_NE(decided.at("user/alice"), kA + "/m1");
+  EXPECT_EQ(user(kA).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, AClaimAnotherRecordGaveUpAndLeftStandingIsTakenOver) {
+  auto alison = named("alison");
+  alison.name.hold({"alice", "m1"}, kMade);
+  alison.name.leave({"alice", "m1"}, kMade);
+  alison.name.left({"alice", "m1"}, kMade);
+  user_put(kA, alison);
+  user_put(kB, named("alice"));
+  decide("user/alice", kA + "/m1");
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(holder("user/alice"), kB);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, AClaimWonWhileTheRecordWasRenamedIsRememberedAndGivenUp) {
+  user_put(kA, named("alice"));
+  auto renamed = user(kA);
+  renamed.name.set("alison", kMade + 1);
+  renamed.touch(kMade + 1);
+  space.before_commit = [&] { space.commit({{user_key(kA), {encode(renamed)}}}); };
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(user(kA).name.value, "alison");
+  EXPECT_EQ(holder("user/alice"), kA);
+
+  std::size_t passes = 0;
+  while (left() != 0 && passes < 5) ++passes;
+  EXPECT_LT(passes, 5u);
+  EXPECT_FALSE(decided.at("user/alice"));
+  EXPECT_EQ(holder("user/alison"), kA);
+}
+
+// The answer was about a name the record no longer wants, so it is no loss.
+TEST_F(ClaimantTest, ALossIsNotWrittenOnARecordThatWantsAnotherNameNow) {
+  user_put(kA, named("alice"));
+  ASSERT_EQ(left(), 0u);
+  user_put(kB, named("alice"));
+  auto renamed = user(kB);
+  renamed.name.set("bob", kMade + 1);
+  renamed.touch(kMade + 1);
+  space.before_commit = [&] { space.commit({{user_key(kB), {encode(renamed)}}}); };
+  EXPECT_EQ(left(), 1u);
+  EXPECT_EQ(user(kB).name.claim(), Claim::unconfirmed);
+  EXPECT_EQ(audited("user.name_lost"), 0u);
+  EXPECT_EQ(left(), 0u);
+  EXPECT_EQ(user(kB).name.claim(), Claim::confirmed);
+}
+
+TEST_F(ClaimantTest, ADirectoryThatCannotBeReadIsNotOneWithNothingLeft) {
+  user_put(kA, named("alice"));
+  rig.shared.spoil();
+  EXPECT_FALSE(settle().ok());
+  rig.shared.mend();
+  EXPECT_EQ(left(), 0u);
+}
