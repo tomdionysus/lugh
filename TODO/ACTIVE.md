@@ -70,7 +70,8 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   AnAddressThatIsLostGoesBackToTheOneBefore, AnOldNameAnotherAsksForIsLetGoAtOnce, ALoserDoesNotGoBackToANameAnotherAsksFor,
   AClaimItsLiveRecordNeverHeardOfIsHandedOver (was ...IsHandedBackFirst: it waited passes for what the draft now gives at once). Red branch
   `rename-red`: those five.
-- Draft 4g answered 2026-12-26: no objection, no conditions (sha256 6cbc000e..., confirmed as the text that counts). Headers: Dannan's e34cf0bb,
+- Draft 4g answered 2026-12-26: no objection, no conditions (sha256 6cbc000e..., confirmed as the text that counts). Its fifth and sixth
+  passes (entries 89-114, bfea9e73...) likewise; Lugh needs no administrators' adapter, its administrators being people in its own merged space. Headers: Dannan's e34cf0bb,
   Dagda's 2bd42dd22, now committed; the four points Lugh raised on Dagda's are to be checked against it.
 - The renumbering of the later of two live records with one number, as ruled (Standing decisions): written after the head being built, and never
   compiled. The image reads the later one out without its number, which is then in `number_lost`; `number_repeated` is gone. Cases:
