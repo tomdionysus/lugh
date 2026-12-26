@@ -32,7 +32,6 @@ template <typename Record>
 Record emptied(const SharedRecord& record) {
   Record out;
   static_cast<SharedRecord&>(out) = record;
-  out.asked.clear();
   return out;
 }
 

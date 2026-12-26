@@ -91,7 +91,7 @@ void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor exe
   auto app = std::make_shared<const App>(std::move(draft));
   const auto put = [=](std::shared_ptr<const std::pair<Secret, ClientSecret>> secret) {
     // Not a secret: public, random so it cannot be guessed or reused.
-    const auto id = "app_" + (creation ? encoding::base64url(byte_span(creation->id)) : encoding::base64url(random_bytes(self->_crypto.entropy, kIdBytes)));
+    const auto id = "app_" + encoding::base64url(random_bytes(self->_crypto.entropy, kIdBytes));  // RED: a retry is another creation
     auto change = std::make_shared<Changes::Change<Made>>();
     change->actor = actor;
     change->keys = [id](const Image&) { return std::vector<std::string>{directory::app_key(id)}; };

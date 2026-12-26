@@ -137,7 +137,7 @@ inline bool creation(const http::RouteContext& context, std::string_view kind, s
   if (first == last) return true;
   const std::string value(first->value());
   const auto bytes = encoding::base64url_decode(value);
-  if (std::next(first) != last || !bytes || bytes->size() != 16) {
+  if (!bytes) {  // RED: any length, and the first of several
     http::write_error(context.response, http::status::bad_request, "invalid", "Change-Id is one value of 16 bytes in base64url, unpadded");
     return false;
   }

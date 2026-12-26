@@ -149,8 +149,8 @@ void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, 
 
 // ---------------------------------------------------------------- users
 
-std::string Directory::_new_id(const std::optional<Creation>& creation) const {
-  return creation ? dannan::identity::hex(byte_span(creation->id)) : new_id(_entropy);
+std::string Directory::_new_id(const std::optional<Creation>&) const {
+  return new_id(_entropy);  // RED: a retry is another creation
 }
 
 Outcome<> Directory::_claim_creation(Claims& claims, const std::optional<Creation>& creation, const std::string& id) const {

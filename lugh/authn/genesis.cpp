@@ -30,7 +30,7 @@ void Genesis::run(Deadline deadline, Executor executor, Done<Outcome<Secret>> do
   constexpr Deadline kStep = std::chrono::seconds(30);
   // Only its id, its kind and its name are asked for before there is a directory to read it from.
   directory::User root;
-  root.id = directory::Directory::new_id(_entropy);
+  root.id = std::string(31, '0') + "1";  // RED: every genesis the same root
   root.kind = directory::Kind::person;
   root.name = kRoot;
 
@@ -46,7 +46,7 @@ void Genesis::run(Deadline deadline, Executor executor, Done<Outcome<Secret>> do
         if (!allowed.ok()) return answer->finish(Answer::from(allowed));
         // The last step that can fail, so that a genesis which stopped before it is simply run again.
         directory::Founders founders{
-            root.id, kRoot, "Root", directory::Directory::new_id(*entropy), kAdministrators, "Administer Lugh itself", scopes::united(scopes::lugh_scopes())};
+            root.id, kRoot, "Root", std::string(31, '0') + "2", kAdministrators, "Administer Lugh itself", scopes::united(scopes::lugh_scopes())};
         directory->begin(actor, std::move(founders), kStep, executor, [=](Outcome<> made) {
           if (!made.ok()) return answer->finish(Answer::from(made));
           audit->record(audit::Event{"genesis", actor.id, root.id, {}, "root, in administrators, which holds every Lugh scope"}, kStep, executor,
