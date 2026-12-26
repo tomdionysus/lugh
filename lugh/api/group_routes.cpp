@@ -17,8 +17,8 @@ namespace lugh::api {
 
 namespace {
 
-void write_group(const http::RouteContext& context, http::status status, const directory::Group& group, bool owed = false) {
-  write_made(context, status, group_json(group), owed);
+void write_group(const http::RouteContext& context, http::status status, const directory::Group& group, bool numbers_given, bool owed = false) {
+  write_made(context, status, group_json(group, numbers_given), owed);
   context.response->set(http::field::etag, etag(group.version));
 }
 
@@ -43,9 +43,9 @@ void GroupRoutes::register_routes(http::Router& router) {
 
 namespace {
 
-void answer_groups(const http::RouteContext& context, const std::vector<directory::Group>& found) {
+void answer_groups(const http::RouteContext& context, const std::vector<directory::Group>& found, bool numbers_given) {
   boost::json::array groups;
-  for (const auto& group : found) groups.push_back(group_json(group));
+  for (const auto& group : found) groups.push_back(group_json(group, numbers_given));
   boost::json::object body;
   body["groups"] = std::move(groups);
   answer_json(context, http::status::ok, body);
@@ -54,15 +54,16 @@ void answer_groups(const http::RouteContext& context, const std::vector<director
 }  // namespace
 
 void GroupRoutes::_list(http::RouteContext context) const {
+  const auto numbers_given = _directory->numbers_given();
   if (const auto name = context.query.find("name"); name != context.query.end()) {
-    return _directory->group_by_name(name->second, kRouteDeadline, context.executor, [context](Outcome<std::optional<directory::Group>> found) {
+    return _directory->group_by_name(name->second, kRouteDeadline, context.executor, [context, numbers_given](Outcome<std::optional<directory::Group>> found) {
       if (!found.ok()) return answer_fault(context, found);
-      answer_groups(context, found.value ? std::vector<directory::Group>{*found.value} : std::vector<directory::Group>{});
+      answer_groups(context, found.value ? std::vector<directory::Group>{*found.value} : std::vector<directory::Group>{}, numbers_given);
     });
   }
-  _directory->groups(kRouteDeadline, context.executor, [context](Outcome<std::vector<directory::Group>> found) {
+  _directory->groups(kRouteDeadline, context.executor, [context, numbers_given](Outcome<std::vector<directory::Group>> found) {
     if (!found.ok()) return answer_fault(context, found);
-    answer_groups(context, found.value);
+    answer_groups(context, found.value, numbers_given);
   });
 }
 
@@ -74,22 +75,24 @@ void GroupRoutes::_create(http::RouteContext context) {
     http::write_error(context.response, http::status::bad_request, "invalid", "name is required");
     return context.done();
   }
-  _directory->create_group(actor_of(context), *name, description.value_or(""), kRouteDeadline, context.executor, [context](Outcome<directory::Group> made) {
-    if (!made.ok()) return answer_fault(context, made);
-    write_group(context, http::status::created, made.value, directory::owed(made));
-    context.response->set(http::field::location, "/api/v1/groups/" + made.value.id);
-    context.done();
-  });
+  _directory->create_group(actor_of(context), *name, description.value_or(""), kRouteDeadline, context.executor,
+                           [context, numbers_given = _directory->numbers_given()](Outcome<directory::Group> made) {
+                             if (!made.ok()) return answer_fault(context, made);
+                             write_group(context, http::status::created, made.value, numbers_given, directory::owed(made));
+                             context.response->set(http::field::location, "/api/v1/groups/" + made.value.id);
+                             context.done();
+                           });
 }
 
 void GroupRoutes::_get(http::RouteContext context) const {
-  _directory->group(context.parameter("id"), kRouteDeadline, context.executor, [context](Outcome<std::optional<directory::Group>> group) {
+  const auto numbers_given = _directory->numbers_given();
+  _directory->group(context.parameter("id"), kRouteDeadline, context.executor, [context, numbers_given](Outcome<std::optional<directory::Group>> group) {
     if (!group.ok()) return answer_fault(context, group);
     if (!group.value) {
       http::write_error(context.response, http::status::not_found, "not_found", "no such group");
       return context.done();
     }
-    write_group(context, http::status::ok, *group.value);
+    write_group(context, http::status::ok, *group.value, numbers_given);
     context.done();
   });
 }
@@ -105,9 +108,9 @@ void GroupRoutes::_update(http::RouteContext context) {
   touched.groups = {context.parameter("id")};
   within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
     directory->update_group(actor_of(context), context.parameter("id"), change, precondition.expected, kRouteDeadline, context.executor,
-                            [context, turn](Outcome<directory::Group> updated) {
+                            [context, turn, numbers_given = directory->numbers_given()](Outcome<directory::Group> updated) {
                               if (!updated.ok()) return answer_fault(context, updated);
-                              write_group(context, http::status::ok, updated.value, directory::owed(updated));
+                              write_group(context, http::status::ok, updated.value, numbers_given, directory::owed(updated));
                               context.done();
                             });
   });
@@ -149,7 +152,7 @@ void GroupRoutes::_members(http::RouteContext context) const {
               if (!user.ok()) {
                 *failed = Outcome<>::from(user);
               } else if (user.value) {
-                members->push_back(user_json(*user.value));
+                members->push_back(user_json(*user.value, directory->numbers_given()));
               }
               next();
             });

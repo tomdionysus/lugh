@@ -59,15 +59,15 @@ void remove_memberships(const Read& read, std::vector<Write>& writes) {
 }
 
 template <typename Record>
-Outcome<std::optional<Record>> only(const Held<Record>& held, const std::string& what) {
-  using Answer = Outcome<std::optional<Record>>;
-  if (held.ambiguous) return Answer::failure(Fault::refused, "more than one record has " + what + "; an administrator must change one");
-  return Answer::success(held.record ? std::optional<Record>(*held.record) : std::nullopt);
+std::optional<Record> copied(const Image& image, const Record* record) {
+  return record ? std::optional<Record>(image.judged(*record)) : std::nullopt;
 }
 
 template <typename Record>
-std::optional<Record> copied(const Record* record) {
-  return record ? std::optional<Record>(*record) : std::nullopt;
+Outcome<std::optional<Record>> only(const Image& image, const Held<Record>& held, const std::string& what) {
+  using Answer = Outcome<std::optional<Record>>;
+  if (held.ambiguous) return Answer::failure(Fault::refused, "more than one record has " + what + "; an administrator must change one");
+  return Answer::success(copied(image, held.record));
 }
 
 }  // namespace
@@ -201,20 +201,20 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
 
 void Directory::user(std::string id, Deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const {
   answer_from<std::optional<User>>(*_follower, std::move(executor), std::move(done),
-                                   [&](const Image& image) { return Outcome<std::optional<User>>::success(copied(image.user(id))); });
+                                   [&](const Image& image) { return Outcome<std::optional<User>>::success(copied(image, image.user(id))); });
 }
 
 void Directory::user_by_name(std::string name, Deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const {
   answer_from<std::optional<User>>(*_follower, std::move(executor), std::move(done), [&](const Image& image) {
     const auto normal = normal_name(name);
-    return normal ? only(image.user_by_name(*normal), "the name " + *normal) : Outcome<std::optional<User>>::success(std::nullopt);
+    return normal ? only(image, image.user_by_name(*normal), "the name " + *normal) : Outcome<std::optional<User>>::success(std::nullopt);
   });
 }
 
 void Directory::user_by_email(std::string email, Deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const {
   answer_from<std::optional<User>>(*_follower, std::move(executor), std::move(done), [&](const Image& image) {
     const auto normal = normal_email(email);
-    return normal ? only(image.user_by_email(*normal), "the address " + *normal) : Outcome<std::optional<User>>::success(std::nullopt);
+    return normal ? only(image, image.user_by_email(*normal), "the address " + *normal) : Outcome<std::optional<User>>::success(std::nullopt);
   });
 }
 
@@ -393,13 +393,13 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
 
 void Directory::group(std::string id, Deadline, Executor executor, Done<Outcome<std::optional<Group>>> done) const {
   answer_from<std::optional<Group>>(*_follower, std::move(executor), std::move(done),
-                                    [&](const Image& image) { return Outcome<std::optional<Group>>::success(copied(image.group(id))); });
+                                    [&](const Image& image) { return Outcome<std::optional<Group>>::success(copied(image, image.group(id))); });
 }
 
 void Directory::group_by_name(std::string name, Deadline, Executor executor, Done<Outcome<std::optional<Group>>> done) const {
   answer_from<std::optional<Group>>(*_follower, std::move(executor), std::move(done), [&](const Image& image) {
     const auto normal = normal_name(name);
-    return normal ? only(image.group_by_name(*normal), "the name " + *normal) : Outcome<std::optional<Group>>::success(std::nullopt);
+    return normal ? only(image, image.group_by_name(*normal), "the name " + *normal) : Outcome<std::optional<Group>>::success(std::nullopt);
   });
 }
 

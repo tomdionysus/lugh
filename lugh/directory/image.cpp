@@ -43,14 +43,6 @@ Held<Record> held(const Index& by, const std::string& value, const std::map<std:
   return {found.key ? at(records, *found.key) : nullptr, found.ambiguous};
 }
 
-template <typename Record>
-std::vector<Record> all(const std::map<std::string, std::shared_ptr<const Record>>& records) {
-  std::vector<Record> out;
-  out.reserve(records.size());
-  for (const auto& [id, record] : records) out.push_back(*record);
-  return out;
-}
-
 bool plain_id(std::string_view id) { return !id.empty() && id.find('/') == std::string_view::npos; }
 
 bool registered(const apps::App& app) { return app.kind == apps::Kind::api && app.state != apps::State::removed; }
@@ -267,9 +259,17 @@ const Group* Image::group(const std::string& id) const { return at(_groups, id);
 
 Held<Group> Image::group_by_name(const std::string& name) const { return held(_group_names, name, _groups); }
 
-std::vector<User> Image::users() const { return all(_users); }
+std::vector<User> Image::users() const {
+  std::vector<User> out;
+  for (const auto& [id, user] : _users) out.push_back(judged(*user));
+  return out;
+}
 
-std::vector<Group> Image::groups() const { return all(_groups); }
+std::vector<Group> Image::groups() const {
+  std::vector<Group> out;
+  for (const auto& [id, group] : _groups) out.push_back(judged(*group));
+  return out;
+}
 
 bool Image::_counts(const Membership& membership) const { return user(membership.user_id) && group(membership.group_id); }
 
@@ -367,8 +367,14 @@ std::vector<std::string> Image::prefixes() const {
   return out;
 }
 
-bool Image::user_number_repeated(std::uint32_t number) const { return _user_numbers.find(std::to_string(number)).ambiguous; }
+User Image::judged(User user) const {
+  user.number_repeated = user.posix_number && _user_numbers.find(text(user.posix_number)).ambiguous;
+  return user;
+}
 
-bool Image::group_number_repeated(std::uint32_t number) const { return _group_numbers.find(std::to_string(number)).ambiguous; }
+Group Image::judged(Group group) const {
+  group.number_repeated = group.posix_number && _group_numbers.find(text(group.posix_number)).ambiguous;
+  return group;
+}
 
 }  // namespace lugh::directory

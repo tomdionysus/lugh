@@ -18,14 +18,15 @@ MeRoutes::MeRoutes(std::shared_ptr<directory::Directory> directory, std::shared_
 
 void MeRoutes::register_routes(http::Router& router) {
   router.add_authenticated(http::verb::get, "/api/v1/me", [directory = _directory, sessions = _sessions](http::RouteContext context) {
-    directory->user(context.caller.id, kRouteDeadline, context.executor, [context, sessions](Outcome<std::optional<directory::User>> user) {
+    const auto numbers_given = directory->numbers_given();
+    directory->user(context.caller.id, kRouteDeadline, context.executor, [context, sessions, numbers_given](Outcome<std::optional<directory::User>> user) {
       if (!user.ok()) return answer_fault(context, user);
       if (!user.value) {
         http::write_error(context.response, http::status::not_found, "not_found", "no such user");
         return context.done();
       }
       boost::json::object body;
-      body["user"] = user_json(*user.value);
+      body["user"] = user_json(*user.value, numbers_given);
       boost::json::array scopes;
       for (const auto& scope : context.caller.scopes) scopes.push_back(boost::json::string(scope));
       body["scopes"] = std::move(scopes);

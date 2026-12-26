@@ -29,7 +29,8 @@ inline void mark_claim(boost::json::array& marks, std::string_view value, direct
   if (claim == directory::Claim::lost) marks.push_back(boost::json::string(std::string(value) + "_lost"));
 }
 
-inline boost::json::object user_json(const directory::User& user) {
+// `numbers_given`: whether POSIX numbers are configured (Directory::numbers_given), so that one without is waiting for it.
+inline boost::json::object user_json(const directory::User& user, bool numbers_given) {
   boost::json::object out;
   out["id"] = user.id;
   out["kind"] = user.kind == directory::Kind::person ? "person" : "service";
@@ -44,13 +45,14 @@ inline boost::json::object user_json(const directory::User& user) {
   boost::json::array marks;
   mark_claim(marks, "name", user.name_claim);
   mark_claim(marks, "email", user.email_claim);
+  if (numbers_given && user.kind == directory::Kind::person && !user.posix_number) marks.push_back("number_pending");
   out["marks"] = std::move(marks);
   out["created_at"] = timestamp(user.created);
   out["updated_at"] = timestamp(user.updated);
   return out;
 }
 
-inline boost::json::object group_json(const directory::Group& group) {
+inline boost::json::object group_json(const directory::Group& group, bool numbers_given) {
   boost::json::object out;
   out["id"] = group.id;
   out["name"] = group.name;
@@ -58,6 +60,7 @@ inline boost::json::object group_json(const directory::Group& group) {
   if (group.posix_number) out["posix_number"] = *group.posix_number;
   boost::json::array marks;
   mark_claim(marks, "name", group.name_claim);
+  if (numbers_given && !group.posix_number) marks.push_back("number_pending");
   out["marks"] = std::move(marks);
   out["created_at"] = timestamp(group.created);
   out["updated_at"] = timestamp(group.updated);

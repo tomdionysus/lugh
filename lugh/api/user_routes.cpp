@@ -17,8 +17,8 @@ namespace lugh::api {
 
 namespace {
 
-void write_user(const http::RouteContext& context, http::status status, const directory::User& user, bool owed = false) {
-  write_made(context, status, user_json(user), owed);
+void write_user(const http::RouteContext& context, http::status status, const directory::User& user, bool numbers_given, bool owed = false) {
+  write_made(context, status, user_json(user, numbers_given), owed);
   context.response->set(http::field::etag, etag(user.version));
 }
 
@@ -71,9 +71,9 @@ void UserRoutes::register_routes(http::Router& router) {
 
 namespace {
 
-void answer_users(const http::RouteContext& context, const std::vector<directory::User>& found) {
+void answer_users(const http::RouteContext& context, const std::vector<directory::User>& found, bool numbers_given) {
   boost::json::array users;
-  for (const auto& user : found) users.push_back(user_json(user));
+  for (const auto& user : found) users.push_back(user_json(user, numbers_given));
   boost::json::object body;
   body["users"] = std::move(users);
   answer_json(context, http::status::ok, body);
@@ -89,18 +89,19 @@ void answer_no_such(const http::RouteContext& context, const char* what) {
 void UserRoutes::_list(http::RouteContext context) const {
   const auto name = context.query.find("name");
   const auto email = context.query.find("email");
+  const auto numbers_given = _directory->numbers_given();
   if (name != context.query.end() || email != context.query.end()) {
     // An exact lookup: none or one.
-    const auto one = [context](Outcome<std::optional<directory::User>> found) {
+    const auto one = [context, numbers_given](Outcome<std::optional<directory::User>> found) {
       if (!found.ok()) return answer_fault(context, found);
-      answer_users(context, found.value ? std::vector<directory::User>{*found.value} : std::vector<directory::User>{});
+      answer_users(context, found.value ? std::vector<directory::User>{*found.value} : std::vector<directory::User>{}, numbers_given);
     };
     if (name != context.query.end()) return _directory->user_by_name(name->second, kRouteDeadline, context.executor, one);
     return _directory->user_by_email(email->second, kRouteDeadline, context.executor, one);
   }
-  _directory->users(kRouteDeadline, context.executor, [context](Outcome<std::vector<directory::User>> found) {
+  _directory->users(kRouteDeadline, context.executor, [context, numbers_given](Outcome<std::vector<directory::User>> found) {
     if (!found.ok()) return answer_fault(context, found);
-    answer_users(context, found.value);
+    answer_users(context, found.value, numbers_given);
   });
 }
 
@@ -127,19 +128,21 @@ void UserRoutes::_create(http::RouteContext context) {
   fresh.display_name = display.value_or("");
   fresh.given_name = given.value_or("");
   fresh.family_name = family.value_or("");
-  _directory->create_user(actor_of(context), std::move(fresh), kRouteDeadline, context.executor, [context](Outcome<directory::User> made) {
+  const auto numbers_given = _directory->numbers_given();
+  _directory->create_user(actor_of(context), std::move(fresh), kRouteDeadline, context.executor, [context, numbers_given](Outcome<directory::User> made) {
     if (!made.ok()) return answer_fault(context, made);
-    write_user(context, http::status::created, made.value, directory::owed(made));
+    write_user(context, http::status::created, made.value, numbers_given, directory::owed(made));
     context.response->set(http::field::location, "/api/v1/users/" + made.value.id);
     context.done();
   });
 }
 
 void UserRoutes::_get(http::RouteContext context) const {
-  _directory->user(context.parameter("id"), kRouteDeadline, context.executor, [context](Outcome<std::optional<directory::User>> user) {
+  const auto numbers_given = _directory->numbers_given();
+  _directory->user(context.parameter("id"), kRouteDeadline, context.executor, [context, numbers_given](Outcome<std::optional<directory::User>> user) {
     if (!user.ok()) return answer_fault(context, user);
     if (!user.value) return answer_no_such(context, "user");
-    write_user(context, http::status::ok, *user.value);
+    write_user(context, http::status::ok, *user.value, numbers_given);
     context.done();
   });
 }
@@ -158,11 +161,11 @@ void UserRoutes::_update(http::RouteContext context) {
   const auto id = context.parameter("id");
   const auto actor = actor_of(context);
   const auto directory = _directory;
-  const auto answer = [context, sessions = _sessions](Outcome<directory::User> updated) {
+  const auto answer = [context, sessions = _sessions, numbers_given = _directory->numbers_given()](Outcome<directory::User> updated) {
     if (!updated.ok()) return answer_fault(context, updated);
     const auto user = updated.value;
-    const auto respond = [context, user, owed = directory::owed(updated)] {
-      write_user(context, http::status::ok, user, owed);
+    const auto respond = [context, user, numbers_given, owed = directory::owed(updated)] {
+      write_user(context, http::status::ok, user, numbers_given, owed);
       context.done();
     };
     if (user.disabled) return end_sessions(sessions, context, user.id, "the user was disabled", respond);
@@ -211,7 +214,7 @@ void UserRoutes::_groups(http::RouteContext context) const {
               if (!group.ok()) {
                 *failed = Outcome<>::from(group);
               } else if (group.value) {
-                groups->push_back(group_json(*group.value));
+                groups->push_back(group_json(*group.value, directory->numbers_given()));
               }
               next();
             });

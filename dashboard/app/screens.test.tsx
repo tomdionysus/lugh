@@ -197,6 +197,12 @@ describe.each([standalone, mounted])("The screens $name", form => {
 		expect(button(page, "Disable")).toBeTruthy();
 	});
 
+	it.each(["/users/u2", "/groups/g3"])("say on %s that the POSIX number is still to come", async path => {
+		Object.assign(path.startsWith("/users") ? lugh.users[1] : lugh.groups[0], { marks: ["number_pending"] });
+		const root = at(path);
+		await waitFor(() => expect(root.querySelector(".page")?.textContent).toContain("The POSIX number is still to come"));
+	});
+
 	it("say why an application that is enabled is not served", async () => {
 		lugh.apps = [{ ...lugh.apps[0], fault: "Another api has its scope prefix.", marks: ["prefix_lost"] }];
 		const root = at("/apps");

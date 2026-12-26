@@ -125,9 +125,9 @@ class Image {
   // `app` with the fault the other records give it, where it has none of its own: another api has its prefix, or wants it too.
   apps::App judged(apps::App app) const;
 
-  // Whether more than one live record has the number: LDAP then serves it for none of them.
-  bool user_number_repeated(std::uint32_t number) const;
-  bool group_number_repeated(std::uint32_t number) const;
+  // The record, saying whether another live one of its kind has its number too. users() and groups() say it already.
+  User judged(User user) const;
+  Group judged(Group group) const;
 
   // Whether the directory has had its genesis.
   bool has_begun() const { return _begun; }

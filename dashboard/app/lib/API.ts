@@ -14,8 +14,8 @@ export const PHR = "urn:lugh:acr:phr";
 
 export type KeyAlgorithm = "ML-DSA-65" | "ES256" | "EdDSA";
 
-// What is to be known of a value only one record may have (docs/api.md, "Unique values").
-export type Mark = `${"name" | "email" | "prefix"}_${"unconfirmed" | "lost"}`;
+// What is to be known of a value only one record may have (docs/api.md, "Unique values"), and that a POSIX number is still to come.
+export type Mark = `${"name" | "email" | "prefix"}_${"unconfirmed" | "lost"}` | "number_pending";
 
 export type User = {
 	id: string;

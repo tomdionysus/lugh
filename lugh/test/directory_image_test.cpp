@@ -213,13 +213,18 @@ TEST_F(DirectoryImage, ANumberHeldTwiceIsSaid) {
   auto bob = person("bob");
   bob.posix_number.set(1000, kStart + 1);
   put("u1", alice);
-  EXPECT_FALSE(image.user_number_repeated(1000));
+  const auto repeated = [this](const std::string& id) { return image.judged(*image.user(id)).number_repeated; };
+  EXPECT_FALSE(repeated("u1"));
   // A group's number is its own series.
   put("g1", SharedGroup::make("staff", "", 1000, kStart));
-  EXPECT_FALSE(image.user_number_repeated(1000));
+  EXPECT_FALSE(repeated("u1"));
   put("u2", bob);
-  EXPECT_TRUE(image.user_number_repeated(1000));
-  EXPECT_FALSE(image.group_number_repeated(1000));
+  EXPECT_TRUE(repeated("u1"));
+  EXPECT_TRUE(repeated("u2"));
+  for (const auto& user : image.users()) EXPECT_TRUE(user.number_repeated) << user.name;
+  EXPECT_FALSE(image.judged(*image.group("g1")).number_repeated);
+  put("g2", SharedGroup::make("others", "", 1000, kStart));
+  for (const auto& group : image.groups()) EXPECT_TRUE(group.number_repeated) << group.name;
 }
 
 TEST_F(DirectoryImage, SiblingsReadAsTheirMergeAndAreSaidToBeUnsettled) {

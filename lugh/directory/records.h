@@ -56,9 +56,10 @@ struct User {
   // (TODO/2026-11-04-oauth.md, O1). Not every name has two parts, so neither is required.
   std::string given_name;
   std::string family_name;
-  // The uidNumber LDAP shows, allocated once from a configured range and never reused
-  // (TODO/2026-11-04-ldap.md); nothing until the range is configured.
+  // The uidNumber LDAP shows, given once from a configured range and never reused (posix_numbers.h); nothing until then.
   std::optional<std::uint32_t> posix_number;
+  // Another live record has it too, as the directory read this one out. Files belong to numbers, so LDAP shows it for neither.
+  bool number_repeated = false;
   // Seconds since the epoch.
   std::uint64_t created = 0;
   std::uint64_t updated = 0;
@@ -74,6 +75,7 @@ struct Group {
   std::string description;
   // The gidNumber, as User::posix_number.
   std::optional<std::uint32_t> posix_number;
+  bool number_repeated = false;
   std::uint64_t created = 0;
   std::uint64_t updated = 0;
 };
