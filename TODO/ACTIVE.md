@@ -98,8 +98,7 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
   model's rule 1: `ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers` became the last of those; `BehindSaysByHowMuchAndWhoIsUnheard` became
   `NotWhileBehindANodeItReaches`; `NoAnswerIsNotCaughtUp` became part of `WhatTheStoreReportsOfTheOthers`.
 - Draft 4g's seventh pass (entries 115-119, cbe832b1...): no objection, answered 2026-12-26.
-- Its eighth to tenth passes (120-131): no objection to any. The answer to 128-131 (text f3dba9e4...) could not be delivered 2026-12-26 and is to be sent
-  again; its text is `build/scratch/ldc-answer-128-131.txt`. Settled there: 129, a space of its own for administrators binds only a host that uses the
+- Its eighth to tenth passes (120-131): no objection to any. The last answer is on text f3dba9e4... Settled there: 129, a space of its own for administrators binds only a host that uses the
   store's own marker, so Lugh keeps `lugh/scope`; 131, a rename may be two one-key changes, the new name first, which is Lugh's way.
 - **Hold (the coordinator): nothing over several keys or sets is built until it says so**; Lugh has none.
 
