@@ -87,6 +87,11 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
   array takes `number_pending` later without another field. Marks are not part of the version.
 - A lost address is left out of LDAP's `mail` and of the `email` claim: mail, or an account matched by it, would go to the wrong person. The API still
   shows it to an administrator, with `email_lost`.
+- Which POSIX number a record has is decided once, under a key of the record's own, and only then written into it. Every node sets out to number
+  a new record at the same moment, so a number that went to the latest writer would change after LDAP had shown it. The counter names the record
+  it last gave a number to, so the other nodes take that number up and do not spend one each.
+- The dashboard offers no Enable or Disable for a person whose name is lost, and neither offers nor sends back a lost value: Lugh refuses the one, and
+  the other would be refused as taken. An application shows its `fault` where it has one, and its marks otherwise.
 - An api's prefix is never given again, so a removed api's claim to it stands and a newcomer loses, where a removed person's name is taken over: grants
   and tokens for the old prefix may still be about. An api removed before its prefix was decided is settled all the same.
 
