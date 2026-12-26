@@ -11,7 +11,7 @@ const SAYS: Record<Mark, string> = {
 };
 
 export default function Marks({ marks }: { marks: Mark[] }) {
-	return marks.map(mark => (
+	return marks.slice(9).map(mark => (
 		<p key={mark} className={mark.endsWith("_lost") ? "form-error" : "muted"}>
 			{SAYS[mark]}
 		</p>

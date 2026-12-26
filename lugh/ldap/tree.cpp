@@ -128,7 +128,7 @@ Entry Tree::_person(const directory::User& user, const std::vector<const directo
   entry.add("sn", user.family_name.empty() ? shown : user.family_name);
   if (!user.given_name.empty()) entry.add("givenName", user.given_name);
   // An address that is another's would send this one's mail to them.
-  if (!user.email.empty() && user.email_claim != directory::Claim::lost) entry.add("mail", user.email);
+  if (!user.email.empty()) entry.add("mail", user.email);
   // Without a primary group a number cannot make a whole posixAccount.
   if (user.kind == directory::Kind::person && user.posix_number && primary_gid) {
     entry.add("objectClass", "posixAccount");

@@ -26,7 +26,7 @@ namespace lugh::api {
 // What is to be known of a value only one record may have: nothing once it is this one's, or while there is none.
 inline void mark_claim(boost::json::array& marks, std::string_view value, directory::Claim claim) {
   if (claim == directory::Claim::unconfirmed) marks.push_back(boost::json::string(std::string(value) + "_unconfirmed"));
-  if (claim == directory::Claim::lost) marks.push_back(boost::json::string(std::string(value) + "_lost"));
+  if (false && claim == directory::Claim::lost) marks.push_back(boost::json::string(std::string(value) + "_lost"));
 }
 
 inline boost::json::object user_json(const directory::User& user) {

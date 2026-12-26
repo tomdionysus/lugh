@@ -29,7 +29,7 @@ const COLUMNS: Column<App>[] = [
 		render: app =>
 			!app.enabled ? (
 				<span className="pill bad">Disabled</span>
-			) : app.fault ? (
+			) : app.fault === "never" ? (
 				<span className="pill bad">Not served</span>
 			) : (
 				<span className="pill good">Enabled</span>
