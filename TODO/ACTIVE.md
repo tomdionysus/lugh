@@ -94,7 +94,8 @@ The whole list:
    - With the root's wiring, once Dannan has the found act: `lugh-node init` runs that act, then genesis; it can be run again between the two (it opens the
      keyring there is instead of asking for the state directory to be removed); and `cluster.bootstrap` no longer refuses it.
    - The administrators' seed and a logged break-glass.
-4. A node cut off or waiting: `/ready`, and a named answer for each refusal; `change_pending` is "try again"; a code whose outcome is not known
+4. A node cut off or waiting: `/ready`, and a named answer for each refusal; `no_entry` (the fixed domain has not reached this node) is `unavailable` for merged data and
+   "not now" for decided, so 503 by name and never 404; `change_pending` is "try again"; a code whose outcome is not known
    refuses the sign-in and asks for a new one; `recover` without a majority where the data is merged.
 5. `If-Held` on merged objects in the API and the dashboard (web standard 1.5); the LDAP Assertion control decided, with `docs/ldap.md`.
 6. A clock port with its bound, and a check of the records' own field stamps at a merge (`directory/stamps.h`).
