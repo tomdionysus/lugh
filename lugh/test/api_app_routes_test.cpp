@@ -123,26 +123,53 @@ TEST_F(AppRoutesTest, RefusesWhatIsNotAnApplication) {
   EXPECT_EQ(rig.get("/api/v1/apps").body.at("apps").as_array().size(), 0u);
 }
 
-TEST_F(AppRoutesTest, UpdatesNeedTheCurrentETagAndKeepWhatNeverChanges) {
+TEST_F(AppRoutesTest, AHeldGuardIsCheckedAndWhatNeverChangesIsKept) {
   const auto made = rig.post("/api/v1/apps", kWeb);
   const auto id = std::string(made.body.at("client_id").as_string());
   const auto path = "/api/v1/apps/" + id;
   const auto first = made.header(field::etag);
 
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"name":"admin"})").status, 428u);
-  const auto changed = rig.request(verb::patch, path, R"({"name":"admin","enabled":false,"first_party":true})", {{field::if_match, first}});
+  const auto changed = rig.held(verb::patch, path, R"({"name":"admin","enabled":false,"first_party":true})", {first});
   ASSERT_EQ(changed.status, 200u) << changed.response->body();
   EXPECT_EQ(changed.body.at("name"), "admin");
   EXPECT_EQ(changed.body.at("enabled"), false);
   const auto current = changed.header(field::etag);
   EXPECT_NE(current, first);
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"name":"b"})", {{field::if_match, first}}).status, 412u);
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"kind":"spa"})", {{field::if_match, "*"}}).status, 400u);
+  EXPECT_EQ(rig.held(verb::patch, path, R"({"name":"b"})", {first}).error(), "lugh.not_held");
+  EXPECT_EQ(rig.request(verb::patch, path, R"({"kind":"spa"})").status, 400u);
   EXPECT_EQ(rig.request(verb::patch, path, R"({"redirect_uris":[]})", {{field::if_match, "*"}}).status, 400u);
 
-  EXPECT_EQ(rig.request(verb::delete_, path).status, 428u);
-  EXPECT_EQ(rig.request(verb::delete_, path, "", {{field::if_match, current}}).status, 204u);
+  EXPECT_EQ(rig.held(verb::delete_, path, "", {first}).status, 412u);
+  EXPECT_EQ(rig.held(verb::delete_, path, "", {current}).status, 204u);
   EXPECT_EQ(rig.get(path).status, 404u);
+}
+
+// Another node writes between this one's read and its commit. Who sent no guard is not told of it, and neither change is lost; who
+// did is told, and nothing of theirs is made.
+TEST_F(AppRoutesTest, AnUpdateOvertakenIsMadeOverWhatOvertookIt) {
+  const auto made = rig.post("/api/v1/apps", kWeb);
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  const auto id = std::string(made.body.at("client_id").as_string());
+  const auto path = "/api/v1/apps/" + id;
+  auto& space = rig.shared.space;
+  const auto written_elsewhere = [&](auto edit) {
+    const auto key = lugh::directory::app_key(id);
+    auto theirs = lugh::apps::read_app(space.everything().at(key)).value();
+    const auto stamp = theirs.next_stamp(0);
+    edit(theirs, stamp);
+    theirs.touch(stamp);
+    space.commit({{key, {encode(theirs)}}});
+  };
+
+  space.before_commit = [&] { written_elsewhere([](auto& app, auto stamp) { app.disabled.raise(stamp); }); };
+  const auto ours = rig.request(verb::patch, path, R"({"name":"admin"})");
+  ASSERT_EQ(ours.status, 200u) << ours.response->body();
+  EXPECT_EQ(ours.body.at("name"), "admin");
+  EXPECT_EQ(ours.body.at("enabled"), false) << "the other node's change stands";
+
+  space.before_commit = [&] { written_elsewhere([](auto& app, auto) { app.disabled.lower(); }); };
+  EXPECT_EQ(rig.held(verb::patch, path, R"({"name":"console"})", {ours.header(field::etag)}).error(), "lugh.not_held");
+  EXPECT_EQ(rig.get(path).body.at("name"), "admin");
 }
 
 TEST_F(AppRoutesTest, AccessAndRoles) {

@@ -100,8 +100,8 @@ void GroupRoutes::_get(http::RouteContext context) const {
 }
 
 void GroupRoutes::_update(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
   const auto body = body_object(context, {"name", "description"});
   directory::GroupChange change;
   if (!body || !string_member(context, *body, "name", change.name) || !string_member(context, *body, "description", change.description)) return context.done();
@@ -109,7 +109,7 @@ void GroupRoutes::_update(http::RouteContext context) {
   scopes::Reach::Change touched;
   touched.groups = {context.parameter("id")};
   within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
-    directory->update_group(actor_of(context), context.parameter("id"), change, precondition.expected, kRouteDeadline, context.executor,
+    directory->update_group(actor_of(context), context.parameter("id"), change, held.expected, kRouteDeadline, context.executor,
                             [context, turn, numbers_given = directory->numbers_given()](Outcome<directory::Group> updated) {
                               if (!updated.ok()) return answer_fault(context, updated);
                               write_group(context, http::status::ok, updated.value, numbers_given, directory::owed(updated));
@@ -119,14 +119,14 @@ void GroupRoutes::_update(http::RouteContext context) {
 }
 
 void GroupRoutes::_remove(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
   const auto id = context.parameter("id");
   scopes::Reach::Change touched;
   touched.groups = {id};
   touched.takes = [id](const std::string& group_id, const std::string&) { return group_id == id; };
   within_reach(_reach, context, std::move(touched), [=, directory = _directory](scopes::Reach::Turn turn) {
-    directory->remove_group(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+    directory->remove_group(actor_of(context), id, held.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
       answer_made(context, directory::owed(removed));
     });

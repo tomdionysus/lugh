@@ -101,8 +101,7 @@ secret.
 | 409 | `duplicate` | A name or address another record has |
 | 409 | `refused` | Understood and not allowed: the last administrator, the last factor, a link for someone enrolled, disabled or a service, a wrong TOTP confirmation code |
 | 409 | `no_majority` | Too few of the cluster's nodes are in reach to decide this; it was not done, and may be sent again |
-| 412 | `changed` | `If-Match` is not the current version, or not a version at all |
-| 428 | `if_match_required` | A write to something that exists, without `If-Match` |
+| 412 | `lugh.not_held` | `If-Held` is not the version this node holds, or not a version at all; nothing was changed |
 | 429 | `rate_limited` | Too many requests; see `Retry-After` |
 | 503 | `busy` | 256 requests are already in flight; `Retry-After: 1` |
 | 503 | `unavailable` | This node cannot do it now; it was not done, and may be sent again: `Retry-After: 1`. `reason`, beside `code`, names what the node waits for, where it knows |
@@ -115,17 +114,26 @@ has not reached this node yet, so it is not a 404), `joining`, `arriving`, `not_
 `change_pending` and `directory_recovering`. `message` says the same in words.
 
 `lugh_client`'s `ApiClient` turns each code into the stack's Fault (Dannan's
-`contract/completion.h`): `changed` is `conflict`, `if_match_required` is `invalid`, every 401 and
-403 is `refused`, `timed_out` and `cancelled` are their own, `no_majority` and every other 503
+`contract/completion.h`): `lugh.not_held` is `conflict`, every 401 and 403 is `refused`, `timed_out` and `cancelled` are their own, `no_majority` and every other 503
 (`busy` included) are `unavailable`, and `rate_limited` and `method_not_allowed` are `failed`.
 
 ## Versions
 
 A user, group or application carries its version as a strong `ETag`, and so does a group's scope
 grant. `PATCH` and `DELETE` on a user, group or application, and `PUT /api/v1/groups/{id}/scopes`,
-need `If-Match` with the ETag last read (or `*` to skip the check). A stale one gets `412`, and
-the client reads again. Policies are written whole with `PUT`, and memberships are `PUT` and
-`DELETE` on the membership itself, so both are safe to repeat and take no version.
+take `If-Held` with the ETag last read: the change is made only if the node asked still holds that
+version, and is `412 lugh.not_held` otherwise, so the client reads again. It is optional; without it
+the change is made to whatever the node holds.
+
+`If-Held` says what one node held, and never that nobody else changed it: another node may accept a
+change to the same thing at the same moment. Both are then merged. Each field takes its later
+change; in a list (an application's redirect addresses, the scopes a group grants) changes to
+different items all stand, and an item one of them took out stays out; a removal is final. So
+`If-Match` with an ETag, which would promise more, is `400 invalid` here; `If-Match: *` is accepted
+and asks for no check.
+
+Policies are written whole with `PUT`, and memberships are `PUT` and `DELETE` on the membership
+itself, so both are safe to repeat and take no version.
 
 A write to the directory (a user, a group and the scopes it grants, a membership, an application or a policy) is made on the node that was asked, and answered `200`, `201` or `204` once most of the
 cluster's nodes hold it. Where most cannot be reached, or are not heard from in time, the change is
@@ -191,8 +199,8 @@ the node's memory, so a restart closes it.
 | `GET /api/v1/users` | directory.read | Every user; `?name=` or `?email=` for one |
 | `POST /api/v1/users` | directory.write | `{kind?, name, email?, display_name?, given_name?, family_name?}`: `201`, `Location`, `ETag`. `kind` is `person` (the default) or `service`. A person starts not enrolled; a service starts enrolled and never enrols. `given_name` and `family_name` are the OIDC claims and LDAP's `givenName` and `sn`. `Change-Id` as "Creating once" |
 | `GET /api/v1/users/{id}` | directory.read | One user. `posix_number` appears once it has been given one |
-| `PATCH /api/v1/users/{id}` | directory.write | `{name?, email?, display_name?, given_name?, family_name?, disabled?}`, with `If-Match`. `disabled: true` ends their sessions at once |
-| `DELETE /api/v1/users/{id}` | directory.write | With `If-Match`: `204`, and the user, their memberships, password, factors and app passwords are gone and their sessions ended. Final |
+| `PATCH /api/v1/users/{id}` | directory.write | `{name?, email?, display_name?, given_name?, family_name?, disabled?}`, with `If-Held`. `disabled: true` ends their sessions at once |
+| `DELETE /api/v1/users/{id}` | directory.write | With `If-Held`: `204`, and the user, their memberships, password, factors and app passwords are gone and their sessions ended. Final |
 | `GET /api/v1/users/{id}/groups` | directory.read | Their groups |
 | `GET /api/v1/users/{id}/app-passwords` | directory.read | Their app passwords, `{app_passwords}`: `id`, `name`, `scopes`, `networks`, `created_at`; never the password |
 | `POST /api/v1/users/{id}/app-passwords` | credentials.write | `{name, scopes?, networks?}`: a new app password, `201` with `password` shown this once. `scopes` defaults to `lugh:directory.read`. At most 32 per user, 32 scopes and 16 networks each |
@@ -205,13 +213,13 @@ the node's memory, so a restart closes it.
 | `GET /api/v1/groups` | directory.read | Every group; `?name=` for one |
 | `POST /api/v1/groups` | directory.write | `{name, description?}`: `201`, `Location`, `ETag`. `Change-Id` as "Creating once" |
 | `GET /api/v1/groups/{id}` | directory.read | One group. `posix_number` appears once it has been given one |
-| `PATCH /api/v1/groups/{id}` | directory.write | `{name?, description?}`, with `If-Match` |
-| `DELETE /api/v1/groups/{id}` | directory.write | With `If-Match`: the group and its memberships |
+| `PATCH /api/v1/groups/{id}` | directory.write | `{name?, description?}`, with `If-Held` |
+| `DELETE /api/v1/groups/{id}` | directory.write | With `If-Held`: the group and its memberships |
 | `GET /api/v1/groups/{id}/members` | directory.read | Its members, as users |
 | `PUT /api/v1/groups/{id}/members/{user}` | directory.write | Adds them; `204` whether or not they were in it |
 | `DELETE /api/v1/groups/{id}/members/{user}` | directory.write | Removes them; `404` if they were not |
 | `GET /api/v1/groups/{id}/scopes` | directory.read | The scopes the group grants its members: `{scopes}`, with an `ETag` (`"0"` for a group never granted anything) |
-| `PUT /api/v1/groups/{id}/scopes` | policies.write | `{scopes: [...]}`, the whole set, with `If-Match`: each scope one Lugh can grant (Lugh's own, OIDC's, an application's `<prefix>:<name>`, or a topic scope `lir:pub\|sub\|retain:<filter>`), stored sorted and once each, at most 256. Answers `{scopes}` with the new `ETag`. A user's scopes are the union over their groups |
+| `PUT /api/v1/groups/{id}/scopes` | policies.write | `{scopes: [...]}`, the whole set, with `If-Held`: each scope one Lugh can grant (Lugh's own, OIDC's, an application's `<prefix>:<name>`, or a topic scope `lir:pub\|sub\|retain:<filter>`), stored sorted and once each, at most 256. Answers `{scopes}` with the new `ETag`. A user's scopes are the union over their groups |
 | `GET /api/v1/scopes` | directory.read | `{lugh, oidc}`: the scopes Lugh itself defines. Applications' arrive with applications |
 | `GET /api/v1/policies` | directory.read | `{global, groups: [{group, acr}]}` |
 | `PUT /api/v1/policies/global` | policies.write | `{acr}`: `urn:lugh:acr:pwd`, `urn:lugh:acr:mfa` or `urn:lugh:acr:phr`; answers as `GET /api/v1/policies` |
@@ -219,8 +227,8 @@ the node's memory, so a restart closes it.
 | `GET /api/v1/apps` | directory.read | Every application not removed: `{apps}` |
 | `POST /api/v1/apps` | apps.write | Registers one: `201`, `Location`, `ETag`, and `client_secret` when it uses `client_secret_basic`, shown this once and kept only as a hash. The fields are below. `Change-Id` as "Creating once" |
 | `GET /api/v1/apps/{client_id}` | directory.read | One application, never its secret |
-| `PATCH /api/v1/apps/{client_id}` | apps.write | Any field but `kind` and `scope_prefix`, which never change, with `If-Match`; `enabled: false` disables it |
-| `DELETE /api/v1/apps/{client_id}` | apps.write | With `If-Match`. Final: the application stays as a tombstone, so its `client_id` and `scope_prefix` are never used again |
+| `PATCH /api/v1/apps/{client_id}` | apps.write | Any field but `kind` and `scope_prefix`, which never change, with `If-Held`; `enabled: false` disables it |
+| `DELETE /api/v1/apps/{client_id}` | apps.write | With `If-Held`. Final: the application stays as a tombstone, so its `client_id` and `scope_prefix` are never used again |
 | `PUT`, `DELETE /api/v1/apps/{client_id}/access/{group}` | apps.write | Whether the group's members may sign in to it; answers the application |
 | `PUT /api/v1/apps/{client_id}/roles/{group}` | apps.write | `{roles: [...]}`: the application's role names the group maps to, for its audience only; empty clears. At most 32 roles, each 1 to 64 letters, digits and `. _ : -` |
 | `POST /api/v1/apps/{client_id}/secret` | apps.write | A new client secret: `201` with the application and `client_secret`, shown once. The one before works for 24 hours more (`previous_secret_expires_at`) |

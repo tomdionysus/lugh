@@ -151,8 +151,8 @@ void UserRoutes::_get(http::RouteContext context) const {
 }
 
 void UserRoutes::_update(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
   const auto body = body_object(context, {"name", "email", "display_name", "given_name", "family_name", "disabled"});
   directory::UserChange change;
   std::optional<bool> disabled;
@@ -176,9 +176,10 @@ void UserRoutes::_update(http::RouteContext context) {
   };
   within_reach(_reach, context, to_person(id, disabled.value_or(false)), [=](scopes::Reach::Turn turn) {
     const auto in_turn = [answer, turn](Outcome<directory::User> updated) { answer(std::move(updated)); };
-    directory->update_user(actor, id, change, precondition.expected, kRouteDeadline, context.executor, [=](Outcome<directory::User> updated) {
+    directory->update_user(actor, id, change, held.expected, kRouteDeadline, context.executor, [=](Outcome<directory::User> updated) {
       if (!updated.ok() || !disabled) return in_turn(std::move(updated));
-      directory->disable_user(actor, id, *disabled, updated.value.version, kRouteDeadline, context.executor, [=](Outcome<directory::User> then) {
+      // The guard was met, and part of the change is made: what another node writes from here on does not stop the rest.
+      directory->disable_user(actor, id, *disabled, std::nullopt, kRouteDeadline, context.executor, [=](Outcome<directory::User> then) {
         // What the first change owed is not forgotten when the second had nothing to do.
         if (then.ok() && then.message.empty()) then.message = updated.message;
         in_turn(std::move(then));
@@ -188,11 +189,11 @@ void UserRoutes::_update(http::RouteContext context) {
 }
 
 void UserRoutes::_remove(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
   const auto id = context.parameter("id");
   within_reach(_reach, context, to_person(id, true), [=, directory = _directory, sessions = _sessions](scopes::Reach::Turn turn) {
-    directory->remove_user(actor_of(context), id, precondition.expected, kRouteDeadline, context.executor, [context, id, sessions, turn](Outcome<> removed) {
+    directory->remove_user(actor_of(context), id, held.expected, kRouteDeadline, context.executor, [context, id, sessions, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
       end_sessions(sessions, context, id, "the user was removed", [context, owed = directory::owed(removed)] { answer_made(context, owed); });
     });

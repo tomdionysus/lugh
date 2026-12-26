@@ -7,7 +7,7 @@
 
 // lugh::client::ApiClient, P10.5 (TODO/2026-11-14-p10-plan.md): a call to /api/v1 by method and
 // path, with the access token (Bearer, or DPoP with a proof the node's checker takes, RFC 9449
-// section 7), a JSON body and If-Match for a write; the answer's status, body and ETag; the API's
+// section 7), a JSON body and If-Held for a write; the answer's status, body and ETag; the API's
 // one error shape (lugh/http/api_json.h) as Lugh's faults, by the code a client branches on.
 
 #include <gtest/gtest.h>
@@ -72,7 +72,7 @@ TEST_F(ApiTest, ACallCarriesTheTokenAndReadsTheAnswer) {
   EXPECT_EQ(read.value.body.at("name").as_string(), "alice");
   EXPECT_EQ(https.sent()[0].method, "GET");
   EXPECT_EQ(https.header(0, "Authorization"), "Bearer at-1");
-  EXPECT_TRUE(https.header(0, "If-Match").empty());
+  EXPECT_TRUE(https.header(0, "If-Held").empty());
   EXPECT_TRUE(https.sent()[0].body.empty());
 
   // A refreshed token replaces the old.
@@ -88,7 +88,8 @@ TEST_F(ApiTest, AWriteCarriesItsBodyAndTheEtagItRead) {
   ASSERT_TRUE(written.ok()) << written.message;
   EXPECT_EQ(written.value.etag, "\"4\"");
   EXPECT_EQ(https.sent()[0].method, "PATCH");
-  EXPECT_EQ(https.header(0, "If-Match"), "\"3\"");
+  EXPECT_EQ(https.header(0, "If-Held"), "\"3\"");
+  EXPECT_TRUE(https.header(0, "If-Match").empty()) << "Lugh refuses it on what is merged";
   EXPECT_EQ(https.sent()[0].content_type, "application/json");
   EXPECT_EQ(boost::json::parse(https.sent()[0].body).at("display_name").as_string(), "Alice");
 
@@ -96,7 +97,7 @@ TEST_F(ApiTest, AWriteCarriesItsBodyAndTheEtagItRead) {
   RecordingHttps::Response none;
   none.status = 204;
   https.answer(url("/groups/g1"), none);
-  const auto removed = call(client, {"DELETE", "/groups/g1", std::nullopt, "*"});
+  const auto removed = call(client, {"DELETE", "/groups/g1", std::nullopt, ""});
   ASSERT_TRUE(removed.ok()) << removed.message;
   EXPECT_EQ(removed.value.status, 204u);
   EXPECT_TRUE(removed.value.body.is_null());
@@ -111,11 +112,10 @@ TEST_F(ApiTest, TheApisErrorsAreLughsFaults) {
   const auto missing = fault_for(404, error("not_found", "no such user"));
   EXPECT_EQ(missing.fault, lugh::Fault::not_found);
   EXPECT_EQ(missing.message, "not_found: no such user");
-  EXPECT_EQ(fault_for(412, error("changed", "the record has changed")).fault, lugh::Fault::conflict);
+  EXPECT_EQ(fault_for(412, error("lugh.not_held", "the record has changed")).fault, lugh::Fault::conflict);
   EXPECT_EQ(fault_for(409, error("duplicate", "that name is taken")).fault, lugh::Fault::duplicate);
   EXPECT_EQ(fault_for(409, error("refused", "the last factor")).fault, lugh::Fault::refused);
   EXPECT_EQ(fault_for(400, error("invalid", "name is required")).fault, lugh::Fault::invalid);
-  EXPECT_EQ(fault_for(428, error("if_match_required", "send If-Match")).fault, lugh::Fault::invalid);
   EXPECT_EQ(fault_for(401, error("unauthorized", "no token")).fault, lugh::Fault::refused);
   EXPECT_EQ(fault_for(500, error("failed", "the request could not be completed")).fault, lugh::Fault::failed);
   EXPECT_EQ(fault_for(503, error("unavailable", "a part of the directory could not be reached")).fault, lugh::Fault::unavailable);

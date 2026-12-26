@@ -87,6 +87,13 @@ class ApiRig : public AuthnRig {
     return answered(target, call(io, router->middleware("/api"), method, target, "192.0.2.50", body, headers));
   }
 
+  // A change as the administrator with each of `tags` as an If-Held, there being one of them but in a test of that.
+  Answer held(lugh::http::verb method, const std::string& target, const std::string& body, const std::vector<std::string>& tags) {
+    std::vector<std::pair<std::string, std::string>> headers{{"Authorization", std::string("Bearer ") + kToken}};
+    for (const auto& tag : tags) headers.emplace_back("If-Held", tag);
+    return answered(target, call(io, router->middleware("/api"), method, target, "192.0.2.50", body, headers));
+  }
+
   // A POST under each of `change_ids`, there being one of them but in a test of that.
   Answer post_once(const std::string& target, const std::string& body, const std::vector<std::string>& change_ids, const std::string& token = kToken) {
     std::vector<std::pair<std::string, std::string>> headers{{"Authorization", "Bearer " + token}};

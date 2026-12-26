@@ -45,17 +45,16 @@ TEST_F(ScopeRoutesTest, AGroupsScopesWithETags) {
   EXPECT_TRUE(none.body.at("scopes").as_array().empty());
   EXPECT_EQ(none.header(field::etag), "\"0\"");
 
-  EXPECT_EQ(rig.request(verb::put, path, R"({"scopes":["openid"]})").status, 428u);
-  const auto set = rig.request(verb::put, path, R"({"scopes":["toms:dns","openid","toms:dns"]})", {{field::if_match, "\"0\""}});
+  const auto set = rig.held(verb::put, path, R"({"scopes":["toms:dns","openid","toms:dns"]})", {"\"0\""});
   ASSERT_EQ(set.status, 200u) << set.response->body();
   EXPECT_EQ(set.body.at("scopes"), (boost::json::array{"openid", "toms:dns"}));
   EXPECT_NE(set.header(field::etag), "\"0\"");
   EXPECT_EQ(rig.get(path).header(field::etag), set.header(field::etag));
 
-  const auto stale = rig.request(verb::put, path, R"({"scopes":[]})", {{field::if_match, "\"0\""}});
+  const auto stale = rig.held(verb::put, path, R"({"scopes":[]})", {"\"0\""});
   EXPECT_EQ(stale.status, 412u);
-  EXPECT_EQ(stale.error(), "changed");
-  const auto cleared = rig.request(verb::put, path, R"({"scopes":[]})", {{field::if_match, "*"}});
+  EXPECT_EQ(stale.error(), "lugh.not_held");
+  const auto cleared = rig.request(verb::put, path, R"({"scopes":[]})");
   EXPECT_EQ(cleared.status, 200u) << cleared.response->body();
   EXPECT_NE(cleared.header(field::etag), set.header(field::etag));
   EXPECT_NE(cleared.header(field::etag), "\"0\"") << "a group that has had scopes is not one never granted any";
@@ -65,7 +64,7 @@ TEST_F(ScopeRoutesTest, AGroupsScopesWithETags) {
 TEST_F(ScopeRoutesTest, ScopesSetWithTheOtherNodesAwayAreAccepted) {
   const auto path = "/api/v1/groups/" + made_group("staff") + "/scopes";
   rig.shared.space.majority = false;
-  const auto set = rig.request(verb::put, path, R"({"scopes":["openid"]})", {{field::if_match, "\"0\""}});
+  const auto set = rig.held(verb::put, path, R"({"scopes":["openid"]})", {"\"0\""});
   ASSERT_EQ(set.status, 202u) << set.response->body();
   EXPECT_EQ(set.body.at("settled"), false);
   EXPECT_EQ(set.body.at("scopes"), (boost::json::array{"openid"}));

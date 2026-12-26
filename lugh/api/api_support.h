@@ -47,7 +47,7 @@ inline void write_fault(const std::shared_ptr<http::HttpResponse>& response, Fau
     case Fault::not_found:
       return http::write_error(response, http::status::not_found, "not_found", message);
     case Fault::conflict:
-      return http::write_error(response, http::status::precondition_failed, "changed", message);
+      return http::write_error(response, http::status::precondition_failed, "lugh.not_held", message);
     case Fault::duplicate:
       return http::write_error(response, http::status::conflict, "duplicate", message);
     case Fault::invalid:
@@ -109,23 +109,30 @@ inline void answer_made(const http::RouteContext& context, bool owed) {
 // A strong ETag (RFC 9110, section 8.8.3) of the record's version.
 inline std::string etag(std::uint64_t version) { return "\"" + std::to_string(version) + "\""; }
 
-// The version a write must find, from If-Match. Required on every write to something that
-// exists, so that no client overwrites a change it has not seen: 428 without one (RFC
-// 6585), 412 for one that is not ours or not current. "*" asks for no check.
-struct Precondition {
+// What this node must hold for a change to be made here, from If-Held (the web standard's guard of a merged object): the ETag its
+// caller last read. It is checked on this node alone, so another may accept a change to the same thing at the same moment. Without
+// one there is no check.
+struct Held {
   bool ok = false;
   std::optional<std::uint64_t> expected;
 };
 
-inline Precondition if_match(const http::RouteContext& context) {
-  const auto header = context.request->find(http::field::if_match);
-  if (header == context.request->end()) {
-    http::write_error(context.response, http::status::precondition_required, "if_match_required",
-                      "send If-Match with the ETag you last read, or * to overwrite whatever is there");
+inline Held if_held(const http::RouteContext& context) {
+  const auto [match, matches_end] = context.request->equal_range(http::field::if_match);
+  for (auto at = match; at != matches_end; ++at) {
+    // It would promise that nobody else had changed it, which one node cannot know. "*" asks only that it exists, as every change does.
+    if (at->value() == "*") continue;
+    http::write_error(context.response, http::status::bad_request, "invalid",
+                      "this is merged between nodes, so If-Match cannot guard it; send the ETag you last read as If-Held");
     return {};
   }
-  const std::string value(header->value());
-  if (value == "*") return Precondition{true, std::nullopt};
+  const auto [first, last] = context.request->equal_range("If-Held");
+  if (first == last) return Held{true, std::nullopt};
+  if (std::next(first) != last) {
+    http::write_error(context.response, http::status::bad_request, "invalid", "If-Held is one ETag");
+    return {};
+  }
+  const std::string value(first->value());
   if (value.size() >= 3 && value.front() == '"' && value.back() == '"' && value.size() <= 22) {
     std::uint64_t version = 0;
     bool digits = true;
@@ -133,9 +140,9 @@ inline Precondition if_match(const http::RouteContext& context) {
       if (value[i] < '0' || value[i] > '9') digits = false;
       version = version * 10 + static_cast<std::uint64_t>(value[i] - '0');
     }
-    if (digits) return Precondition{true, version};
+    if (digits) return Held{true, version};
   }
-  http::write_error(context.response, http::status::precondition_failed, "changed", "If-Match does not name a version of this resource");
+  http::write_error(context.response, http::status::precondition_failed, "lugh.not_held", "If-Held does not name a version of this");
   return {};
 }
 

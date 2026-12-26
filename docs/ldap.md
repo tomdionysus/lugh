@@ -155,7 +155,7 @@ the entry cannot have `noSuchAttribute`.
 
 **The Assertion control** (RFC 4528) works on Modify, Delete and ModifyDN, with any filter; on Add,
 with no entry yet, it is `assertionFailed`. With `(lughEntryVersion=<n>)`, alone or in an `and`, the
-write is also conditional on that version, as the API's `If-Match` is, and a stale one is
+write is also conditional on that version, as the API's `If-Held` is, and a stale one is
 `assertionFailed`.
 
 **Password Modify** (RFC 3062) changes the bound user's own password, after a bind with that

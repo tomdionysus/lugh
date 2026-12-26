@@ -41,9 +41,9 @@ TEST(ApiFaults, EachFaultHasItsStatusAndCode) {
     unsigned status;
     const char* code;
   } expected[] = {
-      {Fault::not_found, 404, "not_found"}, {Fault::conflict, 412, "changed"}, {Fault::duplicate, 409, "duplicate"},
-      {Fault::invalid, 400, "invalid"},     {Fault::refused, 409, "refused"},  {Fault::unavailable, 503, "unavailable"},
-      {Fault::timed_out, 503, "timed_out"}, {Fault::failed, 500, "failed"},    {Fault::cancelled, 503, "cancelled"},
+      {Fault::not_found, 404, "not_found"}, {Fault::conflict, 412, "lugh.not_held"}, {Fault::duplicate, 409, "duplicate"},
+      {Fault::invalid, 400, "invalid"},     {Fault::refused, 409, "refused"},        {Fault::unavailable, 503, "unavailable"},
+      {Fault::timed_out, 503, "timed_out"}, {Fault::failed, 500, "failed"},          {Fault::cancelled, 503, "cancelled"},
   };
   for (const auto& each : expected) {
     const auto written = write(each.fault, "the caller's message");

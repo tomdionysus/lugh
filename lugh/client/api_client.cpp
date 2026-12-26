@@ -19,9 +19,9 @@ namespace {
 // The fault an API error code stands for (lugh/api/api_support.h, write_fault).
 Fault fault_of(unsigned status, const std::string& code) {
   if (code == "not_found") return Fault::not_found;
-  if (code == "changed") return Fault::conflict;
+  if (code == "lugh.not_held") return Fault::conflict;
   if (code == "duplicate") return Fault::duplicate;
-  if (code == "invalid" || code == "if_match_required") return Fault::invalid;
+  if (code == "invalid") return Fault::invalid;
   if (code == "refused" || status == 401 || status == 403) return Fault::refused;
   if (code == "timed_out") return Fault::timed_out;
   if (code == "cancelled") return Fault::cancelled;
@@ -60,7 +60,7 @@ void ApiClient::call(ApiCall call, Deadline deadline, Executor executor, Done<Ou
   } else {
     request.headers.emplace_back("Authorization", "Bearer " + token);
   }
-  if (!call.if_match.empty()) request.headers.emplace_back("If-Match", call.if_match);
+  if (!call.if_held.empty()) request.headers.emplace_back("If-Held", call.if_held);
   if (call.body) {
     request.content_type = "application/json";
     request.body = boost::json::serialize(*call.body);

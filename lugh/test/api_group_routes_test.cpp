@@ -37,15 +37,17 @@ TEST(GroupRoutes, CreateUpdateRemove) {
 
   const auto first = made.header(field::etag);
   ASSERT_FALSE(first.empty());
-  const auto renamed = rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":"people"})", {{field::if_match, first}});
+  const auto renamed = rig.held(verb::patch, "/api/v1/groups/" + id, R"({"name":"people"})", {first});
   ASSERT_EQ(renamed.status, 200u);
   EXPECT_EQ(renamed.body.at("name"), "people");
   const auto second = renamed.header(field::etag);
   EXPECT_NE(second, first);
-  EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":"x"})").status, 428u);
+  EXPECT_EQ(rig.held(verb::patch, "/api/v1/groups/" + id, R"({"name":"x"})", {first}).error(), "lugh.not_held");
+  const auto third = rig.request(verb::patch, "/api/v1/groups/" + id, R"({"description":"no guard"})");
+  EXPECT_EQ(third.status, 200u);
 
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, first}}).status, 412u);
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, second}}).status, 204u);
+  EXPECT_EQ(rig.held(verb::delete_, "/api/v1/groups/" + id, "", {second}).status, 412u);
+  EXPECT_EQ(rig.held(verb::delete_, "/api/v1/groups/" + id, "", {third.header(field::etag)}).status, 204u);
   EXPECT_EQ(rig.get("/api/v1/groups/" + id).status, 404u);
 }
 
@@ -202,7 +204,7 @@ TEST_F(GroupRoutesTest, MoreThatTheRoutesRefuse) {
   EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, "[]", {{field::if_match, "*"}}).status, 400u);
   EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"description":7})", {{field::if_match, "*"}}).status, 400u);
   EXPECT_EQ(rig.request(verb::patch, "/api/v1/groups/" + id, R"({"name":7})", {{field::if_match, "*"}}).status, 400u);
-  // RFC 9110 section 13.1.1: If-Match compares strongly, so a weak tag never matches.
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/groups/" + id, "", {{field::if_match, "W/" + made.header(field::etag)}}).status, 412u);
+  // Compared strongly, as RFC 9110 section 13.1.1 has If-Match, so a weak tag is never what is held.
+  EXPECT_EQ(rig.held(verb::delete_, "/api/v1/groups/" + id, "", {"W/" + made.header(field::etag)}).status, 412u);
   EXPECT_EQ(rig.request(verb::put, "/api/v1/groups/" + id + "/members/" + rig.made_user("bob"), "[]").status, 400u);
 }

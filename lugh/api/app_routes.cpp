@@ -290,6 +290,27 @@ scopes::Reach::Change to_client(std::vector<std::string> clients, const App& app
   return change;
 }
 
+// The change `body` asks for, made against what was just read, never blind. Whoever sent no guard is not told that another node
+// wrote in between: it is read and changed again.
+void change_app(std::shared_ptr<apps::Apps> apps, std::shared_ptr<scopes::Reach> reach, http::RouteContext context,
+                std::shared_ptr<const boost::json::object> body, std::optional<std::uint64_t> expected) {
+  apps->app(context.parameter("id"), kRouteDeadline, context.executor, [=](Outcome<std::optional<App>> found) {
+    if (!found.ok()) return answer_fault(context, found);
+    if (!found.value) return answer_no_such(context);
+    auto changed = *found.value;
+    if (const auto ok = app_from_json(*body, false, changed); !ok.ok()) return answer_fault(context, ok);
+    const auto read = expected.value_or(found.value->version);
+    within_reach(reach, context, to_client({changed.client_id}, changed), [=](scopes::Reach::Turn turn) {
+      apps->replace(actor_of(context), changed, read, kRouteDeadline, context.executor, [apps, reach, context, body, expected, turn](Outcome<App> made) {
+        if (made.fault == Fault::conflict && !expected) return change_app(apps, reach, context, body, expected);
+        if (!made.ok()) return answer_fault(context, made);
+        write_app(context, http::status::ok, made.value, directory::owed(made));
+        context.done();
+      });
+    });
+  });
+}
+
 }  // namespace
 
 AppRoutes::AppRoutes(std::shared_ptr<apps::Apps> apps, std::shared_ptr<scopes::Reach> reach) : _apps(std::move(apps)), _reach(std::move(reach)) {}
@@ -350,37 +371,21 @@ void AppRoutes::_get(http::RouteContext context) const {
 }
 
 void AppRoutes::_update(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
-  const auto body = http::parse_object(context.body());
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
+  auto body = http::parse_object(context.body());
   if (!body) {
     http::write_error(context.response, http::status::bad_request, "invalid", "the body must be a JSON object");
     return context.done();
   }
-  const auto apps = _apps;
-  const auto reach = _reach;
-  apps->app(context.parameter("id"), kRouteDeadline, context.executor, [=](Outcome<std::optional<App>> found) {
-    if (!found.ok()) return answer_fault(context, found);
-    if (!found.value) return answer_no_such(context);
-    auto changed = *found.value;
-    if (const auto ok = app_from_json(*body, false, changed); !ok.ok()) return answer_fault(context, ok);
-    // With If-Match: *, the change is made against what was just read, never blind.
-    const auto expected = precondition.expected.value_or(found.value->version);
-    within_reach(reach, context, to_client({changed.client_id}, changed), [=](scopes::Reach::Turn turn) {
-      apps->replace(actor_of(context), changed, expected, kRouteDeadline, context.executor, [context, turn](Outcome<App> made) {
-        if (!made.ok()) return answer_fault(context, made);
-        write_app(context, http::status::ok, made.value, directory::owed(made));
-        context.done();
-      });
-    });
-  });
+  change_app(_apps, _reach, std::move(context), std::make_shared<const boost::json::object>(std::move(*body)), held.expected);
 }
 
 void AppRoutes::_remove(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
   within_reach(_reach, context, to_client({context.parameter("id")}, {}), [=, apps = _apps](scopes::Reach::Turn turn) {
-    apps->remove(actor_of(context), context.parameter("id"), precondition.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
+    apps->remove(actor_of(context), context.parameter("id"), held.expected, kRouteDeadline, context.executor, [context, turn](Outcome<> removed) {
       if (!removed.ok()) return answer_fault(context, removed);
       answer_made(context, directory::owed(removed));
     });

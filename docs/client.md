@@ -174,7 +174,7 @@ A refusal from the issuer reads `<error>: <error_description>`, its OAuth error 
 
 `ApiClient` (`api_client.h`) calls a node's `/api/v1` with an access token, as Bearer or, with a DPoP key, as DPoP with a proof
 per call. Its base URL is https and, for DPoP, exactly the node's `oauth.issuer`. A write to an existing record sets
-`ApiCall::if_match` to the ETag last read (or `*`). The answer carries the status, the JSON body and the ETag. The API's errors
-come back as faults by their code: `not_found`; `changed` as `conflict` (another wrote first: read again); `duplicate`; `invalid`
-and `if_match_required` as `invalid`; `refused`, and any 401 or 403, as `refused`; `timed_out`; `cancelled`; any 503 as
+`ApiCall::if_held` to the ETag last read, or leaves it empty for no check. The answer carries the status, the JSON body and the ETag. The API's errors
+come back as faults by their code: `not_found`; `lugh.not_held` as `conflict` (the node holds another version: read again); `duplicate`; `invalid`;
+`refused`, and any 401 or 403, as `refused`; `timed_out`; `cancelled`; any 503 as
 `unavailable`; anything else, 429 included, as `failed`. The routes are in [api.md](api.md).

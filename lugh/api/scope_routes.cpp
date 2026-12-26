@@ -58,8 +58,8 @@ void ScopeRoutes::_group(http::RouteContext context) const {
 }
 
 void ScopeRoutes::_group_set(http::RouteContext context) {
-  const auto precondition = if_match(context);
-  if (!precondition.ok) return context.done();
+  const auto held = if_held(context);
+  if (!held.ok) return context.done();
   const auto body = body_object(context, {"scopes"});
   if (!body) return context.done();
   const auto it = body->find("scopes");
@@ -86,11 +86,10 @@ void ScopeRoutes::_group_set(http::RouteContext context) {
     touched.takes = [id](const std::string& group_id, const std::string&) { return group_id == id; };
   }
   within_reach(_reach, context, std::move(touched), [=, grants = _grants](scopes::Reach::Turn turn) {
-    grants->group_set(actor_of(context), id, wanted, precondition.expected, kRouteDeadline, context.executor,
-                      [context, turn](Outcome<scopes::Granted> granted) {
-                        if (!granted.ok()) return answer_fault(context, granted);
-                        answer_granted(context, granted.value, directory::owed(granted));
-                      });
+    grants->group_set(actor_of(context), id, wanted, held.expected, kRouteDeadline, context.executor, [context, turn](Outcome<scopes::Granted> granted) {
+      if (!granted.ok()) return answer_fault(context, granted);
+      answer_granted(context, granted.value, directory::owed(granted));
+    });
   });
 }
 

@@ -84,7 +84,7 @@ own sealed store. Where a defence is planned rather than built, it says so.
 - **The last administrator** cannot be disabled, removed, reset or taken out of their group, nor lose their last second factor. If
   somebody else has that account, or nobody can sign in to it, root on the host takes it back with `lugh-node recover`, the service
   stopped: the only way round that refusal. Root there can read the store's key anyway, so it adds no power.
-- **Writes carry `If-Match`**, so no administrator overwrites a change they have not seen.
+- **Writes can carry `If-Held`**, so no administrator overwrites a change their node had and they had not seen. Changes made at once on two nodes are merged.
 - **Secrets leave once**: a client secret, an enrolment link, an app password, a TOTP secret, recovery codes. `Cache-Control:
   no-store` on every answer.
 - **A reset** (all of someone's factors) needs the administrator at `phr`.

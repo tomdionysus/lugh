@@ -22,10 +22,10 @@
 
 // A client of a Lugh node's management API, /api/v1 (docs/api.md): a call by method and path,
 // with an access token (Bearer, or DPoP with a proof by the key it is bound to, RFC 9449 section
-// 7), a JSON body when it has one, and the ETag last read as If-Match for a write (Lugh refuses a
-// write without one). The answer's status, JSON body and ETag; the API's errors, whose code a
-// caller branches on, as Lugh's faults: not_found; changed (another wrote first) as conflict;
-// duplicate; invalid (and if_match_required); refused (and 401, 403); failed otherwise.
+// 7), a JSON body when it has one, and, for a write that is to be made only over what was last read,
+// its ETag as If-Held. The answer's status, JSON body and ETag; the API's errors, whose code a
+// caller branches on, as Lugh's faults: not_found; lugh.not_held (the node asked holds something
+// else) as conflict; duplicate; invalid; refused (and 401, 403); failed otherwise.
 namespace lugh::client {
 
 struct ApiCall {
@@ -34,8 +34,9 @@ struct ApiCall {
   // Under /api/v1, beginning with '/': "/users", "/groups/{id}/members".
   std::string path;
   std::optional<boost::json::value> body;
-  // The ETag last read, or "*" to overwrite whatever is there.
-  std::string if_match;
+  // The ETag last read; empty for no check. The node asked compares it with what it holds itself: another node may accept a change
+  // to the same thing at the same moment, and the two are then merged.
+  std::string if_held;
 };
 
 struct ApiAnswer {

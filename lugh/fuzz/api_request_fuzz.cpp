@@ -6,8 +6,8 @@
 //
 
 // What the API parses itself before a handler sees a request: the path against the route
-// table, the query, percent-encoding, If-Match, and a body checked member by member. The
-// JSON grammar is Boost's. Input: a target line, an If-Match line, then the body.
+// table, the query, percent-encoding, If-Held, and a body checked member by member. The
+// JSON grammar is Boost's. Input: a target line, an If-Held line, then the body.
 
 #include <boost/asio/io_context.hpp>
 #include <cstddef>
@@ -44,11 +44,11 @@ std::shared_ptr<lugh::http::Router> make_router() {
   auto router = std::make_shared<http::Router>(io.get_executor(), std::make_shared<http::Throttle>(still_time, http::RateLimits{{0, 0}, {0, 0}}),
                                                std::make_shared<Everyone>());
   const auto handler = [](http::RouteContext context) {
-    const auto precondition = api::if_match(context);
+    const auto held = api::if_held(context);
     std::optional<std::string> name;
     std::optional<bool> flag;
     std::uint64_t number = 0;
-    if (precondition.ok) {
+    if (held.ok) {
       if (const auto body = api::body_object(context, {"name", "flag"})) {
         api::string_member(context, *body, "name", name) && api::bool_member(context, *body, "flag", flag) &&
             api::number_query(context, "limit", 1, 1000, number);
@@ -74,7 +74,7 @@ int run(const std::uint8_t* data, std::size_t size) {
   const auto first = input.find('\n');
   const auto second = first == std::string::npos ? std::string::npos : input.find('\n', first + 1);
   const auto target = input.substr(0, first);
-  const auto match = first == std::string::npos ? std::string() : input.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+  const auto tag = first == std::string::npos ? std::string() : input.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
   const auto body = second == std::string::npos ? std::string() : input.substr(second + 1);
 
   http::HttpRequest request;
@@ -82,7 +82,7 @@ int run(const std::uint8_t* data, std::size_t size) {
   request.method(size % 2 ? http::verb::patch : http::verb::get);
   try {
     request.target(target);
-    if (!match.empty()) request.set(http::field::if_match, match);
+    if (!tag.empty()) request.set("If-Held", tag);
   } catch (const std::exception&) {
     // Beast refuses a field value with a control character; so does the server's parser.
     return 0;

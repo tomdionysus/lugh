@@ -94,7 +94,7 @@ TEST_F(UserRoutesTest, CreateThenRead) {
   EXPECT_EQ(read.status, 200u);
   EXPECT_EQ(read.body.at("display_name"), "Alice Smith");
 
-  const auto renamed = rig.request(verb::patch, "/api/v1/users/" + id, R"({"family_name":"Jones","given_name":""})", {{field::if_match, tag}});
+  const auto renamed = rig.held(verb::patch, "/api/v1/users/" + id, R"({"family_name":"Jones","given_name":""})", {tag});
   ASSERT_EQ(renamed.status, 200u) << renamed.response->body();
   EXPECT_EQ(renamed.body.at("family_name"), "Jones");
   EXPECT_EQ(renamed.body.at("given_name"), "");
@@ -249,16 +249,13 @@ TEST_F(UserRoutesTest, AServiceNeedsNoAddress) {
   EXPECT_EQ(made.body.at("enrolled"), true);
 }
 
-TEST_F(UserRoutesTest, UpdatesNeedTheCurrentETag) {
+// The web standard's guard of a merged object: what this node holds, asked for by whoever wants it.
+TEST_F(UserRoutesTest, AHeldGuardIsCheckedAndNoneIsNeeded) {
   const auto id = rig.made_user("alice");
   const auto path = "/api/v1/users/" + id;
   const auto first = rig.get(path).header(field::etag);
 
-  const auto without = rig.request(verb::patch, path, R"({"display_name":"A"})");
-  EXPECT_EQ(without.status, 428u);
-  EXPECT_EQ(without.error(), "if_match_required");
-
-  const auto changed = rig.request(verb::patch, path, R"({"display_name":"Alice S","disabled":true})", {{field::if_match, first}});
+  const auto changed = rig.held(verb::patch, path, R"({"display_name":"Alice S","disabled":true})", {first});
   ASSERT_EQ(changed.status, 200u) << changed.response->body();
   EXPECT_EQ(changed.body.at("display_name"), "Alice S");
   EXPECT_EQ(changed.body.at("disabled"), true);
@@ -266,22 +263,96 @@ TEST_F(UserRoutesTest, UpdatesNeedTheCurrentETag) {
   EXPECT_NE(current, first);
   EXPECT_EQ(current, rig.get(path).header(field::etag));
 
-  const auto stale = rig.request(verb::patch, path, R"({"display_name":"B"})", {{field::if_match, first}});
-  EXPECT_EQ(stale.status, 412u);
-  EXPECT_EQ(stale.error(), "changed");
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"display_name":"B"})", {{field::if_match, "W/" + current}}).status, 412u);
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"display_name":"B"})", {{field::if_match, "*"}}).status, 200u);
-  EXPECT_EQ(rig.request(verb::patch, path, R"({"disabled":"yes"})", {{field::if_match, "*"}}).status, 400u);
-  EXPECT_EQ(rig.request(verb::patch, "/api/v1/users/nobody", "{}", {{field::if_match, "*"}}).status, 404u);
+  // Another version, a weak tag, and what is no tag of ours: none of them is what this node holds.
+  for (const auto& tag : {first, "W/" + current, std::string("*"), std::string("\"abc\""), std::string()}) {
+    const auto refused = rig.held(verb::patch, path, R"({"display_name":"B"})", {tag});
+    EXPECT_EQ(refused.status, 412u) << tag;
+    EXPECT_EQ(refused.error(), "lugh.not_held") << tag;
+  }
+  const auto two = rig.held(verb::patch, path, R"({"display_name":"B"})", {current, current});
+  EXPECT_EQ(two.status, 400u);
+  EXPECT_EQ(two.error(), "invalid");
+  EXPECT_EQ(rig.get(path).header(field::etag), current) << "a refusal changes nothing";
+
+  EXPECT_EQ(rig.request(verb::patch, path, R"({"display_name":"B"})").status, 200u);
+  EXPECT_EQ(rig.request(verb::patch, path, R"({"display_name":"C"})", {{field::if_match, "*"}}).status, 200u);
+  EXPECT_EQ(rig.request(verb::patch, path, R"({"disabled":"yes"})").status, 400u);
+  EXPECT_EQ(rig.request(verb::patch, "/api/v1/users/nobody", "{}").status, 404u);
+}
+
+// If-Match with a tag promises that nobody else changed it, which no node knows of a merged object: refused on every route that
+// changes one, however current the tag, and told what to send.
+TEST_F(UserRoutesTest, IfMatchWithATagIsRefused) {
+  const auto user = "/api/v1/users/" + rig.made_user("alice");
+  const auto group = "/api/v1/groups/" + std::string(rig.post("/api/v1/groups", R"({"name":"staff"})").body.at("id").as_string());
+  const auto app =
+      "/api/v1/apps/" + std::string(rig.post("/api/v1/apps", R"({"name":"mail","kind":"api","scope_prefix":"mail"})").body.at("client_id").as_string());
+  const struct {
+    verb method;
+    std::string path;
+    std::string of;
+    const char* body;
+  } changes[] = {
+      {verb::patch, user, user, R"({"display_name":"B"})"},
+      {verb::delete_, user, user, ""},
+      {verb::patch, group, group, R"({"description":"B"})"},
+      {verb::delete_, group, group, ""},
+      {verb::put, group + "/scopes", group + "/scopes", R"({"scopes":["openid"]})"},
+      {verb::patch, app, app, R"({"name":"B"})"},
+      {verb::delete_, app, app, ""},
+  };
+  for (const auto& change : changes) {
+    const auto tag = rig.get(change.of).header(field::etag);
+    ASSERT_FALSE(tag.empty()) << change.path;
+    const auto refused = rig.request(change.method, change.path, change.body, {{field::if_match, tag}});
+    EXPECT_EQ(refused.status, 400u) << change.path;
+    EXPECT_EQ(refused.error(), "invalid") << change.path;
+    EXPECT_NE(refused.body.at("error").at("message").as_string().find("If-Held"), boost::json::string::npos) << change.path;
+    EXPECT_EQ(rig.get(change.of).header(field::etag), tag) << change.path;
+  }
+}
+
+// The guard is this node's own, so being cut off does not stop it; the answer says what is owed.
+TEST_F(UserRoutesTest, AHeldGuardIsAcceptedCutOff) {
+  const auto path = "/api/v1/users/" + rig.made_user("alice");
+  const auto tag = rig.get(path).header(field::etag);
+  rig.shared.space.majority = false;
+  EXPECT_EQ(rig.held(verb::patch, path, R"({"display_name":"B"})", {tag}).status, 202u);
+  EXPECT_EQ(rig.held(verb::patch, path, R"({"display_name":"C"})", {tag}).error(), "lugh.not_held");
+}
+
+// A change and a disable are two steps, and the guard is met at the first: what another node writes between them does not leave
+// half the change made and its caller refused.
+TEST_F(UserRoutesTest, AnotherNodesWriteBetweenTheTwoStepsIsNoConflict) {
+  const auto id = rig.made_user("alice");
+  const auto path = "/api/v1/users/" + id;
+  const auto tag = rig.get(path).header(field::etag);
+  auto& space = rig.shared.space;
+  // Before the first step's commit nothing happens but this: the second's is overtaken.
+  space.before_commit = [&] {
+    space.before_commit = [&] {
+      const auto key = lugh::directory::user_key(id);
+      auto theirs = lugh::directory::read_user(space.everything().at(key)).value();
+      const auto stamp = theirs.next_stamp(0);
+      theirs.family_name.set("Jones", stamp);
+      theirs.touch(stamp);
+      space.commit({{key, {encode(theirs)}}});
+    };
+  };
+  const auto made = rig.held(verb::patch, path, R"({"display_name":"Alice S","disabled":true})", {tag});
+  ASSERT_EQ(made.status, 200u) << made.response->body();
+  EXPECT_EQ(made.body.at("display_name"), "Alice S");
+  EXPECT_EQ(made.body.at("family_name"), "Jones");
+  EXPECT_EQ(made.body.at("disabled"), true);
 }
 
 TEST_F(UserRoutesTest, Remove) {
   const auto id = rig.made_user("alice");
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/users/" + id).status, 428u);
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/users/" + id, "", {{field::if_match, "\"7\""}}).status, 412u);
+  EXPECT_EQ(rig.held(verb::delete_, "/api/v1/users/" + id, "", {"\"7\""}).status, 412u);
   const auto tag = rig.get("/api/v1/users/" + id).header(field::etag);
-  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/users/" + id, "", {{field::if_match, tag}}).status, 204u);
+  EXPECT_EQ(rig.held(verb::delete_, "/api/v1/users/" + id, "", {tag}).status, 204u);
   EXPECT_EQ(rig.get("/api/v1/users/" + id).status, 404u);
+  EXPECT_EQ(rig.request(verb::delete_, "/api/v1/users/" + rig.made_user("bob")).status, 204u) << "no guard is needed";
 }
 
 TEST_F(UserRoutesTest, TheFirstAdministratorEnrols) {
@@ -409,7 +480,7 @@ TEST_F(UserRoutesTest, MembersNotStringsAndReadsThatFail) {
   const auto alice = rig.made_user("alice");
   const auto tag = rig.get("/api/v1/users/" + alice).header(field::etag);
   for (const auto* member : {"name", "email"}) {
-    EXPECT_EQ(rig.request(verb::patch, "/api/v1/users/" + alice, std::string("{\"") + member + "\":7}", {{field::if_match, tag}}).status, 400u) << member;
+    EXPECT_EQ(rig.held(verb::patch, "/api/v1/users/" + alice, std::string("{\"") + member + "\":7}", {tag}).status, 400u) << member;
   }
   for (const auto* name : {"staff", "ops"}) {
     const auto group = std::string(rig.post("/api/v1/groups", std::string(R"({"name":")") + name + R"("})").body.at("id").as_string());
@@ -426,8 +497,7 @@ TEST_F(UserRoutesTest, NamesThatAreNotPrintable) {
   const auto alice = rig.made_user("alice");
   for (const auto* member : {"given_name", "family_name"}) {
     const auto tag = rig.get("/api/v1/users/" + alice).header(field::etag);
-    EXPECT_EQ(rig.request(verb::patch, "/api/v1/users/" + alice, std::string("{\"") + member + "\":\"a\\u0007b\"}", {{field::if_match, tag}}).status, 400u)
-        << member;
+    EXPECT_EQ(rig.held(verb::patch, "/api/v1/users/" + alice, std::string("{\"") + member + "\":\"a\\u0007b\"}", {tag}).status, 400u) << member;
   }
 }
 

@@ -30,7 +30,7 @@ class Writes : public std::enable_shared_from_this<Writes> {
  public:
   // Who is asking, from where, and the Assertion control's filter if the request had one
   // (RFC 4528). `(lughEntryVersion=<n>)` also makes the write conditional on that version, as
-  // If-Match does.
+  // If-Held does in the API.
   struct Asking {
     Bound bound;
     std::string address;
