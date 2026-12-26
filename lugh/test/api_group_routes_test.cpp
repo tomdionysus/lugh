@@ -84,7 +84,11 @@ TEST(GroupRoutes, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
   EXPECT_EQ(described.body.at("settled"), false);
   EXPECT_EQ(described.body.at("description"), "Everyone");
   EXPECT_FALSE(described.header(field::etag).empty());
-  EXPECT_EQ(rig.post("/api/v1/groups", R"({"name":"others"})").status, 503u) << "a name is given only by most of the nodes";
+  const auto made = rig.post("/api/v1/groups", R"({"name":"cut-off"})");
+  ASSERT_EQ(made.status, 202u) << made.response->body();
+  EXPECT_EQ(made.body.at("settled"), false);
+  EXPECT_EQ(rig.get(made.header(field::location)).status, 200u);
+  EXPECT_EQ(rig.post("/api/v1/groups", R"({"name":"cut-off"})").status, 409u) << "known here to be taken";
   EXPECT_EQ(rig.request(verb::delete_, group + "/members/" + alice).status, 202u);
   EXPECT_EQ(rig.request(verb::delete_, group, "", {{field::if_match, any}}).status, 202u);
   EXPECT_EQ(rig.get(group).status, 404u) << "gone from this node at once";
@@ -95,7 +99,7 @@ TEST(GroupRoutes, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
   EXPECT_FALSE(settled.body.as_object().contains("settled"));
 }
 
-// The others were heard before the name was given, and lost before they held it.
+// The others were heard when it was asked for, and lost before they held it.
 TEST(GroupRoutes, AGroupMadeAsTheOthersAreLostIsAccepted) {
   ApiRig rig;
   rig.shared.space.before_commit = [&] { rig.shared.space.majority = false; };

@@ -205,13 +205,15 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
     self->_changes->make(std::move(change));
   };
 
-  // Looked at before a number is asked for, so that a creation refused for its name, or for want of a majority, spends none.
-  _changes->covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
+  // A service cannot have a posixAccount, so it spends no number.
+  const bool numbered = self->_numbers && fresh.kind == Kind::person;
+  // Looked at before a number is asked for, so that a creation refused for its name, or for want of a majority to count with,
+  // spends none.
+  _changes->covered(numbered, deadline, executor, [=](Outcome<Follower::View> covered) {
     const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto unclaimed = free(); !unclaimed.ok()) return refuse(unclaimed);
-    // A service cannot have a posixAccount, so it spends no number.
-    if (!self->_numbers || fresh.kind == Kind::service) return put(std::nullopt);
+    if (!numbered) return put(std::nullopt);
     self->_numbers->next_user(executor, [=](Outcome<std::uint32_t> number) {
       if (!number.ok()) return refuse(number);
       put(number.value);
@@ -307,6 +309,9 @@ void Directory::disable_user(audit::Actor actor, std::string id, bool disabled, 
                              Done<Outcome<User>> done) {
   auto answer = answering<User>(deadline, executor, std::move(done), kChangeLate);
   const auto apply = [disabled](SharedUser& user, Stamp stamp) {
+    // Enabled, they could still not sign in.
+    if (!disabled && user.name.claim() == Claim::lost)
+      return Outcome<Edit>::failure(Fault::refused, "another user has the name " + user.name.value + ": give this one another name first");
     if (user.is_disabled() == disabled) return Outcome<Edit>::success();
     disabled ? user.disable(stamp) : user.enable(stamp);
     return Outcome<Edit>::success({disabled ? "user.disable" : "user.enable", {}});
@@ -414,11 +419,13 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
     self->_changes->make(std::move(change));
   };
 
-  _changes->covered(true, deadline, executor, [=](Outcome<Follower::View> covered) {
+  // As for a user.
+  const bool numbered = self->_numbers != nullptr;
+  _changes->covered(numbered, deadline, executor, [=](Outcome<Follower::View> covered) {
     const auto view = begun(std::move(covered));
     if (!view.ok()) return refuse(view);
     if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) return refuse(free);
-    if (!self->_numbers) return put(std::nullopt);
+    if (!numbered) return put(std::nullopt);
     self->_numbers->next_group(executor, [=](Outcome<std::uint32_t> number) {
       if (!number.ok()) return refuse(number);
       put(number.value);

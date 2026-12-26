@@ -35,7 +35,7 @@
 #include "lugh/test/fixtures/held_space.h"
 
 // One directory on three nodes (TODO/2026-12-24-p83-directory.md, "The records" and "What must be unique"): what one node changes the
-// others read, what two change apart is merged alike on all, and a node cut off from the others gives out no name.
+// others read, what two change apart is merged alike on all, and what a node cut off from the others makes reaches them.
 using namespace lugh::directory;
 using lugh::Fault;
 using lugh::Outcome;
@@ -349,8 +349,11 @@ TEST_F(DirectoryThreeNodes, WhatOneNodeChangesTheOthersRead) {
     const auto now = user(directory, id);
     return now && now->display_name == "Alice Liddell";
   });
-  // Not first waited for: a creation asks the others what they hold.
   ASSERT_TRUE(create(*members[1].directory, "bob").ok());
+  everywhere("bob", [&](Directory& directory) {
+    const auto bob = by_name(directory, "bob");
+    return bob.ok() && bob.value;
+  });
   EXPECT_EQ(create(*members[2].directory, "bob").fault, Fault::duplicate);
 }
 
@@ -358,7 +361,7 @@ TEST_F(DirectoryThreeNodes, ANodeThatWasAwayHasWhatItMissed) {
   const auto id = known("alice");
   stop(2);
   ASSERT_TRUE(disable(*members[0].directory, id, true).ok());
-  ASSERT_TRUE(create(*members[1].directory, "bob").ok()) << "two of three are enough to give a name";
+  ASSERT_TRUE(create(*members[1].directory, "bob").ok());
   start(2);
   everywhere("alice disabled and bob made", [&](Directory& directory) {
     const auto alice = user(directory, id);
@@ -377,26 +380,27 @@ TEST_F(DirectoryThreeNodes, ANodeIsReadyOnlyOnceItHasHeardFromMostOfTheOthers) {
   EXPECT_TRUE(dagda::test::wait_until([&] { return standing(0).health == dannan::status::Health::ready; })) << standing(0).reason;
 }
 
-TEST_F(DirectoryThreeNodes, OnANodeCutOffNobodyIsMadeAndADisableIsKept) {
+TEST_F(DirectoryThreeNodes, WhatIsMadeOnANodeCutOffReachesTheOthers) {
   const auto id = known("alice");
   stop(1);
   stop(2);
   auto& cut_off = *members[0].directory;
-  const auto refused = create(cut_off, "bob");
-  EXPECT_EQ(refused.fault, Fault::unavailable) << refused.message;
+  const auto bob = create(cut_off, "bob");
+  ASSERT_TRUE(bob.ok()) << bob.message;
   UserChange rename;
   rename.name = "alicia";
-  EXPECT_EQ(update(cut_off, id, rename).fault, Fault::unavailable);
+  const auto renamed = update(cut_off, id, rename);
+  ASSERT_TRUE(renamed.ok()) << renamed.message;
   const auto disabled = disable(cut_off, id, true);
   ASSERT_TRUE(disabled.ok()) << disabled.message;
   EXPECT_TRUE(user(cut_off, id)->disabled) << "at once, where it was asked";
   start(1);
   start(2);
-  everywhere("the disable made while cut off", [&](Directory& directory) {
+  everywhere("what was made while cut off", [&](Directory& directory) {
     const auto now = user(directory, id);
-    return now && now->disabled && now->name == "alice";
+    const auto found = by_name(directory, "bob");
+    return now && now->disabled && now->name == "alicia" && found.ok() && found.value && found.value->id == bob.value.id;
   });
-  EXPECT_TRUE(create(cut_off, "bob").ok()) << "and names are given again";
 }
 
 TEST_F(DirectoryThreeNodes, EditsOfTwoFieldsMadeApartBothStand) {

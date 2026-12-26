@@ -49,8 +49,8 @@ void Changes::Claims::release() {
 Changes::Changes(std::shared_ptr<dannan::status::LogSink> log, Space& space, std::shared_ptr<Follower> follower, std::shared_ptr<audit::AuditLog> audit)
     : _logger(std::move(log), "directory"), _space(space), _follower(std::move(follower)), _audit_log(std::move(audit)) {}
 
-void Changes::covered(bool unique, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const {
-  if (!unique) return _follower->covered(deadline, std::move(executor), std::move(done));
+void Changes::covered(bool caught_up, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const {
+  if (!caught_up) return _follower->covered(deadline, std::move(executor), std::move(done));
   // The space has what the others hold first, and the view what the space has after.
   _space.caught_up(deadline, executor, [self = shared_from_this(), deadline, executor, done = std::move(done)](Outcome<Head> at) {
     if (!at.ok()) return done(Outcome<Follower::View>::from(at));

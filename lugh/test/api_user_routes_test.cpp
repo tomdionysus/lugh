@@ -94,7 +94,12 @@ TEST_F(UserRoutesTest, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
   EXPECT_EQ(both.body.at("settled"), false);
   EXPECT_EQ(both.body.at("display_name"), "Alice Smith");
 
-  EXPECT_EQ(rig.post("/api/v1/users", R"({"kind":"service","name":"bob"})").status, 503u) << "a name is given only by most of the nodes";
+  const auto made = rig.post("/api/v1/users", R"({"kind":"service","name":"backup"})");
+  ASSERT_EQ(made.status, 202u) << made.response->body();
+  EXPECT_EQ(made.body.at("settled"), false);
+  EXPECT_EQ(rig.get(made.header(field::location)).status, 200u);
+  EXPECT_EQ(rig.request(verb::patch, alice, R"({"name":"alicia"})", {{field::if_match, any}}).status, 202u);
+  EXPECT_EQ(rig.post("/api/v1/users", R"({"kind":"service","name":"backup"})").status, 409u) << "known here to be taken";
   const auto removed = rig.request(verb::delete_, alice, "", {{field::if_match, any}});
   EXPECT_EQ(removed.status, 202u);
   EXPECT_EQ(removed.body.at("settled"), false);
@@ -106,7 +111,7 @@ TEST_F(UserRoutesTest, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
   EXPECT_FALSE(settled.body.as_object().contains("settled"));
 }
 
-// The others were heard before the name was given, and lost before they held it.
+// The others were heard when it was asked for, and lost before they held it.
 TEST_F(UserRoutesTest, AUserMadeAsTheOthersAreLostIsAccepted) {
   rig.shared.space.before_commit = [&] { rig.shared.space.majority = false; };
   const auto made = rig.post("/api/v1/users", R"({"name":"alice","email":"alice@example.com"})");

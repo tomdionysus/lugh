@@ -94,12 +94,12 @@ struct Numbered {
 //
 // A change is one commit, made against what its keys hold and made again from there when another writer came first, so no edit
 // is silently overwritten. It takes the version the caller last saw, for the API's ETags. It is answered once this node's view
-// has it, so whoever made it reads it. A change past its deadline is answered `timed_out`, saying it may yet be made. Two
-// changes on this node never both take one name; two nodes apart may.
+// has it, so whoever made it reads it. A change past its deadline is answered `timed_out`, saying it may yet be made.
 //
-// A change that gives a user or a group a name or an address, and begin(), first ask whether this node is caught up with the
-// others, and are `unavailable` when it is not, as on a node cut off from most of them. Every other change is made there all
-// the same: someone disabled is disabled at once on every node that can be told.
+// Every change but begin() is made on this node whether or not the others are heard, so someone disabled is disabled at once on
+// every node that can be told. Two changes on this node never both take one name; two nodes apart may, and which of the records
+// has it is decided afterwards (claimed.h). begin() is `unavailable` on a node not caught up with the others, and so, while numbers
+// are set, is making a person or a group.
 //
 // Every operation takes Dannan's shape: its arguments, a deadline, the caller's executor
 // and `done`, posted there once. Safe from any number of threads; made with std::make_shared.

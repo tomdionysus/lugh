@@ -103,8 +103,8 @@ class Changes : public std::enable_shared_from_this<Changes> {
   using Keys = std::function<std::vector<std::string>(const Image&)>;
   using Then = std::function<void()>;
 
-  // The unique values one change is taking, until its view has them. Used by one change, a step at a time, so only the set they
-  // are kept in is locked.
+  // The unique values one change is taking, until its view has them, so that two changes on this node never both take one; between
+  // nodes it is decided afterwards (claimed.h). Used by one change, a step at a time, so only the set they are kept in is locked.
   class Claims {
    public:
     explicit Claims(std::shared_ptr<Changes> changes) : _changes(std::move(changes)) {}
@@ -144,14 +144,15 @@ class Changes : public std::enable_shared_from_this<Changes> {
     // Both are called again after a conflict, with the newer view and what the keys hold then.
     Keys keys;
     std::function<Judged<T>(const Image&, const Read&)> judge;
-    // Null for a change that names nothing that must be unique, which is made whether or not the other nodes are heard.
+    // Null for a change that names nothing that must be unique.
     std::shared_ptr<Claims> claims;
     // Whether the caller has had an answer, so that nothing more is begun for them.
     std::function<bool()> over;
     Deadline deadline;
     Executor executor;
     Done<Outcome<T>> done;
-    // Set only by the directory's begin(): every other change is of a directory there already.
+    // Set only by the directory's begin(): every other change is of a directory there already, and made whether or not the other
+    // nodes are heard.
     bool begins = false;
 
     // Kept by the steps.
@@ -179,8 +180,9 @@ class Changes : public std::enable_shared_from_this<Changes> {
   template <typename Find>
   Outcome<> claim(Claims& claims, const std::string& kind, const std::string& value, const std::string& taken, Find find) const;
 
-  // The view with the newest head here in it; and for what must be `unique`, first with whatever the other nodes hold.
-  void covered(bool unique, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const;
+  // The view with the newest head here in it; and to be `caught_up`, first with whatever the other nodes hold, which needs most of
+  // them.
+  void covered(bool caught_up, Deadline deadline, Executor executor, Done<Outcome<Follower::View>> done) const;
 
   // An audit entry; `then` is called whether or not it could be kept.
   void record(const audit::Actor& actor, std::string action, std::string subject, std::string detail, Executor executor, Then then);
@@ -207,8 +209,7 @@ template <typename T>
 void Changes::make(std::shared_ptr<Change<T>> change) {
   // Only after a conflict, when nothing of this change was made.
   if (change->over()) return change->end(Outcome<T>::failure(Fault::timed_out, kChangeLate));
-  const bool unique = change->claims || change->begins;
-  covered(unique, change->deadline, change->executor, [self = shared_from_this(), change](Outcome<Follower::View> seen) {
+  covered(change->begins, change->deadline, change->executor, [self = shared_from_this(), change](Outcome<Follower::View> seen) {
     auto view = change->begins ? std::move(seen) : begun(std::move(seen));
     if (!view.ok()) return change->end(Outcome<T>::from(view));
     change->view = std::move(view.value);

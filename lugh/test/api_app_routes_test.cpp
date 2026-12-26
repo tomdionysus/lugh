@@ -271,8 +271,9 @@ TEST_F(AppRoutesTest, AChangeMostNodesAreNotSeenToHoldIsAccepted) {
   const auto rotated = rig.post(path + "/secret", "");
   EXPECT_EQ(rotated.status, 202u);
   EXPECT_TRUE(rotated.body.as_object().contains("client_secret"));
-  EXPECT_EQ(rig.post("/api/v1/apps", R"({"name":"toms","kind":"api","scope_prefix":"toms"})").status, 503u)
-      << "a scope prefix is given only by most of the nodes";
+  const auto cut_off = rig.post("/api/v1/apps", R"({"name":"hub api","kind":"api","scope_prefix":"hub"})");
+  EXPECT_EQ(cut_off.status, 202u) << cut_off.response->body();
+  EXPECT_EQ(cut_off.body.at("settled"), false);
   EXPECT_EQ(rig.request(verb::delete_, path, "", {{field::if_match, "*"}}).status, 202u);
   EXPECT_EQ(rig.get(path).status, 404u) << "gone from this node at once";
 

@@ -794,39 +794,51 @@ TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
   EXPECT_EQ(log->count(dannan::status::LogLevel::warn, "no majority"), 1u);
 }
 
-// Cut off from most of the nodes, this one cannot know that a name or an address is free, so nobody is made or renamed on it.
-TEST_F(DirectoryTest, CutOffNothingTakesANameOrAnAddress) {
+// Cut off from most of the nodes, people and groups are made and renamed all the same (TODO/2026-12-26-cluster-model.md, "Unique
+// values"): the name is not yet known to be theirs, and what this node knows to be taken is still refused.
+TEST_F(DirectoryTest, CutOffANameOrAnAddressIsTakenAndNotYetConfirmed) {
   const auto alice = rig.person("alice");
   const auto staff = wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->create_group(admin, "staff", "", kTestDeadline, e, d); });
   ASSERT_TRUE(staff.ok());
-  const auto before = generation();
+  const auto user_made = [&](Kind kind, const std::string& name, const std::string& email) {
+    return wait_for<lugh::Outcome<User>>(
+        [&](lugh::Executor e, auto d) { directory->create_user(admin, {kind, name, email, "", "", ""}, kTestDeadline, e, d); });
+  };
+  const auto group_made = [&](const std::string& name) {
+    return wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->create_group(admin, name, "", kTestDeadline, e, d); });
+  };
+  const auto asked = space.asked_caught_up.load();
 
   space.majority = false;
-  for (const auto kind : {Kind::person, Kind::service}) {
-    EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
-                directory->create_user(admin, {kind, "bob", "", "", "", ""}, kTestDeadline, e, d);
-              }).fault,
-              Fault::unavailable);
-  }
-  EXPECT_EQ(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) { directory->create_group(admin, "wheel", "", kTestDeadline, e, d); }).fault,
-            Fault::unavailable);
+  const auto bob = user_made(Kind::person, "bob", "bob@example.com");
+  ASSERT_TRUE(bob.ok()) << bob.message;
+  EXPECT_TRUE(owed(bob));
+  EXPECT_EQ(bob.value.name_claim, Claim::unconfirmed);
+  EXPECT_EQ(bob.value.email_claim, Claim::unconfirmed);
+  EXPECT_FALSE(bob.value.disabled);
+  EXPECT_EQ(find("bob").value->id, bob.value.id) << "found by it at once";
+  EXPECT_TRUE(owed(user_made(Kind::service, "backup", "")));
+  const auto wheel = group_made("wheel");
+  EXPECT_TRUE(owed(wheel)) << wheel.message;
+  EXPECT_EQ(wheel.value.name_claim, Claim::unconfirmed);
   UserChange name;
   name.name = "alison";
-  EXPECT_EQ(update(alice.id, name).fault, Fault::unavailable);
+  EXPECT_TRUE(owed(update(alice.id, name)));
   UserChange email;
   email.email = "alison@example.com";
-  EXPECT_EQ(update(alice.id, email).fault, Fault::unavailable);
+  EXPECT_TRUE(owed(update(alice.id, email)));
   GroupChange group;
   group.name = "everyone";
-  EXPECT_EQ(wait_for<lugh::Outcome<Group>>([&](lugh::Executor e, auto d) {
-              directory->update_group(admin, staff.value.id, group, std::nullopt, kTestDeadline, e, d);
-            }).fault,
-            Fault::unavailable);
-  EXPECT_EQ(generation(), before);
+  EXPECT_TRUE(owed(wait_for<lugh::Outcome<Group>>(
+      [&](lugh::Executor e, auto d) { directory->update_group(admin, staff.value.id, group, std::nullopt, kTestDeadline, e, d); })));
 
-  // None of them holds what it asked for once the others are heard again.
-  space.majority = true;
-  EXPECT_TRUE(update(alice.id, name).ok());
+  EXPECT_EQ(user_made(Kind::person, "bob", "").fault, Fault::duplicate);
+  EXPECT_EQ(user_made(Kind::person, "carol", "bob@example.com").fault, Fault::duplicate);
+  EXPECT_EQ(group_made("wheel").fault, Fault::duplicate);
+  UserChange theirs;
+  theirs.name = "bob";
+  EXPECT_EQ(update(alice.id, theirs).fault, Fault::duplicate);
+  EXPECT_EQ(space.asked_caught_up.load(), asked) << "nor were the other nodes waited for";
 }
 
 // What takes no name is made there all the same, a disable and a removal above all, and its caller is told it is owed.
@@ -861,13 +873,51 @@ TEST_F(DirectoryTest, CutOffEveryOtherChangeIsMade) {
       owed(wait_for<lugh::Outcome<>>([&](lugh::Executor e, auto d) { directory->remove_group(admin, staff.value.id, std::nullopt, kTestDeadline, e, d); })));
 }
 
-// A name another node gave out and this one had not heard of is taken: the others are asked before it is judged free.
-TEST_F(DirectoryTest, ANameTakenOnANodeNotYetHeardIsTaken) {
-  space.before_caught_up = [&] {
-    space.commit({{user_key(std::string(32, 'b')), {encode(SharedUser::make({Kind::person, "alice", "", "", "", "", std::nullopt}, rig.wall.unix_us()))}}});
+// A name another node gave out and this one had not heard of: both people are made and kept, and which has it is decided later.
+TEST_F(DirectoryTest, ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided) {
+  const std::string other(32, 'b');
+  space.before_commit = [&] {
+    space.commit({{user_key(other), {encode(SharedUser::make({Kind::person, "alice", "", "", "", "", std::nullopt}, rig.wall.unix_us()))}}});
   };
-  EXPECT_EQ(wait_for<lugh::Outcome<User>>([&](lugh::Executor e, auto d) {
-              directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, e, d);
-            }).fault,
-            Fault::duplicate);
+  const auto made = wait_for<lugh::Outcome<User>>(
+      [&](lugh::Executor e, auto d) { directory->create_user(admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, e, d); });
+  ASSERT_TRUE(made.ok()) << made.message;
+  for (const auto& id : {made.value.id, other}) {
+    const auto kept = read(id);
+    ASSERT_TRUE(kept) << id;
+    EXPECT_EQ(kept->name, "alice");
+    EXPECT_EQ(kept->name_claim, Claim::unconfirmed);
+  }
+  EXPECT_EQ(find("alice").fault, Fault::refused) << "it leads to neither until then";
+}
+
+// Whoever lost their name cannot sign in until an administrator gives them one: enabling them would not let them, and says so.
+TEST_F(DirectoryTest, WhoeverLostTheirNameIsNotEnabledUntilTheyHaveOne) {
+  const auto alice = rig.person("alice");
+  const auto disable = [&](bool disabled) {
+    return wait_for<lugh::Outcome<User>>(
+        [&](lugh::Executor e, auto d) { directory->disable_user(admin, alice.id, disabled, std::nullopt, kTestDeadline, e, d); });
+  };
+  auto lost = stored(alice.id);
+  const auto stamp = lost.next_stamp(rig.wall.unix_us());
+  lost.name.lose(stamp);
+  lost.touch(stamp);
+  space.commit({{user_key(alice.id), {encode(lost)}}});
+  rig.shared.followed();
+  ASSERT_TRUE(read(alice.id)->disabled);
+
+  const auto refused = disable(false);
+  EXPECT_EQ(refused.fault, Fault::refused);
+  EXPECT_NE(refused.message.find("alice"), std::string::npos) << refused.message;
+  // Disabled by an administrator as well, they stay so when they are given a name.
+  EXPECT_TRUE(disable(true).ok());
+  EXPECT_EQ(disable(false).fault, Fault::refused);
+  UserChange renamed;
+  renamed.name = "alison";
+  const auto named = update(alice.id, renamed);
+  ASSERT_TRUE(named.ok()) << named.message;
+  EXPECT_TRUE(named.value.disabled);
+  const auto enabled = disable(false);
+  ASSERT_TRUE(enabled.ok()) << enabled.message;
+  EXPECT_FALSE(enabled.value.disabled);
 }

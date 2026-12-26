@@ -123,12 +123,14 @@ the client reads again. Policies are written whole with `PUT`, and memberships a
 `DELETE` on the membership itself, so both are safe to repeat and take no version.
 
 A write to the directory (a user, a group and the scopes it grants, a membership, an application or a policy) is made on the node that was asked, and answered `200`, `201` or `204` once most of the
-cluster's nodes hold it. Where most cannot be reached, or are not heard from in time, a change that takes no new name or address is
+cluster's nodes hold it. Where most cannot be reached, or are not heard from in time, the change is
 made all the same, and answered `202`: with the record and `"settled": false` beside its fields, or `{"settled": false}` alone where
 the answer would be `204`. The change stands on that node, and reaches the others when they meet; it is lost only if that node never
 comes back. There is nothing to send again: the same write finds nothing left to change, and its `200` or `204` does not say that the
-others hold it. A new user, group, name or address needs most of the nodes first, and is `503 unavailable` without them. A new
-`api` does not: its `scope_prefix` is refused as taken where this node knows it was given, and otherwise confirmed afterwards.
+others hold it. A name, an address or an `api`'s `scope_prefix` is refused as taken (`409`) where this node knows another has it, and
+otherwise confirmed afterwards. Only a new person or group while POSIX numbers are configured needs most of the nodes first, to be
+given its number, and is `503 unavailable` without them. A user whose name another turned out to have cannot be enabled until they
+are given another name: `409 refused`.
 
 ## Routes
 
