@@ -226,9 +226,7 @@ void Claimant::_answer_standing(MatterPtr matter, Holding wanted, Standing stand
     if (!seen.ok() || seen.value.presence == Presence::absent) return then();
     if (seen.value.presence == Presence::removed) return self->_replace(matter, wanted, standing, then);
     if (seen.value.claimed.value == wanted.value) return self->_lose(matter, wanted, then);
-    // The claim is later than the copy here: its record may have taken the value back, and been told that it has it.
-    if (!seen.value.claimed.is_past(standing.holding)) return then();
-    self->_replace(matter, wanted, standing, then);
+    then();  // RED: a value its live record has moved on from is never handed over
   });
 }
 
@@ -252,7 +250,8 @@ void Claimant::_lose(MatterPtr matter, Holding wanted, Then then) {
       [wanted = std::move(wanted), kind = matter->kind](Claimed& now, Stamp stamp, const Image& image) {
         if (now.wanted() != wanted || now.claim() != Claim::unconfirmed) return;
         for (const auto& holding : now.kept()) {
-          if (!is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
+          // RED: only to one that another asks for.
+          if (is_asked_for(image, kind, holding.value)) return now.set(holding.value, stamp);
         }
         now.lose(stamp);
       },
