@@ -8,11 +8,10 @@ and test counts.
 **STOOD DOWN 2026-12-26 19:40Z, by the maintainer's order through the coordinator: start nothing new, no runs, no branches, no design questions,
 until the coordinator says work starts again.** Everything is committed.
 
-Ordered since (2026-12-26): when the coordinator says "FORGE MENDED", push everything to both remotes, check with `ls-remote`, then write CLEAR in the
-console. Until then push nothing.
-- Every branch and tag, the unreleased security work and the red branches included. The maintainer was asked, told that both repositories are public and
-  that the notes describe faults still in 0.8.1, and chose "Publish them now" (2026-12-26). It replaces "Keep local until release" for this work.
-  `main` and the tags match on both already.
+**Published 2026-12-26: every branch and tag is on GitHub and the forge, the two alike.** The unreleased security work and the red branches are in it: the
+maintainer, told that both repositories are public and that the notes describe faults still in 0.8.1, chose "Publish them now", in place of "Keep local
+until release". So the release that carries the fixes matters more. A newly found fault is asked about before its first push.
+Until the maintainer lifts it, only Dannan, Dagda and Ilmarinen work, on the forge.
 
 When work starts again:
 1. Mend the one red of the last run (below).
@@ -32,7 +31,7 @@ Its rule for one change over several keys (4.7) is not built on until its model 
 - Decided: `lugh/uses` (used codes), `lugh/names` (who holds a unique name), `lugh/numbers` (the POSIX counter); the signing key with P8.5.
 - Each decided change is meant to touch one key. A rename claims the new name, then frees the old, as two changes.
 
-**Next, in order, on `feature/cluster-model` (local; off `feature/p8-registers` 278c8b9), behind Lugh's own ports with fakes, tests first from the
+**Next, in order, on `feature/cluster-model` (off `feature/p8-registers` 278c8b9), behind Lugh's own ports with fakes, tests first from the
 design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree, has its own order of work for items 1 and 2:
 - Run once each, 2026-12-26: the port to decided keys, a unique value's states, and users, groups and the image on them. e04053a: 160 of 160
   (`Claimed`, `SharedRecords`, `DirectoryImage`, `Directory*`, `Apps*`, `Scopes*`, `Grants*`), no warnings; `model-red` (e818e7b): the seven guards it breaks, and no other.
@@ -219,12 +218,11 @@ The whole list:
    - Draft 4g pass 11 answered on dac7293271f004d0 (132-134), no objection. By 134 a hand-over puts what several members bring in order, later
      formation and then higher ballot; the first is still not known to be decided. By 132 the old administrators, in the sealed store, stop the seed.
    - CORS and this branch: whichever merges second allows `Change-Id` and `If-Held` in the preflight, with its test (agreed with Tir Admin).
-   - The forge takes no pushes until the coordinator says; GitHub is the copy to rely on.
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
-Its design is committed there. **The branch stays local until the release that carries P0** (the coordinator, 2026-12-26): it holds P0's unreleased
-security fixes, and an unreleased fix is not pushed to a public remote. That wins over "Feature branches free". Merges to `develop`, tags and
+Its design is committed there. It is on both remotes since the maintainer chose "Publish them now"
+(2026-12-26), which replaces the rule that kept it local until its release. Merges to `develop`, tags and
 releases need the maintainer's yes.
 The draft on two directories meeting, in this worktree, is overtaken: clusters never merge.
 
