@@ -111,8 +111,8 @@ ldap:
   # Whether a bind with no name and no password succeeds, as a stock client's first step does even
   # to read the rootDSE. It stays anonymous, which reads the rootDSE and nothing else.
   # anonymous_bind: false
-  # POSIX numbers, for posixAccount and posixGroup. A person or a group gets one when made, never
-  # reused; POST /api/v1/ldap/posix/allocate numbers what was made before these were set. Each
+  # POSIX numbers, for posixAccount and posixGroup. A person or a group gets one once most of the
+  # nodes have decided it, those made before these were set too, and none is ever reused. Each
   # range is first-last. All three of these go together.
   # posix:
   #   uid_range: 10000-59999
