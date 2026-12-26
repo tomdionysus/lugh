@@ -161,10 +161,12 @@ The whole list:
    - The draft (3.11, 4.10): the clock never refuses a write; a host is handed the corrected time, its bound, and whether this node is inside it (yes, no,
      not known); a write stamped beyond the bound does not win by its stamp and reaches the host marked `clock_out_of_bounds`, on each version of a
      keep-both key at a read. Whether it is beyond is judged from the heads and the list, never from the merging node's clock.
-   - Dannan's port is `cluster::Clock` (`now()`, `time()`) in its contract 2 `cluster/cluster.h`. Lugh is built on 0.15.0, so it needs a port of its own, with
-     an adapter over `WallClock` (inside: not known) until contract 2. The records' stamps are made from `unix_us()` in `directory.cpp`, `apps.cpp`, `policy.cpp`,
-     `claimant.cpp`, `posix_numbers.cpp`, `consents.cpp` and `grants.cpp`; those move to the port.
-   - To settle before writing: how a marked version merges with the others. The mark is the version's, the stamps are each field's, so a marked version also
+   - Decided 2026-12-26: no new port. Every stamp is made from the injected `WallClock` (`unix_us()`), so the root gives those classes one whose time is the
+     corrected time of Dannan's `cluster::Clock::time()` (contract 2, `cluster/cluster.h`). Reason: no record needs the bound or whether the node is inside
+     it, and Dannan itself tells the operator. Left: that adapter in the root, with contract 2.
+   - Asked of the coordinator 2026-12-26: how a read shows the mark, since Dagda's version 10 header (2bd42dd22) has none on a version, and whether it is
+     the same on every node. The merge check waits for the answer.
+   - To settle with it: how a marked version merges with the others. The mark is the version's, the stamps are each field's, so a marked version also
      holds sound fields. Proposed: the unmarked versions are merged first; a marked one's field stamped past all of theirs does not win; a removal, a
      withdrawal and a raised mark stand whatever their stamps, being the safe side; what is dropped is logged. Every node must reach equal bytes.
 7. Late data: rules for memberships, grants, policies and consents; recovery codes refused while a hand-over is unanswered, then its items answered.
