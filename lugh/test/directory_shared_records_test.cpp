@@ -66,6 +66,36 @@ TEST(SharedRecords, WhatIsNotOne) {
   }
 }
 
+// What a record was made for stays with it through every edit, and goes with it (TODO/2026-12-26-cluster-model.md, "A retried
+// creation").
+TEST(SharedRecords, WhatItWasMadeForIsKeptUntilItIsRemoved) {
+  auto user = alice();
+  user.asked = std::string(16, '\x07');
+  EXPECT_EQ(decode_shared_user(encode(user)), user);
+  auto group = staff();
+  group.asked = std::string(16, '\x07');
+  EXPECT_EQ(decode_shared_group(encode(group)), group);
+
+  auto edited = user;
+  edited.display_name.set("Al", kStart + 3);
+  edited.touch(kStart + 3);
+  EXPECT_EQ(merged_in_every_order<SharedUser>({user, edited}).asked, user.asked);
+  auto removed = user;
+  removed.remove(kStart + 4);
+  EXPECT_TRUE(removed.asked.empty());
+  EXPECT_TRUE(merged_in_every_order<SharedUser>({user, edited, removed}).asked.empty());
+
+  // Two nodes apart given one Change-Id for two bodies: one answer, whichever is read first.
+  auto other = user;
+  other.asked = std::string(16, '\x09');
+  EXPECT_EQ(merged_in_every_order<SharedUser>({user, other}).asked, other.asked);
+
+  for (const auto* wrong : {"short", "neither empty nor a digest"}) {
+    user.asked = wrong;
+    EXPECT_FALSE(decode_shared_user(encode(user))) << wrong;
+  }
+}
+
 TEST(SharedRecords, AStampPassesWhatWasReadWhateverTheClockSays) {
   const auto user = alice();
   EXPECT_EQ(user.next_stamp(kStart + 10), kStart + 10);

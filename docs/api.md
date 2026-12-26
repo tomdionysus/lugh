@@ -126,10 +126,20 @@ A write to the directory (a user, a group and the scopes it grants, a membership
 cluster's nodes hold it. Where most cannot be reached, or are not heard from in time, the change is
 made all the same, and answered `202`: with the record and `"settled": false` beside its fields, or `{"settled": false}` alone where
 the answer would be `204`. The change stands on that node, and reaches the others when they meet; it is lost only if that node never
-comes back. There is nothing to send again: the same write finds nothing left to change, and its `200` or `204` does not say that the
+comes back. There is no need to send it again: the same write finds nothing left to change, and its `200` or `204` does not say that the
 others hold it. A name, an address or an `api`'s `scope_prefix` is refused as taken (`409`) where this node knows another has it, and
 otherwise confirmed afterwards. A new person or group is given its POSIX number afterwards too, where ranges are configured. A user whose name another turned out to have cannot be enabled until they
 are given another name: `409 refused`.
+
+## Creating once
+
+`POST` of a user, a group or an application takes a `Change-Id`: 16 random bytes in unpadded base64url, made once for each act of a
+person and sent again, with the same body, on every retry of it, to any node. The same again makes nothing more: it is answered `201`
+(or `202`) with the record as it now is. An application's `client_secret` is not in that answer, being shown once; where the first
+answer was lost, ask for a new one with `POST /api/v1/apps/{id}/secret`. The same `Change-Id` with another body, or for something
+since removed, is `409 refused`; while the first request is still being made, `503 unavailable`, to be sent again; a `Change-Id` of
+another form, or two of them, `400 invalid`. It is the caller's own: another caller's is another act. Without one, every request is an act
+of its own, and a retry of a creation that was made is `409 duplicate`.
 
 ## Unique values
 
@@ -173,7 +183,7 @@ the node's memory, so a restart closes it.
 | `GET /api/v1/users/{id}/sessions` | directory.read | A user's live sessions |
 | `DELETE /api/v1/users/{id}/sessions` | sessions.write | Ends them all: `{ended}` |
 | `GET /api/v1/users` | directory.read | Every user; `?name=` or `?email=` for one |
-| `POST /api/v1/users` | directory.write | `{kind?, name, email?, display_name?, given_name?, family_name?}`: `201`, `Location`, `ETag`. `kind` is `person` (the default) or `service`. A person starts not enrolled; a service starts enrolled and never enrols. `given_name` and `family_name` are the OIDC claims and LDAP's `givenName` and `sn` |
+| `POST /api/v1/users` | directory.write | `{kind?, name, email?, display_name?, given_name?, family_name?}`: `201`, `Location`, `ETag`. `kind` is `person` (the default) or `service`. A person starts not enrolled; a service starts enrolled and never enrols. `given_name` and `family_name` are the OIDC claims and LDAP's `givenName` and `sn`. `Change-Id` as "Creating once" |
 | `GET /api/v1/users/{id}` | directory.read | One user. `posix_number` appears once it has been given one |
 | `PATCH /api/v1/users/{id}` | directory.write | `{name?, email?, display_name?, given_name?, family_name?, disabled?}`, with `If-Match`. `disabled: true` ends their sessions at once |
 | `DELETE /api/v1/users/{id}` | directory.write | With `If-Match`: `204`, and the user, their memberships, password, factors and app passwords are gone and their sessions ended. Final |
@@ -187,7 +197,7 @@ the node's memory, so a restart closes it.
 | `POST /api/v1/users/{id}/factors/reset` | credentials.write | Every factor gone and the user not enrolled, for one who lost them all: `204`, and their sessions end. A person must be at `phr` (a session below it gets `403 phr_required`, a token `401 phr_required`); a client acting for itself may reset |
 | `POST /api/v1/users/{id}/enrolment` | credentials.write | A one-time enrolment link: `201 {token, expires_at}`, shown once, valid 72 hours, ending any before it |
 | `GET /api/v1/groups` | directory.read | Every group; `?name=` for one |
-| `POST /api/v1/groups` | directory.write | `{name, description?}`: `201`, `Location`, `ETag` |
+| `POST /api/v1/groups` | directory.write | `{name, description?}`: `201`, `Location`, `ETag`. `Change-Id` as "Creating once" |
 | `GET /api/v1/groups/{id}` | directory.read | One group. `posix_number` appears once it has been given one |
 | `PATCH /api/v1/groups/{id}` | directory.write | `{name?, description?}`, with `If-Match` |
 | `DELETE /api/v1/groups/{id}` | directory.write | With `If-Match`: the group and its memberships |
@@ -201,7 +211,7 @@ the node's memory, so a restart closes it.
 | `PUT /api/v1/policies/global` | policies.write | `{acr}`: `urn:lugh:acr:pwd`, `urn:lugh:acr:mfa` or `urn:lugh:acr:phr`; answers as `GET /api/v1/policies` |
 | `PUT /api/v1/policies/groups/{id}` | policies.write | `{acr}`, or `{acr: null}` to clear; answers as `GET /api/v1/policies` |
 | `GET /api/v1/apps` | directory.read | Every application not removed: `{apps}` |
-| `POST /api/v1/apps` | apps.write | Registers one: `201`, `Location`, `ETag`, and `client_secret` when it uses `client_secret_basic`, shown this once and kept only as a hash. The fields are below |
+| `POST /api/v1/apps` | apps.write | Registers one: `201`, `Location`, `ETag`, and `client_secret` when it uses `client_secret_basic`, shown this once and kept only as a hash. The fields are below. `Change-Id` as "Creating once" |
 | `GET /api/v1/apps/{client_id}` | directory.read | One application, never its secret |
 | `PATCH /api/v1/apps/{client_id}` | apps.write | Any field but `kind` and `scope_prefix`, which never change, with `If-Match`; `enabled: false` disables it |
 | `DELETE /api/v1/apps/{client_id}` | apps.write | With `If-Match`. Final: the application stays as a tombstone, so its `client_id` and `scope_prefix` are never used again |

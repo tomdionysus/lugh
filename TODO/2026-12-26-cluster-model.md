@@ -211,7 +211,13 @@ bytes in base64url, made once per user action and sent again on every retry). Wi
   kept because a record changes after it is made: compared with its fields, an honest retry would be refused after somebody's edit.
 - The same again: the record as it stands, `201`. It is written again as it is, unaudited, so that the answer says truthfully whether most of the
   nodes hold it (`settled`). Another body: `409 refused`. Since removed: `409 refused`, for an id is never used again.
+- The same again while the first is still being made on this node: `503 unavailable`, to be asked again. The first holds the name, and `409 duplicate`
+  would tell a client that somebody else has what it is itself being given.
 - An application's client secret is shown once and kept as a hash, so the answer to a retry has none; a new one is asked for if the first answer
   was lost.
-- A `Change-Id` that is not 16 bytes in base64url is `400 invalid`. The API's CORS allows the header.
+- A `Change-Id` that is not 16 bytes in base64url, or is given twice, is `400 invalid`: which of two was meant cannot be known. The API's CORS allows
+  the header.
+- Two bodies given one `Change-Id` on two nodes apart are one record, merged as any is; it keeps the greater `asked`, so every node answers a retry
+  alike.
+- The answer to a retry is judged by the whole directory, as any read is: a name lost since is shown as lost.
 - The dashboard sends it once the shared client can (asked of the component library's session).

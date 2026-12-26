@@ -127,6 +127,25 @@ TEST(GroupRoutes, AGroupMadeAsTheOthersAreLostIsAccepted) {
   EXPECT_EQ(rig.get(location).status, 200u);
 }
 
+// As for a person; and one Change-Id used for a person and a group makes both.
+TEST(GroupRoutes, ACreationSentAgainIsTheSameGroup) {
+  ApiRig rig;
+  const std::string one = "AAECAwQFBgcICQoLDA0ODw";
+  ASSERT_EQ(rig.post_once("/api/v1/users", R"({"name":"staff"})", {one}).status, 400u) << "a person needs an address";
+  ASSERT_EQ(rig.post_once("/api/v1/users", R"({"name":"alice","email":"alice@example.com"})", {one}).status, 201u);
+  const auto made = rig.post_once("/api/v1/groups", R"({"name":"staff"})", {one});
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  const auto again = rig.post_once("/api/v1/groups", R"({"name":"staff"})", {one});
+  ASSERT_EQ(again.status, 201u) << again.response->body();
+  EXPECT_EQ(again.body, made.body);
+  EXPECT_EQ(again.header(field::location), made.header(field::location));
+  EXPECT_EQ(rig.post_once("/api/v1/groups", R"({"name":"others"})", {one}).error(), "refused");
+  EXPECT_EQ(rig.post_once("/api/v1/groups", R"({"name":"others"})", {"short"}).error(), "invalid");
+  EXPECT_EQ(rig.get("/api/v1/groups").body.at("groups").as_array().size(), 1u);
+  ASSERT_EQ(rig.request(verb::delete_, made.header(field::location), "", {{field::if_match, "*"}}).status, 204u);
+  EXPECT_EQ(rig.post_once("/api/v1/groups", R"({"name":"staff"})", {one}).error(), "refused");
+}
+
 // GET /api/v1/groups lists every group; GET /api/v1/groups/{id} reads one, with its version as
 // the ETag.
 TEST(GroupRoutes, ListAndRead) {

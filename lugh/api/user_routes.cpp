@@ -120,6 +120,8 @@ void UserRoutes::_create(http::RouteContext context) {
     http::write_error(context.response, http::status::bad_request, "invalid", "name is required");
     return context.done();
   }
+  std::optional<directory::Creation> asked;
+  if (!creation(context, "user", asked)) return context.done();
 
   directory::NewUser fresh;
   fresh.kind = kind.value_or("person") == "service" ? directory::Kind::service : directory::Kind::person;
@@ -129,12 +131,13 @@ void UserRoutes::_create(http::RouteContext context) {
   fresh.given_name = given.value_or("");
   fresh.family_name = family.value_or("");
   const auto numbers_given = _directory->numbers_given();
-  _directory->create_user(actor_of(context), std::move(fresh), kRouteDeadline, context.executor, [context, numbers_given](Outcome<directory::User> made) {
+  const auto answer = [context, numbers_given](Outcome<directory::User> made) {
     if (!made.ok()) return answer_fault(context, made);
     write_user(context, http::status::created, made.value, numbers_given, directory::owed(made));
     context.response->set(http::field::location, "/api/v1/users/" + made.value.id);
     context.done();
-  });
+  };
+  _directory->create_user(actor_of(context), std::move(fresh), kRouteDeadline, context.executor, answer, std::move(asked));
 }
 
 void UserRoutes::_get(http::RouteContext context) const {

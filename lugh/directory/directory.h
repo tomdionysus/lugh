@@ -127,7 +127,11 @@ class Directory : public std::enable_shared_from_this<Directory> {
 
   // A person starts not enrolled: they set a password and a second factor through an
   // enrolment link before anything else. A service is enrolled at once, having neither.
-  void create_user(audit::Actor actor, NewUser user, Deadline deadline, Executor executor, Done<Outcome<User>> done);
+  //
+  // With a `creation`, here and for a group, asking again makes nothing more: the user as they now are, `refused` once they are
+  // removed or for another body, and `unavailable` while the first is still being made. Without one the id is random.
+  void create_user(audit::Actor actor, NewUser user, Deadline deadline, Executor executor, Done<Outcome<User>> done,
+                   std::optional<Creation> creation = std::nullopt);
 
   void user(std::string id, Deadline deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const;
   void user_by_name(std::string name, Deadline deadline, Executor executor, Done<Outcome<std::optional<User>>> done) const;
@@ -147,7 +151,8 @@ class Directory : public std::enable_shared_from_this<Directory> {
   // used again, though the name and address are free for someone new.
   void remove_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, Deadline deadline, Executor executor, Done<Outcome<>> done);
 
-  void create_group(audit::Actor actor, std::string name, std::string description, Deadline deadline, Executor executor, Done<Outcome<Group>> done);
+  void create_group(audit::Actor actor, std::string name, std::string description, Deadline deadline, Executor executor, Done<Outcome<Group>> done,
+                    std::optional<Creation> creation = std::nullopt);
   void group(std::string id, Deadline deadline, Executor executor, Done<Outcome<std::optional<Group>>> done) const;
   void group_by_name(std::string name, Deadline deadline, Executor executor, Done<Outcome<std::optional<Group>>> done) const;
   void groups(Deadline deadline, Executor executor, Done<Outcome<std::vector<Group>>> done) const;
@@ -173,7 +178,10 @@ class Directory : public std::enable_shared_from_this<Directory> {
   using Change = Changes::Change<T>;
 
   struct RecordIdTag {};
-  std::string _new_id() const { return new_id(_entropy); }
+  std::string _new_id(const std::optional<Creation>& creation) const;
+  // That no other change here is making what `creation` makes, nor has since this change read its key: its name would else be
+  // refused to the caller as another's.
+  Outcome<> _claim_creation(Claims& claims, const std::optional<Creation>& creation, const std::string& id) const;
 
   // One live record edited by `apply`, which may be called again with a newer one.
   void _edit_user(audit::Actor actor, std::string id, std::optional<std::uint64_t> expected, std::function<Outcome<Edit>(SharedUser&, Stamp)> apply,

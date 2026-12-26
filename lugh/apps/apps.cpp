@@ -80,7 +80,7 @@ void Apps::_new_secret(Executor executor, Done<Outcome<std::pair<Secret, ClientS
       });
 }
 
-void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor executor, Done<Outcome<Made>> done) {
+void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor executor, Done<Outcome<Made>> done, std::optional<directory::Creation> creation) {
   using Answer = Outcome<Made>;
   auto answer = answering<Made>(deadline, executor, std::move(done), kChangeLate);
   if (!draft.client_id.empty() || !draft.secrets.empty() || !draft.access.empty() || !draft.roles.empty() || draft.state != State::enabled)
@@ -91,12 +91,22 @@ void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor exe
   auto app = std::make_shared<const App>(std::move(draft));
   const auto put = [=](std::shared_ptr<const std::pair<Secret, ClientSecret>> secret) {
     // Not a secret: public, random so it cannot be guessed or reused.
-    const auto id = "app_" + encoding::base64url(random_bytes(self->_crypto.entropy, kIdBytes));
+    const auto id = "app_" + (creation ? encoding::base64url(byte_span(creation->id)) : encoding::base64url(random_bytes(self->_crypto.entropy, kIdBytes)));
     auto change = std::make_shared<Changes::Change<Made>>();
     change->actor = actor;
     change->keys = [id](const Image&) { return std::vector<std::string>{directory::app_key(id)}; };
     change->judge = [=](const Image& image, const directory::Read& read) {
       Changes::Judged<Made> judged;
+      const auto key = directory::app_key(id);
+      if (creation) {
+        const auto before = directory::made_before<SharedApp>(read, key, *creation, read_app);
+        if (!before.ok() || before.value) {
+          judged.outcome = before.ok() ? Answer::success(Made{image.judged(app_of(id, *before.value)), std::nullopt}) : Answer::from(before);
+          // Written again as it is, so that the answer says whether most of the nodes hold it.
+          if (before.ok()) judged.writes.push_back({key, encode(*before.value), read.at(key).seen});
+          return judged;
+        }
+      }
       // One given on a node not heard from yet is settled afterwards (directory/claimant.h).
       if (!app->prefix.empty() && image.prefix_given(app->prefix)) {
         judged.outcome = Answer::failure(Fault::duplicate, "the scope prefix " + app->prefix + " is taken, or was, and is never used again");
@@ -113,7 +123,7 @@ void Apps::create(audit::Actor actor, App draft, Deadline deadline, Executor exe
         made.rotate(secret->second.hash, now, now);
         shown.emplace(secret->first.reveal());
       }
-      const auto key = directory::app_key(id);
+      if (creation) made.asked = creation->asked;
       judged.outcome = Answer::success(Made{app_of(id, made), std::move(shown)});
       judged.writes.push_back({key, encode(made), read.at(key).seen});
       judged.action = "app.create";

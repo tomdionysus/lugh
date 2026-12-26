@@ -15,6 +15,13 @@ void merge_shared(const SharedRecord& a, const SharedRecord& b, SharedRecord& ou
   out.created = std::min(a.created, b.created);
   out.updated = std::max(a.updated, b.updated);
   out.removed_at = std::max(a.removed_at, b.removed_at);
+  // Two nodes given one Change-Id with two bodies made one record of both: the greater, so that the answer is one.
+  out.asked = out.is_removed() ? std::string() : std::max(a.asked, b.asked);
+}
+
+bool read_asked(dannan::net::Reader& reader, SharedRecord& record) {
+  record.asked = reader.string(kAskedBytes);
+  return record.asked.empty() || record.asked.size() == kAskedBytes;
 }
 
 Mark merge(const Mark& a, const Mark& b) { return Mark{std::max(a.at, b.at), std::max(a.over, b.over)}; }

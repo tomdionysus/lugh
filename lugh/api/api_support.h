@@ -11,12 +11,15 @@
 #include <cstdint>
 #include <ctime>
 #include <initializer_list>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "lugh/audit/audit_log.h"
+#include "lugh/core/encoding.h"
 #include "lugh/core/outcome.h"
+#include "lugh/directory/changes.h"
 #include "lugh/http/api_json.h"
 #include "lugh/http/router.h"
 
@@ -124,6 +127,22 @@ inline Precondition if_match(const http::RouteContext& context) {
   }
   http::write_error(context.response, http::status::precondition_failed, "changed", "If-Match does not name a version of this resource");
   return {};
+}
+
+// The creation a request is, from its Change-Id (the web standard's): 16 random bytes in base64url, made once per act of a person
+// and sent again on every retry of it. Without one, each request is a creation of its own. Answers false, having written the 400,
+// for anything else, a second Change-Id included.
+inline bool creation(const http::RouteContext& context, std::string_view kind, std::optional<directory::Creation>& out) {
+  const auto [first, last] = context.request->equal_range("Change-Id");
+  if (first == last) return true;
+  const std::string value(first->value());
+  const auto bytes = encoding::base64url_decode(value);
+  if (std::next(first) != last || !bytes || bytes->size() != 16) {
+    http::write_error(context.response, http::status::bad_request, "invalid", "Change-Id is one value of 16 bytes in base64url, unpadded");
+    return false;
+  }
+  out = directory::creation_of(kind, context.caller.id, value, context.body());
+  return true;
 }
 
 // RFC 3339, UTC, to the second.

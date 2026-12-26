@@ -32,6 +32,7 @@ template <typename Record>
 Record emptied(const SharedRecord& record) {
   Record out;
   static_cast<SharedRecord&>(out) = record;
+  out.asked.clear();
   return out;
 }
 
@@ -83,6 +84,7 @@ SecureBuffer encoded(std::uint8_t type, const SharedRecord& record, Write write_
   if (record.is_removed()) {
     writer.u64(record.removed_at);
   } else {
+    writer.string(record.asked);
     write_fields(writer);
   }
   return writer.take();
@@ -102,7 +104,7 @@ std::optional<Record> decoded(std::uint8_t type, std::span<const unsigned char> 
       if (record.removed_at == 0) return std::nullopt;
       return record;
     }
-    if (!read_fields(reader, record)) return std::nullopt;
+    if (!read_asked(reader, record) || !read_fields(reader, record)) return std::nullopt;
     return record;
   });
 }

@@ -75,13 +75,15 @@ void GroupRoutes::_create(http::RouteContext context) {
     http::write_error(context.response, http::status::bad_request, "invalid", "name is required");
     return context.done();
   }
-  _directory->create_group(actor_of(context), *name, description.value_or(""), kRouteDeadline, context.executor,
-                           [context, numbers_given = _directory->numbers_given()](Outcome<directory::Group> made) {
-                             if (!made.ok()) return answer_fault(context, made);
-                             write_group(context, http::status::created, made.value, numbers_given, directory::owed(made));
-                             context.response->set(http::field::location, "/api/v1/groups/" + made.value.id);
-                             context.done();
-                           });
+  std::optional<directory::Creation> asked;
+  if (!creation(context, "group", asked)) return context.done();
+  const auto answer = [context, numbers_given = _directory->numbers_given()](Outcome<directory::Group> made) {
+    if (!made.ok()) return answer_fault(context, made);
+    write_group(context, http::status::created, made.value, numbers_given, directory::owed(made));
+    context.response->set(http::field::location, "/api/v1/groups/" + made.value.id);
+    context.done();
+  };
+  _directory->create_group(actor_of(context), *name, description.value_or(""), kRouteDeadline, context.executor, answer, std::move(asked));
 }
 
 void GroupRoutes::_get(http::RouteContext context) const {

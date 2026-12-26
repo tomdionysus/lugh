@@ -68,7 +68,11 @@ class Apps : public std::enable_shared_from_this<Apps> {
 
   // `draft` as validate() takes it, without client_id, version, secrets, access or roles,
   // which the application gains here and through access_set() and roles_set().
-  void create(audit::Actor actor, App draft, Deadline deadline, Executor executor, Done<Outcome<Made>> done);
+  //
+  // With a `creation`, asking again makes nothing more: the application as it now is, without its secret, which was shown once
+  // and is not kept; `refused` once it is removed or for another body. Without one the client_id is random.
+  void create(audit::Actor actor, App draft, Deadline deadline, Executor executor, Done<Outcome<Made>> done,
+              std::optional<directory::Creation> creation = std::nullopt);
 
   // Nothing for one that does not exist or was removed.
   void app(std::string client_id, Deadline deadline, Executor executor, Done<Outcome<std::optional<App>>> done) const;

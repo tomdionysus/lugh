@@ -74,6 +74,7 @@ class ApiRig : public AuthnRig {
     // code, for what needs phr.
     made->add(kToken, lugh::http::Caller{lugh::http::Caller::Kind::user, kAdministrator, lugh::api::all_scopes(), "urn:lugh:acr:phr"});
     made->add("mfa-admin", lugh::http::Caller{lugh::http::Caller::Kind::user, kAdministrator, lugh::api::all_scopes(), "urn:lugh:acr:mfa"});
+    made->add("second-admin", lugh::http::Caller{lugh::http::Caller::Kind::user, "u-second", lugh::api::all_scopes(), "urn:lugh:acr:phr"});
     made->add("reader", lugh::http::Caller{lugh::http::Caller::Kind::user, "u-reader", {lugh::api::kDirectoryRead}, "urn:lugh:acr:phr"});
     return made;
   }
@@ -83,7 +84,17 @@ class ApiRig : public AuthnRig {
                  std::vector<std::pair<lugh::http::field, std::string>> headers = {}, std::optional<std::string> authorization = std::nullopt) {
     const auto credential = authorization.value_or(std::string("Bearer ") + kToken);
     if (!credential.empty()) headers.emplace_back(lugh::http::field::authorization, credential);
-    const auto result = call(io, router->middleware("/api"), method, target, "192.0.2.50", body, headers);
+    return answered(target, call(io, router->middleware("/api"), method, target, "192.0.2.50", body, headers));
+  }
+
+  // A POST under each of `change_ids`, there being one of them but in a test of that.
+  Answer post_once(const std::string& target, const std::string& body, const std::vector<std::string>& change_ids, const std::string& token = kToken) {
+    std::vector<std::pair<std::string, std::string>> headers{{"Authorization", "Bearer " + token}};
+    for (const auto& id : change_ids) headers.emplace_back("Change-Id", id);
+    return answered(target, call(io, router->middleware("/api"), lugh::http::verb::post, target, "192.0.2.50", body, headers));
+  }
+
+  static Answer answered(const std::string& target, const RouteCall& result) {
     EXPECT_TRUE(result.answered) << target;
 
     Answer answer;

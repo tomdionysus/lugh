@@ -166,6 +166,7 @@ void SharedApp::remove(Stamp stamp) {
   if (is_removed()) return;
   SharedApp out;
   static_cast<directory::SharedRecord&>(out) = *this;
+  out.asked.clear();
   out.removed_at = stamp;
   out.touch(stamp);
   out.kind = kind;
@@ -213,6 +214,7 @@ SecureBuffer encode(const SharedApp& app) {
     writer.u64(app.removed_at);
     return writer.take();
   }
+  writer.string(app.asked);
 
   for (const auto& field : kTexts) {
     writer.string((app.*field.shared).value);
@@ -268,6 +270,7 @@ std::optional<SharedApp> decode_shared_app(std::span<const unsigned char> value)
       if (app.removed_at == 0) return std::nullopt;
       return app;
     }
+    if (!directory::read_asked(reader, app)) return std::nullopt;
 
     for (const auto& field : kTexts) {
       (app.*field.shared).value = reader.string(kMostFieldBytes);

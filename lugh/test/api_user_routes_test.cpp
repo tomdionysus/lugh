@@ -156,6 +156,62 @@ TEST_F(UserRoutesTest, AUserMadeAsTheOthersAreLostIsAccepted) {
   EXPECT_EQ(rig.get(location).status, 200u);
 }
 
+// A creation sent again under its Change-Id (TODO/2026-12-26-cluster-model.md, "A retried creation"): the person there is, not a
+// second one nor a refusal.
+TEST_F(UserRoutesTest, ACreationSentAgainIsTheSamePerson) {
+  const std::string target = "/api/v1/users";
+  const std::string alice = R"({"name":"alice","email":"alice@example.com"})";
+  const std::string one = "AAECAwQFBgcICQoLDA0ODw", two = "EBESExQVFhcYGRobHB0eHw";
+  const auto made = rig.post_once(target, alice, {one});
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  const auto location = made.header(field::location);
+  const auto again = rig.post_once(target, alice, {one});
+  ASSERT_EQ(again.status, 201u) << again.response->body();
+  EXPECT_EQ(again.body, made.body);
+  EXPECT_EQ(again.header(field::location), location);
+  EXPECT_EQ(again.header(field::etag), made.header(field::etag));
+
+  // As they are now, whatever was edited since.
+  ASSERT_EQ(rig.request(verb::patch, location, R"({"display_name":"Alice Liddell"})", {{field::if_match, "*"}}).status, 200u);
+  const auto edited = rig.post_once(target, alice, {one});
+  ASSERT_EQ(edited.status, 201u) << edited.response->body();
+  EXPECT_EQ(edited.body.at("display_name"), "Alice Liddell");
+
+  // The answer to a retry says whether most of the nodes hold it.
+  rig.shared.space.majority = false;
+  const auto apart = rig.post_once(target, alice, {one});
+  EXPECT_EQ(apart.status, 202u) << apart.response->body();
+  EXPECT_EQ(apart.body.at("settled"), false);
+  rig.shared.space.majority = true;
+
+  const auto other_body = rig.post_once(target, R"({"name":"bob","email":"bob@example.com"})", {one});
+  EXPECT_EQ(other_body.status, 409u);
+  EXPECT_EQ(other_body.error(), "refused");
+  // Another act, and another caller's under the same Change-Id, are creations of their own.
+  EXPECT_EQ(rig.post_once(target, alice, {two}).error(), "duplicate");
+  EXPECT_EQ(rig.post_once(target, alice, {one}, "second-admin").error(), "duplicate");
+  EXPECT_EQ(rig.get(target).body.at("users").as_array().size(), 1u);
+
+  ASSERT_EQ(rig.request(verb::delete_, location, "", {{field::if_match, "*"}}).status, 204u);
+  const auto removed = rig.post_once(target, alice, {one});
+  EXPECT_EQ(removed.status, 409u);
+  EXPECT_EQ(removed.error(), "refused");
+  EXPECT_EQ(rig.post_once(target, alice, {two}).status, 201u);
+}
+
+TEST_F(UserRoutesTest, AChangeIdIsOneValueOfSixteenBytes) {
+  const std::string alice = R"({"name":"alice","email":"alice@example.com"})";
+  const std::string one = "AAECAwQFBgcICQoLDA0ODw";
+  const std::vector<std::vector<std::string>> wrong = {{""},      {"AAEC"}, {one + "=="}, {"AAECAwQFBgcICQoLDA0ODx"}, {one + "AA"}, {"not base64url at all!!"},
+                                                       {one, one}};
+  for (const auto& ids : wrong) {
+    const auto refused = rig.post_once("/api/v1/users", alice, ids);
+    EXPECT_EQ(refused.status, 400u) << ids[0];
+    EXPECT_EQ(refused.error(), "invalid") << ids[0];
+  }
+  EXPECT_TRUE(rig.get("/api/v1/users").body.at("users").as_array().empty());
+}
+
 TEST_F(UserRoutesTest, ListAndFind) {
   rig.made_user("alice");
   rig.made_user("bob");

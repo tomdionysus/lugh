@@ -7,6 +7,9 @@
 
 #include "lugh/directory/changes.h"
 
+#include "dannan/identity/crypto.h"
+#include "lugh/core/codec.h"
+
 namespace lugh::directory {
 
 namespace {
@@ -18,6 +21,17 @@ constexpr const char* kNotBegun = "there is no directory here yet: genesis makes
 Outcome<Follower::View> begun(Outcome<Follower::View> view) {
   if (view.ok() && !view.value->has_begun()) return Outcome<Follower::View>::failure(Fault::unavailable, kNotBegun);
   return view;
+}
+
+Creation creation_of(std::string_view kind, std::string_view caller, std::string_view change_id, std::string_view body) {
+  const auto digest = [](std::span<const unsigned char> bytes) {
+    const auto hash = dannan::identity::sha256(bytes).bytes;
+    return std::string(hash.begin(), hash.begin() + kAskedBytes);
+  };
+  // Each with its length, so that no two say the same bytes.
+  SecureWriter writer;
+  for (const auto part : {kind, caller, change_id}) writer.bytes(byte_span(part));
+  return {digest(writer.take()), digest(byte_span(body))};
 }
 
 Outcome<SharedGroup> live_group(const Read& read, const std::string& id, const std::optional<std::uint64_t>& expected) {

@@ -67,6 +67,9 @@ struct SharedRecord : Edited {
   Stamp created = 0;
   // Zero while it is live. A removal is final and wins over any edit.
   Stamp removed_at = 0;
+  // A digest of the request it was made for, by which a retry of that request is known; empty for one made without a Change-Id, and
+  // for a removed one. Never edited.
+  std::string asked;
 
   bool is_removed() const { return removed_at != 0; }
   bool operator==(const SharedRecord&) const = default;
@@ -74,6 +77,10 @@ struct SharedRecord : Edited {
 
 // What two records share, merged into `out`, which is removed when either is.
 void merge_shared(const SharedRecord& a, const SharedRecord& b, SharedRecord& out);
+
+// `asked` of a live record as it is stored: a digest of this many bytes, or empty. False for any other length.
+inline constexpr std::size_t kAskedBytes = 16;
+bool read_asked(dannan::net::Reader& reader, SharedRecord& record);
 
 // Raised while the last raising is later than the last one a lowering answered, so a lowering undoes nothing its author had not
 // seen. Between two nodes that disagree, raised stands: what is raised is always the side that is safe to be wrong about.

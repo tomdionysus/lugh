@@ -325,15 +325,18 @@ void AppRoutes::_create(http::RouteContext context) {
   }
   App draft;
   if (const auto ok = app_from_json(*body, true, draft); !ok.ok()) return answer_fault(context, ok);
-  within_reach(_reach, context, to_client({}, draft), [context, draft, apps = _apps](scopes::Reach::Turn turn) {
-    apps->create(actor_of(context), draft, kRouteDeadline, context.executor, [context, turn](Outcome<apps::Apps::Made> made) {
+  std::optional<directory::Creation> asked;
+  if (!creation(context, "app", asked)) return context.done();
+  within_reach(_reach, context, to_client({}, draft), [context, draft, asked, apps = _apps](scopes::Reach::Turn turn) {
+    const auto answer = [context, turn](Outcome<apps::Apps::Made> made) {
       if (!made.ok()) return answer_fault(context, made);
       std::optional<std::string> secret;
       if (made.value.secret) secret = std::string(secret_text(*made.value.secret));
       write_app(context, http::status::created, made.value.app, directory::owed(made), secret);
       context.response->set(http::field::location, "/api/v1/apps/" + made.value.app.client_id);
       context.done();
-    });
+    };
+    apps->create(actor_of(context), draft, kRouteDeadline, context.executor, answer, asked);
   });
 }
 

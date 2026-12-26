@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -85,6 +86,27 @@ Outcome<Record> live(const Read& read, const std::string& key, const std::option
   if (!held.value || held.value->is_removed()) return Outcome<Record>::failure(Fault::not_found, absent);
   if (expected && *expected != version(*held.value)) return Outcome<Record>::failure(Fault::conflict, changed);
   return Outcome<Record>::success(std::move(*held.value));
+}
+
+// A creation its caller may send again, to this node or to another: what makes the retry the same creation, and tells it from another
+// one sent under the same Change-Id. Both are kAskedBytes raw bytes, the same on every node.
+struct Creation {
+  // What the record's id is spelled from.
+  std::string id;
+  std::string asked;
+};
+// Of a `kind` of thing, so that one Change-Id used for two makes two; for `caller`, so that nobody reaches another's.
+Creation creation_of(std::string_view kind, std::string_view caller, std::string_view change_id, std::string_view body);
+
+// The record this creation made already, if it did: `refused` when it was removed since, or was asked for otherwise.
+template <typename Record, typename Values>
+Outcome<std::optional<Record>> made_before(const Read& read, const std::string& key, const Creation& creation, Values read_values) {
+  auto held = held_at<Record>(read, key, std::move(read_values));
+  if (!held.ok() || !held.value) return held;
+  using Answer = Outcome<std::optional<Record>>;
+  if (held.value->is_removed()) return Answer::failure(Fault::refused, "what this Change-Id made has been removed; send a new one to make another");
+  if (held.value->asked != creation.asked) return Answer::failure(Fault::refused, "this Change-Id was sent before with another body");
+  return held;
 }
 
 // The live group `id`, whose key the change read: what a group's grant and policy are judged with, too.

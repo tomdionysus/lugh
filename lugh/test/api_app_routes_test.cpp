@@ -78,6 +78,32 @@ TEST_F(AppRoutesTest, ASecretIsShownOnce) {
   EXPECT_EQ(rotated.body.at("previous_secret_expires_at"), "2026-10-19T00:00:00Z");
 }
 
+// A registration sent again under its Change-Id is the same application, its prefix no obstacle to itself; the secret was shown to
+// whoever got the first answer, and is not shown again.
+TEST_F(AppRoutesTest, ARegistrationSentAgainIsTheSameApplicationWithoutItsSecret) {
+  const std::string one = "AAECAwQFBgcICQoLDA0ODw", two = "EBESExQVFhcYGRobHB0eHw";
+  const std::string hub = R"({"name":"hub","kind":"service","client_authentication":"client_secret_basic",
+                              "grant_types":["client_credentials"],"client_scopes":["lugh:directory.read"]})";
+  const auto made = rig.post_once("/api/v1/apps", hub, {one});
+  ASSERT_EQ(made.status, 201u) << made.response->body();
+  EXPECT_TRUE(made.body.as_object().contains("client_secret"));
+  const auto again = rig.post_once("/api/v1/apps", hub, {one});
+  ASSERT_EQ(again.status, 201u) << again.response->body();
+  EXPECT_EQ(again.body.at("client_id"), made.body.at("client_id"));
+  EXPECT_EQ(again.header(field::etag), made.header(field::etag)) << "nothing was changed, the secret included";
+  EXPECT_FALSE(again.body.as_object().contains("client_secret"));
+
+  const std::string api = R"({"name":"mail","kind":"api","scope_prefix":"mail"})";
+  const auto mail = rig.post_once("/api/v1/apps", api, {two});
+  ASSERT_EQ(mail.status, 201u) << mail.response->body();
+  EXPECT_EQ(rig.post_once("/api/v1/apps", api, {two}).status, 201u);
+  EXPECT_EQ(rig.post_once("/api/v1/apps", api, {one}).error(), "refused");
+  EXPECT_EQ(rig.post_once("/api/v1/apps", api, {"short"}).error(), "invalid");
+  EXPECT_EQ(rig.get("/api/v1/apps").body.at("apps").as_array().size(), 2u);
+  ASSERT_EQ(rig.request(verb::delete_, mail.header(field::location), "", {{field::if_match, "*"}}).status, 204u);
+  EXPECT_EQ(rig.post_once("/api/v1/apps", api, {two}).error(), "refused");
+}
+
 TEST_F(AppRoutesTest, RefusesWhatIsNotAnApplication) {
   for (const auto* body :
        {R"({"name":"x","kind":"desktop"})", R"({"name":"x","kind":"web","colour":"red"})", R"({"name":7})",

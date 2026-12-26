@@ -552,6 +552,29 @@ TEST_F(DirectoryThreeNodes, AnApplicationDisabledOnOneNodeAndEditedOnAnotherIsBo
   });
 }
 
+// "A retry carries the same identity" (the cluster design, 3.7): an answer lost with its node, and the same asked of another that
+// has not heard, are one person once they meet.
+TEST_F(DirectoryThreeNodes, ACreationSentAgainToANodeThatHasNotHeardOfItMakesOnePerson) {
+  const auto creation = creation_of("user", "admin", "one act", "{}");
+  const auto created = [&](Directory& directory) {
+    return wait<User>([&](auto executor, auto done) {
+      directory.create_user(admin, {Kind::person, "alice", "alice@example.com", "Alice", "", ""}, kDeadline, executor, done, creation);
+    });
+  };
+  Outcome<User> first, second;
+  apart([&](Directory& directory) { first = created(directory); }, [&](Directory& directory) { second = created(directory); });
+  ASSERT_TRUE(first.ok()) << first.message;
+  ASSERT_TRUE(second.ok()) << second.message;
+  EXPECT_EQ(first.value.id, second.value.id);
+  everywhere("one alice", [&](Directory& directory) {
+    const auto alice = by_name(directory, "alice");
+    return alice.ok() && alice.value && alice.value->id == first.value.id;
+  });
+  const auto again = created(*members[2].directory);
+  ASSERT_TRUE(again.ok()) << again.message;
+  EXPECT_EQ(again.value.id, first.value.id);
+}
+
 TEST_F(DirectoryThreeNodes, APrefixTwoApplicationsHoldServesNeitherUntilOneIsRemoved) {
   lugh::apps::App api;
   api.name = "Post";

@@ -136,29 +136,30 @@ TEST(SharedApps, RoundTripsAndWhatIsNotOne) {
 
 // Every closed field refuses a value encoding never writes. The offsets are those of a live record whose name is one byte and whose
 // strings and lists are otherwise empty: three bytes of form, two moments, the kind, the prefix with its claims (32 bytes when there
-// are none), then each field with its stamp of eight bytes, a string being a u32 length and its bytes.
+// are none), the digest of what it was made for (a string, empty here), then each field with its stamp of eight bytes, a string being
+// a u32 length and its bytes.
 TEST(SharedApps, AFieldOutOfRangeIsRefused) {
   App plain;
   plain.name = "n";
   const auto bytes = encode(SharedApp::make(plain, kStart));
   ASSERT_TRUE(decode_shared_app(bytes));
   ASSERT_EQ(bytes[19], static_cast<unsigned char>(Kind::web));
-  ASSERT_EQ(bytes[191], static_cast<unsigned char>(ClientAuth::none));
-  ASSERT_EQ(bytes[221], static_cast<unsigned char>(SigningAlgorithm::ml_dsa_65));
-  ASSERT_EQ(bytes[230], static_cast<unsigned char>(SenderConstraint::none));
+  ASSERT_EQ(bytes[195], static_cast<unsigned char>(ClientAuth::none));
+  ASSERT_EQ(bytes[225], static_cast<unsigned char>(SigningAlgorithm::ml_dsa_65));
+  ASSERT_EQ(bytes[234], static_cast<unsigned char>(SenderConstraint::none));
   const std::vector<std::pair<std::size_t, unsigned char>> changes = {
       {1, 6},     // another record's type
       {2, 2},     // neither live nor removed
       {19, 0},    // kind below web
       {19, 6},    // kind beyond api
-      {113, 2},   // first_party neither true nor false
-      {122, 2},   // opaque_access_tokens neither true nor false
-      {191, 0},   // client authentication below none
-      {191, 5},   // client authentication beyond client_secret_basic
-      {212, 16},  // a grant beyond the four
-      {221, 3},   // a signature nobody knows
-      {230, 0},   // sender constraint below none
-      {230, 4},   // sender constraint beyond mtls
+      {117, 2},   // first_party neither true nor false
+      {126, 2},   // opaque_access_tokens neither true nor false
+      {195, 0},   // client authentication below none
+      {195, 5},   // client authentication beyond client_secret_basic
+      {216, 16},  // a grant beyond the four
+      {225, 3},   // a signature nobody knows
+      {234, 0},   // sender constraint below none
+      {234, 4},   // sender constraint beyond mtls
   };
   for (const auto& [offset, value] : changes) {
     auto changed = bytes;
@@ -168,6 +169,27 @@ TEST(SharedApps, AFieldOutOfRangeIsRefused) {
   auto counted = bytes;
   counted.back() = 1;
   EXPECT_FALSE(decode_shared_app(counted)) << "one client secret, and no hash where it would be";
+}
+
+// What it was made for stays with it through every edit, and goes with it.
+TEST(SharedApps, WhatItWasMadeForIsKeptUntilItIsRemoved) {
+  auto app = SharedApp::make(mail(), kStart);
+  app.asked = std::string(16, '\x07');
+  EXPECT_EQ(decode_shared_app(encode(app)), app);
+  const auto later = edited(app, kStart + 3, [](App& draft) { draft.state = State::disabled; });
+  EXPECT_EQ(later.asked, app.asked);
+  EXPECT_EQ(merge(app, later).asked, app.asked);
+
+  auto removed = app;
+  removed.remove(kStart + 4);
+  EXPECT_TRUE(removed.asked.empty());
+  EXPECT_TRUE(merge(app, removed).asked.empty());
+  EXPECT_TRUE(merge(removed, app).asked.empty());
+
+  app.asked = "neither empty nor a digest";
+  EXPECT_FALSE(decode_shared_app(encode(app)));
+  app.asked = "short";
+  EXPECT_FALSE(decode_shared_app(encode(app)));
 }
 
 // A client secret whose hash names a cost no stored password has.

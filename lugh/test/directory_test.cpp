@@ -773,6 +773,54 @@ TEST_F(DirectoryTest, OfTwoCreationsOfOneNameAtOnceOneIsMade) {
               }).ok());
 }
 
+// One creation asked for twice at once on one node is one person: the second is told to ask again, never that the name it is itself
+// being given is another's (TODO/2026-12-26-cluster-model.md, "A retried creation").
+TEST_F(DirectoryTest, ACreationAskedForAgainWhileItIsBeingMadeIsNeverADuplicate) {
+  const auto creation = creation_of("user", "admin", "one act", "{}");
+  std::vector<lugh::Outcome<User>> answers;
+  const auto create = [&] {
+    directory->create_user(
+        admin, {Kind::person, "alice", "", "", "", ""}, kTestDeadline, io.get_executor(),
+        [&](lugh::Outcome<User> answer) { answers.push_back(std::move(answer)); }, creation);
+  };
+  create();
+  create();
+  io.run();
+  ASSERT_EQ(answers.size(), 2u);
+  ASSERT_TRUE(answers[0].ok() || answers[1].ok());
+  const auto& made = answers[0].ok() ? answers[0] : answers[1];
+  const auto& other = answers[0].ok() ? answers[1] : answers[0];
+  if (other.ok()) {
+    EXPECT_EQ(other.value.id, made.value.id);
+  } else {
+    EXPECT_EQ(other.fault, Fault::unavailable) << other.message;
+  }
+
+  io.restart();
+  create();
+  io.run();
+  ASSERT_EQ(answers.size(), 3u);
+  ASSERT_TRUE(answers[2].ok()) << answers[2].message;
+  EXPECT_EQ(answers[2].value.id, made.value.id);
+  EXPECT_EQ(read_value<std::vector<User>>([&](lugh::Executor e, auto d) { directory->users(kTestDeadline, e, d); }).size(), 1u);
+}
+
+// A Change-Id is its caller's, for one kind of thing; the same on every node.
+TEST(Creations, OneActOfOneCallerForOneKindOfThing) {
+  const auto one = creation_of("user", "alice", "id", "body");
+  EXPECT_EQ(one.id.size(), kAskedBytes);
+  EXPECT_EQ(one.asked.size(), kAskedBytes);
+  const auto again = creation_of("user", "alice", "id", "body");
+  EXPECT_EQ(again.id, one.id);
+  EXPECT_EQ(again.asked, one.asked);
+  EXPECT_NE(creation_of("group", "alice", "id", "body").id, one.id);
+  EXPECT_NE(creation_of("user", "bob", "id", "body").id, one.id);
+  EXPECT_NE(creation_of("user", "alice", "other", "body").id, one.id);
+  EXPECT_NE(creation_of("usera", "lice", "id", "body").id, one.id) << "where one part ends is part of it";
+  EXPECT_EQ(creation_of("user", "alice", "id", "another").id, one.id);
+  EXPECT_NE(creation_of("user", "alice", "id", "another").asked, one.asked);
+}
+
 // A commit that stands here and that no majority was seen to hold is made all the same; the log says what is owed.
 TEST_F(DirectoryTest, AChangeShortOfAMajorityIsMadeAndLogged) {
   const auto log = std::make_shared<RecordingSink>();

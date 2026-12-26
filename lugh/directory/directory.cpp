@@ -149,7 +149,21 @@ void Directory::begin(audit::Actor actor, Founders founders, Deadline deadline, 
 
 // ---------------------------------------------------------------- users
 
-void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline, Executor executor, Done<Outcome<User>> done) {
+std::string Directory::_new_id(const std::optional<Creation>& creation) const {
+  return creation ? dannan::identity::hex(byte_span(creation->id)) : new_id(_entropy);
+}
+
+Outcome<> Directory::_claim_creation(Claims& claims, const std::optional<Creation>& creation, const std::string& id) const {
+  if (!creation) return Outcome<>::success();
+  const auto busy = [] { return Outcome<>::failure(Fault::unavailable, "the same creation is still being made here; ask again"); };
+  if (!claims.take("creation/" + id)) return busy();
+  const auto view = _follower->current();
+  if (!view.ok()) return Outcome<>::from(view);
+  return view.value->user(id) || view.value->group(id) ? busy() : Outcome<>::success();
+}
+
+void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline, Executor executor, Done<Outcome<User>> done,
+                            std::optional<Creation> creation) {
   using Answer = Outcome<User>;
   auto answer = answering<User>(deadline, executor, std::move(done), kChangeLate);
   const auto name = normal_name(fresh.name);
@@ -167,22 +181,32 @@ void Directory::create_user(audit::Actor actor, NewUser fresh, Deadline deadline
 
   auto self = shared_from_this();
   auto claims = _changes->claims();
-  const auto free = [self, claims, name = *name, email] {
+  const auto id = _new_id(creation);
+  const auto free = [self, claims, creation, id, name = *name, email] {
+    if (const auto first = self->_claim_creation(*claims, creation, id); !first.ok()) return first;
     const auto free_name = self->_claim_user_name(*claims, name);
     return free_name.ok() ? self->_claim_user_email(*claims, email) : free_name;
   };
-  const auto id = _new_id();
   auto change = std::make_shared<Change<User>>();
   change->actor = std::move(actor);
   change->keys = [id](const Image&) { return std::vector<std::string>{user_key(id)}; };
-  change->judge = [=](const Image&, const Read& read) {
+  change->judge = [=](const Image& image, const Read& read) {
     Judged<User> judged;
+    if (creation) {
+      const auto before = made_before<SharedUser>(read, user_key(id), *creation, read_user);
+      if (!before.ok() || before.value) {
+        judged.outcome = before.ok() ? Answer::success(image.judged(user_of(id, *before.value))) : Answer::from(before);
+        // Written again as it is, so that the answer says whether most of the nodes hold it.
+        if (before.ok()) judged.writes.push_back({user_key(id), encode(*before.value), read.at(user_key(id)).seen});
+        return judged;
+      }
+    }
     if (const auto unclaimed = free(); !unclaimed.ok()) {
       judged.outcome = Answer::from(unclaimed);
       return judged;
     }
-    const auto made =
-        SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, std::nullopt}, self->_wall.unix_us());
+    auto made = SharedUser::make({fresh.kind, *name, email, fresh.display_name, fresh.given_name, fresh.family_name, std::nullopt}, self->_wall.unix_us());
+    if (creation) made.asked = creation->asked;
     judged.outcome = Answer::success(user_of(id, made));
     judged.writes.push_back({user_key(id), encode(made), read.at(user_key(id)).seen});
     judged.action = "user.create";
@@ -355,7 +379,8 @@ void Directory::remove_user(audit::Actor actor, std::string id, std::optional<st
 
 // ---------------------------------------------------------------- groups
 
-void Directory::create_group(audit::Actor actor, std::string name, std::string description, Deadline deadline, Executor executor, Done<Outcome<Group>> done) {
+void Directory::create_group(audit::Actor actor, std::string name, std::string description, Deadline deadline, Executor executor, Done<Outcome<Group>> done,
+                             std::optional<Creation> creation) {
   using Answer = Outcome<Group>;
   auto answer = answering<Group>(deadline, executor, std::move(done), kChangeLate);
   const auto normal = normal_name(name);
@@ -364,17 +389,28 @@ void Directory::create_group(audit::Actor actor, std::string name, std::string d
 
   auto self = shared_from_this();
   auto claims = _changes->claims();
-  const auto id = _new_id();
+  const auto id = _new_id(creation);
   auto change = std::make_shared<Change<Group>>();
   change->actor = std::move(actor);
   change->keys = [id](const Image&) { return std::vector<std::string>{group_key(id)}; };
-  change->judge = [=](const Image&, const Read& read) {
+  change->judge = [=](const Image& image, const Read& read) {
     Judged<Group> judged;
-    if (const auto free = self->_claim_group_name(*claims, *normal); !free.ok()) {
+    if (creation) {
+      const auto before = made_before<SharedGroup>(read, group_key(id), *creation, read_group);
+      if (!before.ok() || before.value) {
+        judged.outcome = before.ok() ? Answer::success(image.judged(group_of(id, *before.value))) : Answer::from(before);
+        if (before.ok()) judged.writes.push_back({group_key(id), encode(*before.value), read.at(group_key(id)).seen});
+        return judged;
+      }
+    }
+    auto free = self->_claim_creation(*claims, creation, id);
+    if (free.ok()) free = self->_claim_group_name(*claims, *normal);
+    if (!free.ok()) {
       judged.outcome = Answer::from(free);
       return judged;
     }
-    const auto made = SharedGroup::make(*normal, description, std::nullopt, self->_wall.unix_us());
+    auto made = SharedGroup::make(*normal, description, std::nullopt, self->_wall.unix_us());
+    if (creation) made.asked = creation->asked;
     judged.outcome = Answer::success(group_of(id, made));
     judged.writes.push_back({group_key(id), encode(made), read.at(group_key(id)).seen});
     judged.action = "group.create";
