@@ -173,7 +173,10 @@ The whole list:
    The rules are decided (2026-12-26). The two faults below are mended and the design's "Late data" and "The clock" written, on the branch's head after
    36b5193, never compiled (filter `MarkedSets*:SharedAccess*:SharedApps*`). New: `MarkedSets.AWithdrawalStandsAgainstANodeAwayForAnyTime`,
    `SharedApps.ASecretMadeApartAfterTheOneForgottenStands`. Red, to be made: `set` dropping old withdrawals again; the merge not reading `forgotten`.
-   Next: the port and its component.
+   Written too, never compiled (6cf35a8, filter `LateKeeper*:Claimant*`): the port `LateData`, its fake `MemoryLate`, the component `LateKeeper`, and
+   `Passes` (`lugh/core/passes.h`), the loop taken out of `Claimant` so that both share it (`passes_over`; `wake` and `stop` are on it now). Its red, to
+   be made: a membership kept below the frontier too; the batch taken after a failed step; `no_entry` batches read. Not wired: the root's adapter
+   over Dagda's port waits on the pin. Next: the hand-over of `lugh/uses`.
    - The seam is Dagda's `LateDataPort` (version 10 header, 2bd42dd22): a batch, its keys each with a standing (`unseen`, `seen_and_removed`,
      `below_frontier`: removed and forgotten, or never seen), `keep_as_written(token, key, below_frontier_too)`, then `answer(take)` for the whole batch.
    - Every key of `lugh/scope` is kept as written, below the frontier too, but for a membership's value. People, groups and applications are never
@@ -193,7 +196,11 @@ The whole list:
    - Decided registers come by Dannan's `HandOver` (`cluster/handover.h`): the host writes what it keeps by an ordinary change, then answers the item. For
      `lugh/uses`: codes refused while unanswered; the later step, and a slot spent on either side stays spent. `lugh/names`, `lugh/numbers`: to work out.
    - Credentials (passwords, factors, app passwords, links) are in the sealed store until P8.5, and their rules wait for it.
-   - Order now: the port, its fake and its component, tests first; then `lugh/uses`; then the red.
+   - Order now: `lugh/uses`; then names and numbers; then the red.
+   - Draft 4g pass 11 answered on dac7293271f004d0 (132-134), no objection. By 134 a hand-over puts what several members bring in order, later
+     formation and then higher ballot; the first is still not known to be decided. By 132 the old administrators, in the sealed store, stop the seed.
+   - CORS and this branch: whichever merges second allows `Change-Id` and `If-Held` in the preflight, with its test (agreed with Tir Admin).
+   - The forge takes no pushes until the coordinator says; GitHub is the copy to rely on.
 8. The upgrade notes: every node stopped, the new build on all, all start and wait, the act is run; a removal on a waiting node stays there; the old build
    cannot read a store after the new one's first write.
 
