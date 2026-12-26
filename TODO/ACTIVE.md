@@ -32,18 +32,18 @@ design's text.** Its design, `TODO/2026-12-26-cluster-model.md` in that worktree
 - The root wires `Claimant` once Dannan's contract 2 has a working `cluster::Registers` (its step 7); until then the port has only its fake: `wake()` at
   the start, on the follower's news and when the node becomes able to decide; `stop()` before the follower's. `Follower::on_change` takes one listener
   and readiness has it, so the root must pass it on. Until it is wired every value stays unconfirmed, and `docs/api.md` there is ahead of the program.
-- `caught_up` is still asked for genesis (item 3) and for a creation that needs a POSIX number (item 2, with `directory_posix_test`).
+- `caught_up` is still asked for genesis (item 3).
 - Reversed on purpose, for COMPLETED.md, since the model says a node cut off makes and changes: `APrefixTakenOnANodeNotYetHeardIsTaken` became
   `AnApiIsMadeWithoutAskingTheOtherNodes`; `CutOffNothingTakesANameOrAnAddress` became `CutOffANameOrAnAddressIsTakenAndNotYetConfirmed`;
   `ANameTakenOnANodeNotYetHeardIsTaken` became `ANameTakenOnANodeNotYetHeardIsBothTheirsUntilDecided`; `OnANodeCutOffNobodyIsMadeAndADisableIsKept` became
   `WhatIsMadeOnANodeCutOffReachesTheOthers`; the `503`s in the three route tests became `202`s.
 - Sessions and tokens of a lost name already ended, by the minute's refresh and because every refresh token needs its session. What was written is
   what the log says, and the two tests.
-- Meanwhile: POSIX numbers (item 2), half written and never compiled: the design's "Numbers". Written: `directory_posix_test.cpp`, `posix_numbers.{h,cpp}`,
-  `put` and `before_change` in `fixtures/memory_decided.h`, creation without a number in `Directory`, `allocate_numbers` on the pass, `version_of` without the
-  number, and `docs/api.md` and `docs/ldap.md`. Left, in order: `number_pending` in the API (`user_json` and `group_json` told whether numbers are given,
-  `Directory::numbers_given()`) and the dashboard; a repeated number withheld in LDAP; the pass in `Claimant`, with its cases; then `Turn`,
-  `LeaseTurn` and the counters in the space removed with their tests, each named in COMPLETED.md with its reason.
+- Meanwhile: POSIX numbers (item 2), committed unfinished as 974e089 and never compiled: the design's "Numbers". Written: the numbering pass and its cases,
+  creation without a number, `allocate_numbers` on the pass, `docs/api.md` and `docs/ldap.md`; after that commit, `number_repeated` on a record as it is read
+  out, which LDAP goes by, and `number_pending` in `user_json` and `group_json`. Left, in order: the routes that call those two, with their cases; the
+  dashboard's words for the mark; the LDAP case; the pass in `Claimant`, with its cases; then `Turn`, `LeaseTurn` and the counters in the space removed
+  with their tests, each named in COMPLETED.md with its reason.
 - Draft 4g answered 2026-12-26: no objection, no conditions (the text read has sha256 6cbc000e...). It settles that a rename that loses goes back to the name it had,
   and lets the old one go at once if another asks for it (3.7): to be built in `Claimant` and `Claimed`, with its tests, after the numbers.
   Asked of the coordinator, unanswered: whether an undecided rename shows the new name, marked (built so), or the old one; and whether the later of
@@ -72,7 +72,9 @@ The draft on two directories meeting, in this worktree, is overtaken: clusters n
 **Decided in that design, 2026-12-26:**
 - Enabling a person whose name is lost is refused, saying who has what: they could still not sign in, and a success would say they can. Disabling them
   is not refused, and lasts once they have a name again.
-- A creation that needs a POSIX number keeps the gate until numbers are given later, so that the two changes are separate and each is tested alone.
+- A record is made without its POSIX number, which a later pass gives; no creation asks for the gate any more.
+- Whether a number is repeated is said on the record itself when it is read out, as an application's fault is, so that LDAP needs no second question
+  whose answer could be of another moment.
 - Each claim to a unique value carries a mark made afresh, and the decided key holds the id and the mark. Without it, a node late to give up a first
   claim would remove a second one by the same record.
 - A claim of a live record is never taken over. If that record no longer has the value, it is told of the claim and gives it up itself.
